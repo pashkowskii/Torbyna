@@ -69,6 +69,7 @@ final class MenuBarController: NSObject {
             _ = model.settings.theme
             if model.settings.language != .load() { model.settings.language.save() }
             if model.settings.limits != .load() { model.settings.limits.save() }
+            if model.settings.excludedApps != .load() { model.settings.excludedApps.save() }
             panel.applyTheme()
         } onChange: { [weak self] in
             Task { @MainActor in self?.observeModel() }

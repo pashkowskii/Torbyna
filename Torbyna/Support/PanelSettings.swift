@@ -3,7 +3,7 @@ import TorbynaCore
 
 enum AppTheme: CaseIterable { case system, light, dark }
 
-/// The language and the limits are saved.
+/// The language, the limits and the exclusions are saved.
 struct PanelSettings: Equatable {
     /// `nil` means unlimited.
     static let countLimits: [Int?] = [500, 200, 100, nil]
@@ -12,8 +12,25 @@ struct PanelSettings: Equatable {
     var autoPaste = false
     var launchAtLogin = false
     var limits = RetentionLimits(count: 500, days: 30)
+    /// Empty at first: everything is saved until the user adds an app.
+    var excludedApps = ExcludedApps()
     var theme = AppTheme.system
     var language = AppLanguage.system
+}
+
+/// Bundle identifiers of apps whose copies are not read.
+struct ExcludedApps: Equatable {
+    private static let key = "excludedBundleIDs"
+    private(set) var ids: [String] = []
+
+    mutating func add(_ id: String) { if !ids.contains(id) { ids.append(id) } }
+    mutating func remove(_ id: String) { ids.removeAll { $0 == id } }
+
+    static func load(from defaults: UserDefaults = .standard) -> ExcludedApps {
+        ExcludedApps(ids: defaults.stringArray(forKey: key) ?? [])
+    }
+
+    func save(to defaults: UserDefaults = .standard) { defaults.set(ids, forKey: Self.key) }
 }
 
 extension RetentionLimits {

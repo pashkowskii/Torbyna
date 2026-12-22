@@ -53,6 +53,31 @@ final class ClipboardMonitorTests {
         #expect(captured == [.text("after")])
     }
 
+    @Test func excludedAppIsNeverRead() {
+        var active = "com.example.secrets"
+        let monitor = ClipboardMonitor(
+            pasteboard: pasteboard, isRecording: { true }, isExcluded: { $0 == "com.example.secrets" },
+            activeApp: { .init(bundleID: active, name: "Made-up app") }
+        ) { self.captured.append($0.payload) }
+        let probe = ContentProbe()
+        func copyProbe() {
+            let item = NSPasteboardItem()
+            item.setDataProvider(probe, forTypes: [.string])
+            pasteboard.clearContents()
+            pasteboard.writeObjects([item])
+        }
+        copyProbe()
+        monitor.poll()
+        // Copied in the excluded app, then switched before the next check.
+        copyProbe()
+        active = "com.example.editor"
+        monitor.poll()
+        #expect(probe.reads == 0 && captured.isEmpty)
+        copy("from the editor")
+        monitor.poll()
+        #expect(captured == [.text("from the editor")])
+    }
+
     @Test func copyJustBeforeResumingIsSkipped() {
         _ = monitor
         isRecording = false

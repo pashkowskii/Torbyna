@@ -23,6 +23,7 @@ struct SettingsScreen: View {
                         ChoiceButton(label: "Number of items", options: PanelSettings.countLimits, title: countTitle, selection: $model.settings.limits.count)
                         ChoiceButton(label: "Storage period", options: PanelSettings.dayLimits, title: dayTitle, selection: $model.settings.limits.days)
                     }
+                    exclusions
                     row("Language and appearance") {
                         ChoiceButton(label: "Language", options: AppLanguage.allCases, title: model.l10n.name, selection: $model.settings.language)
                         ChoiceButton(label: "Appearance", options: AppTheme.allCases, title: themeTitle, selection: $model.settings.theme)
@@ -46,6 +47,41 @@ struct SettingsScreen: View {
     }
 
     private var isRecordingEnabled: Bool { model.recording == .on || model.recording.isPaused }
+
+    private var exclusions: some View {
+        VStack(spacing: 10) {
+            HStack {
+                titles("Don’t record from apps", "By bundle identifier")
+                Spacer()
+                Button("Add App…") {
+                    if let id = model.onChooseApplication() { model.settings.excludedApps.add(id) }
+                }
+                .buttonStyle(PanelButtonStyle(kind: .secondary, height: 28))
+            }
+            if !model.settings.excludedApps.ids.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(model.settings.excludedApps.ids, id: \.self) { id in
+                        HStack {
+                            Text(verbatim: id).font(.system(size: 12, design: .monospaced)).lineLimit(1)
+                            Spacer()
+                            Button { model.settings.excludedApps.remove(id) } label: {
+                                Image(systemName: "xmark").font(.system(size: 10)).foregroundStyle(Theme.textSecondary)
+                                    .frame(width: 24, height: 24).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Text("Remove \(id)"))
+                        }
+                        .padding(.leading, 13)
+                        .padding(.trailing, 6)
+                        .frame(height: 33)
+                    }
+                }
+                .fieldBox(radius: 8)
+            }
+        }
+        .padding(.vertical, 13)
+        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+    }
 
     private func row(_ title: LocalizedStringKey, _ details: LocalizedStringKey? = nil, @ViewBuilder control: () -> some View) -> some View {
         HStack(spacing: 8) {

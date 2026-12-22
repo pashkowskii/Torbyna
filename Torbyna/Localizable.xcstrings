@@ -207,6 +207,16 @@
         }
       }
     },
+    "Add App…" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додати програму…"
+          }
+        }
+      }
+    },
     "All" : {
       "localizations" : {
         "uk" : {
@@ -253,6 +263,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Назад"
+          }
+        }
+      }
+    },
+    "By bundle identifier" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За ідентифікатором пакета"
           }
         }
       }
@@ -463,6 +483,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Визначати автоматично"
+          }
+        }
+      }
+    },
+    "Don’t record from apps" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не записувати з програм"
           }
         }
       }
@@ -876,6 +906,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Запис призупинено"
+          }
+        }
+      }
+    },
+    "Remove %@" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибрати %@"
           }
         }
       }

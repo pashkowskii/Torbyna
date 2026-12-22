@@ -48,6 +48,8 @@ final class PanelModel {
     /// Open the menu under the "Code" or "More" stop.
     @ObservationIgnored var onOpenFilterMenu: (FilterStop) -> Void = { _ in }
 
+    /// Choose an app to exclude. Returns its bundle identifier.
+    @ObservationIgnored var onChooseApplication: () -> String? = { nil }
     /// Open the database again or write the copies that were not saved.
     @ObservationIgnored var onRetry: () async -> Void = {}
     /// Save the recording state and skip what is already on the pasteboard.

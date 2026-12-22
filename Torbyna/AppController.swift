@@ -20,10 +20,15 @@ final class AppController {
         let model = PanelModel(repository: nil, recording: recordingStore.load())
         model.settings.language = .load(from: defaults)
         model.settings.limits = .load(from: defaults)
+        model.settings.excludedApps = .load(from: defaults)
         self.model = model
         let history = HistoryStore(folder: folder, limits: { model.settings.limits })
         self.history = history
-        monitor = ClipboardMonitor(pasteboard: pasteboard, isRecording: { model.recording == .on }) { capture in
+        monitor = ClipboardMonitor(
+            pasteboard: pasteboard,
+            isRecording: { model.recording == .on },
+            isExcluded: { model.settings.excludedApps.ids.contains($0) }
+        ) { capture in
             Task {
                 if await !history.save(capture) { model.diskError = true }
                 await model.historyChanged()

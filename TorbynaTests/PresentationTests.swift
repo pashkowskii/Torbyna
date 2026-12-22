@@ -85,6 +85,20 @@ struct LocalizationTests {
         }
     }
 
+    @Test func excludedAppsAreEmptyAtFirstAndSaved() throws {
+        let suite = "TorbynaTests.excluded"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var apps = ExcludedApps.load(from: defaults)
+        #expect(apps.ids.isEmpty)
+        for id in ["com.example.a", "com.example.b", "com.example.a"] { apps.add(id) }
+        apps.save(to: defaults)
+        #expect(ExcludedApps.load(from: defaults).ids == ["com.example.a", "com.example.b"])
+        apps.remove("com.example.a")
+        apps.save(to: defaults)
+        #expect(ExcludedApps.load(from: defaults).ids == ["com.example.b"])
+    }
+
     @Test func modelSwitchesLanguageAtOnce() {
         let model = PanelModel(repository: nil)
         #expect(model.settings.language == .system)
