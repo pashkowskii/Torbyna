@@ -108,10 +108,10 @@ struct PanelModelTests {
         let model = await makeModel()
         await model.search("func")
         await model.apply(.kind(.code))
-        await model.clearHistory(includingPinned: false)
+        await model.clearHistory(includingKept: false)
         #expect(model.query == ClipQuery())
         #expect(model.list.items.map(\.snippet) == ["docker ps"])
-        await model.clearHistory(includingPinned: true)
+        await model.clearHistory(includingKept: true)
         #expect(model.content == .emptyHistory)
     }
 

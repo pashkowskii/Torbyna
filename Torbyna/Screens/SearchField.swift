@@ -1,13 +1,15 @@
 import AppKit
 import SwiftUI
 
-/// The search field. The model drives its focus: SwiftUI `FocusState` does not always return the cursor to a field in a popover.
+/// The search field and the name fields of the editors. The model drives its focus: SwiftUI `FocusState` does not always return the cursor to a field in a popover.
 struct SearchField: NSViewRepresentable {
     let placeholder: String
     let text: String
     let isFocused: Bool
     let onChange: (String) -> Void
     let onFocus: () -> Void
+    /// Return in the field. The panel shortcuts handle it in the search field.
+    var onSubmit: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -26,6 +28,7 @@ struct SearchField: NSViewRepresentable {
 
     func updateNSView(_ field: FocusableTextField, context: Context) {
         context.coordinator.onChange = onChange
+        context.coordinator.onSubmit = onSubmit
         field.onFocus = onFocus
         if field.placeholderAttributedString?.string != placeholder {
             field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
@@ -40,10 +43,17 @@ struct SearchField: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var onChange: (String) -> Void = { _ in }
+        var onSubmit: () -> Void = {}
 
         func controlTextDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSTextField else { return }
             onChange(field.stringValue)
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.insertNewline) else { return false }
+            onSubmit()
+            return true
         }
     }
 

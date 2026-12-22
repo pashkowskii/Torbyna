@@ -9,8 +9,15 @@ enum DebugData {
     static func fill(_ repository: DatabaseClipRepository, folder: URL) async {
         for item in SampleHistory.items() {
             guard let text = item.text else { continue }
-            let capture = ClipCapture(.text(text), sourceName: item.sourceName, date: item.lastCopiedAt)
+            let bundleID = item.sourceName.map { "dev.example.\($0.lowercased())" }
+            let capture = ClipCapture(.text(text), sourceBundleID: bundleID, sourceName: item.sourceName, date: item.lastCopiedAt)
             guard let id = try? await repository.add(capture, limits: .unlimited) else { continue }
+            if item.type == .code(.go) {
+                let tag = ClipTag(name: "Deals", color: .blue)
+                try? await repository.saveTag(tag)
+                try? await repository.setTag(tag.id, true, itemID: id)
+                try? await repository.saveCollection(ClipCollection(name: "GoLand code", type: .kind(.code), source: ClipSource(bundleID: "dev.example.goland", name: "GoLand")))
+            }
             if let pinnedAt = item.pinnedAt { try? await repository.setPinned(true, id: id, at: pinnedAt) }
         }
         let file = sampleFile(in: folder)

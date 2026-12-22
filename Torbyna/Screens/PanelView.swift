@@ -11,6 +11,9 @@ struct PanelView: View {
             case .preview: if let item = model.openedItem { PreviewScreen(model: model, item: item) }
             case .changeType: if let item = model.openedItem { ChangeTypeScreen(model: model, item: item) }
             case .settings: SettingsScreen(model: model)
+            case .organizer: OrganizerScreen(model: model)
+            case .tagEditor(let tag, let itemID): TagEditor(model: model, tag: tag, itemID: itemID).id(tag.id)
+            case .collectionEditor(let collection): CollectionEditor(model: model, collection: collection).id(collection.id)
             case nil: MainScreen(model: model)
             }
         }

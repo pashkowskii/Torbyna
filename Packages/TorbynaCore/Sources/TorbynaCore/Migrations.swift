@@ -98,6 +98,34 @@ enum Migrations {
                 );
                 """)
         }
+        migrator.registerMigration("5-organizer") { db in
+            // In a collection NULL means any value. An empty language means code without a detected one.
+            try db.execute(sql: """
+                CREATE TABLE tags (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    name TEXT NOT NULL,
+                    color TEXT NOT NULL,
+                    createdAt TEXT NOT NULL
+                );
+                CREATE TABLE clipboard_item_tags (
+                    itemID TEXT NOT NULL REFERENCES clipboard_items(id) ON DELETE CASCADE,
+                    tagID TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+                    PRIMARY KEY (itemID, tagID)
+                );
+                CREATE INDEX clipboard_item_tags_tag ON clipboard_item_tags(tagID);
+                CREATE TABLE collections (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    name TEXT NOT NULL,
+                    kind TEXT,
+                    language TEXT,
+                    sourceBundleID TEXT,
+                    sourceName TEXT,
+                    tagID TEXT REFERENCES tags(id) ON DELETE CASCADE,
+                    createdAt TEXT NOT NULL
+                );
+                CREATE INDEX collections_tag ON collections(tagID);
+                """)
+        }
         return migrator
     }
 }

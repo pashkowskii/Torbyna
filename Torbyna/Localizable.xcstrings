@@ -207,6 +207,16 @@
         }
       }
     },
+    "A saved filter by type, app and tag. Matching items get into it by themselves." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Збережений фільтр за типом, програмою й тегом. Відповідні записи потрапляють у неї самі."
+          }
+        }
+      }
+    },
     "Add App…" : {
       "localizations" : {
         "uk" : {
@@ -237,12 +247,62 @@
         }
       }
     },
-    "Also delete pinned items" : {
+    "Also delete pinned and tagged items" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Видалити також закріплені"
+            "value" : "Видалити також закріплені й записи з тегами"
+          }
+        }
+      }
+    },
+    "An item must meet all the chosen conditions." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запис має відповідати всім вибраним умовам."
+          }
+        }
+      }
+    },
+    "Any app" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Будь-яка програма"
+          }
+        }
+      }
+    },
+    "Any tag" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Будь-який тег"
+          }
+        }
+      }
+    },
+    "Any type" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Будь-який тип"
+          }
+        }
+      }
+    },
+    "App" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Програма"
           }
         }
       }
@@ -263,6 +323,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Назад"
+          }
+        }
+      }
+    },
+    "Blue" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синій"
           }
         }
       }
@@ -343,6 +413,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Код без мови"
+          }
+        }
+      }
+    },
+    "Collection" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Колекція"
+          }
+        }
+      }
+    },
+    "Collections" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Колекції"
           }
         }
       }
@@ -507,6 +597,36 @@
         }
       }
     },
+    "Delete the collection?" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити колекцію?"
+          }
+        }
+      }
+    },
+    "Delete the tag?" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити тег?"
+          }
+        }
+      }
+    },
+    "Delete…" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити…"
+          }
+        }
+      }
+    },
     "Detect Automatically" : {
       "localizations" : {
         "uk" : {
@@ -523,6 +643,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не записувати з програм"
+          }
+        }
+      }
+    },
+    "Edit Tags and Collections…" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Змінити теги й колекції…"
+          }
+        }
+      }
+    },
+    "Edit…" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Змінити…"
           }
         }
       }
@@ -627,6 +767,26 @@
         }
       }
     },
+    "Gray" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сірий"
+          }
+        }
+      }
+    },
+    "Green" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зелений"
+          }
+        }
+      }
+    },
     "History wasn’t saved" : {
       "localizations" : {
         "uk" : {
@@ -683,6 +843,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вміст запису"
+          }
+        }
+      }
+    },
+    "Its items stay in the history, but the history limits apply to them again. Collections with this tag are deleted." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записи лишаться в історії, але на них знову діятимуть ліміти. Колекції з цим тегом буде видалено."
+          }
+        }
+      }
+    },
+    "Its items stay in the history." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записи лишаться в історії."
           }
         }
       }
@@ -790,6 +970,56 @@
         }
       }
     },
+    "Name" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назва"
+          }
+        }
+      }
+    },
+    "New Collection" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нова колекція"
+          }
+        }
+      }
+    },
+    "New Collection…" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нова колекція…"
+          }
+        }
+      }
+    },
+    "New Tag" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новий тег"
+          }
+        }
+      }
+    },
+    "New Tag…" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новий тег…"
+          }
+        }
+      }
+    },
     "New copies don’t reach the history. Check access for Torbyna in System Settings, under Privacy & Security." : {
       "localizations" : {
         "uk" : {
@@ -880,6 +1110,16 @@
         }
       }
     },
+    "Orange" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Помаранчевий"
+          }
+        }
+      }
+    },
     "Paste automatically" : {
       "localizations" : {
         "uk" : {
@@ -930,12 +1170,12 @@
         }
       }
     },
-    "Pinned items have no limit." : {
+    "Pinned and tagged items have no limit." : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Закріплені не обмежуються."
+            "value" : "Закріплені записи й записи з тегами не мають ліміту."
           }
         }
       }
@@ -946,6 +1186,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перегляд"
+          }
+        }
+      }
+    },
+    "Purple" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фіолетовий"
           }
         }
       }
@@ -986,6 +1236,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Запис призупинено"
+          }
+        }
+      }
+    },
+    "Red" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Червоний"
           }
         }
       }
@@ -1092,6 +1352,16 @@
         }
       }
     },
+    "Save" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зберегти"
+          }
+        }
+      }
+    },
     "Save newly copied text on this Mac?" : {
       "localizations" : {
         "uk" : {
@@ -1158,6 +1428,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Системна"
+          }
+        }
+      }
+    },
+    "Tag" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тег"
+          }
+        }
+      }
+    },
+    "Tags" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Теги"
+          }
+        }
+      }
+    },
+    "Tags and Collections" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Теги й колекції"
+          }
+        }
+      }
+    },
+    "Tags and collections" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Теги й колекції"
+          }
+        }
+      }
+    },
+    "Teal" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бірюзовий"
           }
         }
       }
@@ -1232,6 +1552,16 @@
         }
       }
     },
+    "This name is already used." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Така назва вже є."
+          }
+        }
+      }
+    },
     "Today" : {
       "localizations" : {
         "uk" : {
@@ -1282,6 +1612,16 @@
         }
       }
     },
+    "Type" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тип"
+          }
+        }
+      }
+    },
     "Type or Language" : {
       "localizations" : {
         "uk" : {
@@ -1322,12 +1662,32 @@
         }
       }
     },
+    "Yellow" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жовтий"
+          }
+        }
+      }
+    },
     "Yesterday" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вчора"
+          }
+        }
+      }
+    },
+    "You put tags on items yourself. Tagged items have no limit, like pinned ones." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Теги ставляться вручну на потрібні записи. Такі записи не мають ліміту, як і закріплені."
           }
         }
       }

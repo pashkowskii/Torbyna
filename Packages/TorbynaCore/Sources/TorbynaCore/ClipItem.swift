@@ -28,6 +28,7 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
     public var pinnedAt: Date?
     /// The text found in an image. `nil` if there is none or it has not been read yet.
     public var imageText: String?
+    public var tags: [ClipTag]
 
     public init(
         id: UUID = UUID(),
@@ -38,7 +39,8 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
         sourceName: String? = nil,
         lastCopiedAt: Date,
         pinnedAt: Date? = nil,
-        imageText: String? = nil
+        imageText: String? = nil,
+        tags: [ClipTag] = []
     ) {
         self.id = id
         self.content = content
@@ -49,6 +51,7 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
         self.lastCopiedAt = lastCopiedAt
         self.pinnedAt = pinnedAt
         self.imageText = imageText
+        self.tags = tags
     }
 
     public var isPinned: Bool { pinnedAt != nil }
@@ -69,6 +72,7 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
     public let sourceName: String?
     public let lastCopiedAt: Date
     public let pinnedAt: Date?
+    public let tags: [ClipTag]
     /// The line of the image text that matches the query.
     public let match: String?
     /// The exact stored time of sorting. The next page starts after it.
@@ -76,13 +80,14 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
 
     public var isPinned: Bool { pinnedAt != nil }
 
-    init(id: UUID, snippet: String, type: ClipType, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?, match: String? = nil, sortKey: String? = nil) {
+    init(id: UUID, snippet: String, type: ClipType, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?, tags: [ClipTag] = [], match: String? = nil, sortKey: String? = nil) {
         self.id = id
         self.snippet = snippet
         self.type = type
         self.sourceName = sourceName
         self.lastCopiedAt = lastCopiedAt
         self.pinnedAt = pinnedAt
+        self.tags = tags
         self.match = match
         self.sortKey = sortKey
     }
@@ -90,7 +95,7 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
     public init(_ item: ClipItem) {
         self.init(
             id: item.id, snippet: Self.snippet(of: item.content), type: item.type,
-            sourceName: item.sourceName, lastCopiedAt: item.lastCopiedAt, pinnedAt: item.pinnedAt
+            sourceName: item.sourceName, lastCopiedAt: item.lastCopiedAt, pinnedAt: item.pinnedAt, tags: item.tags
         )
     }
 

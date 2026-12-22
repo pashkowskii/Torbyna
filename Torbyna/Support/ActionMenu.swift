@@ -11,17 +11,27 @@ final class ActionMenu: NSMenu {
         modifiers: NSEvent.ModifierFlags = [],
         isOn: Bool = false,
         isDestructive: Bool = false,
+        image: NSImage? = nil,
         action: @escaping @MainActor () -> Void
     ) -> ActionMenu {
         let item = ActionMenuItem(title: title, key: key, handler: action)
         item.keyEquivalentModifierMask = modifiers
         item.state = isOn ? .on : .off
+        item.image = image
         if isDestructive, let color = NSColor(named: "danger") {
             item.attributedTitle = NSAttributedString(
                 string: title,
                 attributes: [.foregroundColor: color, .font: NSFont.menuFont(ofSize: 0)]
             )
         }
+        addItem(item)
+        return self
+    }
+
+    @discardableResult
+    func add(_ title: String, submenu: ActionMenu) -> ActionMenu {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.submenu = submenu
         addItem(item)
         return self
     }

@@ -22,7 +22,7 @@ public struct ClipCapture: Sendable {
     }
 }
 
-/// Limits of regular items. `nil` means unlimited. Pinned items are never counted or removed.
+/// Limits of regular items. `nil` means unlimited. Pinned and tagged items are never counted or removed.
 public struct RetentionLimits: Equatable, Sendable {
     public var count: Int?
     public var days: Int?

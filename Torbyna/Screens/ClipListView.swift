@@ -98,13 +98,16 @@ private struct ClipRow: View {
                         Text(verbatim: " · \(source)").foregroundStyle(Theme.textSecondary).lineLimit(1)
                     }
                     Text(verbatim: " · \(time)").foregroundStyle(Theme.textSecondary).fixedSize()
+                    if !item.tags.isEmpty {
+                        Text(item.tags.line).foregroundStyle(Theme.textSecondary).lineLimit(1).padding(.leading, 8).layoutPriority(-1)
+                    }
                 }
                 .font(Theme.meta)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: [presentation.label(model.l10n), item.title(model.l10n), item.sourceName, time].compactMap(\.self).joined(separator: ", ")))
+        .accessibilityLabel(Text(verbatim: ([presentation.label(model.l10n), item.title(model.l10n), item.sourceName, time].compactMap(\.self) + item.tags.map(\.name)).joined(separator: ", ")))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { Task { await model.choose(item.id, model.primaryAction) } }
     }
@@ -118,6 +121,7 @@ private struct ClipRow: View {
             menu.add(model.l10n("Change Type or Language…")) { Task { await model.open(.changeType(id)) } }
         }
         return menu
+            .add(model.l10n("Tags"), submenu: model.tagMenu(for: id, current: item.tags))
             .add(item.isPinned ? model.l10n("Unpin") : model.l10n("Pin"), key: "p", modifiers: .command) {
                 Task { await model.togglePin(id) }
             }

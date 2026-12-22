@@ -5,6 +5,7 @@ import SwiftUI
 struct PreviewScreen: View {
     let model: PanelModel
     let item: ClipItem
+    @State private var tagAnchor = MenuAnchor()
 
     var body: some View {
         let presentation = ClipPresentation(item.type)
@@ -21,6 +22,7 @@ struct PreviewScreen: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: presentation.label(model.l10n)).font(.system(size: 14, weight: .semibold)).fixedSize()
                     Text(verbatim: metadata).font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                    if !item.tags.isEmpty { Text(item.tags.line).font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1) }
                 }
                 Spacer(minLength: 12)
                 if item.type.isChangeable {
@@ -47,6 +49,14 @@ struct PreviewScreen: View {
                     Text(item.isPinned ? "Unpin" : "Pin")
                 }
                 .buttonStyle(PanelButtonStyle(kind: .secondary))
+                Button { tagAnchor.open(model.tagMenu(for: item.id, current: item.tags)) } label: {
+                    HStack(spacing: 7) {
+                        Text("Tags")
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                    }
+                }
+                .buttonStyle(PanelButtonStyle(kind: .secondary))
+                .background(MenuAnchorView(anchor: tagAnchor))
                 Spacer()
                 Button("Delete") { Task { await model.delete(item.id) } }
                     .buttonStyle(.plain)

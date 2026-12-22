@@ -10,6 +10,7 @@ struct HistoryView: View {
             searchField
             FilterBar(model: model).padding(.vertical, 8)
             Theme.line.frame(height: 1)
+            OrganizerFilterRow(model: model)
             ForEach(model.banners, id: \.self) { banner in
                 BannerView(model: model, banner: banner).padding(.horizontal, 12).padding(.top, 8)
             }
@@ -47,10 +48,51 @@ struct HistoryView: View {
     }
 }
 
+/// The chosen tag or collection with its full name.
+private struct OrganizerFilterRow: View {
+    let model: PanelModel
+
+    var body: some View {
+        switch model.query.filter {
+        case .collection(let collection):
+            row(collection.name, details: collection.details(model.tags, model.l10n)) {
+                Image(systemName: "folder").font(.system(size: 12)).foregroundStyle(Theme.accent)
+            }
+        case .tag(let id):
+            if let tag = model.tags.first(where: { $0.id == id }) {
+                row(tag.name, details: "") { Circle().fill(tag.color.color).frame(width: 10, height: 10) }
+            }
+        default: EmptyView()
+        }
+    }
+
+    private func row(_ name: String, details: String, @ViewBuilder icon: () -> some View) -> some View {
+        HStack(spacing: 8) {
+            icon().frame(width: 16).accessibilityHidden(true)
+            Text(verbatim: name).font(.system(size: 13, weight: .semibold)).lineLimit(1).layoutPriority(1)
+            Text(verbatim: details).font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1)
+            Spacer(minLength: 8)
+            Button {
+                model.filterStop = .all
+                Task { await model.apply(.all) }
+            } label: {
+                Image(systemName: "xmark").font(.system(size: 10)).foregroundStyle(Theme.textSecondary).frame(width: 24, height: 24).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Reset Filter"))
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 12)
+        .frame(height: 32)
+        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+    }
+}
+
 private struct FilterBar: View {
     let model: PanelModel
     @State private var codeAnchor = MenuAnchor()
     @State private var moreAnchor = MenuAnchor()
+    @State private var organizerAnchor = MenuAnchor()
 
     var body: some View {
         HStack(spacing: 2) {
@@ -61,11 +103,18 @@ private struct FilterBar: View {
             chip("JSON", .json)
             chip("Links", .url)
             moreChip
+            organizerChip
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
         .onAppear {
-            model.onOpenFilterMenu = { stop in stop == .codeMenu ? openCodeMenu() : openMoreMenu() }
+            model.onOpenFilterMenu = { stop in
+                switch stop {
+                case .codeMenu: openCodeMenu()
+                case .organizer: openOrganizerMenu()
+                default: openMoreMenu()
+                }
+            }
         }
     }
 
@@ -126,6 +175,30 @@ private struct FilterBar: View {
         .accessibilityAddTraits(title != nil ? .isSelected : [])
     }
 
+    /// Only the icon: the name is in the row below, because it may be long.
+    private var organizerChip: some View {
+        let title: String? = switch model.query.filter {
+        case .collection(let collection): collection.name
+        case .tag(let id): model.tags.first { $0.id == id }?.name
+        default: nil
+        }
+        let isActive = title != nil
+        return Button(action: openOrganizerMenu) {
+            HStack(spacing: 5) {
+                Image(systemName: "tag").font(.system(size: 11.5, weight: isActive ? .semibold : .regular))
+                    .foregroundStyle(isActive ? Theme.background : Theme.text)
+                chevron(isActive)
+            }
+            .padding(.horizontal, 9)
+        }
+        .buttonStyle(.plain)
+        .background(MenuAnchorView(anchor: organizerAnchor))
+        .modifier(ChipBox(isActive: isActive, isFocused: isFocused(.organizer)))
+        .accessibilityLabel(Text("Tags and Collections"))
+        .accessibilityValue(Text(verbatim: title ?? ""))
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+
     private func chevron(_ isActive: Bool) -> some View {
         Image(systemName: "chevron.down")
             .font(.system(size: 9, weight: .semibold))
@@ -168,6 +241,26 @@ private struct FilterBar: View {
             menu.add(title, isOn: model.query.filter == .kind(kind)) { apply(.kind(kind), .more) }
         }
         moreAnchor.open(menu)
+    }
+
+    private func openOrganizerMenu() {
+        let menu = ActionMenu()
+        if !model.collections.isEmpty {
+            menu.addItem(.sectionHeader(title: model.l10n("Collections")))
+            for collection in model.collections {
+                menu.add(collection.name, isOn: model.query.filter == .collection(collection)) { apply(.collection(collection), .organizer) }
+            }
+        }
+        if !model.tags.isEmpty {
+            menu.addItem(.sectionHeader(title: model.l10n("Tags")))
+            for tag in model.tags {
+                menu.add(tag.name, isOn: model.query.filter == .tag(tag.id), image: tag.color.menuImage) { apply(.tag(tag.id), .organizer) }
+            }
+        }
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        menu.add(model.l10n("New Collection…")) { Task { await model.open(.collectionEditor(ClipCollection(name: ""))) } }
+        menu.add(model.l10n("Edit Tags and Collections…")) { Task { await model.open(.organizer) } }
+        organizerAnchor.open(menu)
     }
 
     private struct ChipText: ViewModifier {

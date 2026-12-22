@@ -33,11 +33,14 @@ struct SettingsScreen: View {
                     row("Find text in images", "The text is recognized on this Mac.") {
                         toggle("Find text in images", isOn: Binding(get: { model.settings.findsTextInImages }, set: { model.setFindsTextInImages($0) }))
                     }
-                    row("Keep regular items", "Pinned items have no limit.") {
+                    row("Keep regular items", "Pinned and tagged items have no limit.") {
                         ChoiceButton(label: "Number of items", options: PanelSettings.countLimits, title: countTitle, selection: $model.settings.limits.count)
                         ChoiceButton(label: "Storage period", options: PanelSettings.dayLimits, title: dayTitle, selection: $model.settings.limits.days)
                     }
                     exclusions
+                    row("Tags and collections") {
+                        Button("Edit…") { Task { await model.open(.organizer) } }.buttonStyle(PanelButtonStyle(kind: .secondary, height: 28))
+                    }
                     row("Language and appearance") {
                         ChoiceButton(label: "Language", options: AppLanguage.allCases, title: model.l10n.name, selection: $model.settings.language)
                         ChoiceButton(label: "Appearance", options: AppTheme.allCases, title: themeTitle, selection: $model.settings.theme)
@@ -144,60 +147,17 @@ struct SettingsScreen: View {
     }
 }
 
-/// A button that shows the selected value and opens a menu of options.
-private struct ChoiceButton<Value: Hashable>: View {
-    let label: LocalizedStringKey
-    let options: [Value]
-    let title: (Value) -> String
-    @Binding var selection: Value
-    @State private var anchor = MenuAnchor()
-
-    var body: some View {
-        Button {
-            let menu = ActionMenu()
-            for option in options { menu.add(title(option), isOn: option == selection) { selection = option } }
-            anchor.open(menu)
-        } label: {
-            HStack(spacing: 8) {
-                Text(verbatim: title(selection)).font(.system(size: 13))
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
-            }
-            .padding(.leading, 11)
-            .padding(.trailing, 9)
-            .frame(height: 28)
-            .fieldBox(radius: 8)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .background(MenuAnchorView(anchor: anchor))
-        .accessibilityLabel(Text(label))
-        .accessibilityValue(Text(verbatim: title(selection)))
-    }
-}
-
 private struct ClearConfirmation: View {
     let model: PanelModel
-    @State private var includesPinned = false
+    @State private var includesKept = false
 
     var body: some View {
-        ZStack {
-            Color.black.opacity(0.25).ignoresSafeArea().onTapGesture { model.isConfirmingClear = false }
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Delete regular items?").font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                Text("The system clipboard won’t change.").foregroundStyle(Theme.textSecondary)
-                Toggle("Also delete pinned items", isOn: $includesPinned).toggleStyle(.checkbox)
-                HStack(spacing: 8) {
-                    Spacer()
-                    Button("Cancel") { model.isConfirmingClear = false }.buttonStyle(PanelButtonStyle(kind: .secondary, height: 30))
-                    Button("Delete") { Task { await model.clearHistory(includingPinned: includesPinned) } }
-                        .buttonStyle(PanelButtonStyle(kind: .destructive, height: 30))
-                }
-                .padding(.top, 4)
-            }
-            .padding(18)
-            .frame(width: 340)
-            .background(Theme.background, in: .rect(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line) }
+        ConfirmationBox(title: "Delete regular items?", details: "The system clipboard won’t change.") {
+            Toggle("Also delete pinned and tagged items", isOn: $includesKept).toggleStyle(.checkbox)
+        } onCancel: {
+            model.isConfirmingClear = false
+        } onDelete: {
+            Task { await model.clearHistory(includingKept: includesKept) }
         }
     }
 }

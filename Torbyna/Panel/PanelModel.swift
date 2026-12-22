@@ -5,7 +5,7 @@ import TorbynaCore
 
 /// Stops of the filter bar that ← and → move between.
 enum FilterStop: CaseIterable, Hashable {
-    case all, pinned, text, code, codeMenu, json, url, more
+    case all, pinned, text, code, codeMenu, json, url, more, organizer
 
     /// `nil` means the stop opens a menu.
     var filter: ClipFilter? {
@@ -16,7 +16,7 @@ enum FilterStop: CaseIterable, Hashable {
         case .code: .kind(.code)
         case .json: .kind(.json)
         case .url: .kind(.url)
-        case .codeMenu, .more: nil
+        case .codeMenu, .more, .organizer: nil
         }
     }
 }
@@ -30,6 +30,10 @@ final class PanelModel {
     private(set) var screens: [PanelScreen] = []
     /// The item open in the preview or the type picker.
     private(set) var openedItem: ClipItem?
+    private(set) var tags: [ClipTag] = []
+    private(set) var collections: [ClipCollection] = []
+    /// The apps offered as a condition of a collection.
+    private(set) var sources: [ClipSource] = []
     private(set) var recording: RecordingState
     private(set) var now = Date()
     private(set) var targetIsTerminal = false
@@ -50,6 +54,8 @@ final class PanelModel {
     var copyProblem: PanelBanner?
     var diskError = false
     var isConfirmingClear = false
+    /// The question before deleting a tag or a collection.
+    var isConfirmingRemoval = false
 
     /// Close the panel and return focus to the previous app.
     @ObservationIgnored var onClose: () -> Void = {}
@@ -57,7 +63,7 @@ final class PanelModel {
     @ObservationIgnored var onWrite: (ClipCapture.Payload) -> PasteboardWriter.Outcome = { _ in .written }
     /// The item is on the pasteboard.
     @ObservationIgnored var onChoose: (PrimaryAction) -> Void = { _ in }
-    /// Open the menu under the "Code" or "More" stop.
+    /// Open the menu under the "Code", "More" or tag stop.
     @ObservationIgnored var onOpenFilterMenu: (FilterStop) -> Void = { _ in }
 
     /// Choose an app to exclude. Returns its bundle identifier.
@@ -104,7 +110,7 @@ final class PanelModel {
     var keyPlace: PanelKeyMap.Place {
         switch screens.last {
         case .preview: return .preview
-        case .changeType, .settings: return .other
+        case .changeType, .settings, .organizer, .tagEditor, .collectionEditor: return .other
         case nil: break
         }
         switch content {
@@ -120,11 +126,13 @@ final class PanelModel {
         screens = []
         openedItem = nil
         isConfirmingClear = false
+        isConfirmingRemoval = false
         isAccessNoticeHidden = false
         focus = .search
         filterStop = .all
         self.targetIsTerminal = targetIsTerminal
         tick()
+        await loadOrganizer()
         await reload(.initial)
     }
 
@@ -137,6 +145,7 @@ final class PanelModel {
 
     func replaceRepository(_ repository: (any ClipRepository)?) async {
         self.repository = repository
+        await loadOrganizer()
         await reload(.initial)
     }
 
@@ -327,13 +336,65 @@ final class PanelModel {
         showList()
     }
 
-    func clearHistory(includingPinned: Bool) async {
+    func clearHistory(includingKept: Bool) async {
         isConfirmingClear = false
-        guard await change({ try await self.history().clear(includingPinned: includingPinned) }) else { return }
+        guard await change({ try await self.history().clear(includingKept: includingKept) }) else { return }
         query = ClipQuery()
         filterStop = .all
         await reload(.initial)
         showList()
+    }
+
+    // MARK: Tags and collections
+
+    private func loadOrganizer() async {
+        guard let repository else { return }
+        tags = (try? await repository.tags()) ?? tags
+        collections = (try? await repository.collections()) ?? collections
+        // The active filter follows the change or disappears together with its tag or collection.
+        switch query.filter {
+        case .tag(let id) where !tags.contains { $0.id == id }: resetFilter()
+        case .collection(let old):
+            if let new = collections.first(where: { $0.id == old.id }) { query.filter = .collection(new) } else { resetFilter() }
+        default: break
+        }
+    }
+
+    private func resetFilter() {
+        query.filter = .all
+        filterStop = .all
+    }
+
+    func setTag(_ tagID: UUID, _ isOn: Bool, for id: UUID) async {
+        let next = SelectionRules.afterRemoving(id, from: list.items)
+        guard await change({ try await self.history().setTag(tagID, isOn, itemID: id) }) else { return }
+        let wasSelected = selection == id
+        await reload(.keep)
+        // The item may no longer match the filter.
+        if wasSelected, selection != id, list.items.contains(where: { $0.id == next }) { selection = next }
+        await refreshOpenedItem()
+    }
+
+    /// Saves a new or a changed tag and puts it on the item if it was made for one.
+    func save(_ tag: ClipTag, for itemID: UUID?) async {
+        await organize {
+            try await self.history().saveTag(tag)
+            if let itemID { try await self.history().setTag(tag.id, true, itemID: itemID) }
+        }
+    }
+
+    func save(_ collection: ClipCollection) async { await organize { try await self.history().saveCollection(collection) } }
+    func deleteTag(_ id: UUID) async { await organize { try await self.history().deleteTag(id) } }
+    func deleteCollection(_ id: UUID) async { await organize { try await self.history().deleteCollection(id) } }
+
+    /// Changes tags or collections and closes the editor.
+    private func organize(_ body: () async throws -> Void) async {
+        isConfirmingRemoval = false
+        guard await change(body) else { return }
+        await loadOrganizer()
+        await reload(.keep)
+        await refreshOpenedItem()
+        back()
     }
 
     @discardableResult
@@ -341,7 +402,7 @@ final class PanelModel {
         do {
             try await body()
             return true
-        } catch ClipRepositoryError.itemNotFound {
+        } catch ClipRepositoryError.itemNotFound, ClipRepositoryError.invalidName {
             return false
         } catch {
             diskError = true
@@ -358,6 +419,8 @@ final class PanelModel {
             guard let item = try? await history().item(id) else { return }
             if case .changeType = screen, !item.type.isChangeable { return }
             openedItem = item
+        case .collectionEditor: sources = (try? await history().sources()) ?? []
+        case .organizer, .tagEditor: break
         case .settings:
             canPaste = isPasteAllowed()
             loginChangeFailed = false
@@ -368,6 +431,7 @@ final class PanelModel {
 
     func back() {
         copyProblem = nil
+        isConfirmingRemoval = false
         guard !screens.isEmpty else { return }
         screens.removeLast()
         if screens.isEmpty { showList() }
@@ -387,6 +451,10 @@ final class PanelModel {
     private func escape() async {
         if isConfirmingClear {
             isConfirmingClear = false
+            return
+        }
+        if isConfirmingRemoval {
+            isConfirmingRemoval = false
             return
         }
         switch EscapeAction.resolve(hasScreen: !screens.isEmpty, queryText: query.text) {

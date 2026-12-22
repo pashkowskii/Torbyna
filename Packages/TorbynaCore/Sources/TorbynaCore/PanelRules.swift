@@ -5,6 +5,11 @@ public enum PanelScreen: Hashable, Sendable {
     case preview(UUID)
     case changeType(UUID)
     case settings
+    /// The list of tags and collections.
+    case organizer
+    /// A new or an existing tag. A new one can be put on the item at once.
+    case tagEditor(ClipTag, item: UUID?)
+    case collectionEditor(ClipCollection)
 }
 
 public enum EscapeAction: Equatable, Sendable {

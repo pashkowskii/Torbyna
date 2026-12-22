@@ -51,7 +51,7 @@ All of them can be changed in System Settings.
 
 ## Remove the history
 
-To delete items but keep the app, use **Clear History…** in settings.
+To delete items but keep the app, use **Clear History…** in settings. Pinned and tagged items are kept unless you choose to delete them too.
 
 To delete the whole database together with the pinned items and images:
 

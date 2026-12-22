@@ -29,6 +29,8 @@ public enum ClipRepositoryError: Error, Equatable {
     case newerDatabase
     /// The history is encrypted and its key could not be read from the keychain.
     case keyUnavailable
+    /// The name of a tag or a collection is empty or already used.
+    case invalidName
 }
 
 /// The only way for the interface to reach the history. Database types and storage paths stay out of it.
@@ -52,5 +54,21 @@ public protocol ClipRepository: Sendable {
     /// `nil` removes the manual correction and detects the type again.
     func setManualType(_ type: ClipType?, id: UUID) async throws
     func delete(_ id: UUID) async throws
-    func clear(includingPinned: Bool) async throws
+    /// Pinned and tagged items are kept unless they are included. Tags and collections always stay.
+    func clear(includingKept: Bool) async throws
+
+    /// All tags by name.
+    func tags() async throws -> [ClipTag]
+    /// Creates the tag or changes the one with the same `id`.
+    func saveTag(_ tag: ClipTag) async throws
+    /// Takes the tag off all items and deletes the collections that depend on it.
+    func deleteTag(_ id: UUID) async throws
+    func setTag(_ tagID: UUID, _ isOn: Bool, itemID: UUID) async throws
+
+    /// All collections by name.
+    func collections() async throws -> [ClipCollection]
+    func saveCollection(_ collection: ClipCollection) async throws
+    func deleteCollection(_ id: UUID) async throws
+    /// The apps that the saved items come from, by name.
+    func sources() async throws -> [ClipSource]
 }

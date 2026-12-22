@@ -44,7 +44,7 @@ struct SearchAndPagesTests {
         #expect(try await found("goland", in: repository) == ["beta text"])
         try await repository.delete(id)
         #expect(try await found("alpha", in: repository).isEmpty)
-        try await repository.clear(includingPinned: true)
+        try await repository.clear(includingKept: true)
         #expect(try await found("text", in: repository).isEmpty)
     }
 

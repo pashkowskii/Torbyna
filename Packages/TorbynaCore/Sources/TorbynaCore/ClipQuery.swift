@@ -1,3 +1,6 @@
+import Foundation
+
+
 public enum ClipFilter: Hashable, Sendable {
     case all
     case pinned
@@ -5,6 +8,8 @@ public enum ClipFilter: Hashable, Sendable {
     case kind(ClipKind)
     /// `nil` means code whose language was not detected.
     case language(ClipLanguage?)
+    case tag(UUID)
+    case collection(ClipCollection)
 }
 
 /// A history query. The text is taken literally, there is no search syntax.

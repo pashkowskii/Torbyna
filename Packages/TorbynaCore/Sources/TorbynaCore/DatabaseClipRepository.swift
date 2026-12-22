@@ -35,14 +35,26 @@ public actor DatabaseClipRepository: ClipRepository {
     public func list(_ query: ClipQuery, after last: ClipSummary?, limit: Int) throws -> ClipList {
         var conditions: [String] = []
         var arguments: StatementArguments = []
+        func add(_ condition: String, _ values: StatementArguments) {
+            conditions.append(condition)
+            arguments += values
+        }
+        func add(_ type: ClipCollection.TypeRule) {
+            switch type {
+            case .kind(let kind): add("kind = ?", [kind.rawValue])
+            case .language(let language): add("kind = 'code' AND language IS ?", [language?.rawValue])
+            }
+        }
+        func add(tag: UUID) { add("id IN (SELECT itemID FROM clipboard_item_tags WHERE tagID = ?)", [tag.uuidString]) }
         switch query.filter {
         case .all, .pinned: break
-        case .kind(let kind):
-            conditions.append("kind = ?")
-            arguments += [kind.rawValue]
-        case .language(let language):
-            conditions.append("kind = 'code' AND language IS ?")
-            arguments += [language?.rawValue]
+        case .kind(let kind): add(.kind(kind))
+        case .language(let language): add(.language(language))
+        case .tag(let id): add(tag: id)
+        case .collection(let collection):
+            if let type = collection.type { add(type) }
+            if let source = collection.source { add("sourceBundleID = ?", [source.bundleID]) }
+            if let id = collection.tagID { add(tag: id) }
         }
         if !query.text.isEmpty {
             let text = Self.searchForm(query.text)
@@ -62,6 +74,7 @@ public actor DatabaseClipRepository: ClipRepository {
         let imageText = search.isEmpty ? "NULL" : "CASE kind WHEN 'image' THEN (\(Self.imageTextQuery) = clipboard_items.id) END"
 
         return try readSync { db in
+            let tags = try Self.tags(db)
             func page(_ group: String, _ key: String, after last: ClipSummary?, limit: Int) throws -> [ClipSummary] {
                 guard limit > 0 else { return [] }
                 var arguments = arguments
@@ -71,9 +84,9 @@ public actor DatabaseClipRepository: ClipRepository {
                     arguments += [last.sortKey, last.sortKey, last.id.uuidString]
                 }
                 return try Row.fetchAll(db, sql: """
-                    SELECT id, snippet, kind, language, sourceName, lastCopiedAt, pinnedAt, \(key) AS sortKey, \(imageText) AS imageText FROM clipboard_items
+                    SELECT id, snippet, kind, language, sourceName, lastCopiedAt, pinnedAt, \(key) AS sortKey, \(imageText) AS imageText, \(Self.tagIDs) AS tagIDs FROM clipboard_items
                     WHERE \(group)\(filter)\(start) ORDER BY \(key) DESC, id LIMIT ?
-                    """, arguments: arguments + [limit]).map { Self.summary($0, search: search) }
+                    """, arguments: arguments + [limit]).map { Self.summary($0, search: search, tags: tags) }
             }
             var items: [ClipSummary] = []
             if last?.isPinned != false {
@@ -92,7 +105,7 @@ public actor DatabaseClipRepository: ClipRepository {
 
     public func item(_ id: UUID) throws -> ClipItem {
         try readSync { db in
-            guard let row = try Row.fetchOne(db, sql: "SELECT * FROM clipboard_items WHERE id = ?", arguments: [id.uuidString]) else {
+            guard let row = try Row.fetchOne(db, sql: "SELECT *, \(Self.tagIDs) AS tagIDs FROM clipboard_items WHERE id = ?", arguments: [id.uuidString]) else {
                 throw ClipRepositoryError.itemNotFound
             }
             let type = Self.type(row)
@@ -105,7 +118,8 @@ public actor DatabaseClipRepository: ClipRepository {
                 id: id, content: content, type: type, isManual: row["isManual"],
                 sourceBundleID: row["sourceBundleID"], sourceName: row["sourceName"],
                 lastCopiedAt: row["lastCopiedAt"], pinnedAt: row["pinnedAt"],
-                imageText: try String.fetchOne(db, sql: Self.imageTextQuery + " = ?", arguments: [id.uuidString]).flatMap { $0.isEmpty ? nil : $0 }
+                imageText: try String.fetchOne(db, sql: Self.imageTextQuery + " = ?", arguments: [id.uuidString]).flatMap { $0.isEmpty ? nil : $0 },
+                tags: Self.tags(of: row, among: try Self.tags(db))
             )
         }
     }
@@ -287,8 +301,8 @@ public actor DatabaseClipRepository: ClipRepository {
         storage.remove(removed)
     }
 
-    public func clear(includingPinned: Bool) throws {
-        let condition = includingPinned ? "TRUE" : "pinnedAt IS NULL"
+    public func clear(includingKept: Bool) throws {
+        let condition = includingKept ? "TRUE" : Self.isRegular
         storage.remove(try writeSync { try Self.deleteItems(where: condition, [], $0).hashes })
     }
 
@@ -303,16 +317,19 @@ public actor DatabaseClipRepository: ClipRepository {
         }
     }
 
+    /// Neither pinned nor tagged. Only such items are subject to the limits and the usual clearing.
+    private static let isRegular = "pinnedAt IS NULL AND id NOT IN (SELECT itemID FROM clipboard_item_tags)"
+
     private static func enforce(_ limits: RetentionLimits, at date: Date, _ db: Database) throws -> [String] {
         var hashes: [String] = []
         if let days = limits.days {
             let oldest = date.addingTimeInterval(-Double(days) * 86_400)
-            hashes += try deleteItems(where: "pinnedAt IS NULL AND lastCopiedAt < ?", [oldest], db).hashes
+            hashes += try deleteItems(where: "\(isRegular) AND lastCopiedAt < ?", [oldest], db).hashes
         }
         if let count = limits.count {
             hashes += try deleteItems(where: """
-                pinnedAt IS NULL AND rowID NOT IN (
-                    SELECT rowID FROM clipboard_items WHERE pinnedAt IS NULL ORDER BY lastCopiedAt DESC, rowID DESC LIMIT ?
+                \(isRegular) AND rowID NOT IN (
+                    SELECT rowID FROM clipboard_items WHERE \(isRegular) ORDER BY lastCopiedAt DESC, rowID DESC LIMIT ?
                 )
                 """, [count], db).hashes
         }
@@ -328,6 +345,103 @@ public actor DatabaseClipRepository: ClipRepository {
         let hashes = try String.fetchAll(db, sql: "SELECT hash FROM attachments WHERE \(unused)")
         try db.execute(sql: "DELETE FROM attachments WHERE \(unused)")
         return (count, hashes)
+    }
+
+    // MARK: Tags and collections
+
+    private static let tagIDs = "(SELECT group_concat(tagID) FROM clipboard_item_tags WHERE itemID = clipboard_items.id)"
+
+    private static func tags(of row: Row, among all: [ClipTag]) -> [ClipTag] {
+        guard let ids: String = row["tagIDs"] else { return [] }
+        let set = Set(ids.split(separator: ",").map(String.init))
+        return all.filter { set.contains($0.id.uuidString) }
+    }
+
+    private static func tags(_ db: Database) throws -> [ClipTag] {
+        try Row.fetchAll(db, sql: "SELECT id, name, color FROM tags").map {
+            ClipTag(id: UUID(uuidString: $0["id"])!, name: $0["name"], color: TagColor(rawValue: $0["color"]) ?? .gray)
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private static func collections(_ db: Database) throws -> [ClipCollection] {
+        try Row.fetchAll(db, sql: "SELECT * FROM collections").map { row in
+            let language: String? = row["language"]
+            let kind = (row["kind"] as String?).flatMap(ClipKind.init)
+            let bundleID: String? = row["sourceBundleID"]
+            return ClipCollection(
+                id: UUID(uuidString: row["id"])!, name: row["name"],
+                type: language.map { .language(ClipLanguage(rawValue: $0)) } ?? kind.map { .kind($0) },
+                source: bundleID.map { ClipSource(bundleID: $0, name: row["sourceName"] ?? $0) },
+                tagID: (row["tagID"] as String?).flatMap(UUID.init)
+            )
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private static func validName(_ name: String, among others: [String]) throws -> String {
+        let name = OrganizerName.clean(name)
+        guard !name.isEmpty, !OrganizerName.isTaken(name, among: others) else { throw ClipRepositoryError.invalidName }
+        return name
+    }
+
+    public func tags() throws -> [ClipTag] { try readSync(Self.tags) }
+
+    public func saveTag(_ tag: ClipTag) throws {
+        try writeSync { db in
+            let name = try Self.validName(tag.name, among: Self.tags(db).filter { $0.id != tag.id }.map(\.name))
+            // Not REPLACE: it would delete the old row together with its relations.
+            try db.execute(sql: """
+                INSERT INTO tags (id, name, color, createdAt) VALUES (?, ?, ?, ?)
+                ON CONFLICT (id) DO UPDATE SET name = excluded.name, color = excluded.color
+                """, arguments: [tag.id.uuidString, name, tag.color.rawValue, Date()])
+        }
+    }
+
+    public func deleteTag(_ id: UUID) throws {
+        try writeSync { try $0.execute(sql: "DELETE FROM tags WHERE id = ?", arguments: [id.uuidString]) }
+    }
+
+    /// Does nothing if the item or the tag has been deleted meanwhile.
+    public func setTag(_ tagID: UUID, _ isOn: Bool, itemID: UUID) throws {
+        try writeSync { db in
+            try db.execute(sql: isOn
+                ? "INSERT OR IGNORE INTO clipboard_item_tags (tagID, itemID) SELECT tags.id, clipboard_items.id FROM tags, clipboard_items WHERE tags.id = ? AND clipboard_items.id = ?"
+                : "DELETE FROM clipboard_item_tags WHERE tagID = ? AND itemID = ?", arguments: [tagID.uuidString, itemID.uuidString])
+        }
+    }
+
+    public func collections() throws -> [ClipCollection] { try readSync(Self.collections) }
+
+    public func saveCollection(_ collection: ClipCollection) throws {
+        let (kind, language): (ClipKind?, String?) = switch collection.type {
+        case nil: (nil, nil)
+        case .kind(let kind): (kind, nil)
+        case .language(let language): (.code, language?.rawValue ?? "")
+        }
+        try writeSync { db in
+            let name = try Self.validName(collection.name, among: Self.collections(db).filter { $0.id != collection.id }.map(\.name))
+            try db.execute(sql: """
+                INSERT INTO collections (id, name, kind, language, sourceBundleID, sourceName, tagID, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (id) DO UPDATE SET name = excluded.name, kind = excluded.kind, language = excluded.language,
+                    sourceBundleID = excluded.sourceBundleID, sourceName = excluded.sourceName, tagID = excluded.tagID
+                """, arguments: [
+                    collection.id.uuidString, name, kind?.rawValue, language,
+                    collection.source?.bundleID, collection.source?.name, collection.tagID?.uuidString, Date(),
+                ])
+        }
+    }
+
+    public func deleteCollection(_ id: UUID) throws {
+        try writeSync { try $0.execute(sql: "DELETE FROM collections WHERE id = ?", arguments: [id.uuidString]) }
+    }
+
+    /// An app may have changed its name, so the latest one is taken.
+    public func sources() throws -> [ClipSource] {
+        try readSync { db in
+            try Row.fetchAll(db, sql: """
+                SELECT sourceBundleID, sourceName, MAX(lastCopiedAt) FROM clipboard_items
+                WHERE sourceBundleID IS NOT NULL GROUP BY sourceBundleID
+                """).map { ClipSource(bundleID: $0["sourceBundleID"], name: $0["sourceName"] ?? $0["sourceBundleID"]) }
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     // MARK: Text in images
@@ -414,12 +528,12 @@ public actor DatabaseClipRepository: ClipRepository {
         return kind == .code ? .code((row["language"] as String?).flatMap(ClipLanguage.init)) : ClipType(kind)
     }
 
-    private static func summary(_ row: Row, search: String) -> ClipSummary {
+    private static func summary(_ row: Row, search: String, tags: [ClipTag]) -> ClipSummary {
         let lines = (row["imageText"] as String?)?.components(separatedBy: "\n") ?? []
         return ClipSummary(
             id: UUID(uuidString: row["id"])!, snippet: row["snippet"], type: type(row),
             sourceName: row["sourceName"], lastCopiedAt: row["lastCopiedAt"], pinnedAt: row["pinnedAt"],
-            match: lines.first { searchForm($0).contains(search) }, sortKey: row["sortKey"]
+            tags: self.tags(of: row, among: tags), match: lines.first { searchForm($0).contains(search) }, sortKey: row["sortKey"]
         )
     }
 

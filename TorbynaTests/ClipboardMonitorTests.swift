@@ -232,7 +232,7 @@ final class ClipboardMonitorTests {
         // After clearing and a restart the current pasteboard is not imported again.
         let pinned = try #require(app.model.list.items.last?.id)
         try await app.model.repository?.setPinned(true, id: pinned, at: Date())
-        await app.model.clearHistory(includingPinned: false)
+        await app.model.clearHistory(includingKept: false)
         app = await launch()
         #expect(await saved(app) == ["first"])
 

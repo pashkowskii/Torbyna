@@ -115,9 +115,9 @@ struct RetentionTests {
 
     @Test func clearKeepsPinnedUnlessAsked() async throws {
         let repository = try DatabaseClipRepository.temporary([makeItem("a", pinnedMinutesAgo: 1), makeItem("b")])
-        try await repository.clear(includingPinned: false)
+        try await repository.clear(includingKept: false)
         #expect(try await repository.snippets() == ["a"])
-        try await repository.clear(includingPinned: true)
+        try await repository.clear(includingKept: true)
         #expect(try await repository.list(ClipQuery()).historyIsEmpty)
     }
 }
@@ -138,7 +138,7 @@ struct AttachmentTests {
             #expect(files(in: storage).count == 2)
             try await repository.delete(id)
             #expect(files(in: storage).count == 1)
-            try await repository.clear(includingPinned: true)
+            try await repository.clear(includingKept: true)
             #expect(files(in: storage).isEmpty)
         }
     }
