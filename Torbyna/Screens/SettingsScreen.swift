@@ -30,6 +30,9 @@ struct SettingsScreen: View {
                     } else if model.loginState == .needsApproval {
                         notice("macOS is waiting for your approval.", action: LoginItem.openSystemSettings)
                     }
+                    row("Find text in images", "The text is recognized on this Mac.") {
+                        toggle("Find text in images", isOn: Binding(get: { model.settings.findsTextInImages }, set: { model.setFindsTextInImages($0) }))
+                    }
                     row("Keep regular items", "Pinned items have no limit.") {
                         ChoiceButton(label: "Number of items", options: PanelSettings.countLimits, title: countTitle, selection: $model.settings.limits.count)
                         ChoiceButton(label: "Storage period", options: PanelSettings.dayLimits, title: dayTitle, selection: $model.settings.limits.days)

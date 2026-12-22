@@ -10,6 +10,7 @@ final class AppController {
     private let recordingStore: RecordingStore
     private let folder: URL
     private let paster: PasteController
+    private let imageText: ImageTextService
     private var menuBar: MenuBarController?
 
     init(folder: URL = HistoryStore.defaultFolder, defaults: UserDefaults = .app, keys: any HistoryKeyStore = HistoryStore.defaultKeys, pasteboard: NSPasteboard) {
@@ -24,6 +25,8 @@ final class AppController {
         self.model = model
         let history = HistoryStore(folder: folder, keys: keys, limits: { model.settings.limits })
         self.history = history
+        let imageText = ImageTextService(isEnabled: { model.settings.findsTextInImages }, onChange: { await model.imageTextChanged() })
+        self.imageText = imageText
         monitor = ClipboardMonitor(
             pasteboard: pasteboard,
             isRecording: { model.recording == .on },
@@ -33,7 +36,12 @@ final class AppController {
             Task {
                 if await !history.save(capture) { model.diskError = true }
                 await model.historyChanged()
+                if let repository = history.repository { imageText.start(repository) }
             }
+        }
+        model.onImageTextSettingChange = {
+            guard let repository = history.repository else { return }
+            Task { await imageText.settingChanged(repository) }
         }
         let paster = PasteController(pasteboard: pasteboard)
         self.paster = paster
@@ -84,6 +92,7 @@ final class AppController {
         guard isOpen else { return await model.replaceRepository(nil) }
         if await !history.applyLimits() { model.diskError = true }
         await model.replaceRepository(history.repository)
+        if let repository = history.repository { imageText.start(repository) }
     }
 
     private func retry() async {

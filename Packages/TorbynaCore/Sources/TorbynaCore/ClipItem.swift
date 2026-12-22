@@ -26,6 +26,8 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
     public var sourceName: String?
     public var lastCopiedAt: Date
     public var pinnedAt: Date?
+    /// The text found in an image. `nil` if there is none or it has not been read yet.
+    public var imageText: String?
 
     public init(
         id: UUID = UUID(),
@@ -35,7 +37,8 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
         sourceBundleID: String? = nil,
         sourceName: String? = nil,
         lastCopiedAt: Date,
-        pinnedAt: Date? = nil
+        pinnedAt: Date? = nil,
+        imageText: String? = nil
     ) {
         self.id = id
         self.content = content
@@ -45,6 +48,7 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
         self.sourceName = sourceName
         self.lastCopiedAt = lastCopiedAt
         self.pinnedAt = pinnedAt
+        self.imageText = imageText
     }
 
     public var isPinned: Bool { pinnedAt != nil }
@@ -65,18 +69,21 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
     public let sourceName: String?
     public let lastCopiedAt: Date
     public let pinnedAt: Date?
+    /// The line of the image text that matches the query.
+    public let match: String?
     /// The exact stored time of sorting. The next page starts after it.
     let sortKey: String?
 
     public var isPinned: Bool { pinnedAt != nil }
 
-    init(id: UUID, snippet: String, type: ClipType, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?, sortKey: String? = nil) {
+    init(id: UUID, snippet: String, type: ClipType, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?, match: String? = nil, sortKey: String? = nil) {
         self.id = id
         self.snippet = snippet
         self.type = type
         self.sourceName = sourceName
         self.lastCopiedAt = lastCopiedAt
         self.pinnedAt = pinnedAt
+        self.match = match
         self.sortKey = sortKey
     }
 

@@ -57,6 +57,9 @@ public actor DatabaseClipRepository: ClipRepository {
             }
         }
         let filter = conditions.map { " AND \($0)" }.joined()
+        let search = Self.searchForm(query.text)
+        // Read only while searching: the text may be long.
+        let imageText = search.isEmpty ? "NULL" : "CASE kind WHEN 'image' THEN (\(Self.imageTextQuery) = clipboard_items.id) END"
 
         return try readSync { db in
             func page(_ group: String, _ key: String, after last: ClipSummary?, limit: Int) throws -> [ClipSummary] {
@@ -68,9 +71,9 @@ public actor DatabaseClipRepository: ClipRepository {
                     arguments += [last.sortKey, last.sortKey, last.id.uuidString]
                 }
                 return try Row.fetchAll(db, sql: """
-                    SELECT id, snippet, kind, language, sourceName, lastCopiedAt, pinnedAt, \(key) AS sortKey FROM clipboard_items
+                    SELECT id, snippet, kind, language, sourceName, lastCopiedAt, pinnedAt, \(key) AS sortKey, \(imageText) AS imageText FROM clipboard_items
                     WHERE \(group)\(filter)\(start) ORDER BY \(key) DESC, id LIMIT ?
-                    """, arguments: arguments + [limit]).map(Self.summary)
+                    """, arguments: arguments + [limit]).map { Self.summary($0, search: search) }
             }
             var items: [ClipSummary] = []
             if last?.isPinned != false {
@@ -101,7 +104,8 @@ public actor DatabaseClipRepository: ClipRepository {
             return ClipItem(
                 id: id, content: content, type: type, isManual: row["isManual"],
                 sourceBundleID: row["sourceBundleID"], sourceName: row["sourceName"],
-                lastCopiedAt: row["lastCopiedAt"], pinnedAt: row["pinnedAt"]
+                lastCopiedAt: row["lastCopiedAt"], pinnedAt: row["pinnedAt"],
+                imageText: try String.fetchOne(db, sql: Self.imageTextQuery + " = ?", arguments: [id.uuidString]).flatMap { $0.isEmpty ? nil : $0 }
             )
         }
     }
@@ -179,7 +183,13 @@ public actor DatabaseClipRepository: ClipRepository {
     private static func save(_ prepared: Prepared, _ capture: ClipCapture, _ db: Database) throws -> UUID {
         if let id = try duplicate(of: prepared, db) {
             // The type, pin and statistics stay, including a manual correction.
-            let search = searchText(prepared.content, source: capture.sourceName)
+            var imageText: String?
+            if case .image = prepared.content {
+                // The copy may have brought back a lost original, so a failed analysis gets another try.
+                try db.execute(sql: "DELETE FROM content_analysis WHERE text IS NULL AND attachmentID IN (SELECT id FROM attachments WHERE hash = ?)", arguments: [prepared.hash])
+                imageText = try String.fetchOne(db, sql: imageTextQuery + " = ?", arguments: [id.uuidString])
+            }
+            let search = searchText(prepared.content, imageText: imageText, source: capture.sourceName)
             try db.execute(sql: """
                 UPDATE clipboard_items SET lastCopiedAt = ?, updatedAt = ?, sourceBundleID = ?, sourceName = ?, searchText = ?
                 WHERE id = ?
@@ -320,6 +330,57 @@ public actor DatabaseClipRepository: ClipRepository {
         return (count, hashes)
     }
 
+    // MARK: Text in images
+
+    /// The newest image that has not been read by the current version of the recognizer.
+    public func nextUnreadImage() throws -> UnreadImage? {
+        while true {
+            let row = try readSync { db in
+                try Row.fetchOne(db, sql: """
+                    SELECT attachments.id, hash FROM attachments
+                    JOIN item_attachments ON attachmentID = attachments.id
+                    JOIN clipboard_items ON clipboard_items.id = itemID
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM content_analysis AS done
+                        WHERE done.attachmentID = attachments.id AND done.kind = 'text' AND done.version >= ?
+                    )
+                    ORDER BY lastCopiedAt DESC LIMIT 1
+                    """, arguments: [TextRecognizer.version])
+            }
+            guard let row else { return nil }
+            if let data = try? storage.read(row["hash"]) { return UnreadImage(attachmentID: row["id"], data: data) }
+            // A lost original must not hold up the others.
+            try saveImageText(nil, for: UnreadImage(attachmentID: row["id"], data: Data()))
+        }
+    }
+
+    /// `nil` means that the image could not be read. A result for an already deleted image is dropped.
+    public func saveImageText(_ text: String?, for image: UnreadImage) throws {
+        try writeSync { db in
+            guard try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM attachments WHERE id = ?)", arguments: [image.attachmentID])! else { return }
+            try db.execute(
+                sql: "INSERT OR REPLACE INTO content_analysis (attachmentID, kind, version, text) VALUES (?, 'text', ?, ?)",
+                arguments: [image.attachmentID, TextRecognizer.version, text]
+            )
+            try Self.updateImageSearch("id IN (SELECT itemID FROM item_attachments WHERE attachmentID = ?)", [image.attachmentID], text, db)
+        }
+    }
+
+    /// Forgets all recognized text, so it can no longer be found. The images stay.
+    public func removeImageTexts() throws {
+        try writeSync { db in
+            try db.execute(sql: "DELETE FROM content_analysis WHERE kind = 'text'")
+            try Self.updateImageSearch("kind = 'image'", [], nil, db)
+        }
+    }
+
+    private static func updateImageSearch(_ condition: String, _ arguments: StatementArguments, _ text: String?, _ db: Database) throws {
+        for row in try Row.fetchAll(db, sql: "SELECT rowID, sourceName FROM clipboard_items WHERE \(condition)", arguments: arguments) {
+            let search = searchForm([text, row["sourceName"]].compactMap(\.self).joined(separator: "\n"))
+            try db.execute(sql: "UPDATE clipboard_items SET searchText = ? WHERE rowID = ?", arguments: [search, row["rowID"] as Int64])
+        }
+    }
+
     // MARK: Helpers
 
     /// Synchronous access keeps every operation of the actor whole: nothing else runs in between.
@@ -334,10 +395,15 @@ public actor DatabaseClipRepository: ClipRepository {
     /// One composed form, because file names often keep a letter and its accent as two characters.
     private static func searchForm(_ text: String) -> String { text.lowercased().precomposedStringWithCanonicalMapping }
 
-    private static func searchText(_ content: ClipContent, source: String?) -> String {
+    /// The rest of the query is the item to look for.
+    private static let imageTextQuery = """
+        SELECT text FROM content_analysis JOIN item_attachments USING (attachmentID) WHERE content_analysis.kind = 'text' AND itemID
+        """
+
+    private static func searchText(_ content: ClipContent, imageText: String? = nil, source: String?) -> String {
         let text: String? = switch content {
         case .text(let text): text
-        case .image: nil
+        case .image: imageText
         case .files(let urls): urls.map(\.lastPathComponent).joined(separator: "\n")
         }
         return searchForm([text, source].compactMap(\.self).joined(separator: "\n"))
@@ -348,11 +414,12 @@ public actor DatabaseClipRepository: ClipRepository {
         return kind == .code ? .code((row["language"] as String?).flatMap(ClipLanguage.init)) : ClipType(kind)
     }
 
-    private static func summary(_ row: Row) -> ClipSummary {
-        ClipSummary(
+    private static func summary(_ row: Row, search: String) -> ClipSummary {
+        let lines = (row["imageText"] as String?)?.components(separatedBy: "\n") ?? []
+        return ClipSummary(
             id: UUID(uuidString: row["id"])!, snippet: row["snippet"], type: type(row),
             sourceName: row["sourceName"], lastCopiedAt: row["lastCopiedAt"], pinnedAt: row["pinnedAt"],
-            sortKey: row["sortKey"]
+            match: lines.first { searchForm($0).contains(search) }, sortKey: row["sortKey"]
         )
     }
 

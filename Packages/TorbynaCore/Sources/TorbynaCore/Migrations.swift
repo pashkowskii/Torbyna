@@ -86,6 +86,18 @@ enum Migrations {
                 """)
             try rebuildSearchIndex(db)
         }
+        migrator.registerMigration("4-analysis") { db in
+            // Derived data: it can be made again from the originals. `text` is NULL if the analysis failed.
+            try db.execute(sql: """
+                CREATE TABLE content_analysis (
+                    attachmentID TEXT NOT NULL REFERENCES attachments(id) ON DELETE CASCADE,
+                    kind TEXT NOT NULL,
+                    version INTEGER NOT NULL,
+                    text TEXT,
+                    PRIMARY KEY (attachmentID, kind)
+                );
+                """)
+        }
         return migrator
     }
 }

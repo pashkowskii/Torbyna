@@ -407,6 +407,16 @@
         }
       }
     },
+    "Copy Text" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копіювати текст"
+          }
+        }
+      }
+    },
     "Copy text with ⌘C. It will appear here." : {
       "localizations" : {
         "uk" : {
@@ -573,6 +583,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Файли"
+          }
+        }
+      }
+    },
+    "Find text in images" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шукати текст на зображеннях"
           }
         }
       }
@@ -1152,6 +1172,16 @@
         }
       }
     },
+    "Text in the image" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текст на зображенні"
+          }
+        }
+      }
+    },
     "The database is unchanged." : {
       "localizations" : {
         "uk" : {
@@ -1188,6 +1218,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Системний буфер не зміниться."
+          }
+        }
+      }
+    },
+    "The text is recognized on this Mac." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текст розпізнається на цьому Mac."
           }
         }
       }

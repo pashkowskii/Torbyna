@@ -67,6 +67,8 @@ final class PanelModel {
     @ObservationIgnored var onRequestPastePermission: () -> Void = {}
     /// Launch at login in macOS. `nil` if this build does not offer it.
     @ObservationIgnored var loginItem: (state: () -> LoginItemState, set: (Bool) throws -> Void)?
+    /// Start reading the text of images or forget it.
+    @ObservationIgnored var onImageTextSettingChange: () -> Void = {}
     /// Open the database again or write the copies that were not saved.
     @ObservationIgnored var onRetry: () async -> Void = {}
     /// Save the recording state and skip what is already on the pasteboard.
@@ -140,6 +142,12 @@ final class PanelModel {
 
     /// A copy was saved in the background. The selection stays where it was.
     func historyChanged() async { await reload(.keep) }
+
+    /// The text of an image was read. It matters only for a search and for an open preview.
+    func imageTextChanged() async {
+        if !query.text.isEmpty { await reload(.keep) }
+        if openedItem?.type.kind == .image { await refreshOpenedItem() }
+    }
 
     func retry() async {
         diskError = false
@@ -270,10 +278,20 @@ final class PanelModel {
 
     /// The panel closes only after the content is really on the pasteboard.
     func choose(_ id: UUID, _ action: PrimaryAction) async {
+        await write(id, action) { try await self.history().payload(id) }
+    }
+
+    /// Copies the text found in the image instead of the image.
+    func copyImageText(_ item: ClipItem) async {
+        guard let text = item.imageText else { return }
+        await write(item.id, .copy) { .text(text) }
+    }
+
+    private func write(_ id: UUID, _ action: PrimaryAction, _ payload: () async throws -> ClipCapture.Payload) async {
         selection = id
         copyProblem = nil
         do {
-            switch onWrite(try await history().payload(id)) {
+            switch onWrite(try await payload()) {
             case .written: break
             case .fileUnavailable: return copyProblem = .fileUnavailable
             case .failed: return copyProblem = .copyFailed
@@ -395,6 +413,11 @@ final class PanelModel {
         settings.autoPaste = isOn
         canPaste = isPasteAllowed()
         if isOn, !canPaste { onRequestPastePermission() }
+    }
+
+    func setFindsTextInImages(_ isOn: Bool) {
+        settings.findsTextInImages = isOn
+        onImageTextSettingChange()
     }
 
     func setLaunchAtLogin(_ isOn: Bool) {

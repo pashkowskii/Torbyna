@@ -45,6 +45,7 @@ All of them can be changed in System Settings.
 
 - **The history is encrypted on disk.** The key is in the login keychain under the name "Torbyna history key". If this item is deleted, the history cannot be recovered.
 - Anyone who uses your unlocked Mac can still open the panel. A copied password is saved like any other text. To avoid that, pause recording or add the password manager under **Don’t record from apps**.
+- Text in images is recognized on this Mac, so a password on a screenshot can be found by search. **Find text in images** in settings turns this off and deletes the recognized text.
 - A copied file is only a reference. The app never changes or deletes the file itself.
 - Time Machine backups may contain the history.
 

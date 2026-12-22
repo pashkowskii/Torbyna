@@ -37,6 +37,7 @@ struct PreviewScreen: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .fieldBox(radius: 9)
                 .clipShape(.rect(cornerRadius: 9))
+            if let text = item.imageText { imageText(text) }
             HStack(spacing: 8) {
                 Button { Task { await model.choose(item.id, model.primaryAction) } } label: {
                     Text(model.primaryAction == .paste ? "Paste ↵" : "Copy ↵")
@@ -56,6 +57,24 @@ struct PreviewScreen: View {
         }
         .padding(.horizontal, 17)
         .padding(.bottom, 5)
+    }
+
+    private func imageText(_ text: String) -> some View {
+        VStack(spacing: 6) {
+            HStack {
+                Text("Text in the image").font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Copy Text") { Task { await model.copyImageText(item) } }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.accent)
+            }
+            ExactTextView(text: text, isMonospaced: false, label: model.l10n("Text in the image"))
+                .frame(height: 104)
+                .fieldBox(radius: 9)
+                .clipShape(.rect(cornerRadius: 9))
+        }
+        .padding(.top, 12)
     }
 
     @ViewBuilder private func content(_ presentation: ClipPresentation) -> some View {

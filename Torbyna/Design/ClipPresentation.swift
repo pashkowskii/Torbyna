@@ -137,7 +137,7 @@ struct ItemIcon: View {
 }
 
 extension ClipSummary {
-    func title(_ l10n: L10n) -> String { snippet.isEmpty ? l10n("Only spaces or line breaks") : snippet }
+    func title(_ l10n: L10n) -> String { match ?? (snippet.isEmpty ? l10n("Only spaces or line breaks") : snippet) }
 }
 
 extension Color {
