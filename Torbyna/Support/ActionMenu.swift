@@ -1,0 +1,104 @@
+import AppKit
+import SwiftUI
+
+/// A menu that opens the same way from the mouse, a button or the keyboard.
+@MainActor
+final class ActionMenu: NSMenu {
+    @discardableResult
+    func add(
+        _ title: String,
+        key: String = "",
+        modifiers: NSEvent.ModifierFlags = [],
+        isOn: Bool = false,
+        isDestructive: Bool = false,
+        action: @escaping @MainActor () -> Void
+    ) -> ActionMenu {
+        let item = ActionMenuItem(title: title, key: key, handler: action)
+        item.keyEquivalentModifierMask = modifiers
+        item.state = isOn ? .on : .off
+        if isDestructive, let color = NSColor(named: "danger") {
+            item.attributedTitle = NSAttributedString(
+                string: title,
+                attributes: [.foregroundColor: color, .font: NSFont.menuFont(ofSize: 0)]
+            )
+        }
+        addItem(item)
+        return self
+    }
+
+    /// Returns after the menu closes.
+    func open(under view: NSView) {
+        let y = view.isFlipped ? view.bounds.maxY + 4 : view.bounds.minY - 4
+        popUp(positioning: nil, at: NSPoint(x: view.bounds.minX, y: y), in: view)
+    }
+}
+
+@MainActor
+private final class ActionMenuItem: NSMenuItem {
+    private let handler: @MainActor () -> Void
+
+    init(title: String, key: String, handler: @escaping @MainActor () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(run), keyEquivalent: key)
+        target = self
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    @objc private func run() { handler() }
+}
+
+/// A place in SwiftUI that a menu opens under.
+@MainActor
+final class MenuAnchor {
+    fileprivate(set) weak var view: NSView?
+
+    func open(_ menu: ActionMenu) {
+        guard let view else { return }
+        menu.open(under: view)
+    }
+}
+
+struct MenuAnchorView: NSViewRepresentable {
+    let anchor: MenuAnchor
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        anchor.view = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
+}
+
+/// Catches only right clicks and Control-clicks. All other events reach the row below.
+struct RightClickCatcher: NSViewRepresentable {
+    let menu: @MainActor () -> ActionMenu
+
+    func makeNSView(context: Context) -> CatcherView {
+        let view = CatcherView()
+        view.makeMenu = menu
+        return view
+    }
+
+    func updateNSView(_ view: CatcherView, context: Context) { view.makeMenu = menu }
+
+    final class CatcherView: NSView {
+        var makeMenu: (@MainActor () -> ActionMenu)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = NSApp.currentEvent else { return nil }
+            let isRightClick = event.type == .rightMouseDown
+                || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
+            return isRightClick ? super.hitTest(point) : nil
+        }
+
+        override func rightMouseDown(with event: NSEvent) { open(event) }
+        override func mouseDown(with event: NSEvent) { open(event) }
+
+        private func open(_ event: NSEvent) {
+            makeMenu?().popUp(positioning: nil, at: convert(event.locationInWindow, from: nil), in: self)
+        }
+    }
+}

@@ -1,0 +1,101 @@
+import AppKit
+import TorbynaCore
+import SwiftUI
+
+struct PreviewScreen: View {
+    let model: PanelModel
+    let item: ClipItem
+
+    var body: some View {
+        let presentation = ClipPresentation(item.type)
+        VStack(spacing: 0) {
+            ScreenHeader(title: "Preview") { model.back() }
+            details(presentation)
+        }
+    }
+
+    private func details(_ presentation: ClipPresentation) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                ClipIcon(type: item.type, content: item.content)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: presentation.label(model.l10n)).font(.system(size: 14, weight: .semibold)).fixedSize()
+                    Text(verbatim: metadata).font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                }
+                Spacer(minLength: 12)
+                Button("Change Type or Language…") { Task { await model.open(.changeType(item.id)) } }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.accent)
+                    .fixedSize()
+            }
+            .padding(.vertical, 14)
+            ExactTextView(text: item.content, isMonospaced: presentation.isMonospaced, label: model.l10n("Item content"))
+                .fieldBox(radius: 9)
+                .clipShape(.rect(cornerRadius: 9))
+            HStack(spacing: 8) {
+                Button { model.choose(item.id, model.primaryAction) } label: {
+                    Text(model.primaryAction == .paste ? "Paste ↵" : "Copy ↵")
+                }
+                .buttonStyle(PanelButtonStyle(kind: .primary))
+                Button { Task { await model.togglePin(item.id) } } label: {
+                    Text(item.isPinned ? "Unpin" : "Pin")
+                }
+                .buttonStyle(PanelButtonStyle(kind: .secondary))
+                Spacer()
+                Button("Delete") { Task { await model.delete(item.id) } }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.danger)
+                    .padding(.trailing, 14)
+            }
+            .padding(.vertical, 12)
+        }
+        .padding(.horizontal, 17)
+        .padding(.bottom, 5)
+    }
+
+    private var metadata: String {
+        let time = model.l10n.time(.make(for: ClipSummary(item), now: model.now, calendar: model.calendar))
+        return [item.sourceName, time, model.l10n.byteCount(item.content.utf8.count)].compactMap(\.self).joined(separator: " · ")
+    }
+}
+
+/// The exact text with all whitespace. Code does not wrap, it scrolls sideways.
+private struct ExactTextView: NSViewRepresentable {
+    let text: String
+    let isMonospaced: Bool
+    let label: String
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSTextView.scrollableTextView()
+        scroll.drawsBackground = false
+        scroll.autohidesScrollers = true
+        guard let view = scroll.documentView as? NSTextView else { return scroll }
+        view.isEditable = false
+        view.isRichText = false
+        view.drawsBackground = false
+        view.textContainerInset = NSSize(width: 9, height: 12)
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let view = scroll.documentView as? NSTextView else { return }
+        view.setAccessibilityLabel(label)
+        let font = isMonospaced ? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular) : .systemFont(ofSize: 14)
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = 3
+        style.tabStops = []
+        style.defaultTabInterval = 4 * ("0" as NSString).size(withAttributes: [.font: font]).width
+
+        view.isHorizontallyResizable = isMonospaced
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        view.textContainer?.widthTracksTextView = !isMonospaced
+        if isMonospaced {
+            view.textContainer?.size = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        }
+        scroll.hasHorizontalScroller = isMonospaced
+        view.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: [
+            .font: font, .paragraphStyle: style, .foregroundColor: NSColor(named: "text") ?? .labelColor,
+        ]))
+    }
+}

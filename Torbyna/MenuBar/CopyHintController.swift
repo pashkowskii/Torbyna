@@ -1,0 +1,87 @@
+import AppKit
+import SwiftUI
+
+/// A hint under the icon for 2 seconds. It takes no focus and catches no clicks.
+@MainActor
+final class CopyHintController {
+    private final class HintPanel: NSPanel {
+        override var canBecomeKey: Bool { false }
+        override var canBecomeMain: Bool { false }
+    }
+
+    private var panel: NSPanel?
+    private var hideTask: Task<Void, Never>?
+
+    func show(under button: NSStatusBarButton, l10n: L10n, appearance: NSAppearance?) {
+        guard let window = button.window, let screen = window.screen else { return }
+        hide()
+        let content = NSHostingView(rootView: HintView().environment(\.locale, l10n.locale))
+        let size = content.fittingSize
+        let icon = window.convertToScreen(button.convert(button.bounds, to: nil))
+        let bounds = screen.visibleFrame.insetBy(dx: 8, dy: 0)
+        let x = min(max(icon.midX - size.width / 2, bounds.minX), bounds.maxX - size.width)
+
+        let panel = HintPanel(
+            contentRect: NSRect(x: x, y: icon.minY - 10 - size.height, width: size.width, height: size.height),
+            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
+        )
+        panel.contentView = content
+        panel.appearance = appearance
+        panel.level = .statusBar
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.ignoresMouseEvents = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        self.panel = panel
+
+        let animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        panel.alphaValue = animates ? 0 : 1
+        panel.orderFrontRegardless()
+        if animates { fade(panel, to: 1) }
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+            .announcement: l10n("Copied. Press ⌘V where you need it"),
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
+
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            if animates {
+                self?.fade(panel, to: 0)
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
+            }
+            self?.hide()
+        }
+    }
+
+    func hide() {
+        hideTask?.cancel()
+        panel?.close()
+        panel = nil
+    }
+
+    private func fade(_ panel: NSPanel, to alpha: CGFloat) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            panel.animator().alphaValue = alpha
+        }
+    }
+}
+
+private struct HintView: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
+            Text("Copied. Press ⌘V where you need it").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 36)
+        .background(Theme.background, in: .rect(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line) }
+        .fixedSize()
+    }
+}

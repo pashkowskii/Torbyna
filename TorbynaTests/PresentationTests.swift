@@ -1,0 +1,107 @@
+import AppKit
+import Foundation
+import TorbynaCore
+import Testing
+@testable import Torbyna
+
+/// Ukrainian strings here are expected interface texts, not comments.
+@MainActor
+struct LocalizationTests {
+    private let english = L10n(locale: Locale(identifier: "en_US"))
+    private let ukrainian = L10n(locale: Locale(identifier: "uk_UA"))
+    private let now = Date(timeIntervalSince1970: 0)
+
+    @Test(arguments: [
+        (0, "0 записів"), (1, "1 запис"), (2, "2 записи"), (4, "4 записи"), (5, "5 записів"), (11, "11 записів"),
+        (12, "12 записів"), (14, "14 записів"), (21, "21 запис"), (22, "22 записи"), (25, "25 записів"), (111, "111 записів"),
+    ])
+    func ukrainianItemCount(_ count: Int, _ expected: String) {
+        #expect(ukrainian.itemCount(count) == expected)
+    }
+
+    @Test(arguments: [(0, "0 items"), (1, "1 item"), (2, "2 items"), (21, "21 items")])
+    func englishItemCount(_ count: Int, _ expected: String) {
+        #expect(english.itemCount(count) == expected)
+    }
+
+    @Test(arguments: [(1, "1 day ago", "1 день тому"), (3, "3 days ago", "3 дні тому"), (5, "5 days ago", "5 днів тому"), (21, "21 days ago", "21 день тому")])
+    func daysAgo(_ count: Int, _ inEnglish: String, _ inUkrainian: String) {
+        #expect(english.time(.days(count)) == inEnglish)
+        #expect(ukrainian.time(.days(count)) == inUkrainian)
+    }
+
+    @Test(arguments: [
+        (900.0, "Resumes in 15 minutes.", "Відновиться через 15 хвилин."), (841, "Resumes in 15 minutes.", "Відновиться через 15 хвилин."),
+        (120, "Resumes in 2 minutes.", "Відновиться через 2 хвилини."), (5, "Resumes in 1 minute.", "Відновиться через 1 хвилину."),
+        (3600, "Resumes in 1 hour.", "Відновиться через 1 годину."),
+    ])
+    func pauseBanner(_ seconds: Double, _ inEnglish: String, _ inUkrainian: String) {
+        let end = now.addingTimeInterval(seconds)
+        #expect(english.pauseDetails(until: end, now: now) == inEnglish + " Older items are still available.")
+        #expect(ukrainian.pauseDetails(until: end, now: now) == inUkrainian + " Старі записи доступні.")
+    }
+
+    @Test func byteCounts() {
+        #expect([377, 1536, 1_048_576].map(english.byteCount) == ["377 B", "1.5 KB", "1 MB"])
+        #expect([377, 1536, 1_048_576].map(ukrainian.byteCount) == ["377 Б", "1,5 КБ", "1 МБ"])
+    }
+
+    @Test func datesFollowInterfaceLanguage() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let day = Date(timeIntervalSince1970: 1_797_552_000) // 18 December 2026
+        #expect(english.sectionTitle(.day(day), now: day, calendar: calendar) == "December 18")
+        #expect(ukrainian.sectionTitle(.day(day), now: day, calendar: calendar) == "18 грудня")
+    }
+
+    @Test func languageChoiceControlsTexts() {
+        #expect(L10n(.english)("Settings") == "Settings")
+        #expect(L10n(.ukrainian)("Settings") == "Налаштування")
+        #expect(Set(Bundle.main.localizations).isSuperset(of: ["en", "uk"]))
+        #expect(["en", "uk"].contains(AppLanguage.system.locale.language.languageCode?.identifier))
+        #expect(AppLanguage.allCases.map(english.name) == ["System", "English", "Українська"])
+        #expect(AppLanguage.allCases.map(ukrainian.name) == ["Системна", "English", "Українська"])
+    }
+
+    @Test func languageIsSavedAndDefaultsToSystem() throws {
+        let suite = "TorbynaTests.language"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(AppLanguage.load(from: defaults) == .system)
+        AppLanguage.ukrainian.save(to: defaults)
+        #expect(AppLanguage.load(from: defaults) == .ukrainian)
+        defaults.set("unknown", forKey: "interfaceLanguage")
+        #expect(AppLanguage.load(from: defaults) == .system)
+    }
+
+    @Test func modelSwitchesLanguageAtOnce() {
+        let model = PanelModel(repository: InMemoryClipRepository())
+        #expect(model.settings.language == .system)
+        model.settings.language = .ukrainian
+        #expect(model.l10n("Pause") == "Пауза")
+        model.settings.language = .english
+        #expect(model.l10n("Pause") == "Pause")
+    }
+}
+
+@MainActor
+struct PresentationTests {
+    @Test func everyTypeHasUniqueSignLabelAndColor() {
+        let all = ClipType.allOptions.map { ClipPresentation($0) }
+        for language in [AppLanguage.english, .ukrainian] {
+            #expect(Set(all.map { $0.label(L10n(language)) }).count == all.count)
+        }
+        #expect(Set(all.map { "\($0.sign)" }).count == all.count)
+        for presentation in all {
+            #expect(NSColor(named: presentation.colorName) != nil, "\(presentation.colorName)")
+            if case .symbol(let name) = presentation.sign {
+                #expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil, "\(name)")
+            }
+        }
+    }
+
+    @Test func monospacedOnlyForCodeLikeTypes() {
+        let proportional = ClipType.allOptions.filter { !ClipPresentation($0).isMonospaced }.map(\.kind)
+        #expect(proportional == [.text, .url, .email])
+    }
+}

@@ -1,0 +1,298 @@
+import Foundation
+import Observation
+import TorbynaCore
+
+/// Stops of the filter bar that ← and → move between.
+enum FilterStop: CaseIterable, Hashable {
+    case all, pinned, text, code, codeMenu, json, url, more
+
+    /// `nil` means the stop opens a menu.
+    var filter: ClipFilter? {
+        switch self {
+        case .all: .all
+        case .pinned: .pinned
+        case .text: .kind(.text)
+        case .code: .kind(.code)
+        case .json: .kind(.json)
+        case .url: .kind(.url)
+        case .codeMenu, .more: nil
+        }
+    }
+}
+
+/// Panel state. Reads and changes the history only through `ClipRepository`.
+@MainActor @Observable
+final class PanelModel {
+    private(set) var list = ClipList(items: [], historyIsEmpty: true)
+    private(set) var query = ClipQuery()
+    private(set) var selection: UUID?
+    private(set) var screens: [PanelScreen] = []
+    /// The item open in the preview or the type picker.
+    private(set) var openedItem: ClipItem?
+    private(set) var recording: RecordingState
+    private(set) var now = Date()
+    private(set) var targetIsTerminal = false
+
+    var focus = PanelFocus.search
+    var filterStop = FilterStop.all
+    var settings = PanelSettings()
+    var accessDenied = false
+    var diskError = false
+    var isConfirmingClear = false
+
+    /// Close the panel and return focus to the previous app.
+    @ObservationIgnored var onClose: () -> Void = {}
+    /// An item was chosen. The pasteboard does not change yet.
+    @ObservationIgnored var onChoose: (PrimaryAction) -> Void = { _ in }
+    /// Open the menu under the "Code" or "More" stop.
+    @ObservationIgnored var onOpenFilterMenu: (FilterStop) -> Void = { _ in }
+
+    /// Choose an app to exclude. Returns its bundle identifier.
+    @ObservationIgnored var onChooseApplication: () -> String? = { nil }
+
+    @ObservationIgnored private(set) var repository: any ClipRepository
+    @ObservationIgnored private var reloadNumber = 0
+    @ObservationIgnored private var resumeTask: Task<Void, Never>?
+    @ObservationIgnored let calendar: Calendar
+
+    init(repository: any ClipRepository, recording: RecordingState = .neverEnabled, calendar: Calendar = .current) {
+        self.repository = repository
+        self.recording = recording
+        self.calendar = calendar
+    }
+
+    // MARK: Derived state
+
+    var l10n: L10n { L10n(settings.language) }
+    var content: PanelContent {
+        .resolve(recording: recording, accessDenied: accessDenied, list: list, query: query)
+    }
+    var banners: [PanelBanner] { PanelContent.banners(recording: recording, diskError: diskError) }
+    var sections: [ClipSection] { ClipSection.split(list.items, now: now, calendar: calendar) }
+    var primaryAction: PrimaryAction {
+        .resolve(autoPaste: settings.autoPaste, targetIsTerminal: targetIsTerminal)
+    }
+    var keyPlace: PanelKeyMap.Place {
+        switch screens.last {
+        case .preview: return .preview
+        case .changeType, .settings: return .other
+        case nil: break
+        }
+        switch content {
+        case .firstRun, .accessDenied: return .other
+        case .emptyHistory, .noMatches, .list: return .history(focus)
+        }
+    }
+
+    // MARK: Opening
+
+    func prepareForOpening(targetIsTerminal: Bool) async {
+        query = ClipQuery()
+        screens = []
+        openedItem = nil
+        isConfirmingClear = false
+        focus = .search
+        filterStop = .all
+        self.targetIsTerminal = targetIsTerminal
+        tick()
+        await reload(.initial)
+    }
+
+    func tick(_ date: Date = Date()) {
+        now = date
+        if case .paused(let until?) = recording, until <= date { resume() }
+    }
+
+    func replaceRepository(_ repository: any ClipRepository) async {
+        self.repository = repository
+        await reload(.initial)
+    }
+
+    // MARK: Search and selection
+
+    /// Input from the field. The text changes at once so that the field does not restore the old value.
+    func type(_ text: String) {
+        guard text != query.text else { return }
+        query.text = text
+        Task { await reload(.initial) }
+    }
+
+    func search(_ text: String) async {
+        guard text != query.text else { return }
+        query.text = text
+        await reload(.initial)
+    }
+
+    func apply(_ filter: ClipFilter) async {
+        query.filter = filter
+        await reload(.initial)
+    }
+
+    func select(_ id: UUID) {
+        selection = id
+        focus = .list
+    }
+
+    private enum Reselection { case initial, keep, exact(UUID?) }
+
+    private func reload(_ reselection: Reselection) async {
+        reloadNumber += 1
+        let number = reloadNumber
+        do {
+            let list = try await repository.list(query)
+            // A stale result never replaces a newer one.
+            guard number == reloadNumber else { return }
+            self.list = list
+        } catch {
+            guard number == reloadNumber else { return }
+            diskError = true
+            return
+        }
+        let wanted: UUID? = switch reselection {
+        case .initial: nil
+        case .keep: selection
+        case .exact(let id): id
+        }
+        selection = list.items.contains { $0.id == wanted }
+            ? wanted
+            : SelectionRules.initial(in: list.items, isSearching: !query.text.isEmpty)
+    }
+
+    // MARK: Item actions
+
+    func perform(_ command: PanelCommand) async {
+        switch command {
+        case .focusSearch: focus = .search
+        case .focusNext: focus = focus == .search ? .filters : focus == .filters ? .list : .search
+        case .focusPrevious: focus = focus == .search ? .list : focus == .filters ? .search : .filters
+        case .move(let offset): selection = SelectionRules.moved(from: selection, by: offset, in: list.items)
+        case .moveFilter(let offset):
+            let stops = FilterStop.allCases
+            let index = stops.firstIndex(of: filterStop)! + offset
+            filterStop = stops[min(max(index, 0), stops.count - 1)]
+        case .activateFilter:
+            if let filter = filterStop.filter { await apply(filter) } else { onOpenFilterMenu(filterStop) }
+        case .primary: if let id = targetID { choose(id, primaryAction) }
+        case .copy: if let id = targetID { choose(id, .copy) }
+        case .primaryForShortcut(let number):
+            if let id = SelectionRules.item(forShortcut: number, in: list.items) { choose(id, primaryAction) }
+        case .togglePin: if let id = targetID { await togglePin(id) }
+        case .preview: if let id = selection { await open(.preview(id)) }
+        case .delete: if let id = selection { await delete(id) }
+        case .escape: await escape()
+        case .openSettings: await open(.settings)
+        }
+    }
+
+    /// The item that shortcuts act on: the previewed one or the one selected in the list.
+    private var targetID: UUID? {
+        if case .preview(let id) = screens.last { return id }
+        return selection
+    }
+
+    func choose(_ id: UUID, _ action: PrimaryAction) {
+        selection = id
+        onChoose(action)
+    }
+
+    func togglePin(_ id: UUID) async {
+        await change {
+            let item = try await self.repository.item(id)
+            try await self.repository.setPinned(!item.isPinned, id: id, at: Date())
+        }
+        await reload(.keep)
+        await refreshOpenedItem()
+    }
+
+    func delete(_ id: UUID) async {
+        let next = id == selection ? SelectionRules.afterRemoving(id, from: list.items) : selection
+        guard await change({ try await self.repository.delete(id) }) else { return }
+        await reload(.exact(next))
+        showList()
+    }
+
+    func setType(_ type: ClipType?, for id: UUID) async {
+        guard await change({ try await self.repository.setManualType(type, id: id) }) else { return }
+        await reload(.keep)
+        showList()
+    }
+
+    func clearHistory(includingPinned: Bool) async {
+        isConfirmingClear = false
+        guard await change({ try await self.repository.clear(includingPinned: includingPinned) }) else { return }
+        query = ClipQuery()
+        filterStop = .all
+        await reload(.initial)
+        showList()
+    }
+
+    @discardableResult
+    private func change(_ body: () async throws -> Void) async -> Bool {
+        do {
+            try await body()
+            return true
+        } catch ClipRepositoryError.itemNotFound {
+            return false
+        } catch {
+            diskError = true
+            return false
+        }
+    }
+
+    // MARK: Screens
+
+    func open(_ screen: PanelScreen) async {
+        guard screens.last != screen else { return }
+        switch screen {
+        case .preview(let id), .changeType(let id):
+            guard let item = try? await repository.item(id) else { return }
+            openedItem = item
+        case .settings: break
+        }
+        screens.append(screen)
+    }
+
+    func back() {
+        guard !screens.isEmpty else { return }
+        screens.removeLast()
+        if screens.isEmpty { showList() }
+    }
+
+    private func showList() {
+        screens = []
+        openedItem = nil
+        focus = .list
+    }
+
+    private func refreshOpenedItem() async {
+        guard let id = openedItem?.id else { return }
+        openedItem = try? await repository.item(id)
+    }
+
+    private func escape() async {
+        if isConfirmingClear {
+            isConfirmingClear = false
+            return
+        }
+        switch EscapeAction.resolve(hasScreen: !screens.isEmpty, queryText: query.text) {
+        case .back: back()
+        case .clearQuery: await search("")
+        case .close: onClose()
+        }
+    }
+
+    // MARK: Recording
+
+    func setRecording(_ state: RecordingState) {
+        resumeTask?.cancel()
+        recording = state
+        guard case .paused(let until?) = state else { return }
+        resumeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, until.timeIntervalSinceNow)))
+            if !Task.isCancelled { self?.tick() }
+        }
+    }
+
+    func pause(_ option: PauseOption) { setRecording(.paused(until: option.end(from: Date()))) }
+    func resume() { setRecording(.on) }
+}
