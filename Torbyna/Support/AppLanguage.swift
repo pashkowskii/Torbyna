@@ -6,11 +6,11 @@ enum AppLanguage: String, CaseIterable {
 
     private static let defaultsKey = "interfaceLanguage"
 
-    static func load(from defaults: UserDefaults = .standard) -> AppLanguage {
+    static func load(from defaults: UserDefaults = .app) -> AppLanguage {
         defaults.string(forKey: defaultsKey).flatMap(AppLanguage.init) ?? .system
     }
 
-    func save(to defaults: UserDefaults = .standard) {
+    func save(to defaults: UserDefaults = .app) {
         defaults.set(rawValue, forKey: Self.defaultsKey)
     }
 

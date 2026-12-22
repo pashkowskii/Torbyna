@@ -53,6 +53,9 @@ public enum PauseOption: CaseIterable, Sendable {
 
 public enum PanelBanner: Hashable, Sendable {
     case diskError
+    /// The chosen item could not be put on the pasteboard.
+    case fileUnavailable
+    case copyFailed
     case paused(until: Date?)
     case recordingOff
 }

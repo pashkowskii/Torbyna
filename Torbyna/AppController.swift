@@ -4,9 +4,6 @@ import TorbynaCore
 /// Connects the saved history, the pasteboard monitor and the panel.
 @MainActor
 final class AppController {
-    /// For now the app watches only its own test pasteboard, never `NSPasteboard.general`.
-    static let testPasteboard = NSPasteboard(name: .init("dev.pavlo.Torbyna.test"))
-
     let model: PanelModel
     let monitor: ClipboardMonitor
     private let history: HistoryStore
@@ -14,7 +11,7 @@ final class AppController {
     private let folder: URL
     private var menuBar: MenuBarController?
 
-    init(folder: URL = HistoryStore.defaultFolder, defaults: UserDefaults = .standard, pasteboard: NSPasteboard = testPasteboard) {
+    init(folder: URL = HistoryStore.defaultFolder, defaults: UserDefaults = .app, pasteboard: NSPasteboard) {
         self.folder = folder
         recordingStore = RecordingStore(defaults)
         let model = PanelModel(repository: nil, recording: recordingStore.load())
@@ -27,12 +24,19 @@ final class AppController {
         monitor = ClipboardMonitor(
             pasteboard: pasteboard,
             isRecording: { model.recording == .on },
-            isExcluded: { model.settings.excludedApps.ids.contains($0) }
+            isExcluded: { model.settings.excludedApps.ids.contains($0) },
+            onAccessChange: { model.accessDenied = $0 }
         ) { capture in
             Task {
                 if await !history.save(capture) { model.diskError = true }
                 await model.historyChanged()
             }
+        }
+        model.onWrite = { [monitor] payload in
+            let outcome = PasteboardWriter.write(payload, to: pasteboard)
+            // Our own copy is not a new item.
+            monitor.skipCurrent()
+            return outcome
         }
         model.onRetry = { [weak self] in await self?.retry() }
         model.onRecordingChange = { [recordingStore, monitor] state in
@@ -52,7 +56,6 @@ final class AppController {
             await model.historyChanged()
         }
         DebugMenu.openSavedHistory = { [weak self] in await self?.showSavedHistory() }
-        DebugMenu.copySample = { [weak self] in self?.copySample($0) }
         #endif
         if showsMenuBar { menuBar = MenuBarController(model: model) }
         monitor.start()
@@ -75,14 +78,6 @@ final class AppController {
         model.diskError = false
         model.showRecording(recordingStore.load())
         await model.replaceRepository(history.repository)
-    }
-
-    private func copySample(_ kind: DebugMenu.SampleKind) {
-        switch kind {
-        case .text: DebugData.copyText(to: Self.testPasteboard)
-        case .image: DebugData.copyImage(to: Self.testPasteboard)
-        case .file: DebugData.copyFile(to: Self.testPasteboard, folder: folder)
-        }
     }
     #endif
 }

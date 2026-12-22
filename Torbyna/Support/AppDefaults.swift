@@ -1,0 +1,13 @@
+import Foundation
+
+extension UserDefaults {
+    /// Debug builds keep their own settings, like their own history.
+    /// Consent given to made-up data must not turn on recording of the real pasteboard.
+    static var app: UserDefaults {
+        #if DEBUG
+        UserDefaults(suiteName: "dev.pavlo.Torbyna.debug") ?? .standard
+        #else
+        .standard
+        #endif
+    }
+}

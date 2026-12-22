@@ -20,6 +20,7 @@ struct ClipListView: View {
                         ForEach(section.items) { item in
                             ClipRow(model: model, item: item, number: numbers[item.id])
                                 .id(item.id)
+                                .onAppear { model.rowAppeared(item.id) }
                         }
                     }
                 }
@@ -76,7 +77,7 @@ private struct ClipRow: View {
         }
         .contentShape(.rect)
         .onTapGesture { model.select(item.id) }
-        .simultaneousGesture(TapGesture(count: 2).onEnded { model.choose(item.id, model.primaryAction) })
+        .simultaneousGesture(TapGesture(count: 2).onEnded { Task { await model.choose(item.id, model.primaryAction) } })
         .overlay { RightClickCatcher { model.select(item.id); return menu() } }
     }
 
@@ -105,13 +106,13 @@ private struct ClipRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: [presentation.label(model.l10n), item.title(model.l10n), item.sourceName, time].compactMap(\.self).joined(separator: ", ")))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { model.choose(item.id, model.primaryAction) }
+        .accessibilityAction { Task { await model.choose(item.id, model.primaryAction) } }
     }
 
     private func menu() -> ActionMenu {
         let id = item.id
         let menu = ActionMenu()
-            .add(model.l10n("Copy"), key: "\r", modifiers: .command) { model.choose(id, .copy) }
+            .add(model.l10n("Copy"), key: "\r", modifiers: .command) { Task { await model.choose(id, .copy) } }
             .add(model.l10n("Show Preview"), key: " ") { Task { await model.open(.preview(id)) } }
         if item.type.isChangeable {
             menu.add(model.l10n("Change Type or Language…")) { Task { await model.open(.changeType(id)) } }

@@ -60,3 +60,8 @@ func files(in folder: URL) -> [String] {
     let all = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey])?.allObjects as? [URL] ?? []
     return all.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true }.map(\.lastPathComponent).sorted()
 }
+
+extension ClipRepository {
+    /// Everything at once. The app loads the list in pages.
+    func list(_ query: ClipQuery) async throws -> ClipList { try await list(query, after: nil, limit: .max) }
+}

@@ -2,7 +2,7 @@
 import AppKit
 import TorbynaCore
 
-/// Made-up data for the saved debug history and the named test pasteboard.
+/// Made-up data for the saved debug history.
 @MainActor
 enum DebugData {
     /// Fills a new database once, through the same path as real copies: types are detected by the classifier.
@@ -16,21 +16,6 @@ enum DebugData {
         let file = sampleFile(in: folder)
         _ = try? await repository.add(ClipCapture(.image(sampleImage()), sourceName: "Browser", date: Date() - 150), limits: .unlimited)
         _ = try? await repository.add(ClipCapture(.files([file]), sourceName: "Finder", date: Date() - 200), limits: .unlimited)
-    }
-
-    static func copyText(to pasteboard: NSPasteboard) {
-        pasteboard.clearContents()
-        pasteboard.setString("Test copy at \(Date().formatted(date: .omitted, time: .standard))", forType: .string)
-    }
-
-    static func copyImage(to pasteboard: NSPasteboard) {
-        pasteboard.clearContents()
-        pasteboard.setData(sampleImage(hue: .random(in: 0...1)), forType: .png)
-    }
-
-    static func copyFile(to pasteboard: NSPasteboard, folder: URL) {
-        pasteboard.clearContents()
-        pasteboard.writeObjects([sampleFile(in: folder) as NSURL])
     }
 
     private static func sampleFile(in folder: URL) -> URL {

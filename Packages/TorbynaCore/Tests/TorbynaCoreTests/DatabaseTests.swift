@@ -6,8 +6,8 @@ import Testing
 private let standard = RetentionLimits(count: 500, days: 30)
 
 private extension DatabaseClipRepository {
-    func snippets(_ text: String = "", _ filter: ClipFilter = .all) throws -> [String] {
-        try list(ClipQuery(text: text, filter: filter)).items.map(\.snippet)
+    func snippets(_ text: String = "", _ filter: ClipFilter = .all) async throws -> [String] {
+        try await list(ClipQuery(text: text, filter: filter)).items.map(\.snippet)
     }
 }
 
@@ -132,7 +132,7 @@ struct AttachmentTests {
             for _ in 0..<9 { #expect(try await repository.add(ClipCapture(.image(data), date: noon), limits: standard) == id) }
             try await repository.add(ClipCapture(.image(pngData(gray: 0.9)), date: noon), limits: standard)
             #expect(try await repository.snippets("", .kind(.image)) == ["40 × 20", "40 × 20"])
-            #expect(try await repository.imageData(id) == data)
+            #expect(try await repository.payload(id) == .image(data))
             #expect(try await repository.item(id).content == .image(ImageInfo(width: 40, height: 20, byteCount: data.count)))
             #expect(try await repository.thumbnail(id, maxPixelSize: 10).width == 10)
             #expect(files(in: storage).count == 2)
@@ -158,11 +158,11 @@ struct AttachmentTests {
             let repository = try DatabaseClipRepository(folder: folder)
             let id = try #require(await repository.add(ClipCapture(.image(pngData()), date: noon), limits: standard))
             try FileManager.default.removeItem(at: folder.appending(path: "Storage"))
-            await #expect(throws: ClipRepositoryError.imageUnavailable) { try await repository.imageData(id) }
+            await #expect(throws: ClipRepositoryError.imageUnavailable) { try await repository.payload(id) }
             await #expect(throws: ClipRepositoryError.imageUnavailable) { try await repository.thumbnail(id, maxPixelSize: 10) }
             #expect(try await repository.snippets() == ["40 × 20"])
             try await repository.add(ClipCapture(.image(pngData()), date: noon), limits: standard)
-            #expect(try await repository.imageData(id) == pngData())
+            #expect(try await repository.payload(id) == .image(pngData()))
         }
     }
 
@@ -177,7 +177,7 @@ struct AttachmentTests {
             try Data("x".utf8).write(to: storage.appending(path: "Originals/unused"))
             let reopened = try DatabaseClipRepository(folder: folder)
             #expect(files(in: storage).count == 1)
-            #expect(try await reopened.imageData(id) == pngData())
+            #expect(try await reopened.payload(id) == .image(pngData()))
         }
     }
 

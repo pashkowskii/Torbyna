@@ -2,14 +2,17 @@ import AppKit
 import TorbynaCore
 
 /// Watches the change counter of the given pasteboard.
-/// Content is read only while recording is on and the active app is not excluded.
+/// Content is read only while recording is on, macOS allows it and the active app is not excluded.
 @MainActor
 final class ClipboardMonitor {
     private let pasteboard: NSPasteboard
     private let isRecording: () -> Bool
     private let isExcluded: (String) -> Bool
     private let activeApp: () -> SourceApp
+    private let access: () -> NSPasteboard.AccessBehavior
+    private let onAccessChange: (Bool) -> Void
     private let onCapture: (ClipCapture) -> Void
+    private var isDenied = false
     private var lastCount: Int
     private var lastApp: SourceApp
     private var polling: Task<Void, Never>?
@@ -30,12 +33,16 @@ final class ClipboardMonitor {
         isRecording: @escaping () -> Bool,
         isExcluded: @escaping (String) -> Bool = { _ in false },
         activeApp: @escaping () -> SourceApp = { .current() },
+        access: (() -> NSPasteboard.AccessBehavior)? = nil,
+        onAccessChange: @escaping (Bool) -> Void = { _ in },
         onCapture: @escaping (ClipCapture) -> Void
     ) {
         self.pasteboard = pasteboard
         self.isRecording = isRecording
         self.isExcluded = isExcluded
         self.activeApp = activeApp
+        self.access = access ?? { pasteboard.accessBehavior }
+        self.onAccessChange = onAccessChange
         self.onCapture = onCapture
         lastApp = activeApp()
         lastCount = pasteboard.changeCount
@@ -55,17 +62,28 @@ final class ClipboardMonitor {
     /// Remembers the counter without reading. Call it on every change of the recording state.
     func skipCurrent() { lastCount = pasteboard.changeCount }
 
+    /// "Ask" also counts as denied: macOS would show a question about every copy.
+    /// In the initial state one read is allowed, so that macOS asks and lists the app in System Settings.
+    private func checkAccess() {
+        let isDenied = isRecording() && [.ask, .alwaysDeny].contains(access())
+        guard isDenied != self.isDenied else { return }
+        self.isDenied = isDenied
+        onAccessChange(isDenied)
+    }
+
     func poll() {
+        checkAccess()
         let app = activeApp()
         let apps = [lastApp, app]
         lastApp = app
         let count = pasteboard.changeCount
         guard count != lastCount else { return }
         lastCount = count
-        guard isRecording() else { return }
+        guard isRecording(), !isDenied else { return }
         // The user may copy and switch to another app between two checks, so the previous app counts too.
         guard !apps.compactMap(\.bundleID).contains(where: isExcluded) else { return }
         let payload = PasteboardReader.read(pasteboard)
+        checkAccess()
         // A new copy arrived while reading. The next check takes it whole.
         guard pasteboard.changeCount == count, let payload else { return }
         onCapture(ClipCapture(payload, sourceBundleID: app.bundleID, sourceName: app.name))

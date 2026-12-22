@@ -37,13 +37,20 @@ final class PanelModel {
     var focus = PanelFocus.search
     var filterStop = FilterStop.all
     var settings = PanelSettings()
+    /// macOS does not allow reading the pasteboard.
     var accessDenied = false
+    /// The user went from the explanation to the history. It is shown again at the next opening.
+    var isAccessNoticeHidden = false
+    /// Why the chosen item was not copied.
+    var copyProblem: PanelBanner?
     var diskError = false
     var isConfirmingClear = false
 
     /// Close the panel and return focus to the previous app.
     @ObservationIgnored var onClose: () -> Void = {}
-    /// An item was chosen. The pasteboard does not change yet.
+    /// Put the content on the pasteboard.
+    @ObservationIgnored var onWrite: (ClipCapture.Payload) -> PasteboardWriter.Outcome = { _ in .written }
+    /// The item is on the pasteboard.
     @ObservationIgnored var onChoose: (PrimaryAction) -> Void = { _ in }
     /// Open the menu under the "Code" or "More" stop.
     @ObservationIgnored var onOpenFilterMenu: (FilterStop) -> Void = { _ in }
@@ -59,6 +66,7 @@ final class PanelModel {
     private(set) var repository: (any ClipRepository)?
     @ObservationIgnored private let thumbnails = NSCache<NSUUID, CGImage>()
     @ObservationIgnored private var reloadNumber = 0
+    @ObservationIgnored private var isLoadingMore = false
     @ObservationIgnored private var resumeTask: Task<Void, Never>?
     @ObservationIgnored let calendar: Calendar
 
@@ -72,9 +80,11 @@ final class PanelModel {
 
     var l10n: L10n { L10n(settings.language) }
     var content: PanelContent {
-        .resolve(recording: recording, openFailed: repository == nil, accessDenied: accessDenied, list: list, query: query)
+        .resolve(recording: recording, openFailed: repository == nil, accessDenied: accessDenied && !isAccessNoticeHidden, list: list, query: query)
     }
-    var banners: [PanelBanner] { PanelContent.banners(recording: recording, diskError: diskError) }
+    var banners: [PanelBanner] {
+        [copyProblem].compactMap(\.self) + PanelContent.banners(recording: recording, diskError: diskError)
+    }
     var sections: [ClipSection] { ClipSection.split(list.items, now: now, calendar: calendar) }
     var primaryAction: PrimaryAction {
         .resolve(autoPaste: settings.autoPaste, targetIsTerminal: targetIsTerminal)
@@ -98,6 +108,7 @@ final class PanelModel {
         screens = []
         openedItem = nil
         isConfirmingClear = false
+        isAccessNoticeHidden = false
         focus = .search
         filterStop = .all
         self.targetIsTerminal = targetIsTerminal
@@ -150,6 +161,7 @@ final class PanelModel {
     }
 
     func select(_ id: UUID) {
+        copyProblem = nil
         selection = id
         focus = .list
     }
@@ -161,7 +173,20 @@ final class PanelModel {
         reloadNumber += 1
         let number = reloadNumber
         do {
-            let list = try await repository.list(query)
+            var limit = ClipList.pageSize
+            if case .initial = reselection {
+                copyProblem = nil
+            } else {
+                // Everything already loaded, and the selected row even if a new copy moved it down.
+                limit = max(limit, list.items.count, (list.items.firstIndex { $0.id == selection } ?? 0) + 2)
+            }
+            var list = try await repository.list(query, after: nil, limit: limit)
+            // The first selection is the newest regular item, so it must be loaded even after many pinned ones.
+            while query.text.isEmpty, query.filter != .pinned, list.hasMore, list.items.last?.isPinned == true {
+                let page = try await repository.list(query, after: list.items.last, limit: ClipList.pageSize)
+                guard !page.items.isEmpty else { break }
+                list.items += page.items
+            }
             // A stale result never replaces a newer one.
             guard number == reloadNumber else { return }
             self.list = list
@@ -180,6 +205,22 @@ final class PanelModel {
             : SelectionRules.initial(in: list.items, isSearching: !query.text.isEmpty)
     }
 
+    /// Loads the next page. A result that no longer matches the list is dropped.
+    func loadMore() async {
+        guard let repository, list.hasMore, !isLoadingMore else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        let number = reloadNumber
+        guard let page = try? await repository.list(query, after: list.items.last, limit: ClipList.pageSize), number == reloadNumber else { return }
+        list.items += page.items
+        list.total = page.items.isEmpty ? list.items.count : page.total
+    }
+
+    func rowAppeared(_ id: UUID) {
+        guard list.hasMore, list.items.suffix(15).contains(where: { $0.id == id }) else { return }
+        Task { await loadMore() }
+    }
+
     // MARK: Item actions
 
     func perform(_ command: PanelCommand) async {
@@ -187,17 +228,20 @@ final class PanelModel {
         case .focusSearch: focus = .search
         case .focusNext: focus = focus == .search ? .filters : focus == .filters ? .list : .search
         case .focusPrevious: focus = focus == .search ? .list : focus == .filters ? .search : .filters
-        case .move(let offset): selection = SelectionRules.moved(from: selection, by: offset, in: list.items)
+        case .move(let offset):
+            copyProblem = nil
+            if offset > 0, selection == list.items.last?.id { await loadMore() }
+            selection = SelectionRules.moved(from: selection, by: offset, in: list.items)
         case .moveFilter(let offset):
             let stops = FilterStop.allCases
             let index = stops.firstIndex(of: filterStop)! + offset
             filterStop = stops[min(max(index, 0), stops.count - 1)]
         case .activateFilter:
             if let filter = filterStop.filter { await apply(filter) } else { onOpenFilterMenu(filterStop) }
-        case .primary: if let id = targetID { choose(id, primaryAction) }
-        case .copy: if let id = targetID { choose(id, .copy) }
+        case .primary: if let id = targetID { await choose(id, primaryAction) }
+        case .copy: if let id = targetID { await choose(id, .copy) }
         case .primaryForShortcut(let number):
-            if let id = SelectionRules.item(forShortcut: number, in: list.items) { choose(id, primaryAction) }
+            if let id = SelectionRules.item(forShortcut: number, in: list.items) { await choose(id, primaryAction) }
         case .togglePin: if let id = targetID { await togglePin(id) }
         case .preview: if let id = selection { await open(.preview(id)) }
         case .delete: if let id = selection { await delete(id) }
@@ -212,9 +256,23 @@ final class PanelModel {
         return selection
     }
 
-    func choose(_ id: UUID, _ action: PrimaryAction) {
+    /// The panel closes only after the content is really on the pasteboard.
+    func choose(_ id: UUID, _ action: PrimaryAction) async {
         selection = id
+        copyProblem = nil
+        do {
+            switch onWrite(try await history().payload(id)) {
+            case .written: break
+            case .fileUnavailable: return copyProblem = .fileUnavailable
+            case .failed: return copyProblem = .copyFailed
+            }
+        } catch ClipRepositoryError.imageUnavailable {
+            return copyProblem = .fileUnavailable
+        } catch {
+            return copyProblem = .copyFailed
+        }
         onChoose(action)
+        try? await history().markUsed(id, at: Date())
     }
 
     func togglePin(_ id: UUID) async {
@@ -276,6 +334,7 @@ final class PanelModel {
     }
 
     func back() {
+        copyProblem = nil
         guard !screens.isEmpty else { return }
         screens.removeLast()
         if screens.isEmpty { showList() }

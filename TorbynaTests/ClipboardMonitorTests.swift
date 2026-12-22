@@ -78,6 +78,41 @@ final class ClipboardMonitorTests {
         #expect(captured == [.text("from the editor")])
     }
 
+    @Test func withoutPermissionContentIsNotRead() {
+        var access = NSPasteboard.AccessBehavior.default
+        var denials: [Bool] = []
+        let monitor = ClipboardMonitor(
+            pasteboard: pasteboard, isRecording: { self.isRecording }, access: { access }, onAccessChange: { denials.append($0) }
+        ) { self.captured.append($0.payload) }
+        // The first read is allowed: macOS asks its question then.
+        copy("first")
+        monitor.poll()
+        #expect(captured == [.text("first")] && denials.isEmpty)
+        let probe = ContentProbe()
+        for state in [NSPasteboard.AccessBehavior.ask, .alwaysDeny] {
+            access = state
+            let item = NSPasteboardItem()
+            item.setDataProvider(probe, forTypes: [.string])
+            pasteboard.clearContents()
+            pasteboard.writeObjects([item])
+            monitor.poll()
+        }
+        #expect(probe.reads == 0 && denials == [true])
+        // Allowed in System Settings: recording continues, the earlier copy stays unread.
+        access = .alwaysAllow
+        monitor.poll()
+        #expect(probe.reads == 0 && denials == [true, false] && captured.count == 1)
+        copy("second")
+        monitor.poll()
+        #expect(captured.last == .text("second"))
+        // A pause hides the explanation, because nothing is read anyway.
+        access = .alwaysDeny
+        monitor.poll()
+        isRecording = false
+        monitor.poll()
+        #expect(denials == [true, false, true, false])
+    }
+
     @Test func copyJustBeforeResumingIsSkipped() {
         _ = monitor
         isRecording = false
@@ -160,6 +195,12 @@ final class ClipboardMonitorTests {
         #expect(app.model.recording == .on)
         #expect(await saved(app) == ["first"])
         copy("second")
+        #expect(await saved(app) == ["second", "first"])
+
+        // A chosen item returns exactly and is not recorded again.
+        let old = try #require(app.model.list.items.last?.id)
+        await app.model.choose(old, .copy)
+        #expect(pasteboard.string(forType: .string) == "first")
         #expect(await saved(app) == ["second", "first"])
     }
 }

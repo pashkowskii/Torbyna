@@ -34,7 +34,7 @@ final class MenuBarController: NSObject {
         hint.show(under: button, l10n: model.l10n, appearance: model.settings.theme.appearance)
     }
 
-    /// For now the system pasteboard does not change, only the panel and the hint react.
+    /// The content is already on the pasteboard. The user pastes it with ⌘V.
     private func finishChoice() {
         panel.close(returningFocus: true)
         showHint()

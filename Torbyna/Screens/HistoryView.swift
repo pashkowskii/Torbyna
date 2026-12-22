@@ -196,7 +196,7 @@ private struct FilterBar: View {
     }
 }
 
-private struct BannerView: View {
+struct BannerView: View {
     let model: PanelModel
     let banner: PanelBanner
 
@@ -219,7 +219,7 @@ private struct BannerView: View {
 
     private var icon: String {
         switch banner {
-        case .diskError: "exclamationmark.triangle"
+        case .diskError, .fileUnavailable, .copyFailed: "exclamationmark.triangle"
         case .paused, .recordingOff: "pause.fill"
         }
     }
@@ -227,6 +227,8 @@ private struct BannerView: View {
     private var title: LocalizedStringKey {
         switch banner {
         case .diskError: "History wasn’t saved"
+        case .fileUnavailable: "File unavailable"
+        case .copyFailed: "Couldn’t copy"
         case .paused: "Recording is paused"
         case .recordingOff: "Recording is off"
         }
@@ -235,6 +237,8 @@ private struct BannerView: View {
     private var details: String {
         switch banner {
         case .diskError: model.l10n("Couldn’t write to disk. The database is unchanged.")
+        case .fileUnavailable: model.l10n("It was moved or deleted. The clipboard is unchanged.")
+        case .copyFailed: model.l10n("Try again.")
         case .paused(let until): model.l10n.pauseDetails(until: until, now: model.now)
         case .recordingOff: model.l10n.pauseDetails(until: nil, now: model.now)
         }
@@ -243,6 +247,7 @@ private struct BannerView: View {
     private var buttonTitle: LocalizedStringKey {
         switch banner {
         case .diskError: "Try Again"
+        case .fileUnavailable, .copyFailed: "OK"
         case .paused: "Resume"
         case .recordingOff: "Turn On"
         }
@@ -251,6 +256,7 @@ private struct BannerView: View {
     private func action() {
         switch banner {
         case .diskError: Task { await model.retry() }
+        case .fileUnavailable, .copyFailed: model.copyProblem = nil
         case .paused, .recordingOff: model.resume()
         }
     }
@@ -261,7 +267,7 @@ private struct FooterView: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            Text(verbatim: model.l10n.itemCount(model.list.items.count))
+            Text(verbatim: model.l10n.itemCount(model.list.total))
             Spacer()
             Text("↑↓ Select")
             if model.primaryAction == .paste {

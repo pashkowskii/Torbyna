@@ -6,15 +6,17 @@ import GRDB
 public actor DatabaseClipRepository: ClipRepository {
     private let writer: any DatabaseWriter
     private let storage: AttachmentStorage
+    private let usesIndex: Bool
 
-    init(_ database: DatabaseManager) {
+    init(_ database: DatabaseManager) throws {
         writer = database.writer
         storage = database.storage
+        usesIndex = try writer.read { try $0.tableExists("clipboard_search") }
     }
 
     /// Opens or creates the history in the folder. On an error the files stay as they are.
     public init(folder: URL) throws {
-        self.init(try DatabaseManager.open(in: folder))
+        try self.init(DatabaseManager.open(in: folder))
     }
 
     /// Made-up data in memory for tests and the debug menu.
@@ -23,19 +25,18 @@ public actor DatabaseClipRepository: ClipRepository {
         try database.writer.write { db in
             for item in items { try insert(item, into: db) }
         }
-        return DatabaseClipRepository(database)
+        return try DatabaseClipRepository(database)
     }
 
     func close() throws { try writer.close() }
 
     // MARK: Reading
 
-    public func list(_ query: ClipQuery) throws -> ClipList {
+    public func list(_ query: ClipQuery, after last: ClipSummary?, limit: Int) throws -> ClipList {
         var conditions: [String] = []
         var arguments: StatementArguments = []
         switch query.filter {
-        case .all: break
-        case .pinned: conditions.append("pinnedAt IS NOT NULL")
+        case .all, .pinned: break
         case .kind(let kind):
             conditions.append("kind = ?")
             arguments += [kind.rawValue]
@@ -44,18 +45,45 @@ public actor DatabaseClipRepository: ClipRepository {
             arguments += [language?.rawValue]
         }
         if !query.text.isEmpty {
-            // Not LIKE or lower(): in SQLite they change the case of Latin letters only.
-            conditions.append("instr(searchText, ?) > 0")
-            arguments += [Self.searchForm(query.text)]
+            let text = Self.searchForm(query.text)
+            // The trigram index does not find texts shorter than three characters.
+            if usesIndex, text.unicodeScalars.count >= 3, !text.contains("\0") {
+                conditions.append("rowID IN (SELECT rowid FROM clipboard_search WHERE clipboard_search MATCH ?)")
+                arguments += ["\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\""]
+            } else {
+                // Not LIKE or lower(): in SQLite they change the case of Latin letters only.
+                conditions.append("instr(searchText, ?) > 0")
+                arguments += [text]
+            }
         }
-        let filter = conditions.isEmpty ? "" : "WHERE " + conditions.joined(separator: " AND ")
+        let filter = conditions.map { " AND \($0)" }.joined()
+
         return try readSync { db in
-            let rows = try Row.fetchAll(db, sql: """
-                SELECT id, snippet, kind, language, sourceName, lastCopiedAt, pinnedAt FROM clipboard_items \(filter)
-                ORDER BY pinnedAt IS NULL, COALESCE(pinnedAt, lastCopiedAt) DESC, id
-                """, arguments: arguments)
-            let isEmpty = try rows.isEmpty && !Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM clipboard_items)")!
-            return ClipList(items: rows.map(Self.summary), historyIsEmpty: isEmpty)
+            func page(_ group: String, _ key: String, after last: ClipSummary?, limit: Int) throws -> [ClipSummary] {
+                guard limit > 0 else { return [] }
+                var arguments = arguments
+                var start = ""
+                if let last {
+                    start = " AND (\(key) < ? OR (\(key) = ? AND id > ?))"
+                    arguments += [last.sortKey, last.sortKey, last.id.uuidString]
+                }
+                return try Row.fetchAll(db, sql: """
+                    SELECT id, snippet, kind, language, sourceName, lastCopiedAt, pinnedAt, \(key) AS sortKey FROM clipboard_items
+                    WHERE \(group)\(filter)\(start) ORDER BY \(key) DESC, id LIMIT ?
+                    """, arguments: arguments + [limit]).map(Self.summary)
+            }
+            var items: [ClipSummary] = []
+            if last?.isPinned != false {
+                items = try page("pinnedAt IS NOT NULL", "pinnedAt", after: last, limit: limit)
+            }
+            if query.filter != .pinned {
+                let start = last?.isPinned == false ? last : nil
+                items += try page("pinnedAt IS NULL", "lastCopiedAt", after: start, limit: limit - items.count)
+            }
+            let group = query.filter == .pinned ? "pinnedAt IS NOT NULL" : "TRUE"
+            let total = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM clipboard_items WHERE \(group)\(filter)", arguments: arguments)!
+            let isEmpty = try total == 0 && !Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM clipboard_items)")!
+            return ClipList(items: items, total: total, historyIsEmpty: isEmpty)
         }
     }
 
@@ -78,9 +106,14 @@ public actor DatabaseClipRepository: ClipRepository {
         }
     }
 
-    public func imageData(_ id: UUID) throws -> Data {
-        guard let data = try? Data(contentsOf: originalURL(id)) else { throw ClipRepositoryError.imageUnavailable }
-        return data
+    public func payload(_ id: UUID) throws -> ClipCapture.Payload {
+        switch try item(id).content {
+        case .text(let text): return .text(text)
+        case .files(let urls): return .files(urls)
+        case .image:
+            guard let data = try? Data(contentsOf: originalURL(id)) else { throw ClipRepositoryError.imageUnavailable }
+            return .image(data)
+        }
     }
 
     /// Decoding runs outside the actor, so a large image does not delay the search.
@@ -219,6 +252,10 @@ public actor DatabaseClipRepository: ClipRepository {
 
     // MARK: Changing
 
+    public func markUsed(_ id: UUID, at date: Date) throws {
+        try update(id, "usageCount = usageCount + 1, lastUsedAt = ?", [date])
+    }
+
     public func setPinned(_ pinned: Bool, id: UUID, at date: Date) throws {
         // Unpinning an old item does not remove it at once: the limits apply at the next cleanup.
         try update(id, "pinnedAt = \(pinned ? "COALESCE(pinnedAt, ?)" : "NULL"), updatedAt = ?", pinned ? [date, date] : [date])
@@ -314,7 +351,8 @@ public actor DatabaseClipRepository: ClipRepository {
     private static func summary(_ row: Row) -> ClipSummary {
         ClipSummary(
             id: UUID(uuidString: row["id"])!, snippet: row["snippet"], type: type(row),
-            sourceName: row["sourceName"], lastCopiedAt: row["lastCopiedAt"], pinnedAt: row["pinnedAt"]
+            sourceName: row["sourceName"], lastCopiedAt: row["lastCopiedAt"], pinnedAt: row["pinnedAt"],
+            sortKey: row["sortKey"]
         )
     }
 

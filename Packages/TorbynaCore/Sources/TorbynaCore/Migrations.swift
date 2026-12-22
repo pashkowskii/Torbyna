@@ -2,6 +2,11 @@ import GRDB
 
 /// Released migrations never change. New structure means a new migration.
 enum Migrations {
+    /// Fills the index from the main table.
+    static func rebuildSearchIndex(_ db: Database) throws {
+        try db.execute(sql: "INSERT INTO clipboard_search(clipboard_search) VALUES ('rebuild')")
+    }
+
     static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("1-history") { db in
@@ -58,6 +63,28 @@ enum Migrations {
                     PRIMARY KEY (itemID, position)
                 );
                 """)
+        }
+        migrator.registerMigration("3-search") { db in
+            // Without FTS5 the search stays correct, only slower.
+            guard try Bool.fetchOne(db, sql: "SELECT sqlite_compileoption_used('ENABLE_FTS5')") == true else { return }
+            // The text is already lowercase, see `searchText`.
+            try db.execute(sql: """
+                CREATE VIRTUAL TABLE clipboard_search USING fts5(
+                    searchText, content='clipboard_items', content_rowid='rowID', tokenize='trigram case_sensitive 1'
+                );
+                CREATE TRIGGER clipboard_search_insert AFTER INSERT ON clipboard_items BEGIN
+                    INSERT INTO clipboard_search(rowid, searchText) VALUES (new.rowID, new.searchText);
+                END;
+                CREATE TRIGGER clipboard_search_delete AFTER DELETE ON clipboard_items BEGIN
+                    INSERT INTO clipboard_search(clipboard_search, rowid, searchText) VALUES ('delete', old.rowID, old.searchText);
+                END;
+                CREATE TRIGGER clipboard_search_update AFTER UPDATE OF searchText ON clipboard_items
+                WHEN old.searchText IS NOT new.searchText BEGIN
+                    INSERT INTO clipboard_search(clipboard_search, rowid, searchText) VALUES ('delete', old.rowID, old.searchText);
+                    INSERT INTO clipboard_search(rowid, searchText) VALUES (new.rowID, new.searchText);
+                END;
+                """)
+            try rebuildSearchIndex(db)
         }
         return migrator
     }

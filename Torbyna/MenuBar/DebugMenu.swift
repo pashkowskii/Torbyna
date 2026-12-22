@@ -5,10 +5,8 @@ import TorbynaCore
 /// Right click on the icon in a Debug build. Switches between the states of the panel.
 @MainActor
 enum DebugMenu {
-    /// The saved history and the test pasteboard, set by `AppController`.
+    /// Set by `AppController`.
     static var openSavedHistory: () async -> Void = {}
-    static var copySample: (SampleKind) -> Void = { _ in }
-    enum SampleKind { case text, image, file }
 
     static func make(for controller: MenuBarController) -> ActionMenu {
         let model = controller.model
@@ -34,9 +32,6 @@ enum DebugMenu {
         }
 
         menu.add("Saved history") { controller.open { await openSavedHistory() } }
-        menu.add("Copy a text to the test pasteboard") { copySample(.text) }
-        menu.add("Copy an image to the test pasteboard") { copySample(.image) }
-        menu.add("Copy a file to the test pasteboard") { copySample(.file) }
         menu.addItem(.separator())
         state("Regular history")
         state("First run", recording: .neverEnabled)

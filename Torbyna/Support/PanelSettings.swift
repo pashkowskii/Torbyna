@@ -26,11 +26,11 @@ struct ExcludedApps: Equatable {
     mutating func add(_ id: String) { if !ids.contains(id) { ids.append(id) } }
     mutating func remove(_ id: String) { ids.removeAll { $0 == id } }
 
-    static func load(from defaults: UserDefaults = .standard) -> ExcludedApps {
+    static func load(from defaults: UserDefaults = .app) -> ExcludedApps {
         ExcludedApps(ids: defaults.stringArray(forKey: key) ?? [])
     }
 
-    func save(to defaults: UserDefaults = .standard) { defaults.set(ids, forKey: Self.key) }
+    func save(to defaults: UserDefaults = .app) { defaults.set(ids, forKey: Self.key) }
 }
 
 extension RetentionLimits {
@@ -38,7 +38,7 @@ extension RetentionLimits {
     private static let daysKey = "historyDayLimit"
 
     /// Unlimited is stored as 0, a missing value means the initial limit.
-    static func load(from defaults: UserDefaults = .standard) -> RetentionLimits {
+    static func load(from defaults: UserDefaults = .app) -> RetentionLimits {
         func value(_ key: String, _ initial: Int?) -> Int? {
             guard let saved = defaults.object(forKey: key) as? Int else { return initial }
             return saved > 0 ? saved : nil
@@ -47,7 +47,7 @@ extension RetentionLimits {
         return RetentionLimits(count: value(countKey, initial.count), days: value(daysKey, initial.days))
     }
 
-    func save(to defaults: UserDefaults = .standard) {
+    func save(to defaults: UserDefaults = .app) {
         defaults.set(count ?? 0, forKey: Self.countKey)
         defaults.set(days ?? 0, forKey: Self.daysKey)
     }

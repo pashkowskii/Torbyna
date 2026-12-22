@@ -163,4 +163,53 @@ struct PanelModelTests {
         model.setRecording(.on)
         #expect(saved == [.on])
     }
+
+    @Test func failedCopyKeepsPanelOpen() async throws {
+        let model = await makeModel()
+        var chosen = 0
+        model.onChoose = { _ in chosen += 1 }
+        model.onWrite = { _ in .fileUnavailable }
+        await model.perform(.primary)
+        #expect(chosen == 0 && model.banners == [.fileUnavailable])
+        model.onWrite = { _ in .failed }
+        await model.perform(.copy)
+        #expect(chosen == 0 && model.banners == [.copyFailed])
+        await model.perform(.move(1))
+        #expect(model.banners.isEmpty)
+        model.onWrite = { _ in .written }
+        await model.perform(.primary)
+        #expect(chosen == 1 && model.banners.isEmpty)
+    }
+
+    @Test func arrowsLoadFollowingPages() async throws {
+        let items = (0..<120).map { ClipItem(content: .text("item \($0)"), type: ClipType(.text), lastCopiedAt: now - Double($0)) }
+        let model = PanelModel(repository: try DatabaseClipRepository.temporary(items), recording: .on)
+        await model.prepareForOpening(targetIsTerminal: false)
+        #expect(model.list.items.count == 50 && model.list.total == 120)
+        for _ in 0..<130 { await model.perform(.move(1)) }
+        #expect(model.list.items.map(\.snippet) == items.map { $0.text! })
+        #expect(selected(model) == "item 119")
+        // A background copy keeps the loaded part and the selection.
+        try await model.repository?.add(ClipCapture(.text("newest"), date: now + 1), limits: .unlimited)
+        await model.historyChanged()
+        #expect(selected(model) == "item 119" && model.list.total == 121)
+    }
+
+    @Test func firstSelectionSkipsManyPinnedItems() async throws {
+        let pinned = (0..<130).map { ClipItem(content: .text("pin \($0)"), type: ClipType(.text), lastCopiedAt: now, pinnedAt: now - Double($0)) }
+        let regular = ClipItem(content: .text("regular"), type: ClipType(.text), lastCopiedAt: now)
+        let model = PanelModel(repository: try DatabaseClipRepository.temporary(pinned + [regular]), recording: .on)
+        await model.prepareForOpening(targetIsTerminal: false)
+        #expect(selected(model) == "regular")
+    }
+
+    @Test func accessNoticeReturnsAtNextOpening() async {
+        let model = await makeModel()
+        model.accessDenied = true
+        #expect(model.content == .accessDenied)
+        model.isAccessNoticeHidden = true
+        #expect(model.content == .list)
+        await model.prepareForOpening(targetIsTerminal: false)
+        #expect(model.content == .accessDenied)
+    }
 }

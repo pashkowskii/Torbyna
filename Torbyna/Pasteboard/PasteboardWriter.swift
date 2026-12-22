@@ -1,0 +1,34 @@
+import AppKit
+import ImageIO
+import TorbynaCore
+
+/// Puts an item back exactly as it was copied.
+@MainActor
+enum PasteboardWriter {
+    enum Outcome { case written, fileUnavailable, failed }
+
+    static func write(_ payload: ClipCapture.Payload, to pasteboard: NSPasteboard) -> Outcome {
+        switch payload {
+        case .text(let text):
+            pasteboard.clearContents()
+            return pasteboard.setString(text, forType: .string) ? .written : .failed
+        case .files(let urls):
+            // Checked before clearing: the pasteboard stays as it was.
+            guard urls.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else { return .fileUnavailable }
+            pasteboard.clearContents()
+            return pasteboard.writeObjects(urls as [NSURL]) ? .written : .failed
+        case .image(let data):
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil), let type = CGImageSourceGetType(source) as String? else {
+                return .fileUnavailable
+            }
+            let item = NSPasteboardItem()
+            guard item.setData(data, forType: .init(type)) else { return .failed }
+            // Many apps accept only PNG or TIFF, so other formats get a PNG copy next to the original.
+            if type != "public.png", type != "public.tiff", let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) {
+                item.setData(png, forType: .png)
+            }
+            pasteboard.clearContents()
+            return pasteboard.writeObjects([item]) ? .written : .failed
+        }
+    }
+}

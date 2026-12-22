@@ -427,6 +427,16 @@
         }
       }
     },
+    "Couldn’t copy" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося скопіювати"
+          }
+        }
+      }
+    },
     "Couldn’t open history" : {
       "localizations" : {
         "uk" : {
@@ -607,6 +617,16 @@
         }
       }
     },
+    "It was moved or deleted. The clipboard is unchanged." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Його переміщено або видалено. Буфер не змінено."
+          }
+        }
+      }
+    },
     "Item actions" : {
       "localizations" : {
         "uk" : {
@@ -766,6 +786,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Кількість записів"
+          }
+        }
+      }
+    },
+    "OK" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
           }
         }
       }
@@ -1138,6 +1168,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Повторити"
+          }
+        }
+      }
+    },
+    "Try again." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спробуй ще раз."
           }
         }
       }

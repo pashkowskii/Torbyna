@@ -32,12 +32,13 @@ struct PreviewScreen: View {
                 }
             }
             .padding(.vertical, 14)
+            if let problem = model.copyProblem { BannerView(model: model, banner: problem).padding(.bottom, 8) }
             content(presentation)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .fieldBox(radius: 9)
                 .clipShape(.rect(cornerRadius: 9))
             HStack(spacing: 8) {
-                Button { model.choose(item.id, model.primaryAction) } label: {
+                Button { Task { await model.choose(item.id, model.primaryAction) } } label: {
                     Text(model.primaryAction == .paste ? "Paste ↵" : "Copy ↵")
                 }
                 .buttonStyle(PanelButtonStyle(kind: .primary))

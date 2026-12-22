@@ -1,16 +1,24 @@
 import CoreGraphics
 import Foundation
 
+/// The loaded part of the history.
 public struct ClipList: Equatable, Sendable {
-    /// Pinned items first, then regular ones from newest to oldest.
-    public let items: [ClipSummary]
-    /// Whether the history has no items at all, regardless of the query.
-    public let historyIsEmpty: Bool
+    public static let pageSize = 50
 
-    public init(items: [ClipSummary], historyIsEmpty: Bool) {
+    /// Pinned items first, then regular ones from newest to oldest.
+    public var items: [ClipSummary]
+    /// The number of all items that match the query, including those not loaded yet.
+    public var total: Int
+    /// Whether the history has no items at all, regardless of the query.
+    public var historyIsEmpty: Bool
+
+    public init(items: [ClipSummary], total: Int? = nil, historyIsEmpty: Bool) {
         self.items = items
+        self.total = total ?? items.count
         self.historyIsEmpty = historyIsEmpty
     }
+
+    public var hasMore: Bool { items.count < total }
 }
 
 public enum ClipRepositoryError: Error, Equatable {
@@ -23,9 +31,11 @@ public enum ClipRepositoryError: Error, Equatable {
 
 /// The only way for the interface to reach the history. Database types and storage paths stay out of it.
 public protocol ClipRepository: Sendable {
-    func list(_ query: ClipQuery) async throws -> ClipList
+    /// The first `limit` items after the given one, or from the beginning.
+    func list(_ query: ClipQuery, after last: ClipSummary?, limit: Int) async throws -> ClipList
     func item(_ id: UUID) async throws -> ClipItem
-    func imageData(_ id: UUID) async throws -> Data
+    /// The exact content to put back on the pasteboard.
+    func payload(_ id: UUID) async throws -> ClipCapture.Payload
     func thumbnail(_ id: UUID, maxPixelSize: Int) async throws -> CGImage
 
     /// Saves a copy, or refreshes the existing item with exactly the same content, then applies the limits.
@@ -34,6 +44,8 @@ public protocol ClipRepository: Sendable {
     func add(_ capture: ClipCapture, limits: RetentionLimits) async throws -> UUID?
     func enforce(_ limits: RetentionLimits, at date: Date) async throws
 
+    /// Counts a deliberate selection. The place in the list does not change.
+    func markUsed(_ id: UUID, at date: Date) async throws
     func setPinned(_ pinned: Bool, id: UUID, at date: Date) async throws
     /// `nil` removes the manual correction and detects the type again.
     func setManualType(_ type: ClipType?, id: UUID) async throws

@@ -14,10 +14,10 @@ struct SettingsScreen: View {
                         toggle("Record history", isOn: Binding(get: { isRecordingEnabled }, set: { model.setRecording($0 ? .on : .off) }))
                     }
                     row("Paste automatically", "Requires the Accessibility permission. In Terminal it only copies.") {
-                        toggle("Paste automatically", isOn: $model.settings.autoPaste)
+                        toggle("Paste automatically", isOn: $model.settings.autoPaste).disabled(true) // Not available yet.
                     }
                     row("Launch at login") {
-                        toggle("Launch at login", isOn: $model.settings.launchAtLogin)
+                        toggle("Launch at login", isOn: $model.settings.launchAtLogin).disabled(true) // Not available yet.
                     }
                     row("Keep regular items", "Pinned items have no limit.") {
                         ChoiceButton(label: "Number of items", options: PanelSettings.countLimits, title: countTitle, selection: $model.settings.limits.count)

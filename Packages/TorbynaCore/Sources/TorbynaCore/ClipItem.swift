@@ -65,16 +65,19 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
     public let sourceName: String?
     public let lastCopiedAt: Date
     public let pinnedAt: Date?
+    /// The exact stored time of sorting. The next page starts after it.
+    let sortKey: String?
 
     public var isPinned: Bool { pinnedAt != nil }
 
-    init(id: UUID, snippet: String, type: ClipType, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?) {
+    init(id: UUID, snippet: String, type: ClipType, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?, sortKey: String? = nil) {
         self.id = id
         self.snippet = snippet
         self.type = type
         self.sourceName = sourceName
         self.lastCopiedAt = lastCopiedAt
         self.pinnedAt = pinnedAt
+        self.sortKey = sortKey
     }
 
     public init(_ item: ClipItem) {

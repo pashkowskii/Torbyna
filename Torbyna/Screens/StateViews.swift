@@ -26,10 +26,10 @@ struct AccessDeniedView: View {
             details: "New copies don’t reach the history. Check access for Torbyna in System Settings, under Privacy & Security."
         ) {
             Button("Open System Settings") {
-                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension")!)
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Pasteboard")!)
             }
             .buttonStyle(PanelButtonStyle(kind: .primary, height: 34))
-            Button("Go to History") { model.accessDenied = false }.buttonStyle(PanelButtonStyle(kind: .secondary, height: 34))
+            Button("Go to History") { model.isAccessNoticeHidden = true }.buttonStyle(PanelButtonStyle(kind: .secondary, height: 34))
         }
     }
 }
