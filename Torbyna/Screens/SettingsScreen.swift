@@ -16,9 +16,19 @@ struct SettingsScreen: View {
                     row("Paste automatically", "Requires the Accessibility permission. In Terminal it only copies.") {
                         toggle("Paste automatically", isOn: Binding(get: { model.settings.autoPaste }, set: { model.setAutoPaste($0) }))
                     }
-                    if model.settings.autoPaste, !model.canPaste { permissionNotice }
+                    if model.settings.autoPaste, !model.canPaste {
+                        notice("Not allowed yet, so Enter only copies.") {
+                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")!)
+                        }
+                    }
                     row("Launch at login") {
-                        toggle("Launch at login", isOn: $model.settings.launchAtLogin).disabled(true) // Not available yet.
+                        toggle("Launch at login", isOn: Binding(get: { model.loginState != .off }, set: { model.setLaunchAtLogin($0) }))
+                            .disabled(model.loginItem == nil)
+                    }
+                    if model.loginChangeFailed {
+                        notice("Couldn’t change launch at login.", action: LoginItem.openSystemSettings)
+                    } else if model.loginState == .needsApproval {
+                        notice("macOS is waiting for your approval.", action: LoginItem.openSystemSettings)
                     }
                     row("Keep regular items", "Pinned items have no limit.") {
                         ChoiceButton(label: "Number of items", options: PanelSettings.countLimits, title: countTitle, selection: $model.settings.limits.count)
@@ -49,15 +59,13 @@ struct SettingsScreen: View {
 
     private var isRecordingEnabled: Bool { model.recording == .on || model.recording.isPaused }
 
-    private var permissionNotice: some View {
+    private func notice(_ text: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         HStack(spacing: 12) {
             Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
-            Text("Not allowed yet, so Enter only copies.").font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-            Button("Open System Settings") {
-                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")!)
-            }
-            .buttonStyle(PanelButtonStyle(kind: .warning, height: 28))
-            .fixedSize()
+            Text(text).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
+            Button("Open System Settings", action: action)
+                .buttonStyle(PanelButtonStyle(kind: .warning, height: 28))
+                .fixedSize()
         }
         .foregroundStyle(Theme.onWarning)
         .padding(.leading, 12)

@@ -202,5 +202,22 @@ final class ClipboardMonitorTests {
         await app.model.choose(old, .copy)
         #expect(pasteboard.string(forType: .string) == "first")
         #expect(await saved(app) == ["second", "first"])
+
+        // A manual pause has no end: only the user resumes recording.
+        app.model.setRecording(.paused(until: nil))
+        for text in ["secret three", "secret four"] {
+            app = await launch()
+            #expect(app.model.recording == .paused(until: nil))
+            copy(text)
+            #expect(await saved(app) == ["second", "first"])
+        }
+        app.model.resume()
+        #expect(await saved(app) == ["second", "first"])
+        copy("third")
+        #expect(await saved(app) == ["third", "second", "first"])
+        // The off switch is kept as well.
+        app.model.setRecording(.off)
+        app = await launch()
+        #expect(app.model.recording == .off)
     }
 }

@@ -72,11 +72,7 @@ final class MenuBarController: NSObject {
     private func observeModel() {
         withObservationTracking {
             updateIcon(isPaused: model.recording.isPaused)
-            _ = model.settings.theme
-            if model.settings.language != .load() { model.settings.language.save() }
-            if model.settings.limits != .load() { model.settings.limits.save() }
-            if model.settings.autoPaste != PanelSettings.loadAutoPaste() { model.settings.saveAutoPaste() }
-            if model.settings.excludedApps != .load() { model.settings.excludedApps.save() }
+            if model.settings != .load() { model.settings.save() }
             panel.applyTheme()
         } onChange: { [weak self] in
             Task { @MainActor in self?.observeModel() }

@@ -427,6 +427,16 @@
         }
       }
     },
+    "Couldn’t change launch at login." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося змінити запуск при вході."
+          }
+        }
+      }
+    },
     "Couldn’t copy" : {
       "localizations" : {
         "uk" : {
@@ -1268,6 +1278,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "щойно"
+          }
+        }
+      }
+    },
+    "macOS is waiting for your approval." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS чекає на твій дозвіл."
           }
         }
       }

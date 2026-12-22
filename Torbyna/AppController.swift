@@ -16,10 +16,11 @@ final class AppController {
         self.folder = folder
         recordingStore = RecordingStore(defaults)
         let model = PanelModel(repository: nil, recording: recordingStore.load())
-        model.settings.language = .load(from: defaults)
-        model.settings.limits = .load(from: defaults)
-        model.settings.excludedApps = .load(from: defaults)
-        model.settings.autoPaste = PanelSettings.loadAutoPaste(from: defaults)
+        model.settings = .load(from: defaults)
+        #if !DEBUG
+        // A debug build must not start at login next to the daily one.
+        model.loginItem = (LoginItem.state, LoginItem.set)
+        #endif
         self.model = model
         let history = HistoryStore(folder: folder, limits: { model.settings.limits })
         self.history = history

@@ -34,6 +34,8 @@ final class PanelModel {
     private(set) var now = Date()
     private(set) var targetIsTerminal = false
     private(set) var canPaste = false
+    private(set) var loginState = LoginItemState.off
+    private(set) var loginChangeFailed = false
 
     var focus = PanelFocus.search
     var filterStop = FilterStop.all
@@ -61,6 +63,8 @@ final class PanelModel {
     /// The Accessibility permission. The question appears only when the user turns automatic paste on.
     @ObservationIgnored var isPasteAllowed: () -> Bool = { false }
     @ObservationIgnored var onRequestPastePermission: () -> Void = {}
+    /// Launch at login in macOS. `nil` if this build does not offer it.
+    @ObservationIgnored var loginItem: (state: () -> LoginItemState, set: (Bool) throws -> Void)?
     /// Open the database again or write the copies that were not saved.
     @ObservationIgnored var onRetry: () async -> Void = {}
     /// Save the recording state and skip what is already on the pasteboard.
@@ -123,6 +127,7 @@ final class PanelModel {
     func tick(_ date: Date = Date()) {
         now = date
         canPaste = isPasteAllowed()
+        if screens.last == .settings { refreshLoginState() }
         if case .paused(let until?) = recording, until <= date { resume() }
     }
 
@@ -333,7 +338,10 @@ final class PanelModel {
             guard let item = try? await history().item(id) else { return }
             if case .changeType = screen, !item.type.isChangeable { return }
             openedItem = item
-        case .settings: canPaste = isPasteAllowed()
+        case .settings:
+            canPaste = isPasteAllowed()
+            loginChangeFailed = false
+            refreshLoginState()
         }
         screens.append(screen)
     }
@@ -386,6 +394,17 @@ final class PanelModel {
         canPaste = isPasteAllowed()
         if isOn, !canPaste { onRequestPastePermission() }
     }
+
+    func setLaunchAtLogin(_ isOn: Bool) {
+        guard let loginItem else { return }
+        // macOS also reports an error when it only waits for approval, so the resulting state decides.
+        try? loginItem.set(isOn)
+        refreshLoginState()
+        loginChangeFailed = (loginState != .off) != isOn
+    }
+
+    /// The user can change it in System Settings at any time.
+    private func refreshLoginState() { loginState = loginItem?.state() ?? .off }
 
     // MARK: Recording
 

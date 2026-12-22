@@ -243,4 +243,53 @@ struct PanelModelTests {
         settings.saveAutoPaste(to: defaults)
         #expect(PanelSettings.loadAutoPaste(from: defaults))
     }
+
+    @Test func launchAtLoginFollowsMacOS() async {
+        struct Refused: Error {}
+        let model = await makeModel()
+        var state = LoginItemState.off, isRefused = false
+        // Not offered in debug builds.
+        model.setLaunchAtLogin(true)
+        #expect(model.loginState == .off && !model.loginChangeFailed)
+        model.loginItem = ({ state }, { isOn in
+            if isRefused { throw Refused() }
+            state = isOn ? .on : .off
+        })
+        await model.open(.settings)
+        model.setLaunchAtLogin(true)
+        #expect(model.loginState == .on && !model.loginChangeFailed)
+        isRefused = true
+        model.setLaunchAtLogin(false)
+        #expect(model.loginState == .on && model.loginChangeFailed)
+        // Turned off in System Settings while the screen is open.
+        state = .off
+        model.tick()
+        #expect(model.loginState == .off)
+        model.setLaunchAtLogin(true)
+        #expect(model.loginState == .off && model.loginChangeFailed)
+        // The error disappears when the settings are opened again.
+        model.back()
+        await model.open(.settings)
+        #expect(!model.loginChangeFailed)
+        // macOS throws an error, but only waits for the user.
+        model.loginItem?.set = { _ in state = .needsApproval; throw Refused() }
+        model.setLaunchAtLogin(true)
+        #expect(model.loginState == .needsApproval && !model.loginChangeFailed)
+    }
+
+    @Test func allSettingsAreKeptAfterRestart() throws {
+        let name = "TorbynaTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(PanelSettings.load(from: defaults) == PanelSettings())
+        var settings = PanelSettings(autoPaste: true, limits: RetentionLimits(count: nil, days: 7), theme: .dark, language: .ukrainian)
+        settings.excludedApps.add("com.example.app")
+        settings.save(to: defaults)
+        #expect(PanelSettings.load(from: defaults) == settings)
+        for theme in AppTheme.allCases {
+            settings.theme = theme
+            settings.save(to: defaults)
+            #expect(PanelSettings.load(from: defaults) == settings)
+        }
+    }
 }

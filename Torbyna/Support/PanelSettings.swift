@@ -1,16 +1,15 @@
 import Foundation
 import TorbynaCore
 
-enum AppTheme: CaseIterable { case system, light, dark }
+enum AppTheme: String, CaseIterable { case system, light, dark }
 
-/// Everything except the theme and launch at login is saved.
+/// Everything here is saved. Launch at login is not here, because macOS keeps it.
 struct PanelSettings: Equatable {
     /// `nil` means unlimited.
     static let countLimits: [Int?] = [500, 200, 100, nil]
     static let dayLimits: [Int?] = [30, 7, 1, nil]
 
     var autoPaste = false
-    var launchAtLogin = false
     var limits = RetentionLimits(count: 500, days: 30)
     /// Empty at first: everything is saved until the user adds an app.
     var excludedApps = ExcludedApps()
@@ -19,9 +18,30 @@ struct PanelSettings: Equatable {
 }
 
 extension PanelSettings {
+    static func load(from defaults: UserDefaults = .app) -> PanelSettings {
+        PanelSettings(
+            autoPaste: loadAutoPaste(from: defaults), limits: .load(from: defaults), excludedApps: .load(from: defaults),
+            theme: .load(from: defaults), language: .load(from: defaults)
+        )
+    }
+
+    func save(to defaults: UserDefaults = .app) {
+        saveAutoPaste(to: defaults)
+        limits.save(to: defaults)
+        excludedApps.save(to: defaults)
+        theme.save(to: defaults)
+        language.save(to: defaults)
+    }
+
     private static let autoPasteKey = "pastesAutomatically"
     static func loadAutoPaste(from defaults: UserDefaults = .app) -> Bool { defaults.bool(forKey: autoPasteKey) }
     func saveAutoPaste(to defaults: UserDefaults = .app) { defaults.set(autoPaste, forKey: Self.autoPasteKey) }
+}
+
+extension AppTheme {
+    private static let key = "appearanceTheme"
+    static func load(from defaults: UserDefaults = .app) -> AppTheme { defaults.string(forKey: key).flatMap(AppTheme.init) ?? .system }
+    func save(to defaults: UserDefaults = .app) { defaults.set(rawValue, forKey: Self.key) }
 }
 
 /// Bundle identifiers of apps whose copies are not read.
