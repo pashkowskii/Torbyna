@@ -6,7 +6,7 @@ struct FirstRunView: View {
 
     var body: some View {
         MessageView(
-            icon: "list.clipboard", iconColor: Theme.accent, titleSize: 22,
+            icon: nil, iconColor: Theme.accent, titleSize: 22,
             title: "Save newly copied text on this Mac?",
             details: "The history stays on this computer only. What is already on the clipboard is not read. You can pause recording at any time."
         ) {
@@ -49,7 +49,8 @@ struct OpenFailedView: View {
 }
 
 private struct MessageView<Buttons: View>: View {
-    let icon: String
+    /// An SF Symbol. `nil` shows the app icon.
+    let icon: String?
     let iconColor: Color
     let titleSize: CGFloat
     let title: LocalizedStringKey
@@ -58,7 +59,12 @@ private struct MessageView<Buttons: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Image(systemName: icon).font(.system(size: 34)).foregroundStyle(iconColor).accessibilityHidden(true)
+            if let icon {
+                Image(systemName: icon).font(.system(size: 34)).foregroundStyle(iconColor).accessibilityHidden(true)
+            } else {
+                // The picture has its own margins, so it is moved to line up with the text.
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72).padding(.leading, -7).accessibilityHidden(true)
+            }
             Text(title).font(.system(size: titleSize, weight: .semibold)).padding(.top, 18).accessibilityAddTraits(.isHeader)
             Text(details).foregroundStyle(Theme.textSecondary).lineSpacing(3).padding(.top, 14)
             HStack(spacing: 8) { buttons }.padding(.top, 20)

@@ -125,6 +125,14 @@ struct PresentationTests {
         }
     }
 
+    @Test func appHasItsOwnIcons() {
+        #expect(NSImage(named: "AppIcon") != nil)
+        for name in ["MenuBar", "MenuBarPaused"] {
+            let image = NSImage(named: name)
+            #expect(image?.isTemplate == true && image?.size == NSSize(width: 18, height: 18), "\(name)")
+        }
+    }
+
     @Test func monospacedOnlyForCodeLikeTypes() {
         let proportional = ClipType.allOptions.filter { !ClipPresentation($0).isMonospaced }.map(\.kind)
         #expect(proportional == [.text, .url, .email])

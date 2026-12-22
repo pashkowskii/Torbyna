@@ -83,7 +83,7 @@ final class MenuBarController: NSObject {
         let label = isPaused
             ? model.l10n("Torbyna, recording paused")
             : "Torbyna"
-        let image = NSImage(systemSymbolName: isPaused ? "pause.circle" : "list.clipboard", accessibilityDescription: label)
+        let image = NSImage(named: isPaused ? "MenuBarPaused" : "MenuBar")
         image?.isTemplate = true
         statusItem.button?.image = image
         statusItem.button?.setAccessibilityLabel(label)
