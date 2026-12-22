@@ -53,7 +53,7 @@ final class ClipboardMonitor {
         skipCurrent()
         polling = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(500))
+                try? await Task.sleep(for: .milliseconds(500), tolerance: .milliseconds(100))
                 self?.poll()
             }
         }

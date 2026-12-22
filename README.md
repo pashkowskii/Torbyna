@@ -1,0 +1,86 @@
+# Torbyna
+
+<img src="Torbyna/Assets.xcassets/AppIcon.appiconset/icon_128@1x.png" width="96" alt="Torbyna icon">
+
+**Torbyna** (Ukrainian *торбина*, “a small bag”) is a clipboard history for macOS that lives in the menu bar. It keeps text, code, links, images and references to files, recognizes their type and puts any of them back in one step. Everything stays on this Mac: there is no account, no server and no network access.
+
+## Install
+
+You need macOS 15.4 or newer, Xcode 16.3 or newer and an "Apple Development" certificate (Xcode → Settings → Accounts → Manage Certificates).
+
+```bash
+./scripts/install.sh
+```
+
+The script builds the app, checks its signature, puts it into `/Applications/Torbyna.app` and starts it. The first build also downloads GRDB.swift.
+
+Then click the icon in the menu bar and choose **Turn On History**. Nothing is read from the clipboard before that.
+
+The build is signed for development and is not notarized by Apple, so macOS blocks it on other computers.
+
+## Update
+
+Run the same command again. The history, the settings and the permissions stay.
+
+The certificate is valid for one year. After it is renewed, macOS may ask for the permissions once more.
+
+## Permissions
+
+| Permission | What it is for | Without it |
+|---|---|---|
+| Clipboard access | Recording new copies. macOS does not always ask for it | New copies are not recorded, the saved history works |
+| Accessibility | Automatic paste only, off by default | Enter copies, you press ⌘V yourself |
+| Login items | Launch at login, off by default | You start the app yourself |
+
+All of them can be changed in System Settings.
+
+## Your data
+
+| What | Where |
+|---|---|
+| History | `~/Library/Application Support/Torbyna/` |
+| Settings | `~/Library/Preferences/dev.pavlo.Torbyna.plist` |
+| History of debug builds | `~/Library/Application Support/Torbyna Debug/` |
+
+- **The history is not encrypted.** A copied password is saved like any other text. To avoid that, pause recording or add the password manager under **Don’t record from apps**.
+- A copied file is only a reference. The app never changes or deletes the file itself.
+- Time Machine backups may contain the history.
+
+## Remove the history
+
+To delete items but keep the app, use **Clear History…** in settings.
+
+To delete the whole database together with the pinned items and images:
+
+1. Quit Torbyna from its settings.
+2. In Finder press ⇧⌘G and open `~/Library/Application Support/`.
+3. Move the `Torbyna` folder to the Trash.
+
+At the next launch the app starts with an empty history. Never delete single files inside the folder: the database consists of several files that belong together.
+
+## Uninstall
+
+1. Turn off **Launch at login** in settings, then quit the app.
+2. Move `/Applications/Torbyna.app` to the Trash.
+3. Remove the history as described above.
+4. Remove the settings and the permissions:
+
+```bash
+defaults delete dev.pavlo.Torbyna
+```
+
+```bash
+tccutil reset All dev.pavlo.Torbyna
+```
+
+## Development
+
+```bash
+swift test --package-path Packages/TorbynaCore
+```
+
+```bash
+xcodebuild -project Torbyna.xcodeproj -scheme Torbyna -destination 'platform=macOS' test
+```
+
+Debug builds keep a separate history and separate settings, but they also read the real clipboard. Do not run one next to the installed app.

@@ -67,6 +67,15 @@ final class AppController {
         #endif
         if showsMenuBar { menuBar = MenuBarController(model: model, paster: paster) }
         monitor.start()
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.didWake() }
+        }
+    }
+
+    /// A pause that ended during sleep must not last until the next timer.
+    func didWake() {
+        model.tick()
+        monitor.poll()
     }
 
     private func openHistory() async {

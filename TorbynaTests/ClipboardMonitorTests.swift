@@ -215,6 +215,26 @@ final class ClipboardMonitorTests {
         #expect(await saved(app) == ["second", "first"])
         copy("third")
         #expect(await saved(app) == ["third", "second", "first"])
+        // After sleep: a pause that is not over continues, one that ended during sleep stops at once.
+        app.model.setRecording(.paused(until: Date() + 900))
+        copy("secret five")
+        app.didWake()
+        #expect(app.model.recording.isPaused)
+        app.model.showRecording(.paused(until: Date() - 1))
+        app.didWake()
+        #expect(app.model.recording == .on)
+        #expect(await saved(app) == ["third", "second", "first"])
+        copy("fourth")
+        app.didWake()
+        #expect(await saved(app).first == "fourth")
+
+        // After clearing and a restart the current pasteboard is not imported again.
+        let pinned = try #require(app.model.list.items.last?.id)
+        try await app.model.repository?.setPinned(true, id: pinned, at: Date())
+        await app.model.clearHistory(includingPinned: false)
+        app = await launch()
+        #expect(await saved(app) == ["first"])
+
         // The off switch is kept as well.
         app.model.setRecording(.off)
         app = await launch()
