@@ -34,6 +34,20 @@ struct AccessDeniedView: View {
     }
 }
 
+struct OpenFailedView: View {
+    let model: PanelModel
+
+    var body: some View {
+        MessageView(
+            icon: "exclamationmark.triangle", iconColor: Theme.danger, titleSize: 20,
+            title: "Couldn’t open history",
+            details: "The database is unchanged."
+        ) {
+            Button("Try Again") { Task { await model.retry() } }.buttonStyle(PanelButtonStyle(kind: .primary, height: 34))
+        }
+    }
+}
+
 private struct MessageView<Buttons: View>: View {
     let icon: String
     let iconColor: Color

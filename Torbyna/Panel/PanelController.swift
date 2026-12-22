@@ -1,7 +1,6 @@
 import AppKit
 import TorbynaCore
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The panel under the menu bar icon: showing, closing, focus and local shortcuts.
 @MainActor
@@ -26,7 +25,6 @@ final class PanelController: NSObject, NSPopoverDelegate {
         popover.behavior = .transient
         popover.delegate = self
         model.onClose = { [weak self] in self?.close(returningFocus: true) }
-        model.onChooseApplication = { [weak self] in self?.chooseApplication() }
     }
 
     func toggle(from button: NSStatusBarButton) {
@@ -127,21 +125,6 @@ final class PanelController: NSObject, NSPopoverDelegate {
                 self?.model.tick()
             }
         }
-    }
-
-    // MARK: Choosing an app to exclude
-
-    private func chooseApplication() -> String? {
-        popover.behavior = .applicationDefined
-        defer {
-            popover.behavior = .transient
-            popover.contentViewController?.view.window?.makeKey()
-        }
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.applicationBundle]
-        panel.directoryURL = URL(filePath: "/Applications")
-        guard panel.runModal() == .OK, let url = panel.url else { return nil }
-        return Bundle(url: url)?.bundleIdentifier
     }
 }
 

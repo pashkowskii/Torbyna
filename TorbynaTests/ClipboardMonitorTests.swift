@@ -1,0 +1,140 @@
+import AppKit
+import TorbynaCore
+import Testing
+@testable import Torbyna
+
+/// Counts how often somebody asks for the content.
+private final class ContentProbe: NSObject, NSPasteboardItemDataProvider {
+    var reads = 0
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        reads += 1
+        item.setString("made-up", forType: type)
+    }
+}
+
+/// Every test has its own named pasteboard. `NSPasteboard.general` is never used.
+@MainActor
+final class ClipboardMonitorTests {
+    nonisolated(unsafe) private let pasteboard = NSPasteboard.withUniqueName()
+    private var isRecording = true
+    private var captured: [ClipCapture.Payload] = []
+    private lazy var monitor = ClipboardMonitor(pasteboard: pasteboard, isRecording: { self.isRecording }) { self.captured.append($0.payload) }
+
+    deinit { pasteboard.releaseGlobally() }
+
+    private func copy(_ text: String) {
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+    }
+
+    @Test func readsEachCopyOnce() {
+        copy("before launch")
+        monitor.poll()
+        copy("\ta \n")
+        monitor.poll()
+        monitor.poll()
+        #expect(captured == [.text("\ta \n")])
+    }
+
+    @Test func pausedContentIsNeverRead() {
+        _ = monitor
+        isRecording = false
+        let probe = ContentProbe()
+        let item = NSPasteboardItem()
+        item.setDataProvider(probe, forTypes: [.string])
+        pasteboard.clearContents()
+        pasteboard.writeObjects([item])
+        monitor.poll()
+        isRecording = true
+        monitor.poll()
+        #expect(probe.reads == 0 && captured.isEmpty)
+        copy("after")
+        monitor.poll()
+        #expect(captured == [.text("after")])
+    }
+
+    @Test func copyJustBeforeResumingIsSkipped() {
+        _ = monitor
+        isRecording = false
+        copy("during the pause")
+        isRecording = true
+        monitor.skipCurrent()
+        monitor.poll()
+        #expect(captured.isEmpty)
+    }
+
+    @Test func confidentialMarkIsSavedLikeAnyText() {
+        _ = monitor
+        copy("made-up password")
+        pasteboard.setString("", forType: .init("org.nspasteboard.ConcealedType"))
+        monitor.poll()
+        #expect(captured == [.text("made-up password")])
+    }
+
+    @Test func imageAndTextPriorities() {
+        let png = DebugData.sampleImage()
+        func read(_ text: String?, image: Bool) -> ClipCapture.Payload? {
+            pasteboard.clearContents()
+            if let text { pasteboard.setString(text, forType: .string) }
+            if image { pasteboard.setData(png, forType: .png) }
+            return PasteboardReader.read(pasteboard)
+        }
+        #expect(read(nil, image: true) == .image(png))
+        #expect(read("https://example.org/a.png", image: true) == .image(png))
+        #expect(read("1\t2", image: true) == .text("1\t2"))
+        #expect(read("https://example.org/a.png", image: false) == .text("https://example.org/a.png"))
+        #expect(read(nil, image: false) == nil)
+    }
+
+    @Test func filesWinOverTheirNames() {
+        let urls = [URL(filePath: "/tmp/report.pdf"), URL(filePath: "/tmp/Звіт.txt")]
+        pasteboard.clearContents()
+        pasteboard.writeObjects(urls as [NSURL])
+        #expect(PasteboardReader.read(pasteboard) == .files(urls))
+    }
+
+    /// The path of a copy through the real parts: pasteboard, pause, database, restart.
+    @Test func pauseSurvivesRestartAndHidesCopies() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)")
+        let suite = "TorbynaTests.flow"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        func launch() async -> AppController {
+            let app = AppController(folder: folder, defaults: defaults, pasteboard: pasteboard)
+            await app.start(showsMenuBar: false)
+            return app
+        }
+        func saved(_ app: AppController) async -> [String] {
+            app.monitor.poll()
+            try? await Task.sleep(for: .milliseconds(200))
+            await app.model.prepareForOpening(targetIsTerminal: false)
+            return app.model.list.items.map(\.snippet)
+        }
+
+        var app = await launch()
+        #expect(app.model.content == .firstRun)
+        copy("before consent")
+        #expect(await saved(app).isEmpty)
+        app.model.setRecording(.on)
+        copy("first")
+        #expect(await saved(app) == ["first"])
+
+        app.model.setRecording(.paused(until: Date() + 900))
+        copy("secret one")
+        app = await launch()
+        #expect(app.model.recording.isPaused)
+        copy("secret two")
+        #expect(await saved(app) == ["first"])
+
+        RecordingStore(defaults).save(.paused(until: Date() - 1))
+        app = await launch()
+        #expect(app.model.recording == .on)
+        #expect(await saved(app) == ["first"])
+        copy("second")
+        #expect(await saved(app) == ["second", "first"])
+    }
+}

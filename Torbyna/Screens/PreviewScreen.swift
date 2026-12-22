@@ -17,20 +17,23 @@ struct PreviewScreen: View {
     private func details(_ presentation: ClipPresentation) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                ClipIcon(type: item.type, content: item.content)
+                ItemIcon(model: model, id: item.id, type: item.type, content: item.text ?? "")
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: presentation.label(model.l10n)).font(.system(size: 14, weight: .semibold)).fixedSize()
                     Text(verbatim: metadata).font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1)
                 }
                 Spacer(minLength: 12)
-                Button("Change Type or Language…") { Task { await model.open(.changeType(item.id)) } }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.accent)
-                    .fixedSize()
+                if item.type.isChangeable {
+                    Button("Change Type or Language…") { Task { await model.open(.changeType(item.id)) } }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.accent)
+                        .fixedSize()
+                }
             }
             .padding(.vertical, 14)
-            ExactTextView(text: item.content, isMonospaced: presentation.isMonospaced, label: model.l10n("Item content"))
+            content(presentation)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .fieldBox(radius: 9)
                 .clipShape(.rect(cornerRadius: 9))
             HStack(spacing: 8) {
@@ -54,9 +57,81 @@ struct PreviewScreen: View {
         .padding(.bottom, 5)
     }
 
+    @ViewBuilder private func content(_ presentation: ClipPresentation) -> some View {
+        switch item.content {
+        case .text(let text): ExactTextView(text: text, isMonospaced: presentation.isMonospaced, label: model.l10n("Item content"))
+        case .image: ImagePreview(model: model, id: item.id)
+        case .files(let urls): FilesPreview(urls: urls)
+        }
+    }
+
     private var metadata: String {
         let time = model.l10n.time(.make(for: ClipSummary(item), now: model.now, calendar: model.calendar))
-        return [item.sourceName, time, model.l10n.byteCount(item.content.utf8.count)].compactMap(\.self).joined(separator: " · ")
+        let size: String? = switch item.content {
+        case .text(let text): model.l10n.byteCount(text.utf8.count)
+        case .image(let info): "\(info.width) × \(info.height) · \(model.l10n.byteCount(info.byteCount))"
+        case .files: nil
+        }
+        return [item.sourceName, time, size].compactMap(\.self).joined(separator: " · ")
+    }
+}
+
+private struct ImagePreview: View {
+    let model: PanelModel
+    let id: UUID
+    @State private var image: CGImage?
+    @State private var isMissing = false
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(decorative: image, scale: 2).resizable().scaledToFit()
+                    .frame(maxWidth: CGFloat(image.width), maxHeight: CGFloat(image.height))
+                    .padding(10)
+            } else if isMissing {
+                Text("File unavailable").foregroundStyle(Theme.textSecondary)
+            } else {
+                Color.clear
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text("Item content"))
+        .task(id: id) {
+            image = await model.previewImage(id)
+            isMissing = image == nil
+        }
+    }
+}
+
+private struct FilesPreview: View {
+    let urls: [URL]
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                ForEach(Array(urls.enumerated()), id: \.offset) { _, url in row(url) }
+            }
+            .padding(14)
+        }
+    }
+
+    private func row(_ url: URL) -> some View {
+        let exists = FileManager.default.fileExists(atPath: url.path)
+        return HStack(spacing: 12) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 32, height: 32).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                Group {
+                    if exists {
+                        Text(verbatim: (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath)
+                    } else {
+                        Text("File unavailable").foregroundStyle(Theme.danger)
+                    }
+                }
+                .font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1).truncationMode(.middle)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

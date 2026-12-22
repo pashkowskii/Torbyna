@@ -1,7 +1,7 @@
 import Foundation
 import TorbynaCore
 
-/// Made-up items to look at the panel.
+/// Made-up items for the debug menu and the debug history.
 enum SampleHistory {
     static func items(now: Date = Date(), calendar: Calendar = .current) -> [ClipItem] {
         let today = calendar.startOfDay(for: now)
@@ -11,7 +11,7 @@ enum SampleHistory {
             return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: date)!
         }
         func item(_ content: String, _ type: ClipType, _ source: String?, _ date: Date, pinned: Bool = false) -> ClipItem {
-            ClipItem(content: content, detectedType: type, sourceName: source, lastCopiedAt: date, pinnedAt: pinned ? date : nil)
+            ClipItem(content: .text(content), type: type, sourceName: source, lastCopiedAt: date, pinnedAt: pinned ? date : nil)
         }
         return [
             item("docker compose up -d", ClipType(.command), "Terminal", day(3, 11, 20), pinned: true),
@@ -33,15 +33,15 @@ enum SampleHistory {
     static func stressItems(now: Date = Date()) -> [ClipItem] {
         let long = String(repeating: "a very long line without a single break ", count: 40)
         var items = [
-            ClipItem(content: long, detectedType: ClipType(.text), sourceName: "An app with an extraordinarily long name that does not fit into a list row at all", lastCopiedAt: now),
-            ClipItem(content: String(repeating: "x", count: 4000), detectedType: .code(.typescript), sourceName: "Another app with a very long name that checks how truncation behaves in a row", lastCopiedAt: now.addingTimeInterval(-90)),
-            ClipItem(content: "\n\n\t\tindentation and empty lines at the start\n\tsecond line\n", detectedType: ClipType(.text), lastCopiedAt: now.addingTimeInterval(-120)),
+            ClipItem(content: .text(long), type: ClipType(.text), sourceName: "An app with an extraordinarily long name that does not fit into a list row at all", lastCopiedAt: now),
+            ClipItem(content: .text(String(repeating: "x", count: 4000)), type: .code(.typescript), sourceName: "Another app with a very long name that checks how truncation behaves in a row", lastCopiedAt: now.addingTimeInterval(-90)),
+            ClipItem(content: .text("\n\n\t\tindentation and empty lines at the start\n\tsecond line\n"), type: ClipType(.text), lastCopiedAt: now.addingTimeInterval(-120)),
         ]
         for (index, type) in ClipType.allOptions.enumerated() {
-            items.append(ClipItem(content: type.kind == .color ? "#0A5" : "Example \(index + 1)", detectedType: type, sourceName: "Test", lastCopiedAt: now.addingTimeInterval(-200 - Double(index) * 60)))
+            items.append(ClipItem(content: .text(type.kind == .color ? "#0A5" : "Example \(index + 1)"), type: type, sourceName: "Test", lastCopiedAt: now.addingTimeInterval(-200 - Double(index) * 60)))
         }
         for index in 0..<120 {
-            items.append(ClipItem(content: "Item number \(index + 1)", detectedType: ClipType(.text), sourceName: "Test", lastCopiedAt: now.addingTimeInterval(-90_000 - Double(index) * 3600)))
+            items.append(ClipItem(content: .text("Item number \(index + 1)"), type: ClipType(.text), sourceName: "Test", lastCopiedAt: now.addingTimeInterval(-90_000 - Double(index) * 3600)))
         }
         return items
     }

@@ -74,8 +74,19 @@ struct LocalizationTests {
         #expect(AppLanguage.load(from: defaults) == .system)
     }
 
+    @Test func limitsAreSavedIncludingUnlimited() throws {
+        let suite = "TorbynaTests.limits"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(RetentionLimits.load(from: defaults) == RetentionLimits(count: 500, days: 30))
+        for limits in [RetentionLimits(count: nil, days: 7), RetentionLimits(count: 100, days: nil), .unlimited] {
+            limits.save(to: defaults)
+            #expect(RetentionLimits.load(from: defaults) == limits)
+        }
+    }
+
     @Test func modelSwitchesLanguageAtOnce() {
-        let model = PanelModel(repository: InMemoryClipRepository())
+        let model = PanelModel(repository: nil)
         #expect(model.settings.language == .system)
         model.settings.language = .ukrainian
         #expect(model.l10n("Pause") == "Пауза")
@@ -87,7 +98,7 @@ struct LocalizationTests {
 @MainActor
 struct PresentationTests {
     @Test func everyTypeHasUniqueSignLabelAndColor() {
-        let all = ClipType.allOptions.map { ClipPresentation($0) }
+        let all = (ClipType.allOptions + [ClipType(.image), ClipType(.file)]).map { ClipPresentation($0) }
         for language in [AppLanguage.english, .ukrainian] {
             #expect(Set(all.map { $0.label(L10n(language)) }).count == all.count)
         }

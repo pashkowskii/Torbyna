@@ -80,6 +80,7 @@ struct PanelRulesTests {
             .resolve(recording: state, accessDenied: denied, list: list, query: query)
         }
         #expect(content(some, ClipQuery(), .neverEnabled, denied: true) == .firstRun)
+        #expect(PanelContent.resolve(recording: .on, openFailed: true, accessDenied: true, list: empty, query: ClipQuery()) == .openFailed)
         #expect(content(some, denied: true) == .accessDenied)
         #expect(content(empty, ClipQuery(text: "x")) == .emptyHistory)
         #expect(content(none, ClipQuery(text: "x")) == .noMatches(canClearQuery: true, canResetFilter: false))
@@ -102,7 +103,7 @@ struct PanelRulesTests {
     @Test func typeOptionsAreCompleteAndUnique() {
         #expect(ClipType.allOptions.count == 17)
         #expect(Set(ClipType.allOptions).count == 17)
-        #expect(Set(ClipType.allOptions.map(\.kind)) == Set(ClipKind.allCases))
+        #expect(Set(ClipType.allOptions.map(\.kind)) == Set(ClipKind.allCases).subtracting([.image, .file]))
         #expect(Set(ClipType.allOptions.compactMap(\.language)) == Set(ClipLanguage.allCases))
     }
 }

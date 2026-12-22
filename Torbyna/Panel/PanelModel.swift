@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 import TorbynaCore
@@ -47,15 +48,19 @@ final class PanelModel {
     /// Open the menu under the "Code" or "More" stop.
     @ObservationIgnored var onOpenFilterMenu: (FilterStop) -> Void = { _ in }
 
-    /// Choose an app to exclude. Returns its bundle identifier.
-    @ObservationIgnored var onChooseApplication: () -> String? = { nil }
+    /// Open the database again or write the copies that were not saved.
+    @ObservationIgnored var onRetry: () async -> Void = {}
+    /// Save the recording state and skip what is already on the pasteboard.
+    @ObservationIgnored var onRecordingChange: (RecordingState) -> Void = { _ in }
 
-    @ObservationIgnored private(set) var repository: any ClipRepository
+    /// `nil` means that the database did not open.
+    private(set) var repository: (any ClipRepository)?
+    @ObservationIgnored private let thumbnails = NSCache<NSUUID, CGImage>()
     @ObservationIgnored private var reloadNumber = 0
     @ObservationIgnored private var resumeTask: Task<Void, Never>?
     @ObservationIgnored let calendar: Calendar
 
-    init(repository: any ClipRepository, recording: RecordingState = .neverEnabled, calendar: Calendar = .current) {
+    init(repository: (any ClipRepository)?, recording: RecordingState = .neverEnabled, calendar: Calendar = .current) {
         self.repository = repository
         self.recording = recording
         self.calendar = calendar
@@ -65,7 +70,7 @@ final class PanelModel {
 
     var l10n: L10n { L10n(settings.language) }
     var content: PanelContent {
-        .resolve(recording: recording, accessDenied: accessDenied, list: list, query: query)
+        .resolve(recording: recording, openFailed: repository == nil, accessDenied: accessDenied, list: list, query: query)
     }
     var banners: [PanelBanner] { PanelContent.banners(recording: recording, diskError: diskError) }
     var sections: [ClipSection] { ClipSection.split(list.items, now: now, calendar: calendar) }
@@ -79,7 +84,7 @@ final class PanelModel {
         case nil: break
         }
         switch content {
-        case .firstRun, .accessDenied: return .other
+        case .firstRun, .openFailed, .accessDenied: return .other
         case .emptyHistory, .noMatches, .list: return .history(focus)
         }
     }
@@ -103,9 +108,23 @@ final class PanelModel {
         if case .paused(let until?) = recording, until <= date { resume() }
     }
 
-    func replaceRepository(_ repository: any ClipRepository) async {
+    func replaceRepository(_ repository: (any ClipRepository)?) async {
         self.repository = repository
         await reload(.initial)
+    }
+
+    /// A copy was saved in the background. The selection stays where it was.
+    func historyChanged() async { await reload(.keep) }
+
+    func retry() async {
+        diskError = false
+        await onRetry()
+        await reload(.keep)
+    }
+
+    private func history() throws -> any ClipRepository {
+        guard let repository else { throw CocoaError(.fileReadUnknown) }
+        return repository
     }
 
     // MARK: Search and selection
@@ -136,6 +155,7 @@ final class PanelModel {
     private enum Reselection { case initial, keep, exact(UUID?) }
 
     private func reload(_ reselection: Reselection) async {
+        guard let repository else { return }
         reloadNumber += 1
         let number = reloadNumber
         do {
@@ -197,8 +217,8 @@ final class PanelModel {
 
     func togglePin(_ id: UUID) async {
         await change {
-            let item = try await self.repository.item(id)
-            try await self.repository.setPinned(!item.isPinned, id: id, at: Date())
+            let item = try await self.history().item(id)
+            try await self.history().setPinned(!item.isPinned, id: id, at: Date())
         }
         await reload(.keep)
         await refreshOpenedItem()
@@ -206,20 +226,20 @@ final class PanelModel {
 
     func delete(_ id: UUID) async {
         let next = id == selection ? SelectionRules.afterRemoving(id, from: list.items) : selection
-        guard await change({ try await self.repository.delete(id) }) else { return }
+        guard await change({ try await self.history().delete(id) }) else { return }
         await reload(.exact(next))
         showList()
     }
 
     func setType(_ type: ClipType?, for id: UUID) async {
-        guard await change({ try await self.repository.setManualType(type, id: id) }) else { return }
+        guard await change({ try await self.history().setManualType(type, id: id) }) else { return }
         await reload(.keep)
         showList()
     }
 
     func clearHistory(includingPinned: Bool) async {
         isConfirmingClear = false
-        guard await change({ try await self.repository.clear(includingPinned: includingPinned) }) else { return }
+        guard await change({ try await self.history().clear(includingPinned: includingPinned) }) else { return }
         query = ClipQuery()
         filterStop = .all
         await reload(.initial)
@@ -245,7 +265,8 @@ final class PanelModel {
         guard screens.last != screen else { return }
         switch screen {
         case .preview(let id), .changeType(let id):
-            guard let item = try? await repository.item(id) else { return }
+            guard let item = try? await history().item(id) else { return }
+            if case .changeType = screen, !item.type.isChangeable { return }
             openedItem = item
         case .settings: break
         }
@@ -266,7 +287,7 @@ final class PanelModel {
 
     private func refreshOpenedItem() async {
         guard let id = openedItem?.id else { return }
-        openedItem = try? await repository.item(id)
+        openedItem = try? await history().item(id)
     }
 
     private func escape() async {
@@ -281,9 +302,28 @@ final class PanelModel {
         }
     }
 
+    // MARK: Images
+
+    func thumbnail(_ id: UUID) async -> CGImage? {
+        if let cached = thumbnails.object(forKey: id as NSUUID) { return cached }
+        guard let image = try? await history().thumbnail(id, maxPixelSize: 160) else { return nil }
+        thumbnails.setObject(image, forKey: id as NSUUID)
+        return image
+    }
+
+    func previewImage(_ id: UUID) async -> CGImage? {
+        try? await history().thumbnail(id, maxPixelSize: 2000)
+    }
+
     // MARK: Recording
 
     func setRecording(_ state: RecordingState) {
+        showRecording(state)
+        onRecordingChange(state)
+    }
+
+    /// Changes the state without saving it. The debug menu uses it directly.
+    func showRecording(_ state: RecordingState) {
         resumeTask?.cancel()
         recording = state
         guard case .paused(let until?) = state else { return }

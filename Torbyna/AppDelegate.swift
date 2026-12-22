@@ -1,10 +1,9 @@
 import AppKit
-import TorbynaCore
 
 @main
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var menuBar: MenuBarController?
+    private var controller: AppController?
 
     static func main() {
         let app = NSApplication.shared
@@ -18,11 +17,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = Self.editMenu()
-        // Made-up items in memory. The pasteboard is not read.
-        let repository = InMemoryClipRepository(SampleHistory.items())
-        let model = PanelModel(repository: repository)
-        model.settings.language = .load()
-        menuBar = MenuBarController(model: model)
+        // Tests build their own parts and must not touch the saved history.
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        let controller = AppController()
+        self.controller = controller
+        Task { await controller.start() }
     }
 
     /// The menu is never visible, but without it ⌘A and ⌘Z do not work in the search field.

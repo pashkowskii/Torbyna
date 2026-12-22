@@ -1,4 +1,6 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 @testable import TorbynaCore
 
 /// Made-up data: 22 December 2026, 12:00 Kyiv time.
@@ -17,8 +19,8 @@ func makeItem(
     pinnedMinutesAgo: Double? = nil
 ) -> ClipItem {
     ClipItem(
-        content: content,
-        detectedType: type,
+        content: .text(content),
+        type: type,
         sourceName: source,
         lastCopiedAt: noon.addingTimeInterval(-minutesAgo * 60),
         pinnedAt: pinnedMinutesAgo.map { noon.addingTimeInterval(-$0 * 60) }
@@ -26,3 +28,35 @@ func makeItem(
 }
 
 func summaries(_ items: ClipItem...) -> [ClipSummary] { items.map(ClipSummary.init) }
+
+func capture(_ text: String, minutesAgo: Double = 0, source: String? = nil) -> ClipCapture {
+    ClipCapture(.text(text), sourceName: source, date: noon.addingTimeInterval(-minutesAgo * 60))
+}
+
+/// A made-up picture of one color.
+func pngData(width: Int = 40, height: Int = 20, gray: CGFloat = 0.5) -> Data {
+    let context = CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!
+    context.setFillColor(gray: gray, alpha: 1)
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    let data = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+    CGImageDestinationFinalize(destination)
+    return data as Data
+}
+
+/// An empty folder that is removed after the test.
+func withFolder(_ body: (URL) async throws -> Void) async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try await body(folder)
+}
+
+func files(in folder: URL) -> [String] {
+    let all = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey])?.allObjects as? [URL] ?? []
+    return all.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true }.map(\.lastPathComponent).sorted()
+}

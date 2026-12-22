@@ -20,10 +20,9 @@ struct SettingsScreen: View {
                         toggle("Launch at login", isOn: $model.settings.launchAtLogin)
                     }
                     row("Keep regular items", "Pinned items have no limit.") {
-                        ChoiceButton(label: "Number of items", options: PanelSettings.countLimits, title: countTitle, selection: $model.settings.countLimit)
-                        ChoiceButton(label: "Storage period", options: PanelSettings.dayLimits, title: dayTitle, selection: $model.settings.dayLimit)
+                        ChoiceButton(label: "Number of items", options: PanelSettings.countLimits, title: countTitle, selection: $model.settings.limits.count)
+                        ChoiceButton(label: "Storage period", options: PanelSettings.dayLimits, title: dayTitle, selection: $model.settings.limits.days)
                     }
-                    exclusions
                     row("Language and appearance") {
                         ChoiceButton(label: "Language", options: AppLanguage.allCases, title: model.l10n.name, selection: $model.settings.language)
                         ChoiceButton(label: "Appearance", options: AppTheme.allCases, title: themeTitle, selection: $model.settings.theme)
@@ -48,42 +47,6 @@ struct SettingsScreen: View {
 
     private var isRecordingEnabled: Bool { model.recording == .on || model.recording.isPaused }
 
-    private var exclusions: some View {
-        VStack(spacing: 10) {
-            HStack {
-                titles("Don’t record from apps", "By bundle identifier")
-                Spacer()
-                Button("Add App…") {
-                    guard let id = model.onChooseApplication(), !model.settings.excludedBundleIDs.contains(id) else { return }
-                    model.settings.excludedBundleIDs.append(id)
-                }
-                .buttonStyle(PanelButtonStyle(kind: .secondary, height: 28))
-            }
-            if !model.settings.excludedBundleIDs.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(model.settings.excludedBundleIDs, id: \.self) { id in
-                        HStack {
-                            Text(verbatim: id).font(.system(size: 12, design: .monospaced)).lineLimit(1)
-                            Spacer()
-                            Button { model.settings.excludedBundleIDs.removeAll { $0 == id } } label: {
-                                Image(systemName: "xmark").font(.system(size: 10)).foregroundStyle(Theme.textSecondary)
-                                    .frame(width: 24, height: 24).contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(Text("Remove \(id)"))
-                        }
-                        .padding(.leading, 13)
-                        .padding(.trailing, 6)
-                        .frame(height: 33)
-                    }
-                }
-                .fieldBox(radius: 8)
-            }
-        }
-        .padding(.vertical, 13)
-        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
-    }
-
     private func row(_ title: LocalizedStringKey, _ details: LocalizedStringKey? = nil, @ViewBuilder control: () -> some View) -> some View {
         HStack(spacing: 8) {
             titles(title, details)
@@ -105,8 +68,8 @@ struct SettingsScreen: View {
         Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).tint(Theme.accent)
     }
 
-    private func countTitle(_ count: Int) -> String { model.l10n("up to \(count)") }
-    private func dayTitle(_ count: Int) -> String { model.l10n("\(count) days") }
+    private func countTitle(_ count: Int?) -> String { count.map { model.l10n("up to \($0)") } ?? model.l10n("Unlimited") }
+    private func dayTitle(_ count: Int?) -> String { count.map { model.l10n("\($0) days") } ?? model.l10n("No time limit") }
     private func themeTitle(_ theme: AppTheme) -> String {
         switch theme {
         case .system: model.l10n("System")

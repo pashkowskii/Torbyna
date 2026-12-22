@@ -21,6 +21,9 @@ public struct ClipType: Hashable, Sendable {
         ClipType(kind: .code, language: language)
     }
 
+    /// Images and files have a fixed type. Only text can be corrected manually.
+    public var isChangeable: Bool { kind != .image && kind != .file }
+
     /// All options in the order of the "Type or Language" screen.
     public static let allOptions: [ClipType] =
         [ClipType(.text)]

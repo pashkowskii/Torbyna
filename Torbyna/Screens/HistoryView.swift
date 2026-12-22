@@ -105,6 +105,8 @@ private struct FilterBar: View {
 
     private var moreChip: some View {
         let title: String? = switch model.query.filter {
+        case .kind(.image): model.l10n("Images")
+        case .kind(.file): model.l10n("Files")
         case .kind(.command): model.l10n("Commands")
         case .kind(.email): model.l10n("Emails")
         case .kind(.uuid): "UUID"
@@ -159,7 +161,7 @@ private struct FilterBar: View {
     private func openMoreMenu() {
         let menu = ActionMenu()
         let options: [(String, ClipKind)] = [
-            (model.l10n("Commands"), .command), (model.l10n("Email"), .email),
+            (model.l10n("Images"), .image), (model.l10n("Files"), .file), (model.l10n("Commands"), .command), (model.l10n("Email"), .email),
             ("UUID", .uuid), (model.l10n("Colors"), .color),
         ]
         for (title, kind) in options {
@@ -248,7 +250,7 @@ private struct BannerView: View {
 
     private func action() {
         switch banner {
-        case .diskError: model.diskError = false
+        case .diskError: Task { await model.retry() }
         case .paused, .recordingOff: model.resume()
         }
     }

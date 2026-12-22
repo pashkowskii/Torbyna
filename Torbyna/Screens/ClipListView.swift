@@ -84,9 +84,9 @@ private struct ClipRow: View {
         let presentation = ClipPresentation(item.type)
         let time = model.l10n.time(.make(for: item, now: model.now, calendar: model.calendar))
         return HStack(spacing: 12) {
-            ClipIcon(type: item.type, content: item.snippet)
+            ItemIcon(model: model, id: item.id, type: item.type, content: item.snippet)
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: item.snippet)
+                Text(verbatim: item.title(model.l10n))
                     .font(presentation.isMonospaced ? Theme.code : Theme.body)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -103,17 +103,20 @@ private struct ClipRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: [presentation.label(model.l10n), item.snippet, item.sourceName, time].compactMap(\.self).joined(separator: ", ")))
+        .accessibilityLabel(Text(verbatim: [presentation.label(model.l10n), item.title(model.l10n), item.sourceName, time].compactMap(\.self).joined(separator: ", ")))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.choose(item.id, model.primaryAction) }
     }
 
     private func menu() -> ActionMenu {
         let id = item.id
-        return ActionMenu()
+        let menu = ActionMenu()
             .add(model.l10n("Copy"), key: "\r", modifiers: .command) { model.choose(id, .copy) }
             .add(model.l10n("Show Preview"), key: " ") { Task { await model.open(.preview(id)) } }
-            .add(model.l10n("Change Type or Language…")) { Task { await model.open(.changeType(id)) } }
+        if item.type.isChangeable {
+            menu.add(model.l10n("Change Type or Language…")) { Task { await model.open(.changeType(id)) } }
+        }
+        return menu
             .add(item.isPinned ? model.l10n("Unpin") : model.l10n("Pin"), key: "p", modifiers: .command) {
                 Task { await model.togglePin(id) }
             }

@@ -30,6 +30,7 @@ struct MainScreen: View {
             header
             switch model.content {
             case .firstRun: FirstRunView(model: model)
+            case .openFailed: OpenFailedView(model: model)
             case .accessDenied: AccessDeniedView(model: model)
             case .emptyHistory, .noMatches, .list: HistoryView(model: model)
             }
@@ -53,7 +54,7 @@ struct MainScreen: View {
 
     private var showsPause: Bool {
         switch model.content {
-        case .firstRun, .accessDenied: false
+        case .firstRun, .openFailed, .accessDenied: false
         case .emptyHistory, .noMatches, .list: model.recording == .on
         }
     }

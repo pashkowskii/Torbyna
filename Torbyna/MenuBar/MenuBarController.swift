@@ -68,6 +68,7 @@ final class MenuBarController: NSObject {
             updateIcon(isPaused: model.recording.isPaused)
             _ = model.settings.theme
             if model.settings.language != .load() { model.settings.language.save() }
+            if model.settings.limits != .load() { model.settings.limits.save() }
             panel.applyTheme()
         } onChange: { [weak self] in
             Task { @MainActor in self?.observeModel() }

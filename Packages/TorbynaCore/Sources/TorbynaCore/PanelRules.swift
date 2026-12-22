@@ -60,6 +60,8 @@ public enum PanelBanner: Hashable, Sendable {
 /// What the main panel screen shows.
 public enum PanelContent: Equatable, Sendable {
     case firstRun
+    /// The database did not open. An empty list would look like a lost history.
+    case openFailed
     case accessDenied
     case emptyHistory
     case noMatches(canClearQuery: Bool, canResetFilter: Bool)
@@ -67,11 +69,13 @@ public enum PanelContent: Equatable, Sendable {
 
     public static func resolve(
         recording: RecordingState,
+        openFailed: Bool = false,
         accessDenied: Bool,
         list: ClipList,
         query: ClipQuery
     ) -> PanelContent {
         if recording == .neverEnabled { return .firstRun }
+        if openFailed { return .openFailed }
         if accessDenied { return .accessDenied }
         if list.historyIsEmpty { return .emptyHistory }
         guard list.items.isEmpty else { return .list }

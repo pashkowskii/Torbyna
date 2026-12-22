@@ -9,12 +9,12 @@ struct PanelModelTests {
 
     private func makeModel(_ recording: RecordingState = .on) async -> PanelModel {
         let items = [
-            ClipItem(content: "docker ps", detectedType: ClipType(.command), lastCopiedAt: now - 500, pinnedAt: now - 500),
-            ClipItem(content: "func a()", detectedType: .code(.go), lastCopiedAt: now - 10),
-            ClipItem(content: "let b", detectedType: .code(nil), lastCopiedAt: now - 20),
-            ClipItem(content: "a note", detectedType: ClipType(.text), lastCopiedAt: now - 30),
+            ClipItem(content: .text("docker ps"), type: ClipType(.command), lastCopiedAt: now - 500, pinnedAt: now - 500),
+            ClipItem(content: .text("func a()"), type: .code(.go), lastCopiedAt: now - 10),
+            ClipItem(content: .text("const b = 1"), type: .code(nil), lastCopiedAt: now - 20),
+            ClipItem(content: .text("a note"), type: ClipType(.text), lastCopiedAt: now - 30),
         ]
-        let model = PanelModel(repository: InMemoryClipRepository(items), recording: recording)
+        let model = PanelModel(repository: try! DatabaseClipRepository.temporary(items), recording: recording)
         await model.prepareForOpening(targetIsTerminal: false)
         return model
     }
@@ -47,10 +47,10 @@ struct PanelModelTests {
     @Test func deletionMovesToNextThenPrevious() async {
         let model = await makeModel()
         await model.perform(.delete)
-        #expect(selected(model) == "let b")
+        #expect(selected(model) == "const b = 1")
         await model.perform(.move(1))
         await model.perform(.delete)
-        #expect(selected(model) == "let b")
+        #expect(selected(model) == "const b = 1")
         #expect(model.focus == .list)
     }
 
@@ -133,5 +133,34 @@ struct PanelModelTests {
         #expect(seen == [.filters, .list, .search])
         await model.perform(.focusPrevious)
         #expect(model.focus == .list)
+    }
+
+    @Test func failedOpeningIsNotAnEmptyHistory() async {
+        let model = PanelModel(repository: nil, recording: .on)
+        await model.prepareForOpening(targetIsTerminal: false)
+        #expect(model.content == .openFailed)
+        #expect(model.keyPlace == .other)
+        model.onRetry = { await model.replaceRepository(try? DatabaseClipRepository.temporary()) }
+        await model.retry()
+        #expect(model.content == .emptyHistory)
+    }
+
+    @Test func backgroundCopyKeepsSelection() async throws {
+        let model = await makeModel()
+        let id = model.selection
+        try await model.repository?.add(ClipCapture(.text("newest")), limits: .unlimited)
+        await model.historyChanged()
+        #expect(model.list.items.contains { $0.snippet == "newest" })
+        #expect(model.selection == id)
+    }
+
+    @Test func debugStatesDoNotReachTheStore() {
+        let model = PanelModel(repository: nil)
+        var saved: [RecordingState] = []
+        model.onRecordingChange = { saved.append($0) }
+        model.showRecording(.off)
+        #expect(saved.isEmpty)
+        model.setRecording(.on)
+        #expect(saved == [.on])
     }
 }

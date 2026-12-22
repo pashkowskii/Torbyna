@@ -1,0 +1,341 @@
+import CoreGraphics
+import Foundation
+import GRDB
+
+/// The history in SQLite. The actor keeps database changes and image files in step.
+public actor DatabaseClipRepository: ClipRepository {
+    private let writer: any DatabaseWriter
+    private let storage: AttachmentStorage
+
+    init(_ database: DatabaseManager) {
+        writer = database.writer
+        storage = database.storage
+    }
+
+    /// Opens or creates the history in the folder. On an error the files stay as they are.
+    public init(folder: URL) throws {
+        self.init(try DatabaseManager.open(in: folder))
+    }
+
+    /// Made-up data in memory for tests and the debug menu.
+    public static func temporary(_ items: [ClipItem] = []) throws -> DatabaseClipRepository {
+        let database = try DatabaseManager.temporary()
+        try database.writer.write { db in
+            for item in items { try insert(item, into: db) }
+        }
+        return DatabaseClipRepository(database)
+    }
+
+    func close() throws { try writer.close() }
+
+    // MARK: Reading
+
+    public func list(_ query: ClipQuery) throws -> ClipList {
+        var conditions: [String] = []
+        var arguments: StatementArguments = []
+        switch query.filter {
+        case .all: break
+        case .pinned: conditions.append("pinnedAt IS NOT NULL")
+        case .kind(let kind):
+            conditions.append("kind = ?")
+            arguments += [kind.rawValue]
+        case .language(let language):
+            conditions.append("kind = 'code' AND language IS ?")
+            arguments += [language?.rawValue]
+        }
+        if !query.text.isEmpty {
+            // Not LIKE or lower(): in SQLite they change the case of Latin letters only.
+            conditions.append("instr(searchText, ?) > 0")
+            arguments += [Self.searchForm(query.text)]
+        }
+        let filter = conditions.isEmpty ? "" : "WHERE " + conditions.joined(separator: " AND ")
+        return try readSync { db in
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT id, snippet, kind, language, sourceName, lastCopiedAt, pinnedAt FROM clipboard_items \(filter)
+                ORDER BY pinnedAt IS NULL, COALESCE(pinnedAt, lastCopiedAt) DESC, id
+                """, arguments: arguments)
+            let isEmpty = try rows.isEmpty && !Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM clipboard_items)")!
+            return ClipList(items: rows.map(Self.summary), historyIsEmpty: isEmpty)
+        }
+    }
+
+    public func item(_ id: UUID) throws -> ClipItem {
+        try readSync { db in
+            guard let row = try Row.fetchOne(db, sql: "SELECT * FROM clipboard_items WHERE id = ?", arguments: [id.uuidString]) else {
+                throw ClipRepositoryError.itemNotFound
+            }
+            let type = Self.type(row)
+            let content: ClipContent = switch type.kind {
+            case .image: try Self.imageInfo(id, db)
+            case .file: .files(try Self.fileURLs(id, db))
+            default: .text(row["content"] ?? "")
+            }
+            return ClipItem(
+                id: id, content: content, type: type, isManual: row["isManual"],
+                sourceBundleID: row["sourceBundleID"], sourceName: row["sourceName"],
+                lastCopiedAt: row["lastCopiedAt"], pinnedAt: row["pinnedAt"]
+            )
+        }
+    }
+
+    public func imageData(_ id: UUID) throws -> Data {
+        guard let data = try? Data(contentsOf: originalURL(id)) else { throw ClipRepositoryError.imageUnavailable }
+        return data
+    }
+
+    /// Decoding runs outside the actor, so a large image does not delay the search.
+    nonisolated public func thumbnail(_ id: UUID, maxPixelSize: Int) async throws -> CGImage {
+        let url = try await originalURL(id)
+        guard let image = AttachmentStorage.thumbnail(of: url, maxPixelSize: maxPixelSize) else {
+            throw ClipRepositoryError.imageUnavailable
+        }
+        return image
+    }
+
+    private func originalURL(_ id: UUID) throws -> URL {
+        let hash = try readSync { db in
+            try String.fetchOne(db, sql: """
+                SELECT hash FROM attachments JOIN item_attachments ON attachmentID = attachments.id
+                WHERE itemID = ? ORDER BY position
+                """, arguments: [id.uuidString])
+        }
+        guard let hash else { throw ClipRepositoryError.itemNotFound }
+        return storage.url(hash)
+    }
+
+    // MARK: Adding
+
+    @discardableResult
+    public func add(_ capture: ClipCapture, limits: RetentionLimits) throws -> UUID? {
+        let prepared: Prepared
+        switch capture.payload {
+        case .text(let text):
+            guard !text.isEmpty else { return nil }
+            prepared = Prepared(content: .text(text), type: ClipClassifier.classify(text), hash: AttachmentStorage.hash(Data(text.utf8)))
+        case .files(let urls):
+            guard !urls.isEmpty else { return nil }
+            let paths = urls.map(\.standardizedFileURL.path).joined(separator: "\0")
+            prepared = Prepared(content: .files(urls), type: ClipType(.file), hash: AttachmentStorage.hash(Data(paths.utf8)))
+        case .image(let data):
+            guard let facts = AttachmentStorage.facts(of: data) else { return nil }
+            let hash = AttachmentStorage.hash(data)
+            // The file goes first: the database never points to an original that was not written.
+            try storage.write(data, hash: hash)
+            prepared = Prepared(content: .image(facts.info), type: ClipType(.image), hash: hash, imageType: facts.contentType)
+        }
+        do {
+            let (id, removed) = try writeSync { db in
+                let id = try Self.save(prepared, capture, db)
+                return (id, try Self.enforce(limits, at: capture.date, db))
+            }
+            storage.remove(removed)
+            return id
+        } catch {
+            if case .image = capture.payload, (try? isReferenced(prepared.hash)) == false { storage.remove([prepared.hash]) }
+            throw error
+        }
+    }
+
+    private struct Prepared {
+        let content: ClipContent
+        let type: ClipType
+        let hash: String
+        var imageType: String?
+    }
+
+    private static func save(_ prepared: Prepared, _ capture: ClipCapture, _ db: Database) throws -> UUID {
+        if let id = try duplicate(of: prepared, db) {
+            // The type, pin and statistics stay, including a manual correction.
+            let search = searchText(prepared.content, source: capture.sourceName)
+            try db.execute(sql: """
+                UPDATE clipboard_items SET lastCopiedAt = ?, updatedAt = ?, sourceBundleID = ?, sourceName = ?, searchText = ?
+                WHERE id = ?
+                """, arguments: [capture.date, capture.date, capture.sourceBundleID, capture.sourceName, search, id.uuidString])
+            return id
+        }
+        let item = ClipItem(
+            content: prepared.content, type: prepared.type,
+            sourceBundleID: capture.sourceBundleID, sourceName: capture.sourceName, lastCopiedAt: capture.date
+        )
+        try insert(item, hash: prepared.hash, into: db)
+        switch prepared.content {
+        case .text: break
+        case .image(let info): try attach(info, prepared, to: item.id, at: capture.date, db)
+        case .files(let urls):
+            for (position, url) in urls.enumerated() {
+                try db.execute(
+                    sql: "INSERT INTO item_files (itemID, position, path, name, bookmark) VALUES (?, ?, ?, ?, ?)",
+                    arguments: [item.id.uuidString, position, url.standardizedFileURL.path, url.lastPathComponent, try? url.bookmarkData()]
+                )
+            }
+        }
+        return item.id
+    }
+
+    /// The hash finds candidates, the original content decides.
+    private static func duplicate(of prepared: Prepared, _ db: Database) throws -> UUID? {
+        let rows = try Row.fetchAll(db, sql: "SELECT id, kind, content FROM clipboard_items WHERE contentHash = ?", arguments: [prepared.hash])
+        let match = rows.first { row in
+            let kind: String = row["kind"]
+            switch prepared.content {
+            case .text(let text):
+                // String equality ignores Unicode composition, so compare the bytes.
+                guard let saved: String = row["content"] else { return false }
+                return saved.utf8.elementsEqual(text.utf8)
+            case .image: return kind == ClipKind.image.rawValue
+            case .files: return kind == ClipKind.file.rawValue
+            }
+        }
+        return match.flatMap { UUID(uuidString: $0["id"]) }
+    }
+
+    private static func attach(_ info: ImageInfo, _ prepared: Prepared, to itemID: UUID, at date: Date, _ db: Database) throws {
+        try db.execute(sql: """
+            INSERT INTO attachments (id, hash, relativePath, contentType, byteCount, width, height, createdAt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (hash) DO NOTHING
+            """, arguments: [
+                UUID().uuidString, prepared.hash, AttachmentStorage.relativePath(prepared.hash), prepared.imageType,
+                info.byteCount, info.width, info.height, date,
+            ])
+        try db.execute(
+            sql: "INSERT INTO item_attachments (itemID, attachmentID, position) SELECT ?, id, 0 FROM attachments WHERE hash = ?",
+            arguments: [itemID.uuidString, prepared.hash]
+        )
+    }
+
+    private static func insert(_ item: ClipItem, hash: String? = nil, into db: Database) throws {
+        try db.execute(sql: """
+            INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, language, isManual,
+                sourceBundleID, sourceName, createdAt, lastCopiedAt, updatedAt, pinnedAt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, arguments: [
+                item.id.uuidString, item.text, ClipSummary.snippet(of: item.content),
+                searchText(item.content, source: item.sourceName),
+                hash ?? AttachmentStorage.hash(Data((item.text ?? "").utf8)),
+                item.type.kind.rawValue, item.type.language?.rawValue, item.isManual,
+                item.sourceBundleID, item.sourceName, item.lastCopiedAt, item.lastCopiedAt, item.lastCopiedAt, item.pinnedAt,
+            ])
+    }
+
+    // MARK: Changing
+
+    public func setPinned(_ pinned: Bool, id: UUID, at date: Date) throws {
+        // Unpinning an old item does not remove it at once: the limits apply at the next cleanup.
+        try update(id, "pinnedAt = \(pinned ? "COALESCE(pinnedAt, ?)" : "NULL"), updatedAt = ?", pinned ? [date, date] : [date])
+    }
+
+    public func setManualType(_ type: ClipType?, id: UUID) throws {
+        let item = try item(id)
+        guard let text = item.text, type?.isChangeable != false else { return }
+        let new = type ?? ClipClassifier.classify(text)
+        try update(id, "kind = ?, language = ?, isManual = ?, updatedAt = ?", [new.kind.rawValue, new.language?.rawValue, type != nil, Date()])
+    }
+
+    public func delete(_ id: UUID) throws {
+        let removed = try writeSync { db in
+            let removed = try Self.deleteItems(where: "id = ?", [id.uuidString], db)
+            guard removed.count > 0 else { throw ClipRepositoryError.itemNotFound }
+            return removed.hashes
+        }
+        storage.remove(removed)
+    }
+
+    public func clear(includingPinned: Bool) throws {
+        let condition = includingPinned ? "TRUE" : "pinnedAt IS NULL"
+        storage.remove(try writeSync { try Self.deleteItems(where: condition, [], $0).hashes })
+    }
+
+    public func enforce(_ limits: RetentionLimits, at date: Date) throws {
+        storage.remove(try writeSync { try Self.enforce(limits, at: date, $0) })
+    }
+
+    private func update(_ id: UUID, _ assignments: String, _ arguments: StatementArguments) throws {
+        try writeSync { db in
+            try db.execute(sql: "UPDATE clipboard_items SET \(assignments) WHERE id = ?", arguments: arguments + [id.uuidString])
+            guard db.changesCount > 0 else { throw ClipRepositoryError.itemNotFound }
+        }
+    }
+
+    private static func enforce(_ limits: RetentionLimits, at date: Date, _ db: Database) throws -> [String] {
+        var hashes: [String] = []
+        if let days = limits.days {
+            let oldest = date.addingTimeInterval(-Double(days) * 86_400)
+            hashes += try deleteItems(where: "pinnedAt IS NULL AND lastCopiedAt < ?", [oldest], db).hashes
+        }
+        if let count = limits.count {
+            hashes += try deleteItems(where: """
+                pinnedAt IS NULL AND rowID NOT IN (
+                    SELECT rowID FROM clipboard_items WHERE pinnedAt IS NULL ORDER BY lastCopiedAt DESC, rowID DESC LIMIT ?
+                )
+                """, [count], db).hashes
+        }
+        return hashes
+    }
+
+    /// Returns the originals that no item refers to any more. Their files are removed after the transaction.
+    private static func deleteItems(where condition: String, _ arguments: StatementArguments, _ db: Database) throws -> (count: Int, hashes: [String]) {
+        try db.execute(sql: "DELETE FROM clipboard_items WHERE \(condition)", arguments: arguments)
+        let count = db.changesCount
+        guard count > 0 else { return (0, []) }
+        let unused = "id NOT IN (SELECT attachmentID FROM item_attachments)"
+        let hashes = try String.fetchAll(db, sql: "SELECT hash FROM attachments WHERE \(unused)")
+        try db.execute(sql: "DELETE FROM attachments WHERE \(unused)")
+        return (count, hashes)
+    }
+
+    // MARK: Helpers
+
+    /// Synchronous access keeps every operation of the actor whole: nothing else runs in between.
+    private func readSync<T>(_ body: (Database) throws -> T) throws -> T { try writer.read(body) }
+    private func writeSync<T>(_ body: (Database) throws -> T) throws -> T { try writer.write(body) }
+
+    private func isReferenced(_ hash: String) throws -> Bool {
+        try readSync { try Bool.fetchOne($0, sql: "SELECT EXISTS (SELECT 1 FROM attachments WHERE hash = ?)", arguments: [hash])! }
+    }
+
+    /// Lowercase in Swift, because SQLite changes the case of Latin letters only.
+    /// One composed form, because file names often keep a letter and its accent as two characters.
+    private static func searchForm(_ text: String) -> String { text.lowercased().precomposedStringWithCanonicalMapping }
+
+    private static func searchText(_ content: ClipContent, source: String?) -> String {
+        let text: String? = switch content {
+        case .text(let text): text
+        case .image: nil
+        case .files(let urls): urls.map(\.lastPathComponent).joined(separator: "\n")
+        }
+        return searchForm([text, source].compactMap(\.self).joined(separator: "\n"))
+    }
+
+    private static func type(_ row: Row) -> ClipType {
+        let kind = ClipKind(rawValue: row["kind"]) ?? .text
+        return kind == .code ? .code((row["language"] as String?).flatMap(ClipLanguage.init)) : ClipType(kind)
+    }
+
+    private static func summary(_ row: Row) -> ClipSummary {
+        ClipSummary(
+            id: UUID(uuidString: row["id"])!, snippet: row["snippet"], type: type(row),
+            sourceName: row["sourceName"], lastCopiedAt: row["lastCopiedAt"], pinnedAt: row["pinnedAt"]
+        )
+    }
+
+    private static func imageInfo(_ id: UUID, _ db: Database) throws -> ClipContent {
+        let row = try Row.fetchOne(db, sql: """
+            SELECT width, height, byteCount FROM attachments JOIN item_attachments ON attachmentID = attachments.id
+            WHERE itemID = ? ORDER BY position
+            """, arguments: [id.uuidString])
+        guard let row else { throw ClipRepositoryError.imageUnavailable }
+        return .image(ImageInfo(width: row["width"], height: row["height"], byteCount: row["byteCount"]))
+    }
+
+    /// The bookmark finds a moved or renamed file. Without it the saved path is used.
+    private static func fileURLs(_ id: UUID, _ db: Database) throws -> [URL] {
+        try Row.fetchAll(db, sql: "SELECT path, bookmark FROM item_files WHERE itemID = ? ORDER BY position", arguments: [id.uuidString]).map { row in
+            let path: String = row["path"]
+            if !FileManager.default.fileExists(atPath: path), let bookmark: Data = row["bookmark"] {
+                var isStale = false
+                if let url = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], bookmarkDataIsStale: &isStale) { return url }
+            }
+            return URL(filePath: path)
+        }
+    }
+}

@@ -7,8 +7,14 @@ let package = Package(
     products: [
         .library(name: "TorbynaCore", targets: ["TorbynaCore"])
     ],
+    dependencies: [
+        .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1")
+    ],
     targets: [
-        .target(name: "TorbynaCore"),
-        .testTarget(name: "TorbynaCoreTests", dependencies: ["TorbynaCore"])
+        .target(name: "TorbynaCore", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
+        .testTarget(
+            name: "TorbynaCoreTests",
+            dependencies: ["TorbynaCore", .product(name: "GRDB", package: "GRDB.swift")]
+        )
     ]
 )

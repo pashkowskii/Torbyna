@@ -11,7 +11,7 @@ struct ChangeTypeScreen: View {
             ScreenHeader(title: "Type or Language") { model.back() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(verbatim: ClipSummary(item).snippet)
+                    Text(verbatim: ClipSummary(item).title(model.l10n))
                         .font(presentation.isMonospaced ? Theme.code : Theme.body)
                         .lineLimit(1)
                         .padding(.horizontal, 13)
@@ -35,7 +35,7 @@ struct ChangeTypeScreen: View {
         let label = type == .code(nil) ? model.l10n("Code, no language") : ClipPresentation(type).label(model.l10n)
         return Button { Task { await model.setType(type, for: item.id) } } label: {
             HStack(spacing: 10) {
-                ClipIcon(type: type, content: item.content, size: 28)
+                ClipIcon(type: type, content: item.text ?? "", size: 28)
                 Text(verbatim: label).font(.system(size: 13))
                 Spacer(minLength: 0)
                 if isCurrent {

@@ -1,13 +1,27 @@
 import Foundation
 
-/// A full history item. `content` is kept exactly as copied.
+public struct ImageInfo: Hashable, Sendable {
+    public let width: Int
+    public let height: Int
+    public let byteCount: Int
+}
+
+public enum ClipContent: Hashable, Sendable {
+    /// Kept exactly as copied.
+    case text(String)
+    /// The original lies in the storage, see `ClipRepository.imageData`.
+    case image(ImageInfo)
+    /// References to the user's files. The files themselves are not copied.
+    case files([URL])
+}
+
+/// A full history item.
 public struct ClipItem: Identifiable, Hashable, Sendable {
     public let id: UUID
-    public let content: String
-    /// The automatically detected type. "Detect Automatically" returns to it.
-    public let detectedType: ClipType
-    /// The manual correction. Takes priority over `detectedType`.
-    public var manualType: ClipType?
+    public let content: ClipContent
+    public var type: ClipType
+    /// The type was corrected by hand and is no longer detected automatically.
+    public var isManual: Bool
     public var sourceBundleID: String?
     public var sourceName: String?
     public var lastCopiedAt: Date
@@ -15,9 +29,9 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
 
     public init(
         id: UUID = UUID(),
-        content: String,
-        detectedType: ClipType,
-        manualType: ClipType? = nil,
+        content: ClipContent,
+        type: ClipType,
+        isManual: Bool = false,
         sourceBundleID: String? = nil,
         sourceName: String? = nil,
         lastCopiedAt: Date,
@@ -25,23 +39,27 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
     ) {
         self.id = id
         self.content = content
-        self.detectedType = detectedType
-        self.manualType = manualType
+        self.type = type
+        self.isManual = isManual
         self.sourceBundleID = sourceBundleID
         self.sourceName = sourceName
         self.lastCopiedAt = lastCopiedAt
         self.pinnedAt = pinnedAt
     }
 
-    public var type: ClipType { manualType ?? detectedType }
     public var isPinned: Bool { pinnedAt != nil }
+
+    public var text: String? {
+        if case .text(let text) = content { text } else { nil }
+    }
 }
 
-/// A list row: metadata and a short snippet without the full text.
+/// A list row: metadata and a short snippet without the full content.
 public struct ClipSummary: Identifiable, Hashable, Sendable {
-    public static let snippetLimit = 300
+    static let snippetLimit = 300
 
     public let id: UUID
+    /// The first line of a text, the size of an image or the names of files. Empty for whitespace only.
     public let snippet: String
     public let type: ClipType
     public let sourceName: String?
@@ -50,21 +68,39 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
 
     public var isPinned: Bool { pinnedAt != nil }
 
+    init(id: UUID, snippet: String, type: ClipType, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?) {
+        self.id = id
+        self.snippet = snippet
+        self.type = type
+        self.sourceName = sourceName
+        self.lastCopiedAt = lastCopiedAt
+        self.pinnedAt = pinnedAt
+    }
+
     public init(_ item: ClipItem) {
-        id = item.id
-        snippet = Self.snippet(of: item.content)
-        type = item.type
-        sourceName = item.sourceName
-        lastCopiedAt = item.lastCopiedAt
-        pinnedAt = item.pinnedAt
+        self.init(
+            id: item.id, snippet: Self.snippet(of: item.content), type: item.type,
+            sourceName: item.sourceName, lastCopiedAt: item.lastCopiedAt, pinnedAt: item.pinnedAt
+        )
+    }
+
+    static func snippet(of content: ClipContent) -> String {
+        switch content {
+        case .text(let text): firstLine(of: text)
+        case .image(let info): "\(info.width) × \(info.height)"
+        case .files(let urls): String(urls.map(\.lastPathComponent).joined(separator: ", ").prefix(snippetLimit))
+        }
     }
 
     /// The first non-empty line without surrounding whitespace. For display only.
-    static func snippet(of content: String) -> String {
-        for line in content.split(whereSeparator: \.isNewline) {
+    private static func firstLine(of text: String) -> String {
+        var result = ""
+        text.enumerateLines { line, stop in
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if !trimmed.isEmpty { return String(trimmed.prefix(snippetLimit)) }
+            guard !trimmed.isEmpty else { return }
+            result = String(trimmed.prefix(snippetLimit))
+            stop = true
         }
-        return ""
+        return result
     }
 }

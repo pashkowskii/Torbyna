@@ -207,16 +207,6 @@
         }
       }
     },
-    "Add App…" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Додати програму…"
-          }
-        }
-      }
-    },
     "All" : {
       "localizations" : {
         "uk" : {
@@ -263,16 +253,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Назад"
-          }
-        }
-      }
-    },
-    "By bundle identifier" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "За ідентифікатором пакета"
           }
         }
       }
@@ -427,6 +407,16 @@
         }
       }
     },
+    "Couldn’t open history" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося відкрити історію"
+          }
+        }
+      }
+    },
     "Couldn’t write to disk. The database is unchanged." : {
       "localizations" : {
         "uk" : {
@@ -477,16 +467,6 @@
         }
       }
     },
-    "Don’t record from apps" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не записувати з програм"
-          }
-        }
-      }
-    },
     "Email" : {
       "localizations" : {
         "uk" : {
@@ -503,6 +483,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пошта"
+          }
+        }
+      }
+    },
+    "File" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл"
+          }
+        }
+      }
+    },
+    "File unavailable" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл недоступний"
+          }
+        }
+      }
+    },
+    "Files" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файли"
           }
         }
       }
@@ -543,6 +553,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Історію не збережено"
+          }
+        }
+      }
+    },
+    "Image" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зображення"
+          }
+        }
+      }
+    },
+    "Images" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зображення"
           }
         }
       }
@@ -690,6 +720,16 @@
         }
       }
     },
+    "No time limit" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Безстроково"
+          }
+        }
+      }
+    },
     "Number of items" : {
       "localizations" : {
         "uk" : {
@@ -706,6 +746,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Старі записи доступні."
+          }
+        }
+      }
+    },
+    "Only spaces or line breaks" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лише пробіли або переноси"
           }
         }
       }
@@ -826,16 +876,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Запис призупинено"
-          }
-        }
-      }
-    },
-    "Remove %@" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Прибрати %@"
           }
         }
       }
@@ -1012,6 +1052,16 @@
         }
       }
     },
+    "The database is unchanged." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Базу не змінено."
+          }
+        }
+      }
+    },
     "The history stays on this computer only. What is already on the clipboard is not read. You can pause recording at any time." : {
       "localizations" : {
         "uk" : {
@@ -1078,6 +1128,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Тип або мова"
+          }
+        }
+      }
+    },
+    "Unlimited" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без обмежень"
           }
         }
       }

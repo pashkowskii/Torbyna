@@ -24,6 +24,8 @@ struct ClipPresentation: Equatable {
         case .email: (.symbol("envelope"), "typeEmail")
         case .uuid: (.symbol("number"), "typeUUID")
         case .color: (.swatch, "typeText")
+        case .image: (.symbol("photo"), "typeImage")
+        case .file: (.symbol("doc"), "typeFile")
         case .code:
             switch type.language {
             case .go: (.monogram("GO"), "typeGo")
@@ -49,11 +51,13 @@ struct ClipPresentation: Equatable {
         case .email: l10n("Email")
         case .uuid: "UUID"
         case .color: l10n("Color")
+        case .image: l10n("Image")
+        case .file: l10n("File")
         case .code: type.language.map { "\(l10n("Code")) · \(Self.name(of: $0))" } ?? l10n("Code")
         }
     }
 
-    var isMonospaced: Bool { ![.text, .url, .email].contains(type.kind) }
+    var isMonospaced: Bool { ![.text, .url, .email, .image, .file].contains(type.kind) }
     var color: Color { Color(colorName) }
 
     static func name(of language: ClipLanguage) -> String {
@@ -104,6 +108,36 @@ struct ClipIcon: View {
                 .frame(width: size * 20 / 32, height: size * 20 / 32)
         }
     }
+}
+
+/// The icon of a saved item. An image shows its thumbnail.
+struct ItemIcon: View {
+    let model: PanelModel
+    let id: UUID
+    let type: ClipType
+    let content: String
+    @State private var thumbnail: CGImage?
+
+    var body: some View {
+        if type.kind == .image {
+            ZStack {
+                ClipIcon(type: type)
+                if let thumbnail {
+                    Image(decorative: thumbnail, scale: 2).resizable().scaledToFill()
+                        .frame(width: 32, height: 32)
+                        .clipShape(.rect(cornerRadius: 8))
+                        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line) }
+                }
+            }
+            .task(id: id) { thumbnail = await model.thumbnail(id) }
+        } else {
+            ClipIcon(type: type, content: content)
+        }
+    }
+}
+
+extension ClipSummary {
+    func title(_ l10n: L10n) -> String { snippet.isEmpty ? l10n("Only spaces or line breaks") : snippet }
 }
 
 extension Color {
