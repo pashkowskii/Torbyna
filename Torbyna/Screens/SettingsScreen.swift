@@ -14,8 +14,9 @@ struct SettingsScreen: View {
                         toggle("Record history", isOn: Binding(get: { isRecordingEnabled }, set: { model.setRecording($0 ? .on : .off) }))
                     }
                     row("Paste automatically", "Requires the Accessibility permission. In Terminal it only copies.") {
-                        toggle("Paste automatically", isOn: $model.settings.autoPaste).disabled(true) // Not available yet.
+                        toggle("Paste automatically", isOn: Binding(get: { model.settings.autoPaste }, set: { model.setAutoPaste($0) }))
                     }
+                    if model.settings.autoPaste, !model.canPaste { permissionNotice }
                     row("Launch at login") {
                         toggle("Launch at login", isOn: $model.settings.launchAtLogin).disabled(true) // Not available yet.
                     }
@@ -47,6 +48,23 @@ struct SettingsScreen: View {
     }
 
     private var isRecordingEnabled: Bool { model.recording == .on || model.recording.isPaused }
+
+    private var permissionNotice: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
+            Text("Not allowed yet, so Enter only copies.").font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
+            Button("Open System Settings") {
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")!)
+            }
+            .buttonStyle(PanelButtonStyle(kind: .warning, height: 28))
+            .fixedSize()
+        }
+        .foregroundStyle(Theme.onWarning)
+        .padding(.leading, 12)
+        .padding([.trailing, .vertical], 8)
+        .background(Theme.warning, in: .rect(cornerRadius: 9))
+        .padding(.vertical, 8)
+    }
 
     private var exclusions: some View {
         VStack(spacing: 10) {

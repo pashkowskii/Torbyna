@@ -9,6 +9,7 @@ final class AppController {
     private let history: HistoryStore
     private let recordingStore: RecordingStore
     private let folder: URL
+    private let paster: PasteController
     private var menuBar: MenuBarController?
 
     init(folder: URL = HistoryStore.defaultFolder, defaults: UserDefaults = .app, pasteboard: NSPasteboard) {
@@ -18,6 +19,7 @@ final class AppController {
         model.settings.language = .load(from: defaults)
         model.settings.limits = .load(from: defaults)
         model.settings.excludedApps = .load(from: defaults)
+        model.settings.autoPaste = PanelSettings.loadAutoPaste(from: defaults)
         self.model = model
         let history = HistoryStore(folder: folder, limits: { model.settings.limits })
         self.history = history
@@ -32,8 +34,13 @@ final class AppController {
                 await model.historyChanged()
             }
         }
+        let paster = PasteController(pasteboard: pasteboard)
+        self.paster = paster
+        model.isPasteAllowed = PastePermission.isGranted
+        model.onRequestPastePermission = PastePermission.request
         model.onWrite = { [monitor] payload in
             let outcome = PasteboardWriter.write(payload, to: pasteboard)
+            paster.rememberContent()
             // Our own copy is not a new item.
             monitor.skipCurrent()
             return outcome
@@ -57,7 +64,7 @@ final class AppController {
         }
         DebugMenu.openSavedHistory = { [weak self] in await self?.showSavedHistory() }
         #endif
-        if showsMenuBar { menuBar = MenuBarController(model: model) }
+        if showsMenuBar { menuBar = MenuBarController(model: model, paster: paster) }
         monitor.start()
     }
 

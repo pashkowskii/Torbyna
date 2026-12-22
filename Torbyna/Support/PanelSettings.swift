@@ -3,7 +3,7 @@ import TorbynaCore
 
 enum AppTheme: CaseIterable { case system, light, dark }
 
-/// The language, the limits and the exclusions are saved.
+/// Everything except the theme and launch at login is saved.
 struct PanelSettings: Equatable {
     /// `nil` means unlimited.
     static let countLimits: [Int?] = [500, 200, 100, nil]
@@ -16,6 +16,12 @@ struct PanelSettings: Equatable {
     var excludedApps = ExcludedApps()
     var theme = AppTheme.system
     var language = AppLanguage.system
+}
+
+extension PanelSettings {
+    private static let autoPasteKey = "pastesAutomatically"
+    static func loadAutoPaste(from defaults: UserDefaults = .app) -> Bool { defaults.bool(forKey: autoPasteKey) }
+    func saveAutoPaste(to defaults: UserDefaults = .app) { defaults.set(autoPaste, forKey: Self.autoPasteKey) }
 }
 
 /// Bundle identifiers of apps whose copies are not read.

@@ -780,6 +780,16 @@
         }
       }
     },
+    "Not allowed yet, so Enter only copies." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дозволу ще немає, тому Enter лише копіює."
+          }
+        }
+      }
+    },
     "Number of items" : {
       "localizations" : {
         "uk" : {

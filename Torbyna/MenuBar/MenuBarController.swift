@@ -7,10 +7,12 @@ final class MenuBarController: NSObject {
     let model: PanelModel
     let panel: PanelController
     private let hint = CopyHintController()
+    private let paster: PasteController
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
-    init(model: PanelModel) {
+    init(model: PanelModel, paster: PasteController) {
         self.model = model
+        self.paster = paster
         panel = PanelController(model: model)
         super.init()
         statusItem.button?.target = self
@@ -20,7 +22,7 @@ final class MenuBarController: NSObject {
             // The button drops its highlight after a click, so turn it on one step later.
             DispatchQueue.main.async { self?.statusItem.button?.highlight(isVisible) }
         }
-        model.onChoose = { [weak self] _ in self?.finishChoice() }
+        model.onChoose = { [weak self] action in self?.finishChoice(action) }
         observeModel()
     }
 
@@ -34,10 +36,14 @@ final class MenuBarController: NSObject {
         hint.show(under: button, l10n: model.l10n, appearance: model.settings.theme.appearance)
     }
 
-    /// The content is already on the pasteboard. The user pastes it with ⌘V.
-    private func finishChoice() {
+    /// The content is already on the pasteboard. If it cannot be pasted safely, the hint tells to press ⌘V.
+    private func finishChoice(_ action: PrimaryAction) {
+        let target = panel.pasteTarget
         panel.close(returningFocus: true)
-        showHint()
+        guard action == .paste, let target else { return showHint() }
+        Task {
+            if await !paster.paste(into: target) { showHint() }
+        }
     }
 
     @objc private func clicked() {
@@ -69,6 +75,7 @@ final class MenuBarController: NSObject {
             _ = model.settings.theme
             if model.settings.language != .load() { model.settings.language.save() }
             if model.settings.limits != .load() { model.settings.limits.save() }
+            if model.settings.autoPaste != PanelSettings.loadAutoPaste() { model.settings.saveAutoPaste() }
             if model.settings.excludedApps != .load() { model.settings.excludedApps.save() }
             panel.applyTheme()
         } onChange: { [weak self] in

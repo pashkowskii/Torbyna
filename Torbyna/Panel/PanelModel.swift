@@ -33,6 +33,7 @@ final class PanelModel {
     private(set) var recording: RecordingState
     private(set) var now = Date()
     private(set) var targetIsTerminal = false
+    private(set) var canPaste = false
 
     var focus = PanelFocus.search
     var filterStop = FilterStop.all
@@ -57,6 +58,9 @@ final class PanelModel {
 
     /// Choose an app to exclude. Returns its bundle identifier.
     @ObservationIgnored var onChooseApplication: () -> String? = { nil }
+    /// The Accessibility permission. The question appears only when the user turns automatic paste on.
+    @ObservationIgnored var isPasteAllowed: () -> Bool = { false }
+    @ObservationIgnored var onRequestPastePermission: () -> Void = {}
     /// Open the database again or write the copies that were not saved.
     @ObservationIgnored var onRetry: () async -> Void = {}
     /// Save the recording state and skip what is already on the pasteboard.
@@ -87,7 +91,7 @@ final class PanelModel {
     }
     var sections: [ClipSection] { ClipSection.split(list.items, now: now, calendar: calendar) }
     var primaryAction: PrimaryAction {
-        .resolve(autoPaste: settings.autoPaste, targetIsTerminal: targetIsTerminal)
+        .resolve(autoPaste: settings.autoPaste && canPaste, targetIsTerminal: targetIsTerminal)
     }
     var keyPlace: PanelKeyMap.Place {
         switch screens.last {
@@ -118,6 +122,7 @@ final class PanelModel {
 
     func tick(_ date: Date = Date()) {
         now = date
+        canPaste = isPasteAllowed()
         if case .paused(let until?) = recording, until <= date { resume() }
     }
 
@@ -328,7 +333,7 @@ final class PanelModel {
             guard let item = try? await history().item(id) else { return }
             if case .changeType = screen, !item.type.isChangeable { return }
             openedItem = item
-        case .settings: break
+        case .settings: canPaste = isPasteAllowed()
         }
         screens.append(screen)
     }
@@ -374,6 +379,12 @@ final class PanelModel {
 
     func previewImage(_ id: UUID) async -> CGImage? {
         try? await history().thumbnail(id, maxPixelSize: 2000)
+    }
+
+    func setAutoPaste(_ isOn: Bool) {
+        settings.autoPaste = isOn
+        canPaste = isPasteAllowed()
+        if isOn, !canPaste { onRequestPastePermission() }
     }
 
     // MARK: Recording

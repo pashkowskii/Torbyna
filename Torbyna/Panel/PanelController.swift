@@ -7,7 +7,11 @@ import UniformTypeIdentifiers
 @MainActor
 final class PanelController: NSObject, NSPopoverDelegate {
     private static let size = NSSize(width: 520, height: 580)
-    private static let terminalBundleIDs: Set<String> = ["com.apple.Terminal", "com.googlecode.iterm2"]
+    /// Pasted lines may run as commands there, so these apps only get a copy.
+    static let terminalBundleIDs: Set<String> = [
+        "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty",
+        "net.kovidgoyal.kitty", "org.alacritty", "io.alacritty", "com.github.wez.wezterm",
+    ]
 
     let model: PanelModel
     var onVisibilityChange: (Bool) -> Void = { _ in }
@@ -18,6 +22,8 @@ final class PanelController: NSObject, NSPopoverDelegate {
     private var keyMonitor: Any?
     private var clock: Task<Void, Never>?
     private var previousApp: NSRunningApplication?
+    /// The app and window that were active before the panel opened.
+    private(set) var pasteTarget: PasteTarget?
     private var closingClick: TimeInterval?
 
     init(model: PanelModel) {
@@ -43,7 +49,10 @@ final class PanelController: NSObject, NSPopoverDelegate {
         guard !popover.isShown else { return }
         // Activation makes Torbyna itself the active app, so remember the previous one now.
         let front = NSWorkspace.shared.frontmostApplication
-        if front != .current { previousApp = front }
+        if front != .current {
+            previousApp = front
+            pasteTarget = front.map { PasteTarget(pid: $0.processIdentifier, window: PasteTarget.focusedWindow(of: $0.processIdentifier)) }
+        }
         let isTerminal = forcesTerminalTarget || Self.terminalBundleIDs.contains(previousApp?.bundleIdentifier ?? "")
         await model.prepareForOpening(targetIsTerminal: isTerminal)
         await setUp()

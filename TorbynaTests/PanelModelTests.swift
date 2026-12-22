@@ -91,10 +91,11 @@ struct PanelModelTests {
 
     @Test func enterDependsOnAutoPasteAndTarget() async {
         let model = await makeModel()
+        model.isPasteAllowed = { true }
         var actions: [PrimaryAction] = []
         model.onChoose = { actions.append($0) }
         await model.perform(.primary)
-        model.settings.autoPaste = true
+        model.setAutoPaste(true)
         await model.perform(.primary)
         await model.perform(.copy)
         await model.prepareForOpening(targetIsTerminal: true)
@@ -211,5 +212,35 @@ struct PanelModelTests {
         #expect(model.content == .list)
         await model.prepareForOpening(targetIsTerminal: false)
         #expect(model.content == .accessDenied)
+    }
+
+    @Test func pasteIsOfferedOnlyWhenPossible() async throws {
+        let model = await makeModel()
+        var isAllowed = false, requests = 0
+        model.isPasteAllowed = { isAllowed }
+        model.onRequestPastePermission = { requests += 1 }
+        model.setAutoPaste(true)
+        #expect(requests == 1 && !model.canPaste && model.primaryAction == .copy)
+        // Allowed in System Settings while the panel is open.
+        isAllowed = true
+        model.tick()
+        #expect(model.primaryAction == .paste)
+        await model.prepareForOpening(targetIsTerminal: true)
+        #expect(model.primaryAction == .copy)
+        await model.prepareForOpening(targetIsTerminal: false)
+        #expect(model.primaryAction == .paste)
+        model.setAutoPaste(false)
+        #expect(requests == 1 && model.primaryAction == .copy)
+    }
+
+    @Test func autoPasteIsSavedAndOffByDefault() throws {
+        let name = "TorbynaTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(!PanelSettings.loadAutoPaste(from: defaults))
+        var settings = PanelSettings()
+        settings.autoPaste = true
+        settings.saveAutoPaste(to: defaults)
+        #expect(PanelSettings.loadAutoPaste(from: defaults))
     }
 }

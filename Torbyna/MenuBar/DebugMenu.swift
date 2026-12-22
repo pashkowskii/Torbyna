@@ -51,7 +51,7 @@ enum DebugMenu {
         state("Long lines and many items", items: SampleHistory.stressItems())
         menu.add("Hint under the icon") { controller.showHint() }
         menu.addItem(.separator())
-        menu.add("Automatic paste on", isOn: model.settings.autoPaste) { model.settings.autoPaste.toggle() }
+        menu.add("Automatic paste on", isOn: model.settings.autoPaste) { model.setAutoPaste(!model.settings.autoPaste) }
         menu.add("Target is Terminal", isOn: controller.panel.forcesTerminalTarget) { controller.panel.forcesTerminalTarget.toggle() }
         menu.addItem(.separator())
         menu.add("Quit Torbyna") { NSApp.terminate(nil) }
