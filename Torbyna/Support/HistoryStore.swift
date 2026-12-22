@@ -14,21 +14,39 @@ final class HistoryStore {
         return .applicationSupportDirectory.appending(path: name, directoryHint: .isDirectory)
     }
 
+    /// The encryption key has the same separation.
+    static var defaultKeys: KeychainKeyStore {
+        #if DEBUG
+        KeychainKeyStore(service: "dev.pavlo.Torbyna.debug.history")
+        #else
+        KeychainKeyStore(service: "dev.pavlo.Torbyna.history")
+        #endif
+    }
+
     private let folder: URL
+    private let keys: any HistoryKeyStore
     private let limits: () -> RetentionLimits
     private var unsaved: [ClipCapture] = []
     private(set) var repository: DatabaseClipRepository?
+    /// The history did not open because of the keychain, not because of the database.
+    private(set) var isKeyUnavailable = false
 
-    init(folder: URL, limits: @escaping () -> RetentionLimits) {
+    init(folder: URL, keys: any HistoryKeyStore, limits: @escaping () -> RetentionLimits) {
         self.folder = folder
+        self.keys = keys
         self.limits = limits
     }
 
     /// `false` means that the database did not open. Its files stay as they are.
     func open() async -> Bool {
         if repository == nil {
-            let folder = folder
-            repository = try? await Task.detached { try DatabaseClipRepository(folder: folder) }.value
+            let folder = folder, keys = keys
+            isKeyUnavailable = false
+            do {
+                repository = try await Task.detached { try DatabaseClipRepository(folder: folder, keys: keys) }.value
+            } catch {
+                isKeyUnavailable = error as? ClipRepositoryError == .keyUnavailable
+            }
         }
         return repository != nil
     }

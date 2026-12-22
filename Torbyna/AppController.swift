@@ -12,7 +12,7 @@ final class AppController {
     private let paster: PasteController
     private var menuBar: MenuBarController?
 
-    init(folder: URL = HistoryStore.defaultFolder, defaults: UserDefaults = .app, pasteboard: NSPasteboard) {
+    init(folder: URL = HistoryStore.defaultFolder, defaults: UserDefaults = .app, keys: any HistoryKeyStore = HistoryStore.defaultKeys, pasteboard: NSPasteboard) {
         self.folder = folder
         recordingStore = RecordingStore(defaults)
         let model = PanelModel(repository: nil, recording: recordingStore.load())
@@ -22,7 +22,7 @@ final class AppController {
         model.loginItem = (LoginItem.state, LoginItem.set)
         #endif
         self.model = model
-        let history = HistoryStore(folder: folder, limits: { model.settings.limits })
+        let history = HistoryStore(folder: folder, keys: keys, limits: { model.settings.limits })
         self.history = history
         monitor = ClipboardMonitor(
             pasteboard: pasteboard,
@@ -79,7 +79,9 @@ final class AppController {
     }
 
     private func openHistory() async {
-        guard await history.open() else { return await model.replaceRepository(nil) }
+        let isOpen = await history.open()
+        model.isKeyUnavailable = history.isKeyUnavailable
+        guard isOpen else { return await model.replaceRepository(nil) }
         if await !history.applyLimits() { model.diskError = true }
         await model.replaceRepository(history.repository)
     }

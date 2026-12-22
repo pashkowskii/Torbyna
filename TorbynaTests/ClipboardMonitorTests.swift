@@ -163,8 +163,9 @@ final class ClipboardMonitorTests {
             defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: folder)
         }
+        let keys = MemoryKeyStore()
         func launch() async -> AppController {
-            let app = AppController(folder: folder, defaults: defaults, pasteboard: pasteboard)
+            let app = AppController(folder: folder, defaults: defaults, keys: keys, pasteboard: pasteboard)
             await app.start(showsMenuBar: false)
             return app
         }
@@ -239,5 +240,24 @@ final class ClipboardMonitorTests {
         app.model.setRecording(.off)
         app = await launch()
         #expect(app.model.recording == .off)
+
+        // Without the key the history says so and opens after the keychain is unlocked.
+        app.model.setRecording(.on)
+        keys.isLocked = true
+        app = await launch()
+        #expect(app.model.content == .openFailed && app.model.isKeyUnavailable)
+        keys.isLocked = false
+        await app.model.retry()
+        await app.model.prepareForOpening(targetIsTerminal: false)
+        #expect(app.model.content == .list && !app.model.isKeyUnavailable)
     }
+}
+
+/// Tests never touch the real key of the app.
+final class MemoryKeyStore: HistoryKeyStore, @unchecked Sendable {
+    private var key: HistoryKey?
+    var isLocked = false
+
+    func load() throws -> HistoryKey? { if isLocked { throw ClipRepositoryError.keyUnavailable } else { key } }
+    func save(_ key: HistoryKey) throws { self.key = key }
 }

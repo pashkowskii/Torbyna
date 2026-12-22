@@ -12,7 +12,7 @@ You need macOS 15.4 or newer, Xcode 16.3 or newer and an "Apple Development" cer
 ./scripts/install.sh
 ```
 
-The script builds the app, checks its signature, puts it into `/Applications/Torbyna.app` and starts it. The first build also downloads GRDB.swift.
+The script builds the app, checks its signature, puts it into `/Applications/Torbyna.app` and starts it. The first build also downloads SQLCipher.
 
 Then click the icon in the menu bar and choose **Turn On History**. Nothing is read from the clipboard before that.
 
@@ -39,10 +39,12 @@ All of them can be changed in System Settings.
 | What | Where |
 |---|---|
 | History | `~/Library/Application Support/Torbyna/` |
+| Encryption key | Keychain Access → login → "Torbyna history key" |
 | Settings | `~/Library/Preferences/dev.pavlo.Torbyna.plist` |
 | History of debug builds | `~/Library/Application Support/Torbyna Debug/` |
 
-- **The history is not encrypted.** A copied password is saved like any other text. To avoid that, pause recording or add the password manager under **Don’t record from apps**.
+- **The history is encrypted on disk.** The key is in the login keychain under the name "Torbyna history key". If this item is deleted, the history cannot be recovered.
+- Anyone who uses your unlocked Mac can still open the panel. A copied password is saved like any other text. To avoid that, pause recording or add the password manager under **Don’t record from apps**.
 - A copied file is only a reference. The app never changes or deletes the file itself.
 - Time Machine backups may contain the history.
 
@@ -63,7 +65,11 @@ At the next launch the app starts with an empty history. Never delete single fil
 1. Turn off **Launch at login** in settings, then quit the app.
 2. Move `/Applications/Torbyna.app` to the Trash.
 3. Remove the history as described above.
-4. Remove the settings and the permissions:
+4. Remove the encryption key, the settings and the permissions:
+
+```bash
+security delete-generic-password -s dev.pavlo.Torbyna.history
+```
 
 ```bash
 defaults delete dev.pavlo.Torbyna
@@ -72,6 +78,11 @@ defaults delete dev.pavlo.Torbyna
 ```bash
 tccutil reset All dev.pavlo.Torbyna
 ```
+
+## Third-party code
+
+- [GRDB.swift](https://github.com/groue/GRDB.swift), MIT license, copied into `Packages/GRDB.swift`.
+- [SQLCipher](https://www.zetetic.net/sqlcipher/), copyright ZETETIC LLC, BSD-style license.
 
 ## Development
 

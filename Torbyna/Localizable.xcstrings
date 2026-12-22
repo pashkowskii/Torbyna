@@ -537,6 +537,16 @@
         }
       }
     },
+    "Encryption key unavailable" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ шифрування недоступний"
+          }
+        }
+      }
+    },
     "File" : {
       "localizations" : {
         "uk" : {
@@ -1148,6 +1158,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Базу не змінено."
+          }
+        }
+      }
+    },
+    "The history is encrypted with a key from your login keychain. Unlock the keychain and try again. The history is unchanged." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Історію зашифровано ключем із твоєї в’язки ключів «login». Розблокуй в’язку й спробуй ще раз. Історію не змінено."
           }
         }
       }

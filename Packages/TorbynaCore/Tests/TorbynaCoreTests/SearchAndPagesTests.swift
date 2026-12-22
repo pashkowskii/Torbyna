@@ -62,7 +62,7 @@ struct SearchAndPagesTests {
                     """)
             }
             try queue.close()
-            let repository = try DatabaseClipRepository(folder: folder)
+            let repository = try DatabaseClipRepository(folder: folder, keys: keys)
             #expect(try await found("old item", in: repository) == ["Old Item"])
         }
     }

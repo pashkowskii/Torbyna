@@ -125,7 +125,7 @@ struct RetentionTests {
 struct AttachmentTests {
     @Test func sameImageIsStoredOnceAndRemovedWithItem() async throws {
         try await withFolder { folder in
-            let repository = try DatabaseClipRepository(folder: folder)
+            let repository = try DatabaseClipRepository(folder: folder, keys: keys)
             let storage = folder.appending(path: "Storage")
             let data = pngData()
             let id = try #require(await repository.add(ClipCapture(.image(data), sourceName: "Browser", date: noon), limits: standard))
@@ -145,7 +145,7 @@ struct AttachmentTests {
 
     @Test func limitsRemoveOriginalsToo() async throws {
         try await withFolder { folder in
-            let repository = try DatabaseClipRepository(folder: folder)
+            let repository = try DatabaseClipRepository(folder: folder, keys: keys)
             try await repository.add(ClipCapture(.image(pngData()), date: noon), limits: standard)
             try await repository.add(capture("newer", minutesAgo: -1), limits: RetentionLimits(count: 1, days: nil))
             #expect(try await repository.snippets() == ["newer"])
@@ -155,7 +155,7 @@ struct AttachmentTests {
 
     @Test func lostOriginalIsReportedAndRestoredByNextCopy() async throws {
         try await withFolder { folder in
-            let repository = try DatabaseClipRepository(folder: folder)
+            let repository = try DatabaseClipRepository(folder: folder, keys: keys)
             let id = try #require(await repository.add(ClipCapture(.image(pngData()), date: noon), limits: standard))
             try FileManager.default.removeItem(at: folder.appending(path: "Storage"))
             await #expect(throws: ClipRepositoryError.imageUnavailable) { try await repository.payload(id) }
@@ -168,14 +168,14 @@ struct AttachmentTests {
 
     @Test func leftoversAreRemovedAtNextOpening() async throws {
         try await withFolder { folder in
-            let repository = try DatabaseClipRepository(folder: folder)
+            let repository = try DatabaseClipRepository(folder: folder, keys: keys)
             let id = try #require(await repository.add(ClipCapture(.image(pngData()), date: noon), limits: standard))
             try await repository.close()
             let storage = folder.appending(path: "Storage")
             try FileManager.default.createDirectory(at: storage.appending(path: "Staging"), withIntermediateDirectories: true)
             try Data("x".utf8).write(to: storage.appending(path: "Staging/unfinished"))
             try Data("x".utf8).write(to: storage.appending(path: "Originals/unused"))
-            let reopened = try DatabaseClipRepository(folder: folder)
+            let reopened = try DatabaseClipRepository(folder: folder, keys: keys)
             #expect(files(in: storage).count == 1)
             #expect(try await reopened.payload(id) == .image(pngData()))
         }
@@ -189,7 +189,7 @@ struct AttachmentTests {
 
     @Test func renamedFileIsFoundAndNeverTouched() async throws {
         try await withFolder { folder in
-            let repository = try DatabaseClipRepository(folder: folder.appending(path: "History"))
+            let repository = try DatabaseClipRepository(folder: folder.appending(path: "History"), keys: keys)
             let file = folder.appending(path: "report.pdf"), other = folder.appending(path: "notes.txt")
             try Data("made-up".utf8).write(to: file)
             try Data("made-up".utf8).write(to: other)
@@ -211,13 +211,13 @@ struct AttachmentTests {
 struct DatabaseFileTests {
     @Test func reopeningKeepsEverything() async throws {
         try await withFolder { folder in
-            let repository = try DatabaseClipRepository(folder: folder)
+            let repository = try DatabaseClipRepository(folder: folder, keys: keys)
             let id = try #require(await repository.add(capture("\tconst x = 42;\n", source: "GoLand"), limits: standard))
             try await repository.setPinned(true, id: id, at: noon)
             try await repository.setManualType(.code(.typescript), id: id)
             let before = try await repository.item(id)
             try await repository.close()
-            let reopened = try DatabaseClipRepository(folder: folder)
+            let reopened = try DatabaseClipRepository(folder: folder, keys: keys)
             #expect(try await reopened.item(id) == before)
             #expect(before.isManual && before.pinnedAt == noon && before.lastCopiedAt == noon && before.text == "\tconst x = 42;\n")
         }
@@ -226,7 +226,7 @@ struct DatabaseFileTests {
     @Test func databaseUsesWALAndIsPrivate() async throws {
         try await withFolder { folder in
             let root = folder.appending(path: "History")
-            let repository = try DatabaseClipRepository(folder: root)
+            let repository = try DatabaseClipRepository(folder: root, keys: keys)
             try await repository.add(ClipCapture(.image(pngData()), date: noon), limits: standard)
             func mode(_ url: URL) throws -> Int { try #require(FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) }
             let database = root.appending(path: "Database")
@@ -244,20 +244,20 @@ struct DatabaseFileTests {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             let garbage = Data(repeating: 0x41, count: 8192)
             try garbage.write(to: file)
-            #expect(throws: (any Error).self) { try DatabaseClipRepository(folder: folder) }
+            #expect(throws: (any Error).self) { try DatabaseClipRepository(folder: folder, keys: keys) }
             #expect(try Data(contentsOf: file) == garbage)
         }
     }
 
     @Test func newerDatabaseIsNotOpened() async throws {
         try await withFolder { folder in
-            let repository = try DatabaseClipRepository(folder: folder)
+            let repository = try DatabaseClipRepository(folder: folder, keys: keys)
             try await repository.add(capture("a"), limits: standard)
             try await repository.close()
             let path = folder.appending(path: "Database/clipboard.sqlite").path
-            let queue = try DatabaseQueue(path: path)
+            let queue = try DatabaseQueue(path: path, configuration: DatabaseEncryption.configuration(keys.load()))
             try await queue.write { try $0.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('99-future')") }
-            #expect(throws: ClipRepositoryError.newerDatabase) { try DatabaseClipRepository(folder: folder) }
+            #expect(throws: ClipRepositoryError.newerDatabase) { try DatabaseClipRepository(folder: folder, keys: keys) }
             #expect(try await queue.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM clipboard_items") } == 1)
         }
     }

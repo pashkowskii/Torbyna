@@ -65,3 +65,18 @@ extension ClipRepository {
     /// Everything at once. The app loads the list in pages.
     func list(_ query: ClipQuery) async throws -> ClipList { try await list(query, after: nil, limit: .max) }
 }
+
+/// Keeps the key in memory. Tests never touch the real key of the app.
+final class MemoryKeyStore: HistoryKeyStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var key: HistoryKey?
+    private var isLocked = false
+
+    init(_ key: HistoryKey? = nil) { self.key = key }
+
+    func lockKeychain(_ isLocked: Bool) { lock.withLock { self.isLocked = isLocked } }
+    func load() throws -> HistoryKey? { try lock.withLock { if isLocked { throw ClipRepositoryError.keyUnavailable } else { key } } }
+    func save(_ key: HistoryKey) throws { try lock.withLock { if isLocked || self.key != nil { throw ClipRepositoryError.keyUnavailable } else { self.key = key } } }
+}
+
+let keys = MemoryKeyStore(.random())

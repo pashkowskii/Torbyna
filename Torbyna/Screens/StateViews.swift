@@ -40,8 +40,10 @@ struct OpenFailedView: View {
     var body: some View {
         MessageView(
             icon: "exclamationmark.triangle", iconColor: Theme.danger, titleSize: 20,
-            title: "Couldn’t open history",
-            details: "The database is unchanged."
+            title: model.isKeyUnavailable ? "Encryption key unavailable" : "Couldn’t open history",
+            details: model.isKeyUnavailable
+                ? "The history is encrypted with a key from your login keychain. Unlock the keychain and try again. The history is unchanged."
+                : "The database is unchanged."
         ) {
             Button("Try Again") { Task { await model.retry() } }.buttonStyle(PanelButtonStyle(kind: .primary, height: 34))
         }

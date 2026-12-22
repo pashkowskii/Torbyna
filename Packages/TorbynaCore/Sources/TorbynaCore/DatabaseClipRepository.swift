@@ -15,8 +15,8 @@ public actor DatabaseClipRepository: ClipRepository {
     }
 
     /// Opens or creates the history in the folder. On an error the files stay as they are.
-    public init(folder: URL) throws {
-        try self.init(DatabaseManager.open(in: folder))
+    public init(folder: URL, keys: any HistoryKeyStore) throws {
+        try self.init(DatabaseManager.open(in: folder, keys: keys))
     }
 
     /// Made-up data in memory for tests and the debug menu.
@@ -111,21 +111,21 @@ public actor DatabaseClipRepository: ClipRepository {
         case .text(let text): return .text(text)
         case .files(let urls): return .files(urls)
         case .image:
-            guard let data = try? Data(contentsOf: originalURL(id)) else { throw ClipRepositoryError.imageUnavailable }
+            guard let data = try? storage.read(originalHash(id)) else { throw ClipRepositoryError.imageUnavailable }
             return .image(data)
         }
     }
 
     /// Decoding runs outside the actor, so a large image does not delay the search.
     nonisolated public func thumbnail(_ id: UUID, maxPixelSize: Int) async throws -> CGImage {
-        let url = try await originalURL(id)
-        guard let image = AttachmentStorage.thumbnail(of: url, maxPixelSize: maxPixelSize) else {
+        let hash = try await originalHash(id)
+        guard let data = try? storage.read(hash), let image = AttachmentStorage.thumbnail(of: data, maxPixelSize: maxPixelSize) else {
             throw ClipRepositoryError.imageUnavailable
         }
         return image
     }
 
-    private func originalURL(_ id: UUID) throws -> URL {
+    private func originalHash(_ id: UUID) throws -> String {
         let hash = try readSync { db in
             try String.fetchOne(db, sql: """
                 SELECT hash FROM attachments JOIN item_attachments ON attachmentID = attachments.id
@@ -133,7 +133,7 @@ public actor DatabaseClipRepository: ClipRepository {
                 """, arguments: [id.uuidString])
         }
         guard let hash else { throw ClipRepositoryError.itemNotFound }
-        return storage.url(hash)
+        return hash
     }
 
     // MARK: Adding

@@ -27,6 +27,8 @@ public enum ClipRepositoryError: Error, Equatable {
     case imageUnavailable
     /// The database was created by a newer version of the app.
     case newerDatabase
+    /// The history is encrypted and its key could not be read from the keychain.
+    case keyUnavailable
 }
 
 /// The only way for the interface to reach the history. Database types and storage paths stay out of it.

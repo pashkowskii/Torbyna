@@ -40,6 +40,8 @@ final class PanelModel {
     var focus = PanelFocus.search
     var filterStop = FilterStop.all
     var settings = PanelSettings()
+    /// The history did not open, because its encryption key could not be read.
+    var isKeyUnavailable = false
     /// macOS does not allow reading the pasteboard.
     var accessDenied = false
     /// The user went from the explanation to the history. It is shown again at the next opening.
