@@ -45,16 +45,16 @@ struct TextMatch: Hashable, Sendable {
     /// - Parameters:
     ///   - search: the same lines in the form for search. They begin after `skipped` other lines, and more lines may follow.
     /// Works with bytes, because the text may have a million characters and the list has many rows.
-    static func find(_ words: [String], in search: String, skipping skipped: Int = 0, original: String, isConcealed: Bool = false) -> TextMatch? {
+    static func find(_ words: [String], in search: String, skipping skipped: Int = 0, original: String, isConcealed: Bool = false, isRecognized: Bool = false) -> TextMatch? {
         var search = search, original = original
         return search.withUTF8 { search in
             original.withUTF8 { original in
-                find(words.map { Array($0.utf8) }, in: Bytes(search), skipping: skipped, original: Bytes(original), isConcealed)
+                find(words.map { Array($0.utf8) }, in: Bytes(search), skipping: skipped, original: Bytes(original), isConcealed, isRecognized)
             }
         }
     }
 
-    private static func find(_ words: [[UInt8]], in all: Bytes, skipping skipped: Int, original lines: Bytes, _ isConcealed: Bool) -> TextMatch? {
+    private static func find(_ words: [[UInt8]], in all: Bytes, skipping skipped: Int, original lines: Bytes, _ isConcealed: Bool, _ isRecognized: Bool) -> TextMatch? {
         guard let start = all.start(ofLine: skipped, from: 0) else { return nil }
         let words = words.sorted { $0.count > $1.count }
         // The line with the most words, the first of equal ones.
@@ -83,11 +83,11 @@ struct TextMatch: Hashable, Sendable {
             context = earlier
         }
         let offset = all.text(best.line.lowerBound..<best.place).count
-        return make(lines.text(from..<to), at: offset, after: lines.text(context..<from), isConcealed)
+        return make(lines.text(from..<to), at: offset, after: lines.text(context..<from), isConcealed, isRecognized)
     }
 
     /// Cuts a long line around the match.
-    private static func make(_ line: String, at offset: Int, after context: String, _ isConcealed: Bool) -> TextMatch {
+    private static func make(_ line: String, at offset: Int, after context: String, _ isConcealed: Bool, _ isRecognized: Bool) -> TextMatch {
         let isCut = offset > 40
         // Long enough for a name before the shown part.
         let wide = line.dropFirst(max(0, offset - 2_000)).prefix(4_000), hasBeginning = offset <= 2_000
@@ -99,8 +99,8 @@ struct TextMatch: Hashable, Sendable {
         let start = before.utf16.count + wide[..<shown.startIndex].utf16.count, place = NSRange(location: start, length: shown.utf16.count)
         let mark = isCut ? "…" : ""
         // The line alone may be a password too.
-        let result = mark + shown, alone = isCut || isConcealed ? [] : SecretFinder.ranges(in: String(shown))
-        let secrets = SecretFinder.ranges(in: text, isConcealed: isConcealed).map { NSIntersectionRange($0, place) }.filter { $0.length > 0 }
+        let result = mark + shown, alone = isCut || isConcealed ? [] : SecretFinder.ranges(in: String(shown), isRecognized: isRecognized)
+        let secrets = SecretFinder.ranges(in: text, isConcealed: isConcealed, isRecognized: isRecognized).map { NSIntersectionRange($0, place) }.filter { $0.length > 0 }
             .map { NSRange(location: $0.location - start + mark.utf16.count, length: $0.length) }
         return TextMatch(text: result, secrets: SecretFinder.merged(secrets + alone))
     }

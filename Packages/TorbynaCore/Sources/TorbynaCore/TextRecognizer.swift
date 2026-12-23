@@ -5,7 +5,14 @@ import Vision
 /// Finds text in a picture with Apple Vision. Works on this Mac without the network.
 public enum TextRecognizer {
     /// Increase it when recognition or `SecretFinder` gets better: all images are read again.
-    static let version = 2
+    static let version = 3
+
+    private struct Line {
+        let text: VNRecognizedText
+        let box: CGRect
+        /// Between this line and the next one.
+        var end = "\n"
+    }
 
     /// Lines from top to bottom. An empty text means that the picture has none.
     public static func recognize(_ image: Data) throws -> RecognizedText {
@@ -15,8 +22,8 @@ public enum TextRecognizer {
         request.automaticallyDetectsLanguage = true
         request.usesLanguageCorrection = true
         try VNImageRequestHandler(data: image).perform([request])
-        let lines = (request.results ?? []).compactMap { line in line.topCandidates(1).first.map { (text: $0, box: line.boundingBox) } }
-        let text = lines.map(\.text.string).joined(separator: "\n"), secrets = SecretFinder.ranges(in: text)
+        let lines = joined((request.results ?? []).compactMap { line in line.topCandidates(1).first.map { Line(text: $0, box: line.boundingBox) } })
+        let text = String(lines.map { $0.text.string + $0.end }.joined().dropLast()), secrets = SecretFinder.ranges(in: text, isRecognized: true)
         var areas: [ImageArea] = [], start = 0
         for line in lines {
             let string = line.text.string, all = NSRange(location: start, length: string.utf16.count)
@@ -29,6 +36,30 @@ public enum TextRecognizer {
             start = NSMaxRange(all) + 1
         }
         return RecognizedText(text: text, secretAreas: areas)
+    }
+
+    /// Vision reads a form column by column: all the names first and then all the values.
+    /// A value goes right after its name, otherwise nothing tells that it is a password.
+    private static func joined(_ lines: [Line]) -> [Line] {
+        var rest = lines, result: [Line] = []
+        while !rest.isEmpty {
+            var line = rest.removeFirst()
+            guard let end = SecretFinder.separator(after: line.text.string), let index = neighbor(of: line.box, in: rest.map(\.box)) else {
+                result.append(line)
+                continue
+            }
+            line.end = end
+            result += [line, rest.remove(at: index)]
+        }
+        return result
+    }
+
+    /// The nearest box to the right in the same row.
+    static func neighbor(of box: CGRect, in boxes: [CGRect]) -> Int? {
+        boxes.indices.filter { index in
+            let other = boxes[index], common = min(box.maxY, other.maxY) - max(box.minY, other.minY)
+            return other.minX >= box.maxX - 0.01 && common > 0.5 * min(box.height, other.height)
+        }.min { boxes[$0].minX < boxes[$1].minX }
     }
 
     /// Vision knows the places of whole words only, and `DB_PASSWORD=value` is one word for it.

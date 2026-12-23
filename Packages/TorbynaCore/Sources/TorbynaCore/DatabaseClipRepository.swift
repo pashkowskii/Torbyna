@@ -839,7 +839,7 @@ public actor DatabaseClipRepository: ClipRepository {
             let names = type.kind == .file ? searchForm([snippet, source].compactMap(\.self).joined(separator: "\n")) : ""
             // A file found by its name needs no explanation.
             if !words.allSatisfy(names.contains) {
-                match = .find(words, in: search, skipping: type.kind == .file ? 1 : 0, original: text, isConcealed: row["isConcealed"])
+                match = .find(words, in: search, skipping: type.kind == .file ? 1 : 0, original: text, isConcealed: row["isConcealed"], isRecognized: type.kind == .image)
             }
         }
         return ClipSummary(

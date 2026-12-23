@@ -14,9 +14,11 @@ private func screenshot(_ lines: [String], dark: Bool = false) -> Data {
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
     (dark ? NSColor(white: 0.12, alpha: 1) : .white).setFill()
     NSRect(x: 0, y: 0, width: rep.pixelsWide, height: rep.pixelsHigh).fill()
+    let columns = NSMutableParagraphStyle()
+    columns.tabStops = [NSTextTab(textAlignment: .left, location: 480)]
     for (index, line) in lines.reversed().enumerated() {
         (line as NSString).draw(at: NSPoint(x: 40, y: 40 + 90 * index), withAttributes: [
-            .font: NSFont.systemFont(ofSize: 28), .foregroundColor: dark ? NSColor.white : .black,
+            .font: NSFont.systemFont(ofSize: 28), .foregroundColor: dark ? NSColor.white : .black, .paragraphStyle: columns,
         ])
     }
     NSGraphicsContext.restoreGraphicsState()
@@ -124,6 +126,37 @@ struct ImageTextTests {
         #expect((165...200).contains((named.y + named.height / 2) * 420))
         #expect(abs(labeled.x * 1200 - 40) < 14 && (290...380).contains((labeled.y + labeled.height / 2) * 420))
         #expect(try TextRecognizer.recognize(screenshot(["DB_HOST=localhost", "Enter your password"], dark: dark)).secretAreas.isEmpty)
+    }
+
+    /// Vision reads the names first and then the values. The password still belongs to its name.
+    @Test(arguments: ["Password:", "Password"]) func passwordInTheSecondColumn(name: String) throws {
+        let result = try TextRecognizer.recognize(screenshot(["Network\tDaisy", "\(name)\ttulip7531x", "Channel\t11"]))
+        #expect(result.text.contains(name == "Password" ? "Password\ntulip7531x" : "Password: tulip7531x"))
+        let area = try #require(result.secretAreas.first)
+        #expect(result.secretAreas.count == 1 && area.x * 1200 > 400 && (130...200).contains((area.y + area.height / 2) * 330))
+    }
+
+    @Test func neighborsInARow() {
+        let name = CGRect(x: 0.1, y: 0.5, width: 0.1, height: 0.05)
+        func neighbor(_ boxes: CGRect...) -> Int? { TextRecognizer.neighbor(of: name, in: boxes) }
+        #expect(neighbor(CGRect(x: 0.6, y: 0.5, width: 0.1, height: 0.05), CGRect(x: 0.3, y: 0.51, width: 0.1, height: 0.04)) == 1)
+        // Another row, another column on the left
+        #expect(neighbor(CGRect(x: 0.3, y: 0.44, width: 0.1, height: 0.05), CGRect(x: 0, y: 0.5, width: 0.05, height: 0.05)) == nil)
+    }
+
+    /// Recognition may put spaces into a password. The rest of it must not stay visible.
+    @Test func brokenPasswordIsHiddenWhole() {
+        func hidden(_ text: String, isRecognized: Bool = true) -> [String] {
+            SecretFinder.ranges(in: text, isRecognized: isRecognized).map { (text as NSString).substring(with: $0) }
+        }
+        #expect(hidden("DB_HOST=db\nDB_PASSWORD=Qw7! meadow _92\nPORT=1") == ["Qw7! meadow _92"])
+        #expect(hidden("password=wejq dnkqj") == ["wejq dnkqj"] && hidden("Password: Qw7! meadow_92") == ["Qw7! meadow_92"])
+        #expect(hidden("Пароль : tulips") == ["tulips"])
+        #expect(hidden("DB_PASSWORD=tulip7531x # for tests") == ["tulip7531x"])
+        #expect(hidden("DB_PASSWORD=tulip7531x psql --host=db") == ["tulip7531x"])
+        #expect(hidden("Password: must be at least 8 characters").isEmpty && hidden("Password: not set yet").isEmpty)
+        // A usual text has no such mistakes.
+        #expect(hidden("DB_PASSWORD=tulip7531x psql", isRecognized: false) == ["tulip7531x"])
     }
 
     /// The whole value is covered in fonts of different widths, also when the name is much wider or narrower.

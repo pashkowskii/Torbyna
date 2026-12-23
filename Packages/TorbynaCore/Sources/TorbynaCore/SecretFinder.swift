@@ -4,8 +4,10 @@ import Foundation
 /// It changes nothing: everything is still saved, found and pasted as it is.
 public enum SecretFinder {
     /// The places to hide as UTF-16 ranges, in order and without overlaps.
-    /// - Parameter isConcealed: the source app marked the whole copy as confidential.
-    public static func ranges(in text: String, isConcealed: Bool = false) -> [NSRange] {
+    /// - Parameters:
+    ///   - isConcealed: the source app marked the whole copy as confidential.
+    ///   - isRecognized: the text was read from an image, so a password may have got spaces that it does not have.
+    public static func ranges(in text: String, isConcealed: Bool = false, isRecognized: Bool = false) -> [NSRange] {
         let string = text as NSString, all = NSRange(location: 0, length: string.length)
         if isConcealed { return trimmed(all, string).map { [$0] } ?? [] }
         var found: [NSRange] = []
@@ -15,7 +17,7 @@ public enum SecretFinder {
             }
         }
         named.enumerateMatches(in: text, range: all) { match, _, _ in
-            if let match, let range = namedValue(match, string) { found.append(range) }
+            if let match, let range = (isRecognized ? brokenValue(match, string) : nil) ?? namedValue(match, string, isRecognized) { found.append(range) }
         }
         labeled.enumerateMatches(in: text, range: all) { match, _, _ in
             if let range = match?.range(at: 1), !isReference(string.substring(with: range)) { found.append(range) }
@@ -63,9 +65,11 @@ public enum SecretFinder {
     // MARK: Values with a telling name
 
     /// The name has to end with the word: "token" and "API_KEY", but not "tokenCount" or "password_field".
+    private static let name = #"(password|passwd|passphrase|passcode|pwd|(?<![a-z])pass|secret|token|пароль|(?:api|access|secret|private|auth|signing|encryption|master|license)[ _-]?key)"#
+        + #"(?:[_-]?(?:base|value|confirmation|\d{1,2}))?"#
+
     private static let named = rule(
-        #"(?i)(password|passwd|passphrase|passcode|pwd|(?<![a-z])pass|secret|token|пароль|(?:api|access|secret|private|auth|signing|encryption|master|license)[ _-]?key)"#
-            + #"(?:[_-]?(?:base|value|confirmation|\d{1,2}))?["'`\]]{0,2}(?:[ \t]?:[ \t]?[\w.?]+(?=[ \t]{0,8}=))?([ \t]{0,8}(?::=|=>|[:=]{1,3}|!==?)[ \t]{0,8})"#
+        "(?i)" + name + #"["'`\]]{0,2}(?:[ \t]?:[ \t]?[\w.?]+(?=[ \t]{0,8}=))?([ \t]{0,8}(?::=|=>|[:=]{1,3}|!==?)[ \t]{0,8})"#
             + #"(?:"([^"\n]+)|'([^'\n]+)|`([^`\n]+)|([^\s"'`,;]+))"#
     )
 
@@ -73,10 +77,37 @@ public enum SecretFinder {
     /// The value is one word with a digit and a letter.
     private static let labeled = rule(
         #"(?im)^[ \t]*(?:[\p{L}\d]+[ _-]){0,3}(?:password|passwd|passphrase|passcode|secret|token|пароль|(?:api|access|secret|private|auth|signing|encryption|master|license)[ _-]?key)[ \t]*:?[ \t]*\r?\n"#
-            + #"[ \t]*(?=\S*\d)(?=\S*\p{L})(?!\S*[(\[{<>|\\,;=]|\S*:$|\S+@\S+\.\w+[ \t]*$)(\S{6,256})[ \t]*$"#
+            + #"[ \t]*(?=\S*\d)(?=\S*\p{L})(?!\S*[(\[{<>|\\,;]|\S*=[^=\s]|\S*:$|\S+@\S+\.\w+[ \t]*$)(\S{6,256})[ \t]*$"#
     )
 
-    private static func namedValue(_ match: NSTextCheckingResult, _ text: NSString) -> NSRange? {
+    private static let openName = rule("(?i)" + name + #"["'`\]]{0,2}[ \t]*[:=][ \t]*$"#)
+    private static let bareName = rule(#"(?i)^[ \t]*(?:[\p{L}\d]+[ _-]){0,3}"# + name + #"[ \t]*$"#)
+
+    /// What has to stand between a line of an image and the text to the right of it, so that the rules above see a name and its value.
+    /// `nil` if the line does not end with a telling name.
+    static func separator(after line: String) -> String? {
+        let all = NSRange(location: 0, length: line.utf16.count)
+        if openName.firstMatch(in: line, range: all) != nil { return " " }
+        return bareName.firstMatch(in: line, range: all) != nil ? "\n" : nil
+    }
+
+    /// `PASSWORD=Qw7! meadow_92` instead of `Qw7!meadow_92`: the rest of the line belongs to the value too.
+    private static func brokenValue(_ match: NSTextCheckingResult, _ text: NSString) -> NSRange? {
+        let value = match.range(at: 6)
+        guard value.location != NSNotFound else { return nil }
+        let line = text.lineRange(for: NSRange(location: match.range.location, length: 0))
+        // The name begins the line, otherwise it is a sentence or a command.
+        guard text.substring(with: NSRange(location: line.location, length: match.range.location - line.location)).matches(#"^[ \t]*(export[ \t]+)?[\w.-]*$"#) else { return nil }
+        var rest = text.substring(with: NSRange(location: value.location, length: NSMaxRange(line) - value.location))
+        if let comment = rest.range(of: #"[ \t](#|//).*"#, options: .regularExpression) { rest = String(rest[..<comment.lowerBound]) }
+        let pieces = rest.split(whereSeparator: \.isWhitespace), separator = text.substring(with: match.range(at: 2))
+        guard (2...4).contains(pieces.count), !pieces.dropFirst().contains(where: { $0.hasPrefix("-") || $0.contains("=") && !$0.hasSuffix("=") }),
+              separator.contains("=") || !rest.matches(#"^[\p{L}\s.,:;!?'’…()-]+$"#),
+              isBareSecret(pieces.joined(), separator: separator, rest: "") else { return nil }
+        return trimmed(NSRange(location: value.location, length: rest.utf16.count), text)
+    }
+
+    private static func namedValue(_ match: NSTextCheckingResult, _ text: NSString, _ isRecognized: Bool) -> NSRange? {
         for group in 3...5 where match.range(at: group).location != NSNotFound {
             let range = match.range(at: group)
             return isQuotedSecret(text.substring(with: range)) ? range : nil
@@ -88,7 +119,10 @@ public enum SecretFinder {
         range.length = value.utf16.count
         guard range.length > 0 else { return nil }
         let rest = text.substring(with: NSRange(location: NSMaxRange(range), length: min(text.length - NSMaxRange(range), 40)))
-        return isBareSecret(value, separator: text.substring(with: match.range(at: 2)), rest: rest) ? range : nil
+        var separator = text.substring(with: match.range(at: 2))
+        // "Password : value" is a type in code, but in an image the space is often a mistake.
+        if isRecognized { separator = String(separator.drop(while: \.isWhitespace)) }
+        return isBareSecret(value, separator: separator, rest: rest) ? range : nil
     }
 
     private static func isQuotedSecret(_ value: String) -> Bool {

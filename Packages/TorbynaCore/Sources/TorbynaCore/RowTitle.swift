@@ -29,9 +29,9 @@ struct RowTitle: Equatable, Sendable {
         guard let imageText else { return RowTitle(text: "\(width) × \(height)", secrets: [], hasSecrets: isConcealed) }
         let source = TitleSource(imageText)
         guard let line = source.lines(limit: .max).first(where: { source.string($0).count { $0.isLetter } >= 3 }) else {
-            return RowTitle(text: "\(width) × \(height)", secrets: [], hasSecrets: isConcealed || !SecretFinder.ranges(in: imageText).isEmpty)
+            return RowTitle(text: "\(width) × \(height)", secrets: [], hasSecrets: isConcealed || !SecretFinder.ranges(in: imageText, isRecognized: true).isEmpty)
         }
-        return make([.part(line)], source, isConcealed)
+        return make([.part(line)], source, isConcealed, isRecognized: true)
     }
 
     private static func make(_ text: String, _ type: ClipType, _ isConcealed: Bool) -> RowTitle {
@@ -46,7 +46,7 @@ struct RowTitle: Equatable, Sendable {
 
     /// Puts the parts of the text together and finds the passwords in them. A password is often recognized
     /// only by the words before it, and they may be left out of the title.
-    private static func make(_ pieces: [TitlePiece], _ source: TitleSource, _ isConcealed: Bool) -> RowTitle {
+    private static func make(_ pieces: [TitlePiece], _ source: TitleSource, _ isConcealed: Bool, isRecognized: Bool = false) -> RowTitle {
         var title = "", places: [(shown: NSRange, original: NSRange)] = []
         var length = 0
         for piece in pieces where length < limit {
@@ -60,8 +60,8 @@ struct RowTitle: Equatable, Sendable {
             length = title.utf16.count
         }
         if isConcealed { return RowTitle(text: title, secrets: SecretFinder.ranges(in: title, isConcealed: true), hasSecrets: true) }
-        let all = SecretFinder.ranges(in: source.text)
-        var secrets = SecretFinder.ranges(in: title)
+        let all = SecretFinder.ranges(in: source.text, isRecognized: isRecognized)
+        var secrets = SecretFinder.ranges(in: title, isRecognized: isRecognized)
         for place in places {
             for secret in all {
                 let part = NSIntersectionRange(secret, place.original)
