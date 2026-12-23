@@ -158,6 +158,7 @@ private struct ClipRow: View, @MainActor Equatable {
         .accessibilityAction { Task { await model.choose(item.id, model.primaryAction) } }
         .accessibilityActions {
             Button("Show Preview") { model.select(item.id) }
+            if offersPlain { Button(model.l10n(plainTitle)) { Task { await model.choose(item.id, model.primaryAction, isPlain: true) } } }
             if item.isEditable { Button("Edit") { Task { await model.startEditing(item.id) } } }
             if item.type.isChangeable { Button("Change Type or Language…") { Task { await model.openPicker(item.id) } } }
             Button(item.isPinned ? "Unpin" : "Pin") { Task { await model.togglePin(item.id) } }
@@ -201,9 +202,16 @@ private struct ClipRow: View, @MainActor Equatable {
         return (parts.compactMap(\.self) + item.tags.map(\.name)).joined(separator: ", ")
     }
 
+    /// An edited text is plain anyway.
+    private var offersPlain: Bool { item.hasFormats && !isEdited }
+    private var plainTitle: LocalizedStringResource { model.primaryAction == .paste ? "Paste Without Formatting" : "Copy Without Formatting" }
+
     private func menu() -> ActionMenu {
         let id = item.id
         let menu = ActionMenu().add(model.l10n("Copy"), key: "\r", modifiers: .command) { Task { await model.choose(id, .copy) } }
+        if offersPlain {
+            menu.add(model.l10n(plainTitle), key: "\r", modifiers: .shift) { Task { await model.choose(id, model.primaryAction, isPlain: true) } }
+        }
         if item.isEditable { menu.add(model.l10n("Edit"), key: "e", modifiers: .command) { Task { await model.startEditing(id) } } }
         if item.type.isChangeable {
             menu.add(model.l10n("Change Type or Language…")) { Task { await model.openPicker(id) } }

@@ -102,6 +102,7 @@ final class PanelModel {
     @ObservationIgnored var onSaveEdited: (ClipCapture) -> Void = { _ in }
     /// Put the content on the pasteboard.
     @ObservationIgnored var onWrite: (ClipCapture.Payload) -> PasteboardWriter.Outcome = { _ in .written }
+    @ObservationIgnored var onWriteFormats: (ClipFormats) -> PasteboardWriter.Outcome = { _ in .written }
     /// The item is on the pasteboard.
     @ObservationIgnored var onChoose: (PrimaryAction) -> Void = { _ in }
     @ObservationIgnored var onOpenSectionMenu: (SectionMenu) -> Void = { _ in }
@@ -555,6 +556,7 @@ final class PanelModel {
         case .moveDay(let offset, let extending): await moveDay(offset, extending: extending)
         case .chooseDay: await chooseDay(dayCursor)
         case .primary: if let id = selection { await choose(id, primaryAction) }
+        case .primaryPlain: if let id = selection { await choose(id, primaryAction, isPlain: true) }
         case .copy: if let id = selection { await choose(id, .copy) }
         case .primaryForShortcut(let number):
             if let id = SelectionRules.item(forShortcut: number, in: list.items) { await choose(id, primaryAction) }
@@ -597,10 +599,13 @@ final class PanelModel {
     }
 
     /// The panel closes only after the content is really on the pasteboard.
-    func choose(_ id: UUID, _ action: PrimaryAction) async {
+    /// - Parameter isPlain: only the text, without the formatting it was copied with.
+    func choose(_ id: UUID, _ action: PrimaryAction, isPlain: Bool = false) async {
         // Changes of another item are not visible at this moment, so its original is taken.
         if id == selection, let draft = drafts[id] { return await chooseEdited(draft, of: id, action) }
-        if await write(id, action, { try await self.history().payload(id) }) { try? await history().markUsed(id, at: Date()) }
+        // Lost formats must not stop the text.
+        let formats = isPlain ? nil : try? await history().formats(id)
+        if await write(id, action, formats: formats, { try await self.history().payload(id) }) { try? await history().markUsed(id, at: Date()) }
     }
 
     // MARK: Editing in the preview
@@ -640,11 +645,12 @@ final class PanelModel {
         if await write(item.id, .copy, { .text(text) }) { try? await history().markUsed(item.id, at: Date()) }
     }
 
-    private func write(_ id: UUID, _ action: PrimaryAction, _ payload: () async throws -> ClipCapture.Payload) async -> Bool {
+    private func write(_ id: UUID, _ action: PrimaryAction, formats: ClipFormats? = nil, _ payload: () async throws -> ClipCapture.Payload) async -> Bool {
         setSelection(id)
         copyProblem = nil
         do {
-            switch onWrite(try await payload()) {
+            let outcome = if let formats { onWriteFormats(formats) } else { onWrite(try await payload()) }
+            switch outcome {
             case .written: break
             case .fileUnavailable: copyProblem = .fileUnavailable
             case .failed: copyProblem = .copyFailed

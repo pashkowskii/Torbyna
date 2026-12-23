@@ -33,6 +33,8 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
     public var isConcealed: Bool
     /// The parts of an image to blur: passwords found in its text, or everything in a confidential copy.
     public var hiddenAreas: [ImageArea]
+    /// The text can be pasted with the formatting it was copied with, see `ClipFormats`.
+    public var hasFormats: Bool
 
     public init(
         id: UUID = UUID(),
@@ -46,7 +48,8 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
         imageText: String? = nil,
         tags: [ClipTag] = [],
         isConcealed: Bool = false,
-        hiddenAreas: [ImageArea] = []
+        hiddenAreas: [ImageArea] = [],
+        hasFormats: Bool = false
     ) {
         self.id = id
         self.content = content
@@ -60,6 +63,7 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
         self.tags = tags
         self.isConcealed = isConcealed
         self.hiddenAreas = hiddenAreas
+        self.hasFormats = hasFormats
     }
 
     public var isPinned: Bool { pinnedAt != nil }
@@ -88,6 +92,8 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
     public let hiddenAreas: [ImageArea]
     /// The item has a password, a token or a key somewhere, even if the row does not show it.
     public let hasSecrets: Bool
+    /// See `ClipItem.hasFormats`.
+    public let hasFormats: Bool
     /// The exact stored time of sorting. The next page starts after it.
     let sortKey: String?
 
@@ -96,7 +102,7 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
     /// The names of copied files.
     public var fileNames: [String] { type.kind == .file ? snippet.components(separatedBy: ", ") : [] }
 
-    init(id: UUID, title: RowTitle, type: ClipType, sourceBundleID: String? = nil, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?, tags: [ClipTag] = [], match: TextMatch? = nil, hiddenAreas: [ImageArea] = [], sortKey: String? = nil) {
+    init(id: UUID, title: RowTitle, type: ClipType, sourceBundleID: String? = nil, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?, tags: [ClipTag] = [], match: TextMatch? = nil, hiddenAreas: [ImageArea] = [], hasFormats: Bool = false, sortKey: String? = nil) {
         self.id = id
         snippet = title.text
         self.type = type
@@ -109,6 +115,7 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
         secrets = match?.secrets ?? title.secrets
         hasSecrets = title.hasSecrets || !secrets.isEmpty || !hiddenAreas.isEmpty
         self.hiddenAreas = hiddenAreas
+        self.hasFormats = hasFormats
         self.sortKey = sortKey
     }
 
@@ -116,7 +123,7 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
         self.init(
             id: item.id, title: .make(item.content, type: item.type, imageText: item.imageText, isConcealed: item.isConcealed), type: item.type,
             sourceBundleID: item.sourceBundleID, sourceName: item.sourceName, lastCopiedAt: item.lastCopiedAt, pinnedAt: item.pinnedAt, tags: item.tags,
-            hiddenAreas: item.hiddenAreas
+            hiddenAreas: item.hiddenAreas, hasFormats: item.hasFormats
         )
     }
 }

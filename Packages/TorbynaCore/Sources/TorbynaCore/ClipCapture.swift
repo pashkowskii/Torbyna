@@ -17,14 +17,17 @@ public struct ClipCapture: Sendable {
     /// The source app marked the copy as confidential. It is saved like any other, only blurred on the screen.
     public let isConcealed: Bool
     public let date: Date
+    /// The other formats of the text. They may come later than the text, more than once or not at all.
+    public let formats: AsyncStream<ClipFormats>?
 
-    public init(_ payload: Payload, sourceBundleID: String? = nil, sourceName: String? = nil, hint: ClipSourceHint? = nil, isConcealed: Bool = false, date: Date = Date()) {
+    public init(_ payload: Payload, sourceBundleID: String? = nil, sourceName: String? = nil, hint: ClipSourceHint? = nil, isConcealed: Bool = false, date: Date = Date(), formats: AsyncStream<ClipFormats>? = nil) {
         self.payload = payload
         self.sourceBundleID = sourceBundleID
         self.sourceName = sourceName
         self.hint = hint
         self.isConcealed = isConcealed
         self.date = date
+        self.formats = formats
     }
 }
 

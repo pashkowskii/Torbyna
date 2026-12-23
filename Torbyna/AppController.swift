@@ -38,6 +38,10 @@ final class AppController {
                 fileText.start(repository)
             }
         }
+        history.onFormats = { isSaved in
+            if !isSaved { model.diskError = true }
+            await model.historyChanged()
+        }
         model.onSaveEdited = save
         monitor = ClipboardMonitor(
             pasteboard: pasteboard,
@@ -59,13 +63,14 @@ final class AppController {
         self.paster = paster
         model.isPasteAllowed = PastePermission.isGranted
         model.onRequestPastePermission = PastePermission.request
-        model.onWrite = { [monitor] payload in
-            let outcome = PasteboardWriter.write(payload, to: pasteboard)
+        let write: (PasteboardWriter.Outcome) -> PasteboardWriter.Outcome = { [monitor] outcome in
             paster.rememberContent()
             // Our own copy is not a new item.
             monitor.skipCurrent()
             return outcome
         }
+        model.onWrite = { write(PasteboardWriter.write($0, to: pasteboard)) }
+        model.onWriteFormats = { write(PasteboardWriter.write($0, to: pasteboard)) }
         model.onRetry = { [weak self] in await self?.retry() }
         model.onRecordingChange = { [recordingStore, monitor] state in
             recordingStore.save(state)

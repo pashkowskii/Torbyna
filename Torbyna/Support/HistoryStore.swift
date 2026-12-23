@@ -27,6 +27,9 @@ final class HistoryStore {
     private let keys: any HistoryKeyStore
     private let limits: () -> RetentionLimits
     private var unsaved: [ClipCapture] = []
+    private var unsavedFormats: [UUID: ClipFormats] = [:]
+    /// The formats of a text come after it. `false` means that they were not written.
+    var onFormats: (Bool) async -> Void = { _ in }
     private(set) var repository: DatabaseClipRepository?
     /// The history did not open because of the keychain, not because of the database.
     private(set) var isKeyUnavailable = false
@@ -67,9 +70,32 @@ final class HistoryStore {
         while let capture = unsaved.first {
             unsaved.removeFirst()
             do {
-                try await repository.add(capture, limits: limits())
+                if let id = try await repository.add(capture, limits: limits()), let formats = capture.formats { wait(for: formats, of: id) }
             } catch {
                 unsaved.insert(capture, at: 0)
+                return false
+            }
+        }
+        return await saveFormats()
+    }
+
+    private func wait(for formats: AsyncStream<ClipFormats>, of id: UUID) {
+        Task {
+            for await formats in formats {
+                unsavedFormats[id] = formats
+                await onFormats(await saveFormats())
+            }
+        }
+    }
+
+    private func saveFormats() async -> Bool {
+        guard let repository else { return false }
+        while let (id, formats) = unsavedFormats.popFirst() {
+            do {
+                try await repository.setFormats(formats, id: id)
+            } catch {
+                // Newer formats of the same text may have come meanwhile.
+                if unsavedFormats[id] == nil { unsavedFormats[id] = formats }
                 return false
             }
         }

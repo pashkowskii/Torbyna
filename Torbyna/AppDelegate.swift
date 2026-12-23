@@ -8,6 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static func main() {
         // The short process that finds the colors of code. It has no interface and does not touch the history.
         if CommandLine.arguments.contains(SyntaxHighlighter.argument) { SyntaxHighlighter.answerAndExit() }
+        // The one that reads the formats of a copied text.
+        if CommandLine.arguments.contains(FormatReader.argument) { FormatReader.answerAndExit() }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate

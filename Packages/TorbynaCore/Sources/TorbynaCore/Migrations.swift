@@ -171,6 +171,17 @@ enum Migrations {
                 CREATE INDEX clipboard_items_title ON clipboard_items(titleVersion);
                 """)
         }
+        migrator.registerMigration("11-formats") { db in
+            // The original formats of a text, see `ClipFormats`. They lie encrypted in `file` next to the image originals.
+            // Earlier copies have none, they were not read.
+            try db.execute(sql: """
+                CREATE TABLE item_formats (
+                    itemID TEXT PRIMARY KEY NOT NULL REFERENCES clipboard_items(id) ON DELETE CASCADE,
+                    file TEXT NOT NULL UNIQUE,
+                    byteCount INTEGER NOT NULL
+                );
+                """)
+        }
         return migrator
     }
 }

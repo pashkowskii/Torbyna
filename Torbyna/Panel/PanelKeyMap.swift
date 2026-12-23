@@ -13,7 +13,8 @@ enum PanelCommand: Equatable {
     case toggleCalendar, moveDay(Int, extending: Bool), chooseDay
     /// The arrows and Enter in the type picker.
     case moveType(Int), chooseType
-    case primary, copy, primaryForShortcut(Int)
+    /// `primaryPlain` leaves the formatting out.
+    case primary, primaryPlain, copy, primaryForShortcut(Int)
     case togglePin, openTags, edit, delete, undoDeletion
     case copyImageText, closeImage
     /// A key that must not reach the search field under the enlarged image.
@@ -81,6 +82,7 @@ enum PanelKeyMap {
         if isReturn, modifiers.isEmpty { return .primary }
         // Everything else belongs to the text.
         guard focus != .text else { return nil }
+        if isReturn, modifiers == .shift, focus != .calendar { return .primaryPlain }
         if keyCode == 48 {
             if modifiers.isEmpty { return .focusNext }
             return modifiers == .shift ? .focusPrevious : nil

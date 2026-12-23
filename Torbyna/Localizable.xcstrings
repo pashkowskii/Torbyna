@@ -619,6 +619,16 @@
         }
       }
     },
+    "Copy Without Formatting" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копіювати без форматування"
+          }
+        }
+      }
+    },
     "Copy text with ⌘C. It will appear here." : {
       "localizations" : {
         "uk" : {
@@ -1489,6 +1499,16 @@
         }
       }
     },
+    "Paste Without Formatting" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставити без форматування"
+          }
+        }
+      }
+    },
     "Paste ↵" : {
       "localizations" : {
         "uk" : {
@@ -2257,6 +2277,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Новий запис, цей лишиться"
+          }
+        }
+      }
+    },
+    "Without Formatting" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без форматування"
           }
         }
       }

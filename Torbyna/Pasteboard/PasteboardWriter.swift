@@ -7,6 +7,17 @@ import TorbynaCore
 enum PasteboardWriter {
     enum Outcome { case written, fileUnavailable, failed }
 
+    /// A text with everything that its source app put next to it.
+    static func write(_ formats: ClipFormats, to pasteboard: NSPasteboard) -> Outcome {
+        let items = formats.items.map { entries in
+            let item = NSPasteboardItem()
+            for entry in entries { item.setData(entry.data, forType: .init(entry.type)) }
+            return item
+        }
+        pasteboard.clearContents()
+        return pasteboard.writeObjects(items) ? .written : .failed
+    }
+
     static func write(_ payload: ClipCapture.Payload, to pasteboard: NSPasteboard) -> Outcome {
         switch payload {
         case .text(let text):

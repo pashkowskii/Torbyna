@@ -277,7 +277,7 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         if (window.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
         guard let command = PanelKeyMap.command(for: event, place: model.keyPlace) else { return false }
         // A key that is still held after choosing a type would copy the item too.
-        if event.isARepeat, [.primary, .copy, .chooseType, .chooseDay].contains(command) { return true }
+        if event.isARepeat, [.primary, .primaryPlain, .copy, .chooseType, .chooseDay].contains(command) { return true }
         Task {
             await model.perform(command)
             if command == .focusSearch {

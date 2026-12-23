@@ -248,6 +248,7 @@ private struct ItemPreview: View {
             // On a narrow panel the hints give way to the buttons.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 14) { ForEach(hints, id: \.key) { hint($0) } }
+                HStack(spacing: 14) { ForEach(hints.prefix(2), id: \.key) { hint($0) } }
                 if let first = hints.first { hint(first) }
                 Color.clear.frame(width: 0)
             }
@@ -267,7 +268,9 @@ private struct ItemPreview: View {
 
     private var hints: [(key: String, name: LocalizedStringKey)] {
         if model.focus == .text { return [("Esc", "To List"), ("⇧↵", "Line")] }
-        let edit: [(key: String, name: LocalizedStringKey)] = item.text == nil ? [] : [("⌘E", "Edit")]
+        // An edited text is plain anyway.
+        let plain: [(key: String, name: LocalizedStringKey)] = item.hasFormats && model.drafts[item.id] == nil ? [("⇧↵", "Without Formatting")] : []
+        let edit: [(key: String, name: LocalizedStringKey)] = item.text == nil ? [] : plain + [("⌘E", "Edit")]
         if model.primaryAction == .paste, !edit.isEmpty { return edit }
         return edit + [(model.l10n("Space"), model.isSidebarCollapsed ? "Standard View" : "Wider")]
     }

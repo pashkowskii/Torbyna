@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import ImageIO
 
-/// Encrypted image originals on disk, named by the hash of the original bytes.
+/// Encrypted originals on disk: images, named by the hash of the original bytes, and formats of texts with random names.
 struct AttachmentStorage: Sendable {
     let folder: URL
     let key: SymmetricKey
@@ -15,6 +15,9 @@ struct AttachmentStorage: Sendable {
     static func hash(_ data: some DataProtocol) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
+
+    /// The hash of a short text could be guessed, so formats have a random name.
+    static func randomName() -> String { UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
 
     static func relativePath(_ hash: String) -> String { "Originals/\(hash.prefix(2))/\(hash)" }
     func url(_ hash: String) -> URL { folder.appending(path: Self.relativePath(hash)) }

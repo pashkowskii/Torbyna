@@ -61,12 +61,16 @@ public protocol ClipRepository: Sendable {
     func item(_ id: UUID) async throws -> ClipItem
     /// The exact content to put back on the pasteboard.
     func payload(_ id: UUID) async throws -> ClipCapture.Payload
+    /// The formats that the text was copied with. `nil` if it has none.
+    func formats(_ id: UUID) async throws -> ClipFormats?
     func thumbnail(_ id: UUID, maxPixelSize: Int) async throws -> CGImage
 
     /// Saves a copy, or refreshes the existing item with exactly the same content, then applies the limits.
     /// Returns `nil` if the data is not a readable image.
     @discardableResult
     func add(_ capture: ClipCapture, limits: RetentionLimits) async throws -> UUID?
+    /// Saves the formats of a text in place of its earlier ones. Does nothing if the item has been deleted meanwhile.
+    func setFormats(_ formats: ClipFormats, id: UUID) async throws
     func enforce(_ limits: RetentionLimits, at date: Date) async throws
 
     /// Detects the types of saved texts once after the rules have changed. Manual corrections stay.

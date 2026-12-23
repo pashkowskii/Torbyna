@@ -19,6 +19,8 @@ final class ClipboardMonitor {
     /// The apps that were active lately, the current one is the last.
     private var recentApps: [(app: SourceApp, seen: ContinuousClock.Instant)]
     private var change: Change?
+    /// The formats of the last copied text, while they are being read.
+    private var formatReader: FormatReader?
     private var polling: Task<Void, Never>?
 
     static let interval = Duration.milliseconds(200)
@@ -91,6 +93,12 @@ final class ClipboardMonitor {
     func skipCurrent() {
         lastCount = pasteboard.changeCount
         change = nil
+        stopFormats()
+    }
+
+    private func stopFormats() {
+        formatReader?.stop()
+        formatReader = nil
     }
 
     /// "Ask" also counts as denied: macOS would show a question about every copy.
@@ -106,6 +114,9 @@ final class ClipboardMonitor {
         checkAccess()
         let apps = appsNow()
         let count = pasteboard.changeCount
+        // The formats obey the same rules as the text, also when they are slow.
+        if count != lastCount || !isRecording() || isDenied || apps.last?.bundleID.map(isExcluded) == true { stopFormats() }
+        formatReader?.check()
         if count != lastCount {
             lastCount = count
             change = Change(count: count, apps: apps, deadline: now() + Self.contentTime)
@@ -120,14 +131,16 @@ final class ClipboardMonitor {
             if pasteboard.changeCount == count, now() < change.deadline { self.change = change }
             return
         }
-        var hint: ClipSourceHint?
-        if case .text = payload { hint = self.hint(from: change.apps + apps) }
+        var hint: ClipSourceHint?, isText = false
+        if case .text = payload { (hint, isText) = (self.hint(from: change.apps + apps), true) }
         let isConcealed = PasteboardReader.isConcealed(pasteboard)
         checkAccess()
         // A new copy arrived while reading. The next check takes it whole.
         guard pasteboard.changeCount == count else { return }
         let app = change.apps.last
-        onCapture(ClipCapture(payload, sourceBundleID: app?.bundleID, sourceName: app?.name, hint: hint, isConcealed: isConcealed))
+        // After a refusal nothing more is asked for.
+        if isText, !isDenied { formatReader = FormatReader(pasteboard, count: count) }
+        onCapture(ClipCapture(payload, sourceBundleID: app?.bundleID, sourceName: app?.name, hint: hint, isConcealed: isConcealed, formats: formatReader?.formats))
     }
 
     /// The active app and the ones before it: those of the last half a second and always the one of the previous check.

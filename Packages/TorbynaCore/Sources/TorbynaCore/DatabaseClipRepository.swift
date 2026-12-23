@@ -99,7 +99,7 @@ public actor DatabaseClipRepository: ClipRepository {
                     arguments += [last.sortKey, last.sortKey, last.id.uuidString]
                 }
                 return try Row.fetchAll(db, sql: """
-                    SELECT id, snippet, titleVersion, titleSecrets, hasSecrets, kind, language, isConcealed, sourceBundleID, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(foundText) AS foundText, \(searchText) AS searchText, \(secretAreas) AS secretAreas, \(Self.tagIDs) AS tagIDs FROM \(items)
+                    SELECT id, snippet, titleVersion, titleSecrets, hasSecrets, \(Self.hasFormats) AS hasFormats, kind, language, isConcealed, sourceBundleID, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(foundText) AS foundText, \(searchText) AS searchText, \(secretAreas) AS secretAreas, \(Self.tagIDs) AS tagIDs FROM \(items)
                     WHERE \(group)\(filter)\(start) ORDER BY \(key) DESC, id LIMIT ?
                     """, arguments: arguments + [limit]).map { Self.summary($0, words: words, tags: tags) }
             }
@@ -189,7 +189,7 @@ public actor DatabaseClipRepository: ClipRepository {
 
     public func item(_ id: UUID) throws -> ClipItem {
         try readSync { db in
-            guard let row = try Row.fetchOne(db, sql: "SELECT *, \(Self.tagIDs) AS tagIDs FROM clipboard_items WHERE id = ?", arguments: [id.uuidString]) else {
+            guard let row = try Row.fetchOne(db, sql: "SELECT *, \(Self.tagIDs) AS tagIDs, \(Self.hasFormats) AS hasFormats FROM clipboard_items WHERE id = ?", arguments: [id.uuidString]) else {
                 throw ClipRepositoryError.itemNotFound
             }
             let type = Self.type(row)
@@ -204,7 +204,8 @@ public actor DatabaseClipRepository: ClipRepository {
                 lastCopiedAt: row["lastCopiedAt"], pinnedAt: row["pinnedAt"],
                 imageText: try String.fetchOne(db, sql: Self.imageTextQuery + " = ?", arguments: [id.uuidString]).flatMap { $0.isEmpty ? nil : $0 },
                 tags: Self.tags(of: row, among: try Self.tags(db)), isConcealed: row["isConcealed"],
-                hiddenAreas: Self.hiddenAreas(try String.fetchOne(db, sql: Self.imageQuery("secretAreas") + " = ?", arguments: [id.uuidString]), row)
+                hiddenAreas: Self.hiddenAreas(try String.fetchOne(db, sql: Self.imageQuery("secretAreas") + " = ?", arguments: [id.uuidString]), row),
+                hasFormats: row["hasFormats"]
             )
         }
     }
@@ -237,6 +238,47 @@ public actor DatabaseClipRepository: ClipRepository {
         }
         guard let hash else { throw ClipRepositoryError.itemNotFound }
         return hash
+    }
+
+    // MARK: Formats
+
+    private static let hasFormats = "EXISTS (SELECT 1 FROM item_formats WHERE itemID = clipboard_items.id)"
+
+    private static func formatsFile(_ id: UUID, _ db: Database) throws -> String? {
+        try String.fetchOne(db, sql: "SELECT file FROM item_formats WHERE itemID = ?", arguments: [id.uuidString])
+    }
+
+    /// Large formats are read and written outside the actor, so they do not delay the search.
+    nonisolated public func formats(_ id: UUID) async throws -> ClipFormats? {
+        guard let file = try await writer.read({ try Self.formatsFile(id, $0) }) else { return nil }
+        return try .decoded(storage.read(file))
+    }
+
+    nonisolated public func setFormats(_ formats: ClipFormats, id: UUID) async throws {
+        // The same copy again.
+        if let old = try? await self.formats(id), old == formats { return }
+        let data = try formats.encoded(), file = AttachmentStorage.randomName()
+        // The file goes first: the database never points to one that was not written.
+        try storage.write(data, hash: file)
+        do {
+            let unused = try await setFormats(file, byteCount: data.count, id: id)
+            storage.remove([unused].compactMap(\.self))
+        } catch {
+            storage.remove([file])
+            throw error
+        }
+    }
+
+    /// Returns the file that is not needed any more: the earlier one, or the new one if there is no such text.
+    private func setFormats(_ file: String, byteCount: Int, id: UUID) throws -> String? {
+        try writeSync { db in
+            let old = try Self.formatsFile(id, db)
+            try db.execute(sql: """
+                INSERT INTO item_formats (itemID, file, byteCount) SELECT id, ?, ? FROM clipboard_items WHERE id = ? AND content IS NOT NULL
+                ON CONFLICT (itemID) DO UPDATE SET file = excluded.file, byteCount = excluded.byteCount
+                """, arguments: [file, byteCount, id.uuidString])
+            return db.changesCount > 0 ? old : file
+        }
     }
 
     // MARK: Adding
@@ -599,15 +641,16 @@ public actor DatabaseClipRepository: ClipRepository {
         return hashes
     }
 
-    /// Returns the originals that no item refers to any more. Their files are removed after the transaction.
+    /// Returns the originals and the formats that no item refers to any more. Their files are removed after the transaction.
     private static func deleteItems(where condition: String, _ arguments: StatementArguments, _ db: Database) throws -> (count: Int, hashes: [String]) {
+        let formats = try String.fetchAll(db, sql: "SELECT file FROM item_formats WHERE itemID IN (SELECT id FROM clipboard_items WHERE \(condition))", arguments: arguments)
         try db.execute(sql: "DELETE FROM clipboard_items WHERE \(condition)", arguments: arguments)
         let count = db.changesCount
         guard count > 0 else { return (0, []) }
         let unused = "id NOT IN (SELECT attachmentID FROM item_attachments)"
         let hashes = try String.fetchAll(db, sql: "SELECT hash FROM attachments WHERE \(unused)")
         try db.execute(sql: "DELETE FROM attachments WHERE \(unused)")
-        return (count, hashes)
+        return (count, hashes + formats)
     }
 
     // MARK: Tags and collections
@@ -879,7 +922,7 @@ public actor DatabaseClipRepository: ClipRepository {
             id: UUID(uuidString: row["id"])!, title: title(row, type), type: type,
             sourceBundleID: row["sourceBundleID"], sourceName: row["sourceName"], lastCopiedAt: row["shownAt"], pinnedAt: row["pinnedAt"],
             tags: self.tags(of: row, among: tags), match: match,
-            hiddenAreas: hiddenAreas(row["secretAreas"], row), sortKey: row["sortKey"]
+            hiddenAreas: hiddenAreas(row["secretAreas"], row), hasFormats: row["hasFormats"], sortKey: row["sortKey"]
         )
     }
 
