@@ -27,6 +27,27 @@ struct ShownItem: Equatable {
     }
 }
 
+/// Several chosen items as the preview shows them.
+struct ShownGroup {
+    enum Result {
+        case text(JoinedText, formatting: ShownItem.Formatting)
+        case files([URL])
+        /// Different kinds or several images. No pasteboard can take them together.
+        case mixed
+    }
+
+    /// In the order of the choice
+    let items: [ClipItem]
+    let separator: ClipSeparator
+    let result: Result
+
+    var ids: [UUID] { items.map(\.id) }
+    var isAllPinned: Bool { items.allSatisfy(\.isPinned) }
+    var isMixed: Bool { if case .mixed = result { true } else { false } }
+    /// Pasting keeps the formatting of at least one text.
+    var hasFormats: Bool { if case .text(let joined, _) = result { joined.formats != nil } else { false } }
+}
+
 /// Panel state. Reads and changes the history only through `ClipRepository`.
 @MainActor @Observable
 final class PanelModel {
@@ -35,10 +56,16 @@ final class PanelModel {
     /// The words that the shown list was found by. They change together with it.
     private(set) var foundWords = FoundWords()
     private(set) var selection: UUID?
+    /// Several items for one action. While it is empty, everything is about the selected item.
+    private(set) var choice = ItemChoice()
+    /// The user moved to the selected row, the panel did not select it by itself.
+    @ObservationIgnored private var isSelectionOwn = false
     /// Texts edited in the preview and not used yet, by item. They live only in memory, the items stay as they are.
     private(set) var drafts: [UUID: String] = [:]
     /// What the preview shows. It follows the selection a moment later.
     private(set) var shown: ShownItem?
+    /// The same for several chosen items. It has priority over `shown`.
+    private(set) var shownGroup: ShownGroup?
     /// "Show All" in the preview. Another selection hides everything again.
     var showsSecrets = false
     /// The languages and formats that the history has. The "Code" menu shows only them.
@@ -68,8 +95,8 @@ final class PanelModel {
     private(set) var firstMonth = Date()
     /// The day that the arrows move from.
     private(set) var dayCursor = Date()
-    /// The deleted item that can still be brought back.
-    private(set) var deletedItem: UUID?
+    /// The deleted items that can still be brought back.
+    private(set) var deletedItems: Set<UUID> = []
     /// Grows together with the list that lost its deleted row. Only then the rows move smoothly.
     private(set) var removedRows = 0
     private(set) var recording: RecordingState
@@ -185,7 +212,7 @@ final class PanelModel {
         if isImageEnlarged { return .image }
         switch content {
         case .firstRun, .openFailed, .accessDenied: return .other
-        case .emptyHistory, .noMatches, .list: return .history(focus, hasQuery: !query.text.isEmpty, canUndoDeletion: deletedItem != nil)
+        case .emptyHistory, .noMatches, .list: return .history(focus, hasQuery: !query.text.isEmpty, canUndoDeletion: !deletedItems.isEmpty)
         }
     }
 
@@ -196,6 +223,7 @@ final class PanelModel {
         await finishDeletion()
         AppIcons.forgetMissing()
         lastImage = nil
+        choice.clear()
         query = ClipQuery()
         selectedDays = nil
         settingsSection = nil
@@ -229,14 +257,18 @@ final class PanelModel {
         await finishDeletion()
         self.repository = repository
         drafts = [:]
+        choice.clear()
         await loadOrganizer()
         await reload(.initial)
     }
 
     /// A copy was saved in the background. The selection stays where it was.
     func historyChanged() async {
-        // The same content was copied again, so the item stays and there is nothing to undo.
-        if let deletedItem, await repository?.waitingDeletion() == nil, self.deletedItem == deletedItem { forgetDeletion() }
+        // The same content was copied again, so its item stays and cannot be undone.
+        let deleted = deletedItems
+        if !deleted.isEmpty, let waiting = await repository?.waitingDeletion(), deletedItems == deleted, waiting != deleted {
+            if waiting.isEmpty { forgetDeletion() } else { deletedItems = waiting }
+        }
         await reload(.keep)
         onHistoryChange()
     }
@@ -278,8 +310,130 @@ final class PanelModel {
 
     func select(_ id: UUID) {
         copyProblem = nil
+        clearChoice()
         setSelection(id)
+        isSelectionOwn = true
         focus = .list
+    }
+
+    // MARK: Several items
+
+    /// What the actions are about.
+    var chosenIDs: [UUID] { choice.isEmpty ? selection.map { [$0] } ?? [] : choice.ids }
+    /// The only one of them. `nil` for several items.
+    var current: UUID? { choice.isEmpty ? selection : choice.ids.count == 1 ? choice.ids[0] : nil }
+    /// How many chosen items the list does not show. It may also have more items than it has loaded.
+    var chosenOutside: Int {
+        if list.hasMore, query == ClipQuery() { return 0 }
+        let visible = Set(list.items.map(\.id))
+        return choice.ids.count { !visible.contains($0) }
+    }
+
+    /// A click on a row with ⌘ or ⇧ held.
+    func addToChoice(_ id: UUID, upTo isRange: Bool = false) {
+        copyProblem = nil
+        if isRange { choice.extend(from: selection ?? id, to: id, in: list.items) } else { choice.toggle(id, with: isSelectionOwn ? selection : nil) }
+        choiceChanged(movingTo: id)
+        focus = .list
+    }
+
+    private func extendChoice(by offset: Int) async {
+        guard let start = selection, list.items.contains(where: { $0.id == start }) else { return }
+        copyProblem = nil
+        // After a search the first press takes the found item itself.
+        if !choice.isEmpty, !choice.contains(start) {
+            choice.endRange()
+            choice.extend(from: start, to: start, in: list.items)
+            return choiceChanged(movingTo: start)
+        }
+        if offset > 0, start == list.items.last?.id { await loadMore() }
+        guard let next = SelectionRules.moved(from: start, by: offset, in: list.items) else { return }
+        choice.extend(from: start, to: next, in: list.items)
+        choiceChanged(movingTo: next)
+    }
+
+    private func choiceChanged(movingTo id: UUID) {
+        _ = changeSelection(id)
+        isSelectionOwn = true
+        showsSecrets = false
+        scheduleShow()
+    }
+
+    func reverseChoice() {
+        choice.reverse()
+        scheduleShow()
+    }
+
+    func setSeparator(_ separator: ClipSeparator) {
+        settings.separator = separator
+        scheduleShow()
+    }
+
+    func clearChoice() {
+        guard !choice.isEmpty else { return }
+        choice.clear()
+        showsSecrets = false
+        scheduleShow()
+    }
+
+    /// An action that is only about this item.
+    private func selectOnly(_ id: UUID) {
+        guard current != id else { return }
+        clearChoice()
+        setSelection(id)
+    }
+
+    private func showGroup(_ number: Int) async {
+        var items: [ClipItem] = [], formats: [ClipFormats?] = []
+        for id in choice.ids {
+            guard let item = try? await history().item(id) else { continue }
+            let isPlain = drafts[id] != nil || !item.hasFormats
+            formats.append(isPlain ? nil : try? await history().formats(id))
+            items.append(item)
+            // The choice is another one now.
+            guard number == shownNumber else { return }
+        }
+        guard number == shownNumber else { return }
+        choice.keep(Set(items.map(\.id)))
+        guard items.count > 1 else { return await show() }
+        let group = await Self.group(items, formats, drafts, settings.separator)
+        guard number == shownNumber else { return }
+        (shown, shownGroup) = (nil, group)
+    }
+
+    private static func group(_ items: [ClipItem], _ formats: [ClipFormats?], _ drafts: [UUID: String], _ separator: ClipSeparator) async -> ShownGroup {
+        let files = items.compactMap { if case .files(let urls) = $0.content { urls } else { nil } }
+        if files.count == items.count { return ShownGroup(items: items, separator: separator, result: .files(files.flatMap(\.self))) }
+        guard items.allSatisfy({ $0.text != nil }) else { return ShownGroup(items: items, separator: separator, result: .mixed) }
+        let parts = zip(items, formats).map { item, formats in
+            JoinedText.Part(drafts[item.id] ?? item.text ?? "", formats: formats, isCode: ClipPresentation(item.type).isMonospaced, isConcealed: item.isConcealed)
+        }
+        return await Task.detached {
+            let joined = JoinedText(parts, separator: separator)
+            let formatting: ShownItem.Formatting = switch joined.reading() {
+            case .plain: .none
+            case .tooLarge: .tooLarge
+            // Pieces of code keep the look of code.
+            case .formatted(let text) where parts.allSatisfy(\.isCode) && !text.isDocument: .none
+            case .formatted(let text): .text(text, secrets: text.secrets(knownIn: joined.text, at: joined.secrets, isConcealed: false))
+            }
+            return ShownGroup(items: items, separator: separator, result: .text(joined, formatting: formatting))
+        }.value
+    }
+
+    /// All chosen items as one content. They stay as they are, and the result is not a new item.
+    private func chooseGroup(_ action: PrimaryAction, isPlain: Bool = false) async {
+        await waitForPreview()
+        guard let group = shownGroup, group.ids == choice.ids else { return }
+        let isWritten: Bool
+        switch group.result {
+        case .mixed: return
+        case .files(let urls): isWritten = await write(action) { .files(urls) }
+        case .text(let joined, _):
+            guard !joined.text.isEmpty else { return }
+            isWritten = await write(action, formats: isPlain ? nil : joined.formats) { .text(joined.text) }
+        }
+        if isWritten { try? await history().markUsed(group.ids, at: Date()) }
     }
 
     private func setSelection(_ id: UUID?) {
@@ -291,6 +445,7 @@ final class PanelModel {
     private func changeSelection(_ id: UUID?) -> Bool {
         guard id != selection else { return false }
         selection = id
+        isSelectionOwn = false
         showsSecrets = false
         // The cursor never gets into the text of another item by itself.
         if focus == .text { focus = .list }
@@ -328,8 +483,9 @@ final class PanelModel {
         shownNumber += 1
         lastShow = .now
         let number = shownNumber
-        guard let id = selection, let item = try? await history().item(id) else {
-            if number == shownNumber { shown = nil }
+        if choice.ids.count > 1 { return await showGroup(number) }
+        guard let id = current, let item = try? await history().item(id) else {
+            if number == shownNumber { (shown, shownGroup) = (nil, nil) }
             return
         }
         guard number == shownNumber else { return }
@@ -344,7 +500,7 @@ final class PanelModel {
             let check = Task.detached { SecretFinder.ranges(in: text, isConcealed: isConcealed, isRecognized: isImage) }
             if text.utf8.count > Self.longText {
                 // The panel opens without waiting, and meanwhile the preview does not show another item.
-                if shown?.item.id != id { shown = nil }
+                if shown?.item.id != id { (shown, shownGroup) = (nil, nil) }
                 longCheck = (number, Task {
                     let secrets = await check.value
                     finishShow(ShownItem(item: item, text: text, secrets: secrets, formatting: await Self.formatting(formats, of: item, secrets)), number)
@@ -393,12 +549,18 @@ final class PanelModel {
     private func finishShow(_ new: ShownItem, _ number: Int) {
         guard number == shownNumber else { return }
         if shown != new { shown = new }
+        shownGroup = nil
     }
 
-    /// Waits until the preview shows the selected item.
+    /// Waits until the preview shows the selected item or all the chosen ones.
     func waitForPreview() async {
         while isShowScheduled { await showTask?.value }
-        guard shown?.item.id != selection else { return }
+        if choice.ids.count > 1 {
+            // Another change may come while the items are loaded.
+            while choice.ids.count > 1, shownGroup?.ids != choice.ids || shownGroup?.separator != settings.separator { await show() }
+            return
+        }
+        guard shown?.item.id != current || shownGroup != nil else { return }
         if longCheck?.number != shownNumber { await show() }
         await longCheck?.task.value
     }
@@ -408,7 +570,7 @@ final class PanelModel {
         await tagCountsTask?.value
     }
 
-    private enum Reselection { case initial, keep, afterDeletion(UUID?), restored(UUID) }
+    private enum Reselection { case initial, keep, afterDeletion(UUID?), restored(Set<UUID>) }
 
     private func reload(_ reselection: Reselection) async {
         guard let repository else { return }
@@ -418,6 +580,7 @@ final class PanelModel {
             var limit = ClipList.pageSize
             if case .initial = reselection {
                 copyProblem = nil
+                choice.endRange()
             } else {
                 // Everything already loaded, and the selected row even if a new copy moved it down.
                 limit = max(limit, list.items.count + 1, (list.items.firstIndex { $0.id == selection } ?? 0) + 2)
@@ -447,11 +610,12 @@ final class PanelModel {
         case .keep: selection
         case .afterDeletion(let id): id
         // It may not match the search or the section any more.
-        case .restored(let id): list.items.contains { $0.id == id } ? id : selection
+        case .restored(let ids): list.items.first { ids.contains($0.id) }?.id ?? selection
         }
         _ = changeSelection(
             list.items.contains { $0.id == wanted } ? wanted : SelectionRules.initial(in: list.items, isSearching: !query.text.isEmpty)
         )
+        if case .initial = reselection { isSelectionOwn = false }
         loadCounts()
         await show()
         await loadLanguages()
@@ -597,8 +761,11 @@ final class PanelModel {
         case .chooseType: await choosePicked()
         case .move(let offset):
             copyProblem = nil
+            clearChoice()
             if offset > 0, selection == list.items.last?.id { await loadMore() }
             setSelection(SelectionRules.moved(from: selection, by: offset, in: list.items))
+            isSelectionOwn = true
+        case .extendChoice(let offset): await extendChoice(by: offset)
         case .moveSection(let offset): await moveSection(offset)
         case .openSectionMenu:
             if focusedSection == .other { onOpenSectionMenu(.other) } else if focusedSection == .kind(.code) { onOpenSectionMenu(.languages) }
@@ -608,22 +775,22 @@ final class PanelModel {
         case .toggleCalendar: await toggleCalendar(focusing: true)
         case .moveDay(let offset, let extending): await moveDay(offset, extending: extending)
         case .chooseDay: await chooseDay(dayCursor)
-        case .primary: if let id = selection { await choose(id, primaryAction) }
-        case .primaryPlain: if let id = selection { await choose(id, primaryAction, isPlain: true) }
-        case .copy: if let id = selection { await choose(id, .copy) }
+        case .primary: await chooseCurrent(primaryAction)
+        case .primaryPlain: await chooseCurrent(primaryAction, isPlain: true)
+        case .copy: await chooseCurrent(.copy)
         case .primaryForShortcut(let number):
             if let id = SelectionRules.item(forShortcut: number, in: list.items) { await choose(id, primaryAction) }
-        case .togglePin: if let id = selection { await togglePin(id) }
+        case .togglePin: await togglePin(chosenIDs)
         case .openTags:
             await waitForPreview()
-            if shown != nil { onOpenTags() }
+            if shown != nil || shownGroup != nil { onOpenTags() }
         case .copyImageText:
             await waitForPreview()
             if let item = shown?.item { await copyImageText(item) }
         case .closeImage: closeImage()
         case .nothing: break
-        case .edit: if let id = selection { await startEditing(id) }
-        case .delete: if let id = selection { await delete(id) }
+        case .edit: if let id = current { await startEditing(id) }
+        case .delete: await delete(chosenIDs)
         case .undoDeletion: await undoDeletion()
         case .escape: await escape()
         case .openSettings: openSettings()
@@ -651,14 +818,19 @@ final class PanelModel {
         if !isNarrow { settings.collapsesSidebar = isSidebarCollapsed }
     }
 
+    func chooseCurrent(_ action: PrimaryAction, isPlain: Bool = false) async {
+        if let current { await choose(current, action, isPlain: isPlain) } else { await chooseGroup(action, isPlain: isPlain) }
+    }
+
     /// The panel closes only after the content is really on the pasteboard.
     /// - Parameter isPlain: only the text, without the formatting it was copied with.
     func choose(_ id: UUID, _ action: PrimaryAction, isPlain: Bool = false) async {
         // Changes of another item are not visible at this moment, so its original is taken.
-        if id == selection, let draft = drafts[id] { return await chooseEdited(draft, of: id, action) }
+        if id == current, let draft = drafts[id] { return await chooseEdited(draft, of: id, action) }
         // Lost formats must not stop the text.
         let formats = isPlain ? nil : try? await history().formats(id)
-        if await write(id, action, formats: formats, { try await self.history().payload(id) }) { try? await history().markUsed(id, at: Date()) }
+        selectOnly(id)
+        if await write(action, formats: formats, { try await self.history().payload(id) }) { try? await history().markUsed(id, at: Date()) }
     }
 
     // MARK: Editing in the preview
@@ -676,7 +848,7 @@ final class PanelModel {
 
     /// Puts the cursor into the text of the item.
     func startEditing(_ id: UUID) async {
-        setSelection(id)
+        selectOnly(id)
         await waitForPreview()
         guard shown?.item.id == id, shown?.item.text != nil else { return }
         // The calendar covers the text.
@@ -686,7 +858,7 @@ final class PanelModel {
 
     /// The old item does not change. The edited text becomes a new one, unless recording is paused.
     private func chooseEdited(_ text: String, of id: UUID, _ action: PrimaryAction) async {
-        guard !text.isEmpty, let item = try? await history().item(id), await write(item.id, action, { .text(text) }) else { return }
+        guard !text.isEmpty, let item = try? await history().item(id), await write(action, { .text(text) }) else { return }
         drafts[item.id] = nil
         guard recording == .on else { return }
         onSaveEdited(ClipCapture(.text(text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: ClipSourceHint(edited: item.type), isConcealed: item.isConcealed))
@@ -695,11 +867,10 @@ final class PanelModel {
     /// Copies the text found in the image instead of the image.
     func copyImageText(_ item: ClipItem) async {
         guard let text = item.imageText else { return }
-        if await write(item.id, .copy, { .text(text) }) { try? await history().markUsed(item.id, at: Date()) }
+        if await write(.copy, { .text(text) }) { try? await history().markUsed(item.id, at: Date()) }
     }
 
-    private func write(_ id: UUID, _ action: PrimaryAction, formats: ClipFormats? = nil, _ payload: () async throws -> ClipCapture.Payload) async -> Bool {
-        setSelection(id)
+    private func write(_ action: PrimaryAction, formats: ClipFormats? = nil, _ payload: () async throws -> ClipCapture.Payload) async -> Bool {
         copyProblem = nil
         do {
             let outcome = if let formats { onWriteFormats(formats) } else { onWrite(try await payload()) }
@@ -722,25 +893,34 @@ final class PanelModel {
         return true
     }
 
-    func togglePin(_ id: UUID) async {
+    func togglePin(_ id: UUID) async { await togglePin([id]) }
+
+    /// Several items are unpinned only if all of them are pinned.
+    func togglePin(_ ids: [UUID]) async {
+        guard !ids.isEmpty else { return }
         await change {
-            let item = try await self.history().item(id)
-            try await self.history().setPinned(!item.isPinned, id: id, at: Date())
+            var isPinned = true
+            for id in ids where isPinned { isPinned = try await self.history().item(id).isPinned }
+            try await self.history().setPinned(!isPinned, ids: ids, at: Date())
         }
         await reload(.keep)
     }
 
     // MARK: Deleting
 
-    /// The item disappears at once, but for some time it can be brought back.
-    func delete(_ id: UUID) async {
-        let next = id == selection ? SelectionRules.afterRemoving(id, from: list.items) : selection, previous = deletedItem
+    func delete(_ id: UUID) async { await delete([id]) }
+
+    /// The items disappear at once, but for some time they can be brought back together.
+    func delete(_ ids: [UUID]) async {
+        guard !ids.isEmpty else { return }
+        let next = selection.map(ids.contains) == true ? SelectionRules.afterRemoving(Set(ids), from: list.items) : selection, previous = deletedItems
         // Its timer must not finish the new deletion.
         forgetDeletion()
         // This also finishes the deletion before it. If that fails, nothing new is deleted.
-        guard await change({ try await self.history().deleteLater(id) }) else { return await reload(.keep) }
-        if let previous { drafts[previous] = nil }
-        deletedItem = id
+        guard await change({ try await self.history().deleteLater(ids) }) else { return await reload(.keep) }
+        for id in previous { drafts[id] = nil }
+        choice.keep(Set(choice.ids).subtracting(ids))
+        deletedItems = Set(ids)
         deletionTask = Task { [weak self, undoTime] in
             try? await Task.sleep(for: undoTime)
             if !Task.isCancelled { await self?.finishDeletion() }
@@ -750,23 +930,27 @@ final class PanelModel {
     }
 
     func undoDeletion() async {
-        guard let id = deletedItem else { return }
+        let ids = deletedItems
+        guard !ids.isEmpty else { return }
         forgetDeletion()
+        clearChoice()
         await repository?.undoDeletion()
-        await reload(.restored(id))
+        await reload(.restored(ids))
     }
 
     /// When the time is over, the panel closes or the app quits.
     func finishDeletion() async {
-        guard let id = deletedItem else { return }
+        let ids = deletedItems
+        guard !ids.isEmpty else { return }
         forgetDeletion()
-        if await change({ try await self.history().finishDeletion() }) { drafts[id] = nil } else { await reload(.keep) }
+        guard await change({ try await self.history().finishDeletion() }) else { return await reload(.keep) }
+        for id in ids { drafts[id] = nil }
     }
 
     private func forgetDeletion() {
         deletionTask?.cancel()
         deletionTask = nil
-        deletedItem = nil
+        deletedItems = []
     }
 
     func setType(_ type: ClipType?, for id: UUID) async {
@@ -779,7 +963,7 @@ final class PanelModel {
     // MARK: Type picker
 
     func openPicker(_ id: UUID) async {
-        setSelection(id)
+        selectOnly(id)
         await waitForPreview()
         guard picker == nil, let item = shown?.item, item.id == id, item.type.isChangeable else { return }
         closeCalendar()
@@ -816,6 +1000,7 @@ final class PanelModel {
         forgetDeletion()
         guard await change({ try await self.history().clear(includingKept: includingKept) }) else { return await reload(.keep) }
         drafts = [:]
+        choice.clear()
         query = ClipQuery()
         selectedDays = nil
         sectionCursor = nil
@@ -843,20 +1028,21 @@ final class PanelModel {
         sectionCursor = nil
     }
 
-    func setTag(_ tagID: UUID, _ isOn: Bool, for id: UUID) async {
-        let next = SelectionRules.afterRemoving(id, from: list.items)
-        guard await change({ try await self.history().setTag(tagID, isOn, itemID: id) }) else { return }
-        let wasSelected = selection == id
+    func setTag(_ tagID: UUID, _ isOn: Bool, for id: UUID) async { await setTag(tagID, isOn, for: [id]) }
+
+    func setTag(_ tagID: UUID, _ isOn: Bool, for ids: [UUID]) async {
+        let next = SelectionRules.afterRemoving(Set(ids), from: list.items), old = selection
+        guard await change({ try await self.history().setTag(tagID, isOn, itemIDs: ids) }) else { return }
         await reload(.keep)
         // The item may no longer match the filter.
-        if wasSelected, selection != id, list.items.contains(where: { $0.id == next }) { setSelection(next) }
+        if let old, ids.contains(old), selection != old, list.items.contains(where: { $0.id == next }) { setSelection(next) }
     }
 
-    /// Saves a new or a changed tag and puts it on the item if it was made for one.
-    func save(_ tag: ClipTag, for itemID: UUID?) async {
+    /// Saves a new or a changed tag and puts it on the items that it was made for.
+    func save(_ tag: ClipTag, for ids: [UUID] = []) async {
         await organize {
             try await self.history().saveTag(tag)
-            if let itemID { try await self.history().setTag(tag.id, true, itemID: itemID) }
+            if !ids.isEmpty { try await self.history().setTag(tag.id, true, itemIDs: ids) }
         }
     }
 
@@ -966,7 +1152,7 @@ final class PanelModel {
     private func escape() async {
         switch EscapeAction.resolve(
             hasQuestion: question != nil, hasEditor: editor != nil, hasSettings: settingsSection != nil, hasPicker: picker != nil,
-            hasImage: isImageEnlarged, isEditing: focus == .text, hasCalendar: isCalendarOpen, queryText: query.text
+            hasImage: isImageEnlarged, isEditing: focus == .text, hasCalendar: isCalendarOpen, hasChoice: !choice.isEmpty, queryText: query.text
         ) {
         case .cancelQuestion: cancelQuestion()
         case .closeEditor: closeEditor()
@@ -975,6 +1161,7 @@ final class PanelModel {
         case .closeImage: closeImage()
         case .leaveText: focus = .list
         case .closeCalendar: closeCalendar()
+        case .clearChoice: clearChoice()
         case .clearQuery: await search("")
         case .close: onClose()
         }
@@ -986,7 +1173,7 @@ final class PanelModel {
     var hidesImageParts: Bool { settings.hidesSecrets && !showsSecrets }
 
     func enlargeImage() {
-        guard shown?.item.id == selection, shown?.item.type.kind == .image else { return }
+        guard shown?.item.id == current, shown?.item.type.kind == .image else { return }
         closePicker()
         isImageEnlarged = true
     }

@@ -24,7 +24,7 @@ struct DeletionTests {
         let day = noon.addingTimeInterval(-86_400)..<noon.addingTimeInterval(86_400)
 
         try await repository.deleteLater(id)
-        #expect(await repository.waitingDeletion() == id)
+        #expect(await repository.waitingDeletion() == [id])
         #expect(try await snippets(repository) == ["a note"])
         #expect(try await snippets(repository, ClipQuery(text: "func")).isEmpty)
         #expect(try await snippets(repository, ClipQuery(filter: .tag(tag.id))).isEmpty)
@@ -37,7 +37,7 @@ struct DeletionTests {
         #expect(fewer.all == 1 && fewer.pinned == 0 && fewer.tags.isEmpty && fewer.languages.isEmpty)
 
         await repository.undoDeletion()
-        #expect(await repository.waitingDeletion() == nil)
+        #expect(await repository.waitingDeletion().isEmpty)
         #expect(try await repository.item(id) == item && item.tags == [tag] && item.isPinned)
         #expect(try await repository.sectionCounts(ClipQuery()) == counts)
         #expect(try await repository.list(ClipQuery()) == list)
@@ -60,7 +60,7 @@ struct DeletionTests {
         try await repository.finishDeletion()
         #expect(try await snippets(repository) == ["three"])
         await #expect(throws: ClipRepositoryError.itemNotFound) { try await repository.deleteLater(ids[1]) }
-        #expect(await repository.waitingDeletion() == nil)
+        #expect(await repository.waitingDeletion().isEmpty)
     }
 
     @Test func lastItemLeavesAnEmptyHistory() async throws {
@@ -79,9 +79,9 @@ struct DeletionTests {
         try await repository.deleteLater(id)
         // Another copy changes nothing.
         try await repository.add(capture("again ", minutesAgo: 3), limits: unlimited)
-        #expect(await repository.waitingDeletion() == id)
+        #expect(await repository.waitingDeletion() == [id])
         #expect(try await repository.add(capture("again"), limits: unlimited) == id)
-        #expect(await repository.waitingDeletion() == nil)
+        #expect(await repository.waitingDeletion().isEmpty)
         try await repository.finishDeletion()
         #expect(try await snippets(repository) == ["again", "again", "other"])
         #expect(try await repository.item(id).isPinned)
@@ -145,7 +145,7 @@ struct DeletionTests {
         try await repository.deleteLater(id)
         try await database.writer.write { try $0.execute(sql: "CREATE TRIGGER failing BEFORE DELETE ON clipboard_items BEGIN SELECT RAISE(ABORT, 'made up'); END") }
         await #expect(throws: (any Error).self) { try await repository.finishDeletion() }
-        #expect(await repository.waitingDeletion() == nil)
+        #expect(await repository.waitingDeletion().isEmpty)
         #expect(try await snippets(repository) == ["one"])
         try await database.writer.write { try $0.execute(sql: "DROP TRIGGER failing") }
         try await repository.deleteLater(id)

@@ -260,9 +260,9 @@ private struct OrganizerSettings: View {
             ForEach(model.tags) { tag in
                 row(tag.name, details: model.tagCounts.map { model.l10n.itemCount($0[tag.id] ?? 0) }) {
                     Circle().fill(tag.color.color).frame(width: 9, height: 9)
-                } editor: { .tag(tag, item: nil) }
+                } editor: { .tag(tag) }
             }
-            AddButton("New Tag…") { open(.tag(model.newTag(), item: nil)) }
+            AddButton("New Tag…") { open(.tag(model.newTag())) }
         }
         SettingsGroup("Collections", footnote: "A saved filter by type, app and tag. Matching items get into it by themselves.") {
             ForEach(model.collections) { collection in

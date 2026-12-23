@@ -34,6 +34,16 @@ struct PanelKeyMapTests {
         #expect(command(124, "", [.numericPad, .function], at(.search)) == nil)
     }
 
+    @Test func shiftAndArrowsChooseNeighbors() {
+        for focus in [PanelFocus.search, .list] {
+            #expect(command(125, "", [.shift, .numericPad, .function], at(focus, hasQuery: true)) == .extendChoice(1))
+            #expect(command(126, "", [.shift, .numericPad, .function], at(focus)) == .extendChoice(-1))
+        }
+        for focus in [PanelFocus.sections, .preview, .text] { #expect(command(125, "", [.shift, .numericPad, .function], at(focus)) == nil) }
+        #expect(command(125, "", [.shift, .numericPad, .function], at(.calendar)) == .moveDay(7, extending: true))
+        #expect(command(125, "", [.shift, .option, .numericPad, .function], at(.list)) == nil && command(125, "", .shift, .picker) == nil)
+    }
+
     @Test func deleteWorksOnlyInList() {
         #expect(command(51, "", .command, at(.list)) == .delete)
         for focus in everywhere where focus != .list { #expect(command(51, "", .command, at(focus)) == nil) }

@@ -16,6 +16,7 @@ struct L10n: Equatable {
     }
 
     func itemCount(_ count: Int) -> String { self("\(count) items") }
+    func deletedCount(_ count: Int) -> String { count == 1 ? self("Item deleted") : self("\(count) items deleted") }
 
     func time(_ label: ClipTimeLabel) -> String {
         switch label {

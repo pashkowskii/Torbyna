@@ -71,6 +71,8 @@ public struct FormattedText: Equatable, Sendable {
         public internal(set) var cell: Cell?
         /// There is some space before the next paragraph.
         public internal(set) var hasGap = false
+        /// The number of the part of a `JoinedText` that begins here
+        public internal(set) var part: Int?
 
         var isEmpty: Bool { runs.allSatisfy { $0.picture == nil && $0.text.allSatisfy(\.isWhitespace) } }
     }
@@ -92,6 +94,16 @@ public struct FormattedText: Equatable, Sendable {
             plain += text + (isSameRow ? "\t" : "\n")
         }
         (self.string, self.plainString) = (string, plain)
+    }
+
+    /// Where the parts of a `JoinedText` begin in `string`
+    public var parts: [(number: Int, start: Int)] {
+        var result: [(number: Int, start: Int)] = [], start = 0
+        for paragraph in paragraphs {
+            if let part = paragraph.part { result.append((part, start)) }
+            start += paragraph.runs.reduce((paragraph.marker?.utf16.count ?? -1) + 1) { $0 + $1.text.utf16.count } + 1
+        }
+        return result
     }
 
     /// A page or a letter with code in it, not a piece of code from an editor: it has words outside the code and something that only a document has.
@@ -175,15 +187,18 @@ extension FormattedText {
     }
 
     private static func html(_ entries: [ClipFormats.Entry]) throws -> [Paragraph]? {
-        guard let data = entries.first(where: { ["public.html", "Apple HTML pasteboard type"].contains($0.type) })?.data else { return nil }
-        return try HTMLReader.paragraphs(HTMLReader.text(of: data))
+        try htmlData(entries).map { try HTMLReader.paragraphs(HTMLReader.text(of: $0)) }
     }
 
+    static func htmlData(_ entries: [ClipFormats.Entry]) -> Data? { entries.first { ["public.html", "Apple HTML pasteboard type"].contains($0.type) }?.data }
+
     private static func rtf(_ entries: [ClipFormats.Entry]) throws -> [Paragraph]? {
+        try rtfData(entries).flatMap { try RTFReader.paragraphs($0, isPacked: $1) }
+    }
+
+    static func rtfData(_ entries: [ClipFormats.Entry]) -> (Data, isPacked: Bool)? {
         let plain = ["public.rtf", "NeXT Rich Text Format v1.0 pasteboard type"], packed = ["com.apple.flat-rtfd", "NeXT RTFD pasteboard type"]
-        if let data = entries.first(where: { plain.contains($0.type) })?.data { return try RTFReader.paragraphs(data, isPacked: false) }
-        if let data = entries.first(where: { packed.contains($0.type) })?.data { return try RTFReader.paragraphs(data, isPacked: true) }
-        return nil
+        return entries.first { plain.contains($0.type) }.map { ($0.data, false) } ?? entries.first { packed.contains($0.type) }.map { ($0.data, true) }
     }
 
     static func check(_ paragraphs: [Paragraph]) throws {
@@ -221,7 +236,10 @@ extension FormattedText {
         }
         func isBlank(_ paragraph: Paragraph) -> Bool { paragraph.isEmpty && paragraph.cell == nil && paragraph.kind != .line && paragraph.marker == nil }
         while let last = paragraphs.last, isBlank(last) { paragraphs.removeLast() }
-        return Array(paragraphs.drop(while: isBlank))
+        let dropped = paragraphs.prefix(while: isBlank)
+        paragraphs.removeFirst(dropped.count)
+        if let part = dropped.compactMap(\.part).last, paragraphs.first?.part == nil, !paragraphs.isEmpty { paragraphs[0].part = part }
+        return paragraphs
     }
 }
 

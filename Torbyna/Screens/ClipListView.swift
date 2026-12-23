@@ -34,7 +34,7 @@ struct ClipListView: View {
             // With a mouse macOS would take a strip of the narrow column for the scroller.
             .scrollIndicators(.never)
             // The last rows can be scrolled out from under "Item deleted".
-            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: model.deletedItem == nil ? 0 : DeletedToast.height + 12) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: model.deletedItems.isEmpty ? 0 : DeletedToast.height + 12) }
             // The last visible row fades out instead of being cut.
             .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 14) } }
             // On its own, so that another selection does not build the whole list again.
@@ -101,7 +101,10 @@ private struct RowState: View {
     let number: Int?
 
     var body: some View {
-        ClipRow(model: model, item: item, number: number, isSelected: model.selection == item.id, isEdited: model.drafts[item.id] != nil).equatable()
+        ClipRow(
+            model: model, item: item, number: number, isSelected: model.selection == item.id, chosenNumber: model.choice.numbers[item.id], isChoosing: !model.choice.isEmpty,
+            isEdited: model.drafts[item.id] != nil
+        ).equatable()
     }
 }
 
@@ -110,21 +113,26 @@ private struct ClipRow: View, @MainActor Equatable {
     let item: ClipSummary
     let number: Int?
     let isSelected: Bool
+    /// The place among several chosen items.
+    let chosenNumber: Int?
+    let isChoosing: Bool
     let isEdited: Bool
     @State private var isHovered = false
     @GestureState private var isPressed = false
     @Environment(\.isGlass) private var isGlass
 
     static func == (a: ClipRow, b: ClipRow) -> Bool {
-        a.model === b.model && a.isSelected == b.isSelected && a.isEdited == b.isEdited && a.number == b.number && a.item == b.item
+        a.model === b.model && a.isSelected == b.isSelected && a.chosenNumber == b.chosenNumber && a.isChoosing == b.isChoosing && a.isEdited == b.isEdited && a.number == b.number && a.item == b.item
     }
 
+    /// The action is about this row.
+    private var isTaken: Bool { isChoosing ? chosenNumber != nil : isSelected }
     private var typeName: String { ClipPresentation(item.type, fileNames: item.fileNames).label(model.l10n) }
     private var time: ClipTimeLabel { .make(for: item, now: model.now, calendar: model.calendar) }
 
     var body: some View {
         HStack(spacing: 10) {
-            ClipIcon(type: item.type, content: item.snippet, size: 26, fileNames: item.fileNames, isSelected: isSelected)
+            ClipIcon(type: item.type, content: item.snippet, size: 26, fileNames: item.fileNames, isSelected: isTaken)
             VStack(alignment: .leading, spacing: 3) {
                 ItemTitle(model: model, item: item)
                 if item.fileMatch != nil { FileMatch(model: model, item: item) }
@@ -137,7 +145,7 @@ private struct ClipRow: View, @MainActor Equatable {
         .padding(.leading, 11)
         .padding(.trailing, 10)
         .frame(height: item.fileMatch == nil ? 52 : 70)
-        .background(isPressed ? PanelFill(Theme.pressed) : isSelected ? Theme.selection : isHovered ? PanelFill(Theme.hover) : .clear, in: Theme.rowRadius.shape(isGlass))
+        .background(isPressed ? PanelFill(Theme.pressed) : isTaken ? Theme.selection : isHovered || isSelected ? PanelFill(Theme.hover) : .clear, in: Theme.rowRadius.shape(isGlass))
         .overlay(alignment: .leading) {
             if isSelected { RoundedRectangle(cornerRadius: 1.5).fill(Theme.accent).frame(width: 3).padding(.vertical, 13).padding(.leading, 3) }
         }
@@ -145,19 +153,31 @@ private struct ClipRow: View, @MainActor Equatable {
         .focusRing(isSelected && model.focus == .list, radius: Theme.rowRadius)
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.1), value: isHovered)
-        .onTapGesture { model.select(item.id) }
-        .simultaneousGesture(TapGesture(count: 2).onEnded { Task { await model.choose(item.id, model.primaryAction) } })
+        .onTapGesture {
+            let keys = heldKeys
+            if keys.contains(.command) { model.addToChoice(item.id) } else if keys.contains(.shift) { model.addToChoice(item.id, upTo: true) } else { model.select(item.id) }
+        }
+        .simultaneousGesture(TapGesture(count: 2).onEnded {
+            if heldKeys.isDisjoint(with: [.command, .shift]) { Task { await model.choose(item.id, model.primaryAction) } }
+        })
         .simultaneousGesture(DragGesture(minimumDistance: 0).updating($isPressed) { value, state, _ in
             state = abs(value.translation.width) + abs(value.translation.height) < 8
         })
-        .overlay { RightClickCatcher { model.select(item.id); return menu() } }
+        .overlay {
+            RightClickCatcher {
+                if chosenNumber != nil, let group = model.shownGroup { return groupMenu(group) }
+                model.select(item.id)
+                return menu()
+            }
+        }
         .help(Text(item.tags.count > 1 ? item.tags.line : AttributedString()))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: spoken))
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAddTraits(isTaken ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { Task { await model.choose(item.id, model.primaryAction) } }
         .accessibilityActions {
             Button("Show Preview") { model.select(item.id) }
+            Button(chosenNumber == nil ? "Add to Chosen" : "Remove from Chosen") { model.addToChoice(item.id) }
             if offersPlain { Button(model.l10n(plainTitle)) { Task { await model.choose(item.id, model.primaryAction, isPlain: true) } } }
             if item.isEditable { Button("Edit") { Task { await model.startEditing(item.id) } } }
             if item.type.isChangeable { Button("Change Type or Language…") { Task { await model.openPicker(item.id) } } }
@@ -165,6 +185,9 @@ private struct ClipRow: View, @MainActor Equatable {
             Button("Delete") { Task { await model.delete(item.id) } }
         }
     }
+
+    /// They belong to the click and not to the moment when it is handled.
+    private var heldKeys: NSEvent.ModifierFlags { NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags }
 
     /// When space runs out the tag goes first, then the name of the type. The time stays complete.
     private var details: some View {
@@ -186,7 +209,10 @@ private struct ClipRow: View, @MainActor Equatable {
     /// The shortcut, or what Enter takes. It never moves the title.
     private var sign: some View {
         ZStack(alignment: .trailing) {
-            if isSelected {
+            if let chosenNumber {
+                Text(verbatim: "\(chosenNumber)").font(.system(size: 11.5, weight: .bold).monospacedDigit()).foregroundStyle(Theme.onAccent)
+                    .padding(.horizontal, 4).frame(minWidth: 22, minHeight: 19).background(Theme.accent, in: .rect(cornerRadius: 6)).fixedSize()
+            } else if isTaken {
                 Image(systemName: "return").font(.system(size: 10.5, weight: .bold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 22, height: 19).background(Theme.accent, in: .rect(cornerRadius: 6))
             } else if let number {
@@ -198,13 +224,26 @@ private struct ClipRow: View, @MainActor Equatable {
 
     private var spoken: String {
         let title = item.spokenTitle(model.l10n, hidesSecrets: model.settings.hidesSecrets)
-        let parts: [String?] = [isEdited ? model.l10n("Edited") : nil, typeName, title, item.sourceName, model.l10n.time(time)]
+        let parts: [String?] = [chosenNumber.map { model.l10n("Chosen, number \($0)") }, isEdited ? model.l10n("Edited") : nil, typeName, title, item.sourceName, model.l10n.time(time)]
         return (parts.compactMap(\.self) + item.tags.map(\.name)).joined(separator: ", ")
     }
 
     /// An edited text is plain anyway.
     private var offersPlain: Bool { item.hasFormats && !isEdited }
     private var plainTitle: LocalizedStringResource { model.primaryAction == .paste ? "Paste Without Formatting" : "Copy Without Formatting" }
+
+    private func groupMenu(_ group: ShownGroup) -> ActionMenu {
+        let menu = ActionMenu()
+        if !group.isMixed {
+            menu.add(model.l10n("Copy \(group.items.count)"), key: "\r", modifiers: .command) { Task { await model.perform(.copy) } }
+            if group.hasFormats { menu.add(model.l10n(plainTitle), key: "\r", modifiers: .shift) { Task { await model.perform(.primaryPlain) } } }
+        }
+        return menu
+            .add(model.l10n("Tags"), submenu: model.tagMenu(for: group.ids, current: group.items.map(\.tags)))
+            .add(group.isAllPinned ? model.l10n("Unpin") : model.l10n("Pin"), key: "p", modifiers: .command) { Task { await model.togglePin(group.ids) } }
+            .add(model.l10n("Clear Choice"), key: "\u{1B}") { model.clearChoice() }
+            .add(model.l10n("Delete \(group.items.count)"), key: "\u{8}", modifiers: .command, isDestructive: true) { Task { await model.delete(group.ids) } }
+    }
 
     private func menu() -> ActionMenu {
         let id = item.id
@@ -217,7 +256,7 @@ private struct ClipRow: View, @MainActor Equatable {
             menu.add(model.l10n("Change Type or Language…")) { Task { await model.openPicker(id) } }
         }
         menu
-            .add(model.l10n("Tags"), submenu: model.tagMenu(for: id, current: item.tags))
+            .add(model.l10n("Tags"), submenu: model.tagMenu(for: [id], current: [item.tags]))
             .add(item.isPinned ? model.l10n("Unpin") : model.l10n("Pin"), key: "p", modifiers: .command) {
                 Task { await model.togglePin(id) }
             }

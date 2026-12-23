@@ -14,8 +14,8 @@ public enum SettingsSection: CaseIterable, Sendable {
 
 /// An editor on top of the history or the settings.
 public enum PanelEditor: Hashable, Sendable {
-    /// A new or an existing tag. A new one can be put on the item at once.
-    case tag(ClipTag, item: UUID?)
+    /// A new or an existing tag. A new one can be put on items at once.
+    case tag(ClipTag, items: [UUID] = [])
     case collection(ClipCollection)
 }
 
@@ -27,11 +27,11 @@ public enum PanelQuestion: Hashable, Sendable {
 }
 
 public enum EscapeAction: Equatable, Sendable {
-    case cancelQuestion, closeEditor, closeSettings, closePicker, closeImage, leaveText, closeCalendar, clearQuery, close
+    case cancelQuestion, closeEditor, closeSettings, closePicker, closeImage, leaveText, closeCalendar, clearChoice, clearQuery, close
 
     public static func resolve(
         hasQuestion: Bool = false, hasEditor: Bool = false, hasSettings: Bool = false, hasPicker: Bool = false,
-        hasImage: Bool = false, isEditing: Bool = false, hasCalendar: Bool = false, queryText: String
+        hasImage: Bool = false, isEditing: Bool = false, hasCalendar: Bool = false, hasChoice: Bool = false, queryText: String
     ) -> EscapeAction {
         if hasQuestion { return .cancelQuestion }
         if hasEditor { return .closeEditor }
@@ -40,6 +40,7 @@ public enum EscapeAction: Equatable, Sendable {
         if hasImage { return .closeImage }
         if isEditing { return .leaveText }
         if hasCalendar { return .closeCalendar }
+        if hasChoice { return .clearChoice }
         return queryText.isEmpty ? .close : .clearQuery
     }
 }

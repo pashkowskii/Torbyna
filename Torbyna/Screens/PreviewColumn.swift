@@ -8,7 +8,9 @@ struct PreviewColumn: View {
 
     var body: some View {
         Group {
-            if let shown = model.shown {
+            if let group = model.shownGroup {
+                GroupPreview(model: model, group: group)
+            } else if let shown = model.shown {
                 ItemPreview(model: model, shown: shown)
             } else {
                 Group {
@@ -80,21 +82,14 @@ private struct ItemPreview: View {
                 .accessibilityElement(children: .combine)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 0) {
-                action(item.isPinned ? "Unpin" : "Pin", "pin", shortcut: "⌘P", isOn: item.isPinned) { await model.togglePin(item.id) }
-                action("Tags", "tag", shortcut: "⌘T") { openTags() }
-                    .background(MenuAnchorView(anchor: tagAnchor))
-                action("Delete", "trash", shortcut: "⌘⌫", color: Theme.danger) { await model.delete(item.id) }
-            }
-            .padding(2)
-            .fieldBox(radius: .capsule(height: 32, solid: 9))
+            PreviewActions(model: model, ids: [item.id], isPinned: item.isPinned, tagAnchor: tagAnchor, openTags: openTags)
         }
     }
 
     /// Takes the item from the model: ⌘T keeps this function from the first drawing.
     private func openTags() {
         guard let item = model.shown?.item else { return }
-        tagAnchor.open(model.tagMenu(for: item.id, current: item.tags))
+        tagAnchor.open(model.tagMenu(for: [item.id], current: [item.tags]))
     }
 
     @ViewBuilder private var typeName: some View {
@@ -114,17 +109,6 @@ private struct ItemPreview: View {
         } else {
             name.accessibilityAddTraits(.isHeader)
         }
-    }
-
-    private func action(
-        _ name: LocalizedStringResource, _ symbol: String, shortcut: String? = nil, isOn: Bool = false, color: Color = Theme.text, run: @escaping () async -> Void
-    ) -> some View {
-        Button { Task { await run() } } label: {
-            Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(isOn ? Theme.accent : color).frame(width: 32, height: 28)
-        }
-        .buttonStyle(QuietButtonStyle(fill: isOn ? Theme.selection : .clear, radius: .capsule(height: 28, solid: 7)))
-        .help(Text(verbatim: [model.l10n(name), shortcut].compactMap(\.self).joined(separator: " ")))
-        .accessibilityLabel(Text(verbatim: model.l10n(name)))
     }
 
     /// `size` is what the header has no room for.
@@ -157,7 +141,7 @@ private struct ItemPreview: View {
             ImagePreview(model: model, id: item.id, info: info, areas: item.hiddenAreas, isHidden: model.hidesImageParts, onTap: { model.enlargeImage() })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .topTrailing) { enlargeButton }
-        case .files(let urls): FilesPreview(urls: urls, words: model.foundWords)
+        case .files(let urls): FilesPreview(files: urls.map { ($0, nil) }, words: model.foundWords)
         }
     }
 
@@ -208,7 +192,7 @@ private struct ItemPreview: View {
             .padding(.trailing, 10)
             .padding(.top, 8)
             ExactTextView(
-                text: text, isMonospaced: false, label: model.l10n("Text in the image"), secrets: secrets, found: shown, words: model.foundWords, topMargin: 6,
+                text: text, isMonospaced: false, label: model.l10n("Text in the image"), secrets: secrets, known: shown.known, words: model.foundWords, topMargin: 6,
                 isFocused: model.focus == .preview, onFocus: { model.focus = .preview }, onHeight: { imageTextHeight = $0 }
             )
             .id(item.id)
@@ -225,12 +209,10 @@ private struct ItemPreview: View {
     @ViewBuilder private var notes: some View {
         let hasSecretNote = model.settings.hidesSecrets && (shown.hasSecrets || foundLine?.secrets.isEmpty == false)
         switch model.formatting {
-        case .none: if hasSecretNote { secretNote }
+        case .none: if hasSecretNote { SecretNote(model: model) }
         case .tooLarge:
-            Text("Too large to show the formatting. Pasting keeps it.")
-                .font(.system(size: 13)).foregroundStyle(Theme.textSecondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.top, 10)
-            if hasSecretNote { secretNote }
+            TooLargeNote()
+            if hasSecretNote { SecretNote(model: model) }
         case .text:
             if hasSecretNote {
                 ViewThatFits(in: .horizontal) {
@@ -240,12 +222,12 @@ private struct ItemPreview: View {
                         Image(systemName: model.showsSecrets ? "eye" : "lock.fill").font(.system(size: 11))
                             .help(Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden"))
                             .accessibilityLabel(Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden"))
-                        secretButton
+                        SecretButton(model: model)
                     }
                     .font(.system(size: 13)).padding(.trailing, 6).padding(.top, 10)
                     VStack(alignment: .leading, spacing: 0) {
                         formattingSwitch.padding(.top, 10)
-                        secretNote
+                        SecretNote(model: model)
                     }
                 }
             } else {
@@ -276,22 +258,6 @@ private struct ItemPreview: View {
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
-    private var secretButton: some View {
-        Button(model.showsSecrets ? "Hide" : "Show All") { model.showsSecrets.toggle() }.buttonStyle(LinkButtonStyle()).fontWeight(.medium).fixedSize()
-    }
-
-    private var secretNote: some View {
-        HStack(spacing: 6) {
-            Image(systemName: model.showsSecrets ? "eye" : "lock.fill").font(.system(size: 11)).accessibilityHidden(true)
-            Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden").fontWeight(.medium).lineLimit(1)
-            Spacer(minLength: 8)
-            secretButton
-        }
-        .font(.system(size: 13))
-        .padding(.horizontal, 6)
-        .padding(.top, 10)
-    }
-
     private var editNote: some View {
         HStack(spacing: 6) {
             Image(systemName: "pencil").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
@@ -311,14 +277,7 @@ private struct ItemPreview: View {
     private var footer: some View {
         let isEmpty = model.drafts[item.id] == ""
         return HStack(spacing: 8) {
-            // On a narrow panel the hints give way to the buttons.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 14) { ForEach(hints, id: \.key) { hint($0) } }
-                HStack(spacing: 14) { ForEach(hints.prefix(2), id: \.key) { hint($0) } }
-                if let first = hints.first { hint(first) }
-                Color.clear.frame(width: 0)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            KeyHints(hints: hints)
             if model.primaryAction == .paste {
                 Button("Copy ⌘↵") { Task { await model.perform(.copy) } }.buttonStyle(PanelButtonStyle(kind: .secondary)).disabled(isEmpty).fixedSize()
             }
@@ -332,16 +291,92 @@ private struct ItemPreview: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var hints: [(key: String, name: LocalizedStringKey)] {
+    private var hints: [KeyHints.Hint] {
         if model.focus == .text { return [("Esc", "To List"), ("⇧↵", "Line")] }
         // An edited text is plain anyway.
-        let plain: [(key: String, name: LocalizedStringKey)] = item.hasFormats && model.drafts[item.id] == nil ? [("⇧↵", "Without Formatting")] : []
-        let edit: [(key: String, name: LocalizedStringKey)] = item.text == nil ? [] : plain + [("⌘E", "Edit")]
+        let plain: [KeyHints.Hint] = item.hasFormats && model.drafts[item.id] == nil ? [("⇧↵", "Without Formatting")] : []
+        let edit: [KeyHints.Hint] = item.text == nil ? [] : plain + [("⌘E", "Edit")]
         if model.primaryAction == .paste, !edit.isEmpty { return edit }
         return edit + [(model.l10n("Space"), model.isSidebarCollapsed ? "Standard View" : "Wider")]
     }
+}
 
-    private func hint(_ hint: (key: String, name: LocalizedStringKey)) -> some View {
+/// Pinning, tags and deleting, for one item or for several.
+struct PreviewActions: View {
+    let model: PanelModel
+    let ids: [UUID]
+    let isPinned: Bool
+    let tagAnchor: MenuAnchor
+    let openTags: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            action(isPinned ? "Unpin" : "Pin", "pin", shortcut: "⌘P", isOn: isPinned) { Task { await model.togglePin(ids) } }
+            action("Tags", "tag", shortcut: "⌘T", run: openTags).background(MenuAnchorView(anchor: tagAnchor))
+            action("Delete", "trash", shortcut: "⌘⌫", color: Theme.danger) { Task { await model.delete(ids) } }
+        }
+        .padding(2)
+        .fieldBox(radius: .capsule(height: 32, solid: 9))
+    }
+
+    private func action(_ name: LocalizedStringResource, _ symbol: String, shortcut: String, isOn: Bool = false, color: Color = Theme.text, run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(isOn ? Theme.accent : color).frame(width: 32, height: 28)
+        }
+        .buttonStyle(QuietButtonStyle(fill: isOn ? Theme.selection : .clear, radius: .capsule(height: 28, solid: 7)))
+        .help(Text(verbatim: "\(model.l10n(name)) \(shortcut)"))
+        .accessibilityLabel(Text(verbatim: model.l10n(name)))
+    }
+}
+
+struct TooLargeNote: View {
+    var body: some View {
+        Text("Too large to show the formatting. Pasting keeps it.")
+            .font(.system(size: 13)).foregroundStyle(Theme.textSecondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.top, 10)
+    }
+}
+
+struct SecretNote: View {
+    let model: PanelModel
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: model.showsSecrets ? "eye" : "lock.fill").font(.system(size: 11)).accessibilityHidden(true)
+            Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden").fontWeight(.medium).lineLimit(1)
+            Spacer(minLength: 8)
+            SecretButton(model: model)
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 6)
+        .padding(.top, 10)
+    }
+}
+
+private struct SecretButton: View {
+    let model: PanelModel
+
+    var body: some View {
+        Button(model.showsSecrets ? "Hide" : "Show All") { model.showsSecrets.toggle() }.buttonStyle(LinkButtonStyle()).fontWeight(.medium).fixedSize()
+    }
+}
+
+/// What the keys do. On a narrow panel the hints give way to the buttons.
+struct KeyHints: View {
+    typealias Hint = (key: String, name: LocalizedStringKey)
+    let hints: [Hint]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) { ForEach(hints, id: \.key) { row($0) } }
+            HStack(spacing: 14) { ForEach(hints.prefix(2), id: \.key) { row($0) } }
+            if let first = hints.first { row(first) }
+            Color.clear.frame(width: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func row(_ hint: Hint) -> some View {
         HStack(spacing: 6) {
             KeyLabel(key: hint.key)
             Text(hint.name).font(Theme.meta).foregroundStyle(Theme.textSecondary)
@@ -380,7 +415,7 @@ private struct TextPreview: View {
         // The colors of another item, type or text never fit. Until the new ones come, the letters keep theirs.
         ExactTextView(
             text: source.text, runs: colors?.source == source ? colors?.runs : nil, isMonospaced: ClipPresentation(item.type).isMonospaced,
-            growsIfFits: model.isSidebarCollapsed, label: model.l10n("Item content"), secrets: secrets, found: shown, words: model.foundWords,
+            growsIfFits: model.isSidebarCollapsed, label: model.l10n("Item content"), secrets: secrets, known: shown.known, words: model.foundWords,
             style: CodeStyle(item.type), isFocused: model.focus == .text,
             onFocus: { model.focus = .text }, onEdit: { model.edit($0, of: item) }
         )
@@ -443,23 +478,25 @@ struct ImagePreview: View {
     }
 }
 
-private struct FilesPreview: View {
-    let urls: [URL]
+struct FilesPreview: View {
+    /// The number is for the first file of every chosen item.
+    let files: [(url: URL, number: Int?)]
     let words: FoundWords
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
-                ForEach(Array(urls.enumerated()), id: \.offset) { _, url in row(url) }
+                ForEach(Array(files.enumerated()), id: \.offset) { _, file in row(file.url, file.number) }
             }
             .padding(14)
         }
         .scrollBounceBehavior(.basedOnSize)
     }
 
-    private func row(_ url: URL) -> some View {
+    private func row(_ url: URL, _ number: Int?) -> some View {
         let exists = FileManager.default.fileExists(atPath: url.path)
         return HStack(spacing: 12) {
+            if files.contains(where: { $0.number != nil }) { PartNumber(number: number) }
             ClipIcon(type: ClipType(.file), fileNames: [url.lastPathComponent])
             VStack(alignment: .leading, spacing: 2) {
                 MarkedText(text: url.lastPathComponent, secrets: [], words: words, font: .systemFont(ofSize: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
@@ -477,8 +514,18 @@ private struct FilesPreview: View {
     }
 }
 
+extension ShownItem {
+    var known: ExactTextView.Known { .init(text: text, secrets: secrets, isConcealed: item.isConcealed) }
+}
+
 /// The exact text with all whitespace. Code does not wrap, it scrolls sideways.
 struct ExactTextView: NSViewRepresentable {
+    struct Known {
+        let text: String, secrets: [NSRange]
+        /// See `ClipItem.isConcealed`.
+        var isConcealed = false
+    }
+
     /// `allHidden` is for a copy that a password manager marked as confidential.
     enum Secrets { case shown, hidden, allHidden }
 
@@ -491,7 +538,11 @@ struct ExactTextView: NSViewRepresentable {
     let label: String
     var secrets = Secrets.shown
     /// The places of passwords if they are already known for this text.
-    var found: ShownItem?
+    var known: Known?
+    /// Where the parts of a joined text begin.
+    var parts: [TextPart] = []
+    /// Code between usual texts
+    var codeRanges: [NSRange] = []
     /// The words of the search, marked in the text.
     var words = FoundWords()
     /// How code of this type is usually written.
@@ -583,6 +634,7 @@ struct ExactTextView: NSViewRepresentable {
             view.style = style
             if view.guides != nil { view.guides = IndentGuides(view.string, usualStep: style.step) }
         }
+        view.parts = parts
         view.onFocus = onFocus
         // Tab does not get under an editor.
         view.isCovered = !context.environment.isEnabled
@@ -618,8 +670,8 @@ struct ExactTextView: NSViewRepresentable {
 
     /// The search for passwords may take a while in a long text, so it is done before the text is shown.
     private var knownSecrets: [NSRange]? {
-        guard let found, found.text.isExactly(text), found.item.isConcealed == (secrets == .allHidden) else { return nil }
-        return found.secrets
+        guard let known, known.text.isExactly(text), known.isConcealed == (secrets == .allHidden) else { return nil }
+        return known.secrets
     }
 
     private func measure(_ view: NSTextView, _ shown: Coordinator, _ onHeight: @escaping (CGFloat) -> Void) {
@@ -684,7 +736,9 @@ struct ExactTextView: NSViewRepresentable {
         }
         scroll.hasHorizontalScroller = isMonospaced
         let attributes = attributes(fontSize)
-        view.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: attributes))
+        let letters = NSMutableAttributedString(string: text, attributes: attributes)
+        for range in codeRanges { letters.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: Self.codeSize, weight: .regular), range: range) }
+        view.textStorage?.setAttributedString(letters)
         view.typingAttributes = attributes
         view.guides = isMonospaced ? IndentGuides(text, usualStep: style.step) : nil
         view.setSelectedRange(NSRange(location: 0, length: 0))

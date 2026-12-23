@@ -45,15 +45,15 @@ extension [ClipTag] {
 }
 
 extension PanelModel {
-    /// The menu that puts tags on an item and takes them off.
-    func tagMenu(for id: UUID, current: [ClipTag]) -> ActionMenu {
+    /// The menu that puts tags on the items and takes them off. A tag is on if all of them have it.
+    func tagMenu(for ids: [UUID], current: [[ClipTag]]) -> ActionMenu {
         let menu = ActionMenu()
         for tag in tags {
-            let isOn = current.contains { $0.id == tag.id }
-            menu.add(tag.name, isOn: isOn, image: tag.color.menuImage) { Task { await self.setTag(tag.id, !isOn, for: id) } }
+            let isOn = !current.isEmpty && current.allSatisfy { $0.contains { $0.id == tag.id } }
+            menu.add(tag.name, isOn: isOn, image: tag.color.menuImage) { Task { await self.setTag(tag.id, !isOn, for: ids) } }
         }
         if !tags.isEmpty { menu.addItem(.separator()) }
-        return menu.add(l10n("New Tag…")) { Task { await self.open(.tag(self.newTag(), item: id)) } }
+        return menu.add(l10n("New Tag…")) { Task { await self.open(.tag(self.newTag(), items: ids)) } }
     }
 
     func newTag() -> ClipTag { ClipTag(name: "", color: tags.nextColor) }

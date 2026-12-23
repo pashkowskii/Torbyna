@@ -51,7 +51,7 @@ struct SidebarView: View {
                     title("Types")
                     ForEach(PanelSection.kinds, id: \.self) { row(.kind($0)) }
                     row(.other).background(MenuAnchorView(anchor: otherAnchor))
-                    title("Tags", isEmpty: model.tags.isEmpty, add: "New Tag…") { await model.open(.tag(model.newTag(), item: nil)) }
+                    title("Tags", isEmpty: model.tags.isEmpty, add: "New Tag…") { await model.open(.tag(model.newTag())) }
                     ForEach(model.tags) { row(.tag($0.id)) }
                     title("Collections", isEmpty: model.collections.isEmpty, add: "New Collection…") { await model.open(.collection(ClipCollection(name: ""))) }
                     ForEach(model.collections) { row(.collection($0.id)) }
@@ -205,7 +205,7 @@ struct SidebarView: View {
 
     private func editing(of section: PanelSection) -> (PanelEditor, PanelQuestion)? {
         switch section {
-        case .tag(let id): model.tags.first { $0.id == id }.map { (.tag($0, item: nil), .deleteTag($0)) }
+        case .tag(let id): model.tags.first { $0.id == id }.map { (.tag($0), .deleteTag($0)) }
         case .collection(let id): model.collections.first { $0.id == id }.map { (.collection($0), .deleteCollection($0)) }
         default: nil
         }

@@ -130,19 +130,24 @@ struct HTMLStyleSheet {
     private static let limit = 5_000
 
     mutating func add(_ css: String) {
-        var rest = Substring(css.replacingOccurrences(of: "<!--", with: "").replacingOccurrences(of: "-->", with: ""))
-        while rules.count < Self.limit, let open = rest.firstIndex(of: "{") {
-            guard let close = rest[open...].firstIndex(of: "}") else { return }
+        for (names, style) in Self.rules(css) {
+            let style = HTMLStyle(Substring(style))
+            for name in names where rules.count < Self.limit { rules[name, default: HTMLStyle()].add(style) }
+        }
+    }
+
+    /// The rules for a tag, a class or both, in their order.
+    static func rules(_ css: String) -> [(names: [String], style: String)] {
+        var rest = Substring(css.replacingOccurrences(of: "<!--", with: "").replacingOccurrences(of: "-->", with: "")), result: [(names: [String], style: String)] = []
+        while result.count < limit, let open = rest.firstIndex(of: "{"), let close = rest[open...].firstIndex(of: "}") {
             var names = rest[..<open]
             while let comment = names.range(of: "*/") { names = names[comment.upperBound...] }
-            let style = HTMLStyle(rest[rest.index(after: open)..<close])
-            for name in names.split(separator: ",").prefix(50) {
-                let name = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                guard !name.isEmpty, !name.contains(where: { " >:#[@*+~".contains($0) }) else { continue }
-                rules[name, default: HTMLStyle()].add(style)
-            }
+            let simple = names.split(separator: ",").prefix(50).map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                .filter { name in !name.isEmpty && !name.contains { " >:#[@*+~".contains($0) } }
+            if !simple.isEmpty { result.append((simple, rest[rest.index(after: open)..<close].trimmingCharacters(in: .whitespacesAndNewlines))) }
             rest = rest[rest.index(after: close)...]
         }
+        return result
     }
 
     /// The style in the tag itself is the strongest one.

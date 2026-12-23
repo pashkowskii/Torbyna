@@ -28,10 +28,10 @@ struct DeletionModelTests {
         model.edit("two, edited", of: item)
         await model.perform(.delete)
         await model.waitForCounts()
-        #expect(texts(model) == ["one", "three"] && selected(model) == "three" && model.deletedItem == item.id && model.counts.all == 2)
+        #expect(texts(model) == ["one", "three"] && selected(model) == "three" && model.deletedItems == [item.id] && model.counts.all == 2)
         await model.perform(.undoDeletion)
         await model.waitForCounts()
-        #expect(texts(model) == ["one", "two", "three"] && selected(model) == "two" && model.deletedItem == nil && model.counts.all == 3)
+        #expect(texts(model) == ["one", "two", "three"] && selected(model) == "two" && model.deletedItems.isEmpty && model.counts.all == 3)
         #expect(model.drafts[item.id] == "two, edited")
         // There is nothing more to undo.
         await model.undoDeletion()
@@ -43,7 +43,7 @@ struct DeletionModelTests {
         model.undoTime = .milliseconds(60)
         let id = try #require(model.selection)
         await model.delete(id)
-        for _ in 0..<100 where model.deletedItem != nil { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<100 where !model.deletedItems.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
         try await Task.sleep(for: .milliseconds(60))
         await #expect(throws: ClipRepositoryError.itemNotFound) { try await repository.item(id) }
         await model.undoDeletion()
@@ -59,7 +59,7 @@ struct DeletionModelTests {
         await model.perform(.delete)
         // The time of the second one starts again.
         try await Task.sleep(for: .milliseconds(200))
-        #expect(model.deletedItem != nil)
+        #expect(!model.deletedItems.isEmpty)
         await model.perform(.undoDeletion)
         #expect(texts(model) == ["two", "three"] && selected(model) == "two")
         await #expect(throws: ClipRepositoryError.itemNotFound) { try await repository.item(first) }
@@ -71,10 +71,10 @@ struct DeletionModelTests {
         await model.delete(id)
         try await repository.add(ClipCapture(.text("other")), limits: .unlimited)
         await model.historyChanged()
-        #expect(model.deletedItem == id)
+        #expect(model.deletedItems == [id])
         try await repository.add(ClipCapture(.text("three"), date: Date() + 1), limits: .unlimited)
         await model.historyChanged()
-        #expect(model.deletedItem == nil && texts(model) == ["three", "other", "one", "two"])
+        #expect(model.deletedItems.isEmpty && texts(model) == ["three", "other", "one", "two"])
         await model.finishDeletion()
         #expect(try await repository.item(id).text == "three")
     }
@@ -84,7 +84,7 @@ struct DeletionModelTests {
         await model.perform(.delete)
         await model.finishDeletion()
         await model.prepareForOpening(targetIsTerminal: false)
-        #expect(model.deletedItem == nil && texts(model) == ["two", "three"])
+        #expect(model.deletedItems.isEmpty && texts(model) == ["two", "three"])
         await #expect(throws: ClipRepositoryError.itemNotFound) { try await repository.item(id) }
     }
 
@@ -112,7 +112,7 @@ struct DeletionModelTests {
         await model.perform(.delete)
         #expect(texts(model) == ["two", "three"] && !model.diskError)
         await model.finishDeletion()
-        #expect(texts(model) == ["one", "two", "three"] && model.banners == [.diskError] && model.deletedItem == nil)
+        #expect(texts(model) == ["one", "two", "three"] && model.banners == [.diskError] && model.deletedItems.isEmpty)
         await repository.failToDelete(false)
         await model.retry()
         #expect(texts(model) == ["one", "two", "three"] && model.banners.isEmpty)
@@ -124,7 +124,7 @@ struct DeletionModelTests {
         await model.perform(.delete)
         await model.clearHistory(includingKept: false)
         await model.undoDeletion()
-        #expect(model.deletedItem == nil && model.content == .emptyHistory)
+        #expect(model.deletedItems.isEmpty && model.content == .emptyHistory)
     }
 
     @Test func quittingFinishesTheDeletion() async throws {

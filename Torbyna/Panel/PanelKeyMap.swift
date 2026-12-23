@@ -8,6 +8,8 @@ enum PanelFocus: Hashable { case search, sections, calendar, list, preview, text
 enum PanelCommand: Equatable {
     case focusSearch, focusNext, focusPrevious
     case move(Int), moveSection(Int), openSectionMenu
+    /// Chooses the neighbors too, or takes them off on the way back.
+    case extendChoice(Int)
     /// Space outside a text: the sidebar or the menu of "Other…".
     case space, toggleSidebar
     case toggleCalendar, moveDay(Int, extending: Bool), chooseDay
@@ -87,6 +89,8 @@ enum PanelKeyMap {
             if modifiers.isEmpty { return .focusNext }
             return modifiers == .shift ? .focusPrevious : nil
         }
+        // In the preview these keys select a part of the text.
+        if modifiers == .shift, focus == .search || focus == .list, let offset = [125: 1, 126: -1][keyCode] { return .extendChoice(offset) }
         guard modifiers.isEmpty else { return nil }
         switch keyCode {
         case 125: return focus == .sections ? .moveSection(1) : .move(1)

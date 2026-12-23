@@ -215,12 +215,12 @@ actor SlowRepository: ClipRepository {
     func detectTypesAgain() async throws -> Bool { try await base.detectTypesAgain() }
     func updateTitles() async throws -> Bool { try await base.updateTitles() }
     func languages() async throws -> Set<ClipLanguage> { try await base.languages() }
-    func markUsed(_ id: UUID, at date: Date) async throws { try await base.markUsed(id, at: date) }
-    func setPinned(_ pinned: Bool, id: UUID, at date: Date) async throws { try await base.setPinned(pinned, id: id, at: date) }
+    func markUsed(_ ids: [UUID], at date: Date) async throws { try await base.markUsed(ids, at: date) }
+    func setPinned(_ pinned: Bool, ids: [UUID], at date: Date) async throws { try await base.setPinned(pinned, ids: ids, at: date) }
     func setManualType(_ type: ClipType?, id: UUID) async throws { try await base.setManualType(type, id: id) }
     func delete(_ id: UUID) async throws { try await base.delete(id) }
-    func deleteLater(_ id: UUID) async throws { try await base.deleteLater(id) }
-    func waitingDeletion() async -> UUID? { await base.waitingDeletion() }
+    func deleteLater(_ ids: [UUID]) async throws { try await base.deleteLater(ids) }
+    func waitingDeletion() async -> Set<UUID> { await base.waitingDeletion() }
     func undoDeletion() async { await base.undoDeletion() }
     func finishDeletion() async throws {
         if failsToDelete {
@@ -233,7 +233,7 @@ actor SlowRepository: ClipRepository {
     func tags() async throws -> [ClipTag] { try await base.tags() }
     func saveTag(_ tag: ClipTag) async throws { try await base.saveTag(tag) }
     func deleteTag(_ id: UUID) async throws { try await base.deleteTag(id) }
-    func setTag(_ tagID: UUID, _ isOn: Bool, itemID: UUID) async throws { try await base.setTag(tagID, isOn, itemID: itemID) }
+    func setTag(_ tagID: UUID, _ isOn: Bool, itemIDs: [UUID]) async throws { try await base.setTag(tagID, isOn, itemIDs: itemIDs) }
     func collections() async throws -> [ClipCollection] { try await base.collections() }
     func saveCollection(_ collection: ClipCollection) async throws { try await base.saveCollection(collection) }
     func deleteCollection(_ id: UUID) async throws { try await base.deleteCollection(id) }

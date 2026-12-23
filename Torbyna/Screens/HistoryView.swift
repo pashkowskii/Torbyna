@@ -72,12 +72,18 @@ struct HistoryView: View {
                 }
             }
             .padding(.top, 4)
-            Text(verbatim: model.l10n.itemCount(model.list.total))
+            Text(verbatim: count)
                 .font(Theme.meta)
                 .foregroundStyle(Theme.textSecondary)
                 .frame(maxWidth: .infinity, minHeight: Self.countHeight, alignment: .leading)
                 .padding(.leading, 21)
         }
+    }
+
+    private var count: String {
+        let chosen = model.choice.ids.count
+        guard chosen > 0 else { return model.l10n.itemCount(model.list.total) }
+        return model.chosenOutside == 0 ? model.l10n("\(chosen) of \(model.list.total) chosen") : model.l10n("Chosen: \(chosen)")
     }
 
     private var banners: some View {

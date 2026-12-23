@@ -21,6 +21,19 @@ public enum SelectionRules {
         return index > 0 ? items[index - 1].id : nil
     }
 
+    /// The first item after all the removed ones, or the last one before them.
+    public static func afterRemoving(_ ids: Set<UUID>, from items: [ClipSummary]) -> UUID? {
+        guard let last = items.lastIndex(where: { ids.contains($0.id) }) else { return nil }
+        return (items[(last + 1)...].first ?? items[..<last].last { !ids.contains($0.id) })?.id
+    }
+
+    /// The items from one to another, in this direction. `nil` if one of them is not in the list.
+    public static func range(from start: UUID?, to end: UUID, in items: [ClipSummary]) -> [UUID]? {
+        guard let first = items.firstIndex(where: { $0.id == start }), let last = items.firstIndex(where: { $0.id == end }) else { return nil }
+        let range = items[min(first, last)...max(first, last)].map(\.id)
+        return first <= last ? range : range.reversed()
+    }
+
     /// The item for ⌘1–⌘9.
     public static func item(forShortcut number: Int, in items: [ClipSummary]) -> UUID? {
         guard (1...9).contains(number), number <= items.count else { return nil }

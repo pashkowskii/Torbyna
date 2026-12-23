@@ -24,6 +24,11 @@ struct LocalizationTests {
         #expect(english.itemCount(count) == expected)
     }
 
+    @Test(arguments: [(1, "Item deleted", "Запис видалено"), (2, "2 items deleted", "Видалено 2 записи"), (5, "5 items deleted", "Видалено 5 записів"), (21, "21 items deleted", "Видалено 21 запис")])
+    func deletedCount(_ count: Int, _ inEnglish: String, _ inUkrainian: String) {
+        #expect(L10n(.english).deletedCount(count) == inEnglish && L10n(.ukrainian).deletedCount(count) == inUkrainian)
+    }
+
     @Test(arguments: [(1, "1 day ago", "1 день тому"), (3, "3 days ago", "3 дні тому"), (5, "5 days ago", "5 днів тому"), (21, "21 days ago", "21 день тому")])
     func daysAgo(_ count: Int, _ inEnglish: String, _ inUkrainian: String) {
         #expect(english.time(.days(count)) == inEnglish)

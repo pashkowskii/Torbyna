@@ -9,6 +9,7 @@ struct FormattedTextPreview: NSViewRepresentable {
     let hidden: [NSRange]
     let words: FoundWords
     let l10n: L10n
+    var parts: [TextPart] = []
     var isFocused = false
     var onFocus: () -> Void = {}
 
@@ -25,6 +26,7 @@ struct FormattedTextPreview: NSViewRepresentable {
         view.onFocus = onFocus
         view.isCovered = !context.environment.isEnabled
         view.wantsFocus = isFocused
+        view.parts = parts
         view.show(.init(text: text, hidden: hidden, words: words, l10n: l10n))
     }
 }

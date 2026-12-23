@@ -8,8 +8,8 @@ public actor DatabaseClipRepository: ClipRepository {
     private let writer: any DatabaseWriter
     private let storage: AttachmentStorage
     private let usesIndex: Bool
-    /// The deleted item that can still be brought back. It is only in memory: if the app is killed, the item stays in the history.
-    private let deleted = Mutex<UUID?>(nil)
+    /// The deleted items that can still be brought back. They are only in memory: if the app is killed, the items stay in the history.
+    private let deleted = Mutex<Set<UUID>>([])
 
     init(_ database: DatabaseManager) throws {
         writer = database.writer
@@ -49,7 +49,8 @@ public actor DatabaseClipRepository: ClipRepository {
             case .language(let language): add("kind = 'code' AND language IS ?", [language?.rawValue])
             }
         }
-        if let deleted = deleted.withLock(\.self) { add("id <> ?", [deleted.uuidString]) }
+        let deleted = deleted.withLock(\.self)
+        if !deleted.isEmpty { add("id \(Self.isNotOneOf)", [Self.list(deleted)]) }
         func add(tag: UUID) { add("id IN (SELECT itemID FROM clipboard_item_tags WHERE tagID = ?)", [tag.uuidString]) }
         switch query.filter {
         case .all, .pinned: break
@@ -86,7 +87,7 @@ public actor DatabaseClipRepository: ClipRepository {
             """
         let searchText = words.isEmpty ? "NULL" : "CASE WHEN kind IN ('image', 'file') THEN searchText END"
         let secretAreas = "CASE kind WHEN 'image' THEN (\(Self.imageQuery("secretAreas")) = clipboard_items.id) END"
-        let deleted = deletedID
+        let deleted = deletedIDs
 
         return try readSync { db in
             let tags = try Self.tags(db)
@@ -113,7 +114,7 @@ public actor DatabaseClipRepository: ClipRepository {
             }
             let group = query.filter == .pinned ? "pinnedAt IS NOT NULL" : "TRUE"
             let total = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(items) WHERE \(group)\(filter)", arguments: arguments)!
-            let isEmpty = try total == 0 && !Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM clipboard_items WHERE id <> ?)", arguments: [deleted])!
+            let isEmpty = try total == 0 && !Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM clipboard_items WHERE id \(Self.isNotOneOf))", arguments: [deleted])!
             return ClipList(items: rows, total: total, historyIsEmpty: isEmpty)
         }
     }
@@ -185,7 +186,7 @@ public actor DatabaseClipRepository: ClipRepository {
         }
     }
 
-    public func firstCopyDate() throws -> Date? { try readSync { try Date.fetchOne($0, sql: "SELECT MIN(copiedAt) FROM clipboard_copies WHERE itemID <> ?", arguments: [deletedID]) } }
+    public func firstCopyDate() throws -> Date? { try readSync { try Date.fetchOne($0, sql: "SELECT MIN(copiedAt) FROM clipboard_copies WHERE itemID \(Self.isNotOneOf)", arguments: [deletedIDs]) } }
 
     public func item(_ id: UUID) throws -> ClipItem {
         try readSync { db in
@@ -316,10 +317,10 @@ public actor DatabaseClipRepository: ClipRepository {
         do {
             let (id, removed) = try writeSync { db in
                 let id = try Self.save(prepared, capture, db)
-                return (id, try Self.enforce(limits, at: capture.date, except: id.uuidString == deletedID ? "" : deletedID, db))
+                return (id, try Self.enforce(limits, at: capture.date, except: Self.list(deleted.withLock(\.self).subtracting([id])), db))
             }
             // The user needs the content again, so the item stays.
-            deleted.withLock { if $0 == id { $0 = nil } }
+            _ = deleted.withLock { $0.remove(id) }
             storage.remove(removed)
             return id
         } catch {
@@ -449,13 +450,13 @@ public actor DatabaseClipRepository: ClipRepository {
 
     // MARK: Changing
 
-    public func markUsed(_ id: UUID, at date: Date) throws {
-        try update(id, "usageCount = usageCount + 1, lastUsedAt = ?", [date])
+    public func markUsed(_ ids: [UUID], at date: Date) throws {
+        try update(ids, "usageCount = usageCount + 1, lastUsedAt = ?", [date])
     }
 
-    public func setPinned(_ pinned: Bool, id: UUID, at date: Date) throws {
+    public func setPinned(_ pinned: Bool, ids: [UUID], at date: Date) throws {
         // Unpinning an old item does not remove it at once: the limits apply at the next cleanup.
-        try update(id, "pinnedAt = \(pinned ? "COALESCE(pinnedAt, ?)" : "NULL"), updatedAt = ?", pinned ? [date, date] : [date])
+        try update(ids, "pinnedAt = \(pinned ? "COALESCE(pinnedAt, ?)" : "NULL"), updatedAt = ?", pinned ? [date, date] : [date])
     }
 
     nonisolated public func setManualType(_ type: ClipType?, id: UUID) async throws {
@@ -567,31 +568,33 @@ public actor DatabaseClipRepository: ClipRepository {
 
     public func languages() throws -> Set<ClipLanguage> {
         try readSync { db in
-            Set(try String.fetchAll(db, sql: "SELECT DISTINCT language FROM clipboard_items WHERE language IS NOT NULL AND id <> ?", arguments: [deletedID]).compactMap(ClipLanguage.init))
+            Set(try String.fetchAll(db, sql: "SELECT DISTINCT language FROM clipboard_items WHERE language IS NOT NULL AND id \(Self.isNotOneOf)", arguments: [deletedIDs]).compactMap(ClipLanguage.init))
         }
     }
 
     // MARK: Deleting
 
-    /// For a condition with `<>`. The empty text differs from every identifier.
-    private var deletedID: String { deleted.withLock(\.self)?.uuidString ?? "" }
+    /// Conditions with one argument for any number of identifiers, see `list`.
+    private static let isOneOf = "IN (SELECT value FROM json_each(?))", isNotOneOf = "NOT \(isOneOf)"
+    private static func list(_ ids: some Sequence<UUID>) -> String { "[" + ids.map { "\"\($0.uuidString)\"" }.joined(separator: ",") + "]" }
+    private var deletedIDs: String { Self.list(deleted.withLock(\.self)) }
 
-    public func deleteLater(_ id: UUID) throws {
+    public func deleteLater(_ ids: [UUID]) throws {
         try finishDeletion()
-        guard try readSync({ try Bool.fetchOne($0, sql: "SELECT EXISTS (SELECT 1 FROM clipboard_items WHERE id = ?)", arguments: [id.uuidString])! }) else {
-            throw ClipRepositoryError.itemNotFound
-        }
-        deleted.withLock { $0 = id }
+        let found = try readSync { try String.fetchAll($0, sql: "SELECT id FROM clipboard_items WHERE id \(Self.isOneOf)", arguments: [Self.list(ids)]) }.compactMap(UUID.init)
+        guard !found.isEmpty else { throw ClipRepositoryError.itemNotFound }
+        deleted.withLock { $0 = Set(found) }
     }
 
-    public func waitingDeletion() -> UUID? { deleted.withLock(\.self) }
+    public func waitingDeletion() -> Set<UUID> { deleted.withLock(\.self) }
 
-    public func undoDeletion() { deleted.withLock { $0 = nil } }
+    public func undoDeletion() { deleted.withLock { $0 = [] } }
 
     public func finishDeletion() throws {
-        // After an error the item is in the history again.
-        guard let id = deleted.withLock({ id in defer { id = nil }; return id }) else { return }
-        do { try delete(id) } catch ClipRepositoryError.itemNotFound {}
+        // After an error the items are in the history again.
+        let ids = deleted.withLock { ids in defer { ids = [] }; return ids }
+        guard !ids.isEmpty else { return }
+        storage.remove(try writeSync { try Self.deleteItems(where: "id \(Self.isOneOf)", [Self.list(ids)], $0).hashes })
     }
 
     public func delete(_ id: UUID) throws {
@@ -610,12 +613,12 @@ public actor DatabaseClipRepository: ClipRepository {
     }
 
     public func enforce(_ limits: RetentionLimits, at date: Date) throws {
-        storage.remove(try writeSync { try Self.enforce(limits, at: date, except: deletedID, $0) })
+        storage.remove(try writeSync { try Self.enforce(limits, at: date, except: deletedIDs, $0) })
     }
 
-    private func update(_ id: UUID, _ assignments: String, _ arguments: StatementArguments) throws {
+    private func update(_ ids: [UUID], _ assignments: String, _ arguments: StatementArguments) throws {
         try writeSync { db in
-            try db.execute(sql: "UPDATE clipboard_items SET \(assignments) WHERE id = ?", arguments: arguments + [id.uuidString])
+            try db.execute(sql: "UPDATE clipboard_items SET \(assignments) WHERE id \(Self.isOneOf)", arguments: arguments + [Self.list(ids)])
             guard db.changesCount > 0 else { throw ClipRepositoryError.itemNotFound }
         }
     }
@@ -623,10 +626,10 @@ public actor DatabaseClipRepository: ClipRepository {
     /// Neither pinned nor tagged. Only such items are subject to the limits and the usual clearing.
     private static let isRegular = "pinnedAt IS NULL AND id NOT IN (SELECT itemID FROM clipboard_item_tags)"
 
-    /// - Parameter deleted: the item that waits for its deletion. It neither counts nor disappears, so it can be brought back.
+    /// - Parameter deleted: the items that wait for their deletion. They neither count nor disappear, so they can be brought back.
     private static func enforce(_ limits: RetentionLimits, at date: Date, except deleted: String, _ db: Database) throws -> [String] {
         var hashes: [String] = []
-        let isRegular = "\(isRegular) AND id <> ?"
+        let isRegular = "\(isRegular) AND id \(isNotOneOf)"
         if let days = limits.days {
             let oldest = date.addingTimeInterval(-Double(days) * 86_400)
             hashes += try deleteItems(where: "\(isRegular) AND lastCopiedAt < ?", [deleted, oldest], db).hashes
@@ -706,12 +709,11 @@ public actor DatabaseClipRepository: ClipRepository {
         try writeSync { try $0.execute(sql: "DELETE FROM tags WHERE id = ?", arguments: [id.uuidString]) }
     }
 
-    /// Does nothing if the item or the tag has been deleted meanwhile.
-    public func setTag(_ tagID: UUID, _ isOn: Bool, itemID: UUID) throws {
+    public func setTag(_ tagID: UUID, _ isOn: Bool, itemIDs: [UUID]) throws {
         try writeSync { db in
             try db.execute(sql: isOn
-                ? "INSERT OR IGNORE INTO clipboard_item_tags (tagID, itemID) SELECT tags.id, clipboard_items.id FROM tags, clipboard_items WHERE tags.id = ? AND clipboard_items.id = ?"
-                : "DELETE FROM clipboard_item_tags WHERE tagID = ? AND itemID = ?", arguments: [tagID.uuidString, itemID.uuidString])
+                ? "INSERT OR IGNORE INTO clipboard_item_tags (tagID, itemID) SELECT tags.id, clipboard_items.id FROM tags, clipboard_items WHERE tags.id = ? AND clipboard_items.id \(Self.isOneOf)"
+                : "DELETE FROM clipboard_item_tags WHERE tagID = ? AND itemID \(Self.isOneOf)", arguments: [tagID.uuidString, Self.list(itemIDs)])
         }
     }
 
@@ -745,8 +747,8 @@ public actor DatabaseClipRepository: ClipRepository {
         try readSync { db in
             try Row.fetchAll(db, sql: """
                 SELECT sourceBundleID, sourceName, MAX(lastCopiedAt) FROM clipboard_items
-                WHERE sourceBundleID IS NOT NULL AND id <> ? GROUP BY sourceBundleID
-                """, arguments: [deletedID]).map { ClipSource(bundleID: $0["sourceBundleID"], name: $0["sourceName"] ?? $0["sourceBundleID"]) }
+                WHERE sourceBundleID IS NOT NULL AND id \(Self.isNotOneOf) GROUP BY sourceBundleID
+                """, arguments: [deletedIDs]).map { ClipSource(bundleID: $0["sourceBundleID"], name: $0["sourceName"] ?? $0["sourceBundleID"]) }
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 

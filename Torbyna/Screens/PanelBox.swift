@@ -15,7 +15,7 @@ struct PanelBox: View {
             if let editor = model.editor {
                 Group {
                     switch editor {
-                    case .tag(let tag, let itemID): TagEditor(model: model, tag: tag, itemID: itemID)
+                    case .tag(let tag, let items): TagEditor(model: model, tag: tag, items: items)
                     case .collection(let collection): CollectionEditor(model: model, collection: collection)
                     }
                 }
@@ -99,14 +99,14 @@ private struct QuestionBox: View {
 
 struct TagEditor: View {
     let model: PanelModel
-    let itemID: UUID?
+    let items: [UUID]
     private let saved: ClipTag
     @State private var isNew: Bool
     @State private var draft: ClipTag
 
-    init(model: PanelModel, tag: ClipTag, itemID: UUID?) {
+    init(model: PanelModel, tag: ClipTag, items: [UUID]) {
         self.model = model
-        self.itemID = itemID
+        self.items = items
         saved = tag
         _isNew = State(initialValue: !model.tags.contains { $0.id == tag.id })
         _draft = State(initialValue: tag)
@@ -115,7 +115,7 @@ struct TagEditor: View {
     var body: some View {
         EditorBox(
             model: model, title: isNew ? "New Tag" : "Tag", name: $draft.name, otherNames: model.tags.filter { $0.id != draft.id }.map(\.name),
-            deletion: isNew ? nil : .deleteTag(saved), onSave: { await model.save(draft, for: itemID) }
+            deletion: isNew ? nil : .deleteTag(saved), onSave: { await model.save(draft, for: items) }
         ) {
             HStack(spacing: 12) { ForEach(TagColor.allCases, id: \.self, content: swatch) }
                 .padding(.top, 14)

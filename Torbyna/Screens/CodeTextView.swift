@@ -1,6 +1,11 @@
 import AppKit
 import TorbynaCore
 
+/// A part of a joined text and its first letter.
+struct TextPart: Equatable {
+    let number: Int, start: Int
+}
+
 /// A text view for code. The thin lines at the levels of indentation are only drawn behind the letters and are not a part of the text.
 /// Brackets, quotes, new lines and Tab follow the rules of `CodeEditing`.
 class CodeTextView: NSTextView {
@@ -12,6 +17,22 @@ class CodeTextView: NSTextView {
     /// `nil` for plain text.
     var guides: IndentGuides? { didSet { needsDisplay = true } }
     var style = CodeStyle(.code(nil))
+    /// The numbers of these parts stand on the left with a thin line next to them.
+    var parts: [TextPart] = [] {
+        didSet {
+            guard parts != oldValue else { return }
+            textContainerInset.width = Self.margin + partsWidth / 2
+            invalidateTextContainerOrigin()
+            needsDisplay = true
+        }
+    }
+    static let margin: CGFloat = 9
+    private var partsWidth: CGFloat { parts.isEmpty ? 0 : (parts.last?.number ?? 0) > 99 ? 38 : 30 }
+    /// The container is as narrow as with equal margins, but all the room is on the left.
+    override var textContainerOrigin: NSPoint {
+        let origin = super.textContainerOrigin
+        return parts.isEmpty ? origin : NSPoint(x: Self.margin + partsWidth, y: origin.y)
+    }
 
     func prepare(in scroll: NSScrollView, topMargin: CGFloat) {
         scroll.drawsBackground = false
@@ -31,7 +52,7 @@ class CodeTextView: NSTextView {
         inlinePredictionType = .no
         writingToolsBehavior = .none
         drawsBackground = false
-        textContainerInset = NSSize(width: 9, height: topMargin)
+        textContainerInset = NSSize(width: Self.margin + partsWidth / 2, height: topMargin)
     }
 
     override func viewDidMoveToWindow() {
@@ -282,9 +303,26 @@ class CodeTextView: NSTextView {
         (NSColor(named: "indentGuide") ?? .separatorColor).setFill()
         for rect in guideRects(in: dirtyRect) { rect.fill() }
         drawBack(in: dirtyRect)
+        drawParts(in: dirtyRect)
         (NSColor(named: "mark") ?? .findHighlightColor).setFill()
         for rect in markRects(in: dirtyRect) { NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3).fill() }
         super.draw(dirtyRect)
+    }
+
+    private func drawParts(in area: NSRect) {
+        guard !parts.isEmpty, let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return }
+        let origin = textContainerOrigin, last = layoutManager.lineFragmentRect(forGlyphAt: max(layoutManager.numberOfGlyphs - 1, 0), effectiveRange: nil)
+        (NSColor(named: "selection") ?? .separatorColor).setFill()
+        NSBezierPath(roundedRect: NSRect(x: Self.margin + partsWidth - 5, y: origin.y, width: 2, height: last.maxY), xRadius: 1, yRadius: 1).fill()
+        let rows = NSRect(x: 0, y: area.minY - origin.y, width: textContainer.size.width, height: area.height)
+        let visible = layoutManager.characterRange(forGlyphRange: layoutManager.glyphRange(forBoundingRect: rows, in: textContainer), actualGlyphRange: nil)
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .semibold)
+        for part in parts where part.start < textStorage.length && visible.contains(part.start) {
+            let glyph = layoutManager.glyphIndexForCharacter(at: part.start), line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            let text = NSAttributedString(string: String(part.number), attributes: [.font: font, .foregroundColor: NSColor(named: "accent") ?? .controlAccentColor])
+            let baseline = origin.y + line.minY + layoutManager.location(forGlyphAt: glyph).y
+            text.draw(at: NSPoint(x: Self.margin + partsWidth - 11 - text.size().width, y: baseline - font.ascender))
+        }
     }
 
     /// What lies under the letters and the marks. Plain text has nothing there.

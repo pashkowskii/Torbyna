@@ -80,10 +80,13 @@ struct HTMLReader {
     /// What Word writes before the item of a list
     private var wordMark = ""
     private var endsWithSpace = false
+    /// An attribute that tells where a part of a `JoinedText` begins, and the number of the part that waits for its first letters
+    static let partMark = "data-clip-part"
+    private var part: Int?
     private var letters = 0, cells = 0, tokens = 0
 
     private static let depth = 128
-    private static let blocks: Set<String> = [
+    static let blocks: Set<String> = [
         "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "dl", "dt", "dd", "blockquote", "pre", "table", "caption", "thead", "tbody", "tfoot", "tr", "td", "th",
         "section", "article", "header", "footer", "main", "aside", "nav", "figure", "figcaption", "address", "form", "fieldset", "center", "details", "summary", "body", "html", "menu"
     ]
@@ -173,7 +176,8 @@ struct HTMLReader {
         var paragraph = Paragraph()
         (paragraph.kind, paragraph.level, paragraph.quote, paragraph.alignment, paragraph.cell) = (context.kind, context.level, context.quote, context.alignment, cell)
         paragraph.marker = marker ?? Self.marker(fromWord: wordMark)
-        (marker, wordMark) = (nil, "")
+        paragraph.part = part
+        (marker, wordMark, part) = (nil, "", nil)
         current = paragraph
     }
 
@@ -192,7 +196,7 @@ struct HTMLReader {
             if paragraph.runs[last].text.isEmpty { paragraph.runs.removeLast() }
         }
         (current, endsWithSpace) = (nil, false)
-        if !paragraph.runs.isEmpty || paragraph.marker != nil { done.append(paragraph) }
+        if !paragraph.runs.isEmpty || paragraph.marker != nil { done.append(paragraph) } else { part = paragraph.part ?? part }
     }
 
     /// `<br>`: ends the line, also an empty one.
@@ -218,6 +222,7 @@ struct HTMLReader {
         default: if Self.blocks.contains(name) { closeOpen(["p"], until: ["td", "th", "table", "li", "div", "blockquote"]) }
         }
         guard stack.count < Self.depth else { skipped += 1; return }
+        if let mark = attributes[Self.partMark] { part = Int(mark) }
         let css = sheet.style(of: name, attributes)
         var element = Element(name: name, attributes: attributes, css: css, context: context, start: done.count, isInTableOfCell: innerTables > 0)
         element.context = Self.inside(element, context)

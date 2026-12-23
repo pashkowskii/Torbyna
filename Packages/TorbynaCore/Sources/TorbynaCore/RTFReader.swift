@@ -12,6 +12,16 @@ enum RTFReader {
         }
     }
 
+    /// The same document as HTML. `nil` if it cannot be read or is too large.
+    static func html(_ data: Data, isPacked: Bool) -> String? {
+        guard data.count <= (isPacked ? 20_000_000 : 3_000_000) else { return nil }
+        return autoreleasepool {
+            guard let text = try? NSAttributedString(data: data, options: [.documentType: isPacked ? NSAttributedString.DocumentType.rtfd : .rtf], documentAttributes: nil) else { return nil }
+            let html = try? text.data(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.html, .characterEncoding: String.Encoding.utf8.rawValue])
+            return html.flatMap { String(data: $0, encoding: .utf8) }
+        }
+    }
+
     static func paragraphs(_ text: NSAttributedString) -> [FormattedText.Paragraph] {
         var result: [FormattedText.Paragraph] = [], numbers = Numbers()
         let string = text.string as NSString
