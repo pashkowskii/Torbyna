@@ -87,12 +87,12 @@ private struct ClipRow: View {
         return HStack(spacing: 12) {
             ItemIcon(model: model, id: item.id, type: item.type, content: item.snippet, fileNames: item.fileNames)
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: item.title(model.l10n))
-                    .font(presentation.isMonospaced ? Theme.code : Theme.body)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                ItemTitle(model: model, item: item)
                 // When space runs out the source is truncated, the type and the time stay complete.
                 HStack(spacing: 0) {
+                    if model.settings.hidesSecrets, !item.secrets.isEmpty {
+                        Image(systemName: "lock.fill").font(.system(size: 9)).foregroundStyle(Theme.textSecondary).padding(.trailing, 5)
+                    }
                     Text(verbatim: presentation.label(model.l10n)).fontWeight(.medium).fixedSize()
                     if let source = item.sourceName {
                         Text(verbatim: " · ").foregroundStyle(Theme.textSecondary).fixedSize()
@@ -109,7 +109,7 @@ private struct ClipRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: ([presentation.label(model.l10n), item.title(model.l10n), item.sourceName, time].compactMap(\.self) + item.tags.map(\.name)).joined(separator: ", ")))
+        .accessibilityLabel(Text(verbatim: ([presentation.label(model.l10n), item.spokenTitle(model.l10n, hidesSecrets: model.settings.hidesSecrets), item.sourceName, time].compactMap(\.self) + item.tags.map(\.name)).joined(separator: ", ")))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { Task { await model.choose(item.id, model.primaryAction) } }
     }

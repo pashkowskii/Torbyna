@@ -1,0 +1,183 @@
+import Foundation
+
+/// Finds passwords, tokens and keys in a text, so that they can be blurred on the screen.
+/// It changes nothing: everything is still saved, found and pasted as it is.
+public enum SecretFinder {
+    /// The places to hide as UTF-16 ranges, in order and without overlaps.
+    /// - Parameter isConcealed: the source app marked the whole copy as confidential.
+    public static func ranges(in text: String, isConcealed: Bool = false) -> [NSRange] {
+        let string = text as NSString, all = NSRange(location: 0, length: string.length)
+        if isConcealed { return trimmed(all, string).map { [$0] } ?? [] }
+        var found: [NSRange] = []
+        for (rule, group) in tokens {
+            rule.enumerateMatches(in: text, range: all) { match, _, _ in
+                if let range = match?.range(at: group), range.length > 0, let range = trimmed(range, string) { found.append(range) }
+            }
+        }
+        named.enumerateMatches(in: text, range: all) { match, _, _ in
+            if let match, let range = namedValue(match, string) { found.append(range) }
+        }
+        cards.enumerateMatches(in: text, range: all) { match, _, _ in
+            if let range = match?.range, let hidden = card(range, string) { found.append(hidden) }
+        }
+        found += lonelyWords(string)
+        return merged(found)
+    }
+
+    // MARK: Known tokens
+
+    private static func rule(_ pattern: String) -> NSRegularExpression { try! NSRegularExpression(pattern: pattern) }
+
+    /// Every one is a rule of its own: a search for a fixed beginning is many times faster than one for all of them.
+    private static let prefixes = [
+        #"gh[pousr]_[A-Za-z0-9]{20,}"#, #"github_pat_\w{20,}"#, #"gl(?:pat|dt|rt|cbt|ptt|ft|soat)-[\w-]{16,}"#, // GitHub, GitLab
+        #"(?:AKIA|ASIA)[A-Z0-9]{16}\b"#, #"AIza[\w-]{30,}"#, #"ya29\.[\w-]{20,}"#, #"GOCSPX-[\w-]{20,}"#, // AWS, Google
+        #"xox[a-z]-[\w-]{10,}"#, #"xapp-[\w-]{20,}"#, #"[sr]k_(?:live|test)_\w{10,}"#, #"whsec_[\w+/=]{16,}"#, // Slack, Stripe
+        #"sk-(?=[\w-]*\d)[\w-]{20,}"#, #"\d{8,10}:AA[\w-]{33}"#, #"npm_\w{30,}"#, #"pypi-[\w-]{40,}"#, // keys with `sk-`, Telegram, npm, PyPI
+        #"SG\.[\w-]{16,}\.[\w-]{16,}"#, #"hf_[A-Za-z0-9]{30,}"#, #"do[opr]_v1_[a-f0-9]{40,}"#, #"shp(?:at|ca|pa|ss)_[a-fA-F0-9]{30,}"#,
+        #"dckr_pat_[\w-]{20,}"#, #"lin_api_\w{30,}"#, #"ntn_\w{30,}"#, #"hv[sb]\.[\w-]{24,}"#, #"AGE-SECRET-KEY-1[A-Z0-9]{50,}"#,
+        #"eyJ[\w-]{10,}(?:\.[\w-]+)*"#, // JSON Web Token
+    ]
+
+    /// A pattern and the group to hide.
+    private static let tokens: [(NSRegularExpression, Int)] = prefixes.map { (rule(#"(?<![A-Za-z0-9_])"# + $0), 0) } + [
+        (rule(#"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----([\s\S]+?)(?:-----END|\z)"#), 1),
+        (rule(#"hooks\.slack\.com/services/([\w/]+)"#), 1),
+        (rule(#"discord(?:app)?\.com/api/webhooks/\d+/([\w-]+)"#), 1),
+        // postgres://user:password@host
+        (rule(#"://[^\s/:@"'<>]{0,100}:([^\s/@"'<>${}\[\]]+)@"#), 1),
+        (rule(#"(?i)[?&](?:access_token|refresh_token|id_token|auth_token|token|api_?key|key|sig|signature|password|secret|client_secret)=([^&\s#"'<>${}]{6,})"#), 1),
+        (rule(#"(?i)\bauthorization["']?\s{0,4}[:=,]\s{0,4}["']?(?:bearer|basic|token|apikey)\s+([\w.~+/=:-]{6,})"#), 1),
+        (rule(#"\b[Bb]earer\s+((?=[\w.~+/=-]*\d)[\w.~+/=-]{16,})"#), 1),
+        (rule(#"(?i)<[\w:.-]{0,40}(?:password|passwd|secret|token|apikey)>([^<\n${}]{4,})<"#), 1),
+        // Command lines
+        (rule(#"(?i)\s--?(?:password|passwd|pass|token|secret|api-?key|access-?key)\s+["']?([^\s"'$<\-][^\s"'<>]{3,})"#), 1),
+        (rule(#"\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n|]{0,200}\s-p([^\s"'$]{4,})"#), 1),
+        (rule(#"\bsshpass\s+-p\s*["']?([^\s"'$]+)"#), 1),
+        (rule(#"\bcurl\b[^\n|]{0,300}\s(?:-u|--user)\s+["']?[^\s:"']+:([^\s"'$]+)"#), 1),
+    ]
+
+    // MARK: Values with a telling name
+
+    /// The name has to end with the word: "token" and "API_KEY", but not "tokenCount" or "password_field".
+    private static let named = rule(
+        #"(?i)(password|passwd|passphrase|passcode|pwd|(?<![a-z])pass|secret|token|пароль|(?:api|access|secret|private|auth|signing|encryption|master|license)[ _-]?key)"#
+            + #"(?:[_-]?(?:base|value|confirmation|\d{1,2}))?["'`\]]{0,2}(?:[ \t]?:[ \t]?[\w.?]+(?=[ \t]{0,8}=))?([ \t]{0,8}(?::=|=>|[:=]{1,3}|!==?)[ \t]{0,8})"#
+            + #"(?:"([^"\n]+)|'([^'\n]+)|`([^`\n]+)|([^\s"'`,;]+))"#
+    )
+
+    private static func namedValue(_ match: NSTextCheckingResult, _ text: NSString) -> NSRange? {
+        for group in 3...5 where match.range(at: group).location != NSNotFound {
+            let range = match.range(at: group)
+            return isQuotedSecret(text.substring(with: range)) ? range : nil
+        }
+        var range = match.range(at: 6), value = text.substring(with: range)
+        // The next parameter of an address
+        if let next = value.range(of: #"&\w+="#, options: .regularExpression) { value = String(value[..<next.lowerBound]) }
+        while let last = value.last, ")]}".contains(last), !value.contains(where: { "([{".contains($0) }) { value.removeLast() }
+        range.length = value.utf16.count
+        guard range.length > 0 else { return nil }
+        let rest = text.substring(with: NSRange(location: NSMaxRange(range), length: min(text.length - NSMaxRange(range), 40)))
+        return isBareSecret(value, separator: text.substring(with: match.range(at: 2)), rest: rest) ? range : nil
+    }
+
+    private static func isQuotedSecret(_ value: String) -> Bool {
+        guard value.count >= 4, !isReference(value) else { return false }
+        // "Enter your password" is a label. A passphrase usually has something else than words.
+        if value.contains(" ") { return !value.matches(#"^[\p{L}\s.,:;!?'’…()-]+$"#) && !value.matches(#"[<>{}%]"#) && value.count <= 100 }
+        return !value.matches(#"(?i)^[\p{L}_-]*(password|passwd|token|secret|key|пароль)[\p{L}_-]*$"#)
+    }
+
+    /// Without quotes the value may be an expression or a type, so it has to look like a literal.
+    private static func isBareSecret(_ value: String, separator: String, rest: String) -> Bool {
+        guard value.count >= 4, !isReference(value), !value.matches(#"[(\[{<>|\\]"#),
+              !value.matches(#"(?i)^(string|str|text|varchar|char|number|int|integer|bool|boolean|bytes?|data|any|object|optional|undefined|required|none|null|true|false|self|this|void|uuid|secretstr|unknown|default|include|omit)[?!]?$"#),
+              !value.matches(#"(?i)^[\p{L}_.-]*(password|passwd|token|secret|key|пароль)[\p{L}_.-]*$"#) else { return false }
+        let endsLine = rest.matches(#"^[ \t]*(#.*|//.*)?(\r?\n|$)"#)
+        // PASSWORD=value in settings and commands
+        if separator == "=" { return !value.matches(#"^[A-Za-z_]\w*(\.\w+)+$"#) }
+        if value.matches(#"^\d+$"#) { return value.count >= 6 }
+        if separator.hasPrefix(":"), separator.hasSuffix(" ") || separator.hasSuffix("\t"), separator.trimmingCharacters(in: .whitespaces) == ":",
+           endsLine, !value.matches(#"^\w+(\.\w+)+$"#) { return true }
+        return value.count >= 6 && value.matches(#"\d"#) && value.matches(#"\p{L}"#) && !value.matches(#"^[A-Za-z_]+\d{1,2}$"#) && !value.matches(#"^[A-Za-z_]\w*(\.\w+)+$"#)
+    }
+
+    /// A variable, a path, an address or a placeholder instead of a value.
+    private static func isReference(_ value: String) -> Bool {
+        value.matches(#"^(\$|%\w+%$|%[sdv@]|\{\{|\$\{|<|\*+$|\.{3}|…|[xX]+$|#\{|&|@|(~|\.{1,2})?/[\w./-]*$|https?://)"#)
+            || value.matches(#"(?i)^(your|my|the|insert|enter|replace)[ _-]"#) || value.matches(#"(process\.env|os\.environ|import\.meta|secrets\.|vars\.)"#)
+    }
+
+    // MARK: Bank cards
+
+    private static let cards = rule(#"(?<![\d.\-+#])(?:3[47]\d{2}([ -]?)\d{6}\1\d{5}|(?:4\d{3}|5[1-5]\d{2}|2[2-7]\d{2}|6\d{3})([ -]?)\d{4}\2\d{4}\2\d{4})(?![\d.\-])"#)
+
+    /// The last four digits stay visible.
+    private static func card(_ range: NSRange, _ text: NSString) -> NSRange? {
+        let digits = text.substring(with: range).compactMap(\.wholeNumberValue)
+        let sum = digits.reversed().enumerated().reduce(0) { sum, digit in
+            let value = digit.offset % 2 == 1 ? digit.element * 2 : digit.element
+            return sum + (value > 9 ? value - 9 : value)
+        }
+        guard sum.isMultiple(of: 10), Set(digits).count > 1 else { return nil }
+        return trimmed(NSRange(location: range.location, length: range.length - 4), text)
+    }
+
+    // MARK: A password copied alone
+
+    /// The first line is the one that the list shows. In a longer text a line of one word is rarely a password.
+    private static func lonelyWords(_ text: NSString) -> [NSRange] {
+        var lines: [NSRange] = [], place = 0
+        while place < text.length, lines.count <= 5 {
+            let line = text.lineRange(for: NSRange(location: place, length: 0))
+            if let line = trimmed(line, text) { lines.append(line) }
+            place = NSMaxRange(line)
+        }
+        if lines.count > 5 { lines = [lines[0]] }
+        return lines.filter { (8...256).contains($0.length) && isPassword(text.substring(with: $0)) }
+    }
+
+    static func isPassword(_ word: String) -> Bool {
+        guard word.matches(#"^[!-~]+$"#), word.matches(#"[A-Za-z]"#) else { return false }
+        // Passwords suggested by macOS and Safari
+        if word.matches(#"^[A-Za-z0-9]{6}(-[A-Za-z0-9]{6}){2,3}$"#) { return word.matches("[A-Z]") && word.matches("[a-z]") }
+        guard !word.matches(#"^[0-9a-fA-F-]+$"#), // hashes and UUID
+              !word.matches(#"^\S+@[\w-]+(\.[\w-]+)+$|\w@[\^~]?v?\d|://|^v?\d+\.\d+|%[0-9A-F]{2}|&\w+;|&&|\|\||[=!<>+*|]="#), // addresses, versions, code
+              !word.matches(#"^[$&#%*!~+.\-/@\\]\w+[;,]?$|^\$\w+[/.:]|^[@.#]|\w\(|\w\[|\]|[;{}<>"'`\\]|\)[.,;:]?$|->|::"#),
+              !word.matches(#"/.*[/.]|[./].*/|\.[A-Za-z]{2,4}\d?$|\w=\S*$(?<!=)"#) else { return false } // paths, files, assignments
+        let kinds = word.unicodeScalars.map { scalar -> Int in
+            switch scalar { case "a"..."z": 0; case "A"..."Z": 1; case "0"..."9": 2; default: 3 }
+        }
+        let changes = zip(kinds, kinds.dropFirst()).filter { $0 != $1 }.count
+        let marks = word.filter { "!@#$%^&*?~".contains($0) }.count
+        if marks > 0, word.count <= 64 {
+            if kinds.contains(2) { return changes >= 2 }
+            return marks > 1 && kinds.contains(0) && kinds.contains(1) && changes >= 4
+        }
+        // Random letters and digits change their kind much more often than names in code.
+        let isMixed = kinds.contains(0) && kinds.contains(1) && kinds.filter { $0 == 2 }.count >= 2
+        guard isMixed, word.count >= 10, word.matches(#"^[A-Za-z0-9_+/-]+={0,2}$"#) else { return false }
+        if word.count >= 14 { return Double(changes) >= 0.42 * Double(word.count) }
+        return changes * 2 >= word.count && zip(kinds, kinds.dropFirst()).filter { $0 == 2 && $1 != 2 }.count + (kinds.last == 2 ? 1 : 0) > 1
+    }
+
+    // MARK: Ranges
+
+    private static func trimmed(_ range: NSRange, _ text: NSString) -> NSRange? {
+        var start = range.location, end = NSMaxRange(range)
+        func isBlank(_ place: Int) -> Bool { Unicode.Scalar(text.character(at: place)).map(CharacterSet.whitespacesAndNewlines.contains) ?? false }
+        while start < end, isBlank(start) { start += 1 }
+        while end > start, isBlank(end - 1) { end -= 1 }
+        return start < end ? NSRange(location: start, length: end - start) : nil
+    }
+
+    private static func merged(_ ranges: [NSRange]) -> [NSRange] {
+        ranges.sorted { $0.location < $1.location }.reduce(into: []) { result, range in
+            if let last = result.last, NSMaxRange(last) >= range.location {
+                result[result.count - 1] = NSUnionRange(last, range)
+            } else {
+                result.append(range)
+            }
+        }
+    }
+}

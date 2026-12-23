@@ -1,0 +1,47 @@
+import AppKit
+
+extension NSAttributedString.Key {
+    /// A part of the text that is blurred on the screen. The text itself stays as it is.
+    static let secret = NSAttributedString.Key("TorbynaSecret")
+}
+
+/// Draws blurred made-up letters instead of the parts marked as secret.
+final class BlurLayoutManager: NSLayoutManager {
+    override func drawGlyphs(forGlyphRange glyphs: NSRange, at origin: NSPoint) {
+        guard let textStorage else { return super.drawGlyphs(forGlyphRange: glyphs, at: origin) }
+        textStorage.enumerateAttribute(.secret, in: characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)) { value, characters, _ in
+            let part = NSIntersectionRange(glyphRange(forCharacterRange: characters, actualCharacterRange: nil), glyphs)
+            guard part.length > 0 else { return }
+            if value == nil { super.drawGlyphs(forGlyphRange: part, at: origin) } else { drawBlurred(part, characters, at: origin) }
+        }
+    }
+
+    private func drawBlurred(_ glyphs: NSRange, _ characters: NSRange, at origin: NSPoint) {
+        guard let font = textStorage?.attribute(.font, at: characters.location, effectiveRange: nil) as? NSFont else { return }
+        enumerateLineFragments(forGlyphRange: glyphs) { line, used, container, lineGlyphs, _ in
+            let part = NSIntersectionRange(lineGlyphs, glyphs)
+            let area = self.boundingRect(forGlyphRange: part, in: container)
+            // The bounds of a line break reach to the edge of the container.
+            let width = min(area.maxX, used.maxX) - area.minX
+            guard width > 1 else { return }
+            let baseline = origin.y + line.minY + self.location(forGlyphAt: part.location).y
+            // Views draw on the main thread only.
+            nonisolated(unsafe) let font = font
+            MainActor.assumeIsolated { Self.drawLetters(from: origin.x + area.minX, width: width, baseline: baseline, font: font) }
+        }
+    }
+
+    @MainActor private static func drawLetters(from left: CGFloat, width: CGFloat, baseline: CGFloat, font: NSFont) {
+        let letter = ("0" as NSString).size(withAttributes: [.font: font]).width, count = max(1, Int((width / letter).rounded()))
+        let visible = NSGraphicsContext.current?.cgContext.boundingBoxOfClipPath ?? .infinite, margin = BlurredText.margin
+        // A very long line consists of pieces, and only the visible ones are drawn.
+        let piece = 64
+        for start in stride(from: 0, to: count, by: piece) {
+            let x = left + CGFloat(start) * letter, pieceWidth = min(CGFloat(piece) * letter, left + width - x)
+            guard x - margin < visible.maxX, x + pieceWidth + margin > visible.minX else { continue }
+            let image = BlurredText.image(min(piece, count - start), font: font, color: NSColor(named: "text") ?? .labelColor)
+            let place = NSRect(x: x - margin, y: baseline - font.ascender - margin, width: pieceWidth + 2 * margin, height: image.size.height)
+            image.draw(in: place, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+    }
+}

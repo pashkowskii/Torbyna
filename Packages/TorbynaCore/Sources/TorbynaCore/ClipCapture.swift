@@ -14,13 +14,16 @@ public struct ClipCapture: Sendable {
     public let sourceName: String?
     /// What the source says about the type of the text. It is not saved.
     public let hint: ClipSourceHint?
+    /// The source app marked the copy as confidential. It is saved like any other, only blurred on the screen.
+    public let isConcealed: Bool
     public let date: Date
 
-    public init(_ payload: Payload, sourceBundleID: String? = nil, sourceName: String? = nil, hint: ClipSourceHint? = nil, date: Date = Date()) {
+    public init(_ payload: Payload, sourceBundleID: String? = nil, sourceName: String? = nil, hint: ClipSourceHint? = nil, isConcealed: Bool = false, date: Date = Date()) {
         self.payload = payload
         self.sourceBundleID = sourceBundleID
         self.sourceName = sourceName
         self.hint = hint
+        self.isConcealed = isConcealed
         self.date = date
     }
 }

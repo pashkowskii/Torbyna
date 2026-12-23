@@ -827,6 +827,26 @@
         }
       }
     },
+    "Hide" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сховати"
+          }
+        }
+      }
+    },
+    "Hide passwords and tokens" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приховувати паролі й токени"
+          }
+        }
+      }
+    },
     "History wasn’t saved" : {
       "localizations" : {
         "uk" : {
@@ -1210,6 +1230,26 @@
         }
       }
     },
+    "Passwords and tokens are hidden" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Паролі й токени приховано"
+          }
+        }
+      }
+    },
+    "Passwords and tokens are visible" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Паролі й токени видно"
+          }
+        }
+      }
+    },
     "Paste automatically" : {
       "localizations" : {
         "uk" : {
@@ -1512,6 +1552,16 @@
         }
       }
     },
+    "Show All" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати все"
+          }
+        }
+      }
+    },
     "Show Preview" : {
       "localizations" : {
         "uk" : {
@@ -1672,6 +1722,16 @@
         }
       }
     },
+    "They are only blurred on the screen. Pasting works as usual." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лише розмиваються на екрані. Вставлення працює як завжди."
+          }
+        }
+      }
+    },
     "This Month" : {
       "localizations" : {
         "uk" : {
@@ -1828,6 +1888,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Теги ставляться вручну на потрібні записи. Такі записи не мають ліміту, як і закріплені."
+          }
+        }
+      }
+    },
+    "hidden" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "приховано"
           }
         }
       }

@@ -102,7 +102,7 @@ public actor DatabaseClipRepository: ClipRepository {
                     arguments += [last.sortKey, last.sortKey, last.id.uuidString]
                 }
                 return try Row.fetchAll(db, sql: """
-                    SELECT id, snippet, kind, language, sourceBundleID, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(imageText) AS imageText, \(Self.tagIDs) AS tagIDs FROM \(items)
+                    SELECT id, snippet, kind, language, isConcealed, sourceBundleID, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(imageText) AS imageText, \(Self.tagIDs) AS tagIDs FROM \(items)
                     WHERE \(group)\(filter)\(start) ORDER BY \(key) DESC, id LIMIT ?
                     """, arguments: arguments + [limit]).map { Self.summary($0, search: search, tags: tags) }
             }
@@ -154,7 +154,7 @@ public actor DatabaseClipRepository: ClipRepository {
                 sourceBundleID: row["sourceBundleID"], sourceName: row["sourceName"],
                 lastCopiedAt: row["lastCopiedAt"], pinnedAt: row["pinnedAt"],
                 imageText: try String.fetchOne(db, sql: Self.imageTextQuery + " = ?", arguments: [id.uuidString]).flatMap { $0.isEmpty ? nil : $0 },
-                tags: Self.tags(of: row, among: try Self.tags(db))
+                tags: Self.tags(of: row, among: try Self.tags(db)), isConcealed: row["isConcealed"]
             )
         }
     }
@@ -238,6 +238,8 @@ public actor DatabaseClipRepository: ClipRepository {
                     arguments: [prepared.type.kind.rawValue, prepared.type.language?.rawValue, id.uuidString]
                 )
             }
+            // The same password may also be copied from a note. The mark stays then.
+            if capture.isConcealed { try db.execute(sql: "UPDATE clipboard_items SET isConcealed = 1 WHERE id = ?", arguments: [id.uuidString]) }
             var imageText: String?
             if case .image = prepared.content {
                 // The copy may have brought back a lost original, so a failed analysis gets another try.
@@ -254,7 +256,7 @@ public actor DatabaseClipRepository: ClipRepository {
         }
         let item = ClipItem(
             content: prepared.content, type: prepared.type,
-            sourceBundleID: capture.sourceBundleID, sourceName: capture.sourceName, lastCopiedAt: capture.date
+            sourceBundleID: capture.sourceBundleID, sourceName: capture.sourceName, lastCopiedAt: capture.date, isConcealed: capture.isConcealed
         )
         try insert(item, hash: prepared.hash, into: db)
         switch prepared.content {
@@ -304,14 +306,14 @@ public actor DatabaseClipRepository: ClipRepository {
 
     private static func insert(_ item: ClipItem, hash: String? = nil, into db: Database) throws {
         try db.execute(sql: """
-            INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, language, isManual,
+            INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, language, isManual, isConcealed,
                 sourceBundleID, sourceName, createdAt, lastCopiedAt, updatedAt, pinnedAt)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, arguments: [
                 item.id.uuidString, item.text, ClipSummary.snippet(of: item.content),
                 searchText(item.content, source: item.sourceName),
                 hash ?? AttachmentStorage.hash(Data((item.text ?? "").utf8)),
-                item.type.kind.rawValue, item.type.language?.rawValue, item.isManual,
+                item.type.kind.rawValue, item.type.language?.rawValue, item.isManual, item.isConcealed,
                 item.sourceBundleID, item.sourceName, item.lastCopiedAt, item.lastCopiedAt, item.lastCopiedAt, item.pinnedAt,
             ])
         try addCopy(of: item.id, at: item.lastCopiedAt, db)
@@ -628,7 +630,7 @@ public actor DatabaseClipRepository: ClipRepository {
         return ClipSummary(
             id: UUID(uuidString: row["id"])!, snippet: row["snippet"], type: type(row),
             sourceBundleID: row["sourceBundleID"], sourceName: row["sourceName"], lastCopiedAt: row["shownAt"], pinnedAt: row["pinnedAt"],
-            tags: self.tags(of: row, among: tags), match: lines.first { searchForm($0).contains(search) }, sortKey: row["sortKey"]
+            tags: self.tags(of: row, among: tags), match: lines.first { searchForm($0).contains(search) }, isConcealed: row["isConcealed"], sortKey: row["sortKey"]
         )
     }
 

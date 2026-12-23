@@ -75,6 +75,55 @@ final class CodeTextView: NSTextView {
         scrollRangeToVisible(edit.selection)
     }
 
+    // MARK: Secrets
+
+    /// Blurs these parts and shows everything else.
+    func hide(_ ranges: [NSRange]) {
+        guard let textStorage else { return }
+        textStorage.beginEditing()
+        textStorage.removeAttribute(.secret, range: NSRange(location: 0, length: textStorage.length))
+        for range in ranges { textStorage.addAttribute(.secret, value: true, range: range) }
+        textStorage.endEditing()
+        typingAttributes[.secret] = nil
+        needsDisplay = true
+    }
+
+    /// Editing a hidden value shows it: nobody can edit what they do not see.
+    override func shouldChangeText(in range: NSRange, replacementString: String?) -> Bool {
+        guard super.shouldChangeText(in: range, replacementString: replacementString) else { return false }
+        if let textStorage {
+            let all = NSRange(location: 0, length: textStorage.length)
+            // The letters next to the change belong to the same value.
+            let near = NSIntersectionRange(NSRange(location: max(range.location - 1, 0), length: range.length + (range.location > 0 ? 2 : 1)), all)
+            var hidden: [NSRange] = []
+            textStorage.enumerateAttribute(.secret, in: near) { value, part, _ in
+                var whole = part
+                if value != nil, textStorage.attribute(.secret, at: part.location, longestEffectiveRange: &whole, in: all) != nil { hidden.append(whole) }
+            }
+            for part in hidden { textStorage.removeAttribute(.secret, range: part) }
+        }
+        typingAttributes[.secret] = nil
+        return true
+    }
+
+    /// VoiceOver and other apps that read the screen get dots instead of the hidden parts.
+    private func masked(_ text: String, from start: Int) -> String {
+        guard let textStorage else { return text }
+        let result = NSMutableString(string: text)
+        let range = NSIntersectionRange(NSRange(location: start, length: result.length), NSRange(location: 0, length: textStorage.length))
+        textStorage.enumerateAttribute(.secret, in: range) { value, part, _ in
+            guard value != nil else { return }
+            result.replaceCharacters(in: NSRange(location: part.location - start, length: part.length), with: String(repeating: "•", count: part.length))
+        }
+        return result as String
+    }
+
+    override func accessibilityValue() -> String? { masked(string, from: 0) }
+    override func accessibilityString(for range: NSRange) -> String? { super.accessibilityString(for: range).map { masked($0, from: range.location) } }
+    override func accessibilityAttributedString(for range: NSRange) -> NSAttributedString? { accessibilityString(for: range).map { NSAttributedString(string: $0) } }
+    override func accessibilitySelectedText() -> String? { accessibilityString(for: selectedRange()) }
+    override func accessibilityRTF(for range: NSRange) -> Data? { nil }
+
     // MARK: Guides
 
     override func draw(_ dirtyRect: NSRect) {

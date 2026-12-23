@@ -29,6 +29,10 @@ final class PanelModel {
     private(set) var selection: UUID?
     /// Texts edited in the preview and not used yet, by item. They live only in memory, the items stay as they are.
     private(set) var drafts: [UUID: String] = [:]
+    /// The opened preview has something to hide.
+    private(set) var hasSecrets = false
+    /// "Show All" in the preview. The next opening hides everything again.
+    var showsSecrets = false
     /// The languages and formats that the history has. The "Code" menu shows only them.
     private(set) var languages: Set<ClipLanguage> = []
     private(set) var screens: [PanelScreen] = []
@@ -420,7 +424,7 @@ final class PanelModel {
         guard !text.isEmpty, await write(item.id, action, { .text(text) }) else { return }
         drafts[item.id] = nil
         guard recording == .on else { return }
-        onSaveEdited(ClipCapture(.text(text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: ClipSourceHint(edited: item.type)))
+        onSaveEdited(ClipCapture(.text(text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: ClipSourceHint(edited: item.type), isConcealed: item.isConcealed))
     }
 
     /// Copies the text found in the image instead of the image.
@@ -555,6 +559,12 @@ final class PanelModel {
         case .preview(let id), .changeType(let id):
             guard let item = try? await history().item(id) else { return }
             if case .changeType = screen, !item.type.isChangeable { return }
+            if case .preview = screen {
+                let texts = [item.text, drafts[id], item.imageText].compactMap(\.self), isConcealed = item.isConcealed
+                // A long text takes a while, so it is not checked on the main thread.
+                hasSecrets = await Task.detached { texts.contains { !SecretFinder.ranges(in: $0, isConcealed: isConcealed).isEmpty } }.value
+                showsSecrets = false
+            }
             openedItem = item
         case .collectionEditor: sources = (try? await history().sources()) ?? []
         case .organizer, .tagEditor: break

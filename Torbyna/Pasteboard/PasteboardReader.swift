@@ -22,6 +22,9 @@ enum PasteboardReader {
         return text.isEmpty ? nil : .text(text)
     }
 
+    /// Password managers mark their copies with this type, see nspasteboard.org.
+    static func isConcealed(_ pasteboard: NSPasteboard) -> Bool { pasteboard.types?.contains(.init("org.nspasteboard.ConcealedType")) == true }
+
     /// VS Code and editors made from it put the language of the text next to it. `nil` if nobody did.
     static func editorLanguage(_ pasteboard: NSPasteboard) -> String? {
         guard let data = pasteboard.data(forType: webData), let json = webValue("vscode-editor-data", in: data) else { return nil }

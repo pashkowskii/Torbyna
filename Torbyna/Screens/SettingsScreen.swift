@@ -33,6 +33,9 @@ struct SettingsScreen: View {
                     row("Find text in images", "The text is recognized on this Mac.") {
                         toggle("Find text in images", isOn: Binding(get: { model.settings.findsTextInImages }, set: { model.setFindsTextInImages($0) }))
                     }
+                    row("Hide passwords and tokens", "They are only blurred on the screen. Pasting works as usual.") {
+                        toggle("Hide passwords and tokens", isOn: $model.settings.hidesSecrets)
+                    }
                     row("Keep regular items", "Pinned and tagged items have no limit.") {
                         ChoiceButton(label: "Number of items", options: PanelSettings.countLimits, title: countTitle, selection: $model.settings.limits.count)
                         ChoiceButton(label: "Storage period", options: PanelSettings.dayLimits, title: dayTitle, selection: $model.settings.limits.days)

@@ -131,6 +131,17 @@ final class ClipboardMonitorTests {
         #expect(captured == [.text("made-up password")])
     }
 
+    @Test func confidentialMarkIsRemembered() {
+        var marks: [Bool] = []
+        let monitor = ClipboardMonitor(pasteboard: pasteboard, isRecording: { true }) { marks.append($0.isConcealed) }
+        copy("made up 1")
+        monitor.poll()
+        copy("made up 2")
+        pasteboard.setString("", forType: .init("org.nspasteboard.ConcealedType"))
+        monitor.poll()
+        #expect(marks == [false, true])
+    }
+
     @Test func imageAndTextPriorities() {
         let png = DebugData.sampleImage()
         func read(_ text: String?, image: Bool) -> ClipCapture.Payload? {

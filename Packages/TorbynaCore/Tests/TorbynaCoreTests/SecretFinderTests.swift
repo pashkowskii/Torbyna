@@ -1,0 +1,113 @@
+import Foundation
+import GRDB
+import Testing
+@testable import TorbynaCore
+
+/// All values are made up. The parts of tokens are joined here so that they look like tokens only to the finder.
+struct SecretFinderTests {
+    private static let random = "Zq3Xw8Rt5Yb2Nm7Kj4Hg9Fd6Sa1Pl0Ov8Ic3Ue5"
+
+    /// The parts of the text that will be hidden.
+    private func hidden(_ text: String, isConcealed: Bool = false) -> [String] {
+        SecretFinder.ranges(in: text, isConcealed: isConcealed).map { (text as NSString).substring(with: $0) }
+    }
+
+    /// A beginning and the length of the random rest.
+    private static let tokens: [(String, Int)] = [
+        ("ghp_", 40), ("github_pat_", 40), ("glpat-", 20), ("AIza", 40), ("GOCSPX-", 28), ("xoxb-1234567890-", 24), ("sk_live_", 24), ("whsec_", 32),
+        ("sk-ant-api03-", 40), ("sk-proj-", 40), ("1234567890:AA", 33), ("npm_", 36), ("SG.made-up-made-up-made.", 40), ("hf_", 34), ("dckr_pat_", 27),
+        ("eyJhbGciOiJub25lIn0.eyJzdWIiOiJtYWRlLXVwIn0.", 40),
+    ]
+
+    @Test(arguments: tokens.map { $0.0 + String(random.prefix($0.1)) } + ["AKIA" + "MADEUPMADEUPMADE"])
+    func knownTokens(_ token: String) {
+        #expect(hidden("see \(token), then") == [token])
+        #expect(hidden("key='\(token)'\nnext") == [token])
+    }
+
+    @Test(arguments: [
+        ("DB_PASSWORD=sunflower\nDB_HOST=localhost", "sunflower"), ("export API_TOKEN=\"abcd-efgh\"", "abcd-efgh"), ("{\"client_secret\": \"made up 1\"}", "made up 1"),
+        ("password: sunflower # comment", "sunflower"), ("apiKey: 'qwerty',", "qwerty"), ("let password: String = \"sunflower\"", "sunflower"),
+        ("config[\"password\"] = \"sunflower\"", "sunflower"), ("if token == \"qwerty\" {", "qwerty"), ("Password := `sunflower`", "sunflower"),
+        ("пароль: соняшник7", "соняшник7"), ("login: a password: q1w2e3r4", "q1w2e3r4"), ("SECRET_KEY_BASE=0a1b2c3d", "0a1b2c3d"), ("connect(password=q1w2e3)", "q1w2e3"),
+        ("postgres://shop:sun-flower@db.example.org:5432/shop", "sun-flower"), ("redis://:sunflower@localhost", "sunflower"),
+        ("https://example.org/a?id=5&token=abcdef12&b=1", "abcdef12"), ("Authorization: Bearer abcdef123456", "abcdef123456"), ("-H 'Authorization: Basic c2hvcDptYWRl'", "c2hvcDptYWRl"),
+        ("mysql -u shop -psunflower shop", "sunflower"), ("curl -u shop:sunflower https://example.org", "sunflower"), ("tool --password sunflower --all", "sunflower"),
+        ("<db><password>sunflower</password></db>", "sunflower"), ("card 4111 1111 1111 1111 ok", "4111 1111 1111"), ("5555555555554444", "555555555555"),
+    ])
+    func valuesWithNames(_ text: String, _ secret: String) {
+        #expect(hidden(text) == [secret])
+    }
+
+    @Test func privateKey() {
+        let body = "Proc-Type: 4,ENCRYPTED\n\n\(Self.random)\n\(Self.random)"
+        #expect(hidden("-----BEGIN RSA PRIVATE KEY-----\n\(body)\n-----END RSA PRIVATE KEY-----\n") == [body])
+        #expect(hidden("-----BEGIN PRIVATE KEY-----\nabc") == ["abc"] && hidden("-----BEGIN CERTIFICATE-----\nabc").isEmpty)
+    }
+
+    @Test(arguments: ["Kq7#vL2p!xR9", "sun8flower!", "aBcD!eFg@hJ", "dexqof-cyPmin-7jerjy", "aB3dE5fG7hJ9", String(random.prefix(24))])
+    func passwordCopiedAlone(_ password: String) {
+        #expect(hidden(password) == [password] && hidden("  \(password)\n") == [password] && hidden("shop@example.org\n\(password)") == [password])
+        #expect(hidden("the word \(password) in a sentence").isEmpty)
+    }
+
+    @Test(arguments: [
+        "sunflower", "Hello, world!", "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "da39a3ee5e6b4b0d3255bfef95601890afd80709", "7a20840", "shop+test1@example.org", "+380 44 123 45 67",
+        "https://example.org/Page1?q=2#Top3", "github.com/made-up/Shop2", "src/App1/Main.kt", "Report-2026-v1.pdf", "2026-12-23T10:20:30Z", "v1.2.3-beta4", "react@18.2.0", "UTF8ToUTF16Converter",
+        "getUserById2(id);", "$HOME/Shop1", "#FF00AA", "text-gray-500", "iPhone15Pro", "let count = items.count1", "a1 && b2 || c3!", "1234567890123456", "4111 1111 1111 1112",
+        "password: string;", "password := os.Getenv(\"NAME\")", "token = getToken()", "const { token, password } = req.body", "PASSWORD=$OTHER", "token: ${{ secrets.NAME }}", "password: process.env.NAME",
+        "\"password\": \"Password\"", "\"password\": \"Enter your password\"", "password: must contain at least 8 characters", "maxTokens: 4096", "tokenCount = 1234567", "password_field = \"name12\"",
+        "<input type=\"password\" name=\"q\">", "if err := check(password); err != nil {", "password=<your password>", "secret: \"********\"", "token: null", "PWD=/Users/shop", "return token", "password: user.password,",
+    ])
+    func ordinaryTexts(_ text: String) {
+        #expect(hidden(text).isEmpty)
+    }
+
+    @Test func placesAreInUTF16AndDoNotOverlap() {
+        let text = "🙂 їжак\npassword=\"ghp_\(Self.random)\"\ntoken=abc-🙂-1"
+        #expect(hidden(text) == ["ghp_" + Self.random, "abc-🙂-1"])
+        #expect(hidden("").isEmpty && hidden("\n \n").isEmpty)
+    }
+
+    @Test func confidentialCopyIsHiddenWhole() {
+        #expect(hidden(" sunflower \n", isConcealed: true) == ["sunflower"] && hidden(" \n", isConcealed: true).isEmpty)
+    }
+
+    @Test func longTextIsFast() {
+        let text = String(repeating: "let password = \"a\" // some code, token: string; value = 12345\n", count: 1600) + String(repeating: "a", count: 100_000)
+        #expect(ContinuousClock().measure { _ = SecretFinder.ranges(in: text) } < .seconds(1))
+    }
+
+    // MARK: In the history
+
+    @Test func listKnowsWhatToHide() async throws {
+        let repository = try DatabaseClipRepository.temporary()
+        let named = try #require(await repository.add(ClipCapture(.text("\nDB_PASSWORD=sunflower\n")), limits: .unlimited))
+        let marked = try #require(await repository.add(ClipCapture(.text("sunflower"), isConcealed: true), limits: .unlimited))
+        let rows = try await repository.list(ClipQuery()).items
+        #expect(rows.first { $0.id == named }?.secrets == [NSRange(location: 12, length: 9)])
+        #expect(rows.first { $0.id == marked }?.secrets == [NSRange(location: 0, length: 9)])
+        let first = try await repository.item(marked), second = try await repository.item(named)
+        #expect(first.isConcealed && first.text == "sunflower" && !second.isConcealed)
+        // The text is still found, and a usual copy does not take the mark off.
+        #expect(try await repository.list(ClipQuery(text: "sunflower")).items.count == 2)
+        #expect(try await repository.add(ClipCapture(.text("sunflower")), limits: .unlimited) == marked)
+        #expect(try await repository.item(marked).isConcealed)
+        // The mark may also come later.
+        let plain = try #require(await repository.add(ClipCapture(.text("tulip")), limits: .unlimited))
+        #expect(try await repository.add(ClipCapture(.text("tulip"), isConcealed: true), limits: .unlimited) == plain)
+        #expect(try await repository.item(plain).isConcealed)
+    }
+
+    @Test func migrationKeepsItems() throws {
+        let queue = try DatabaseQueue()
+        try Migrations.migrator.migrate(queue, upTo: "6-copies")
+        try queue.write { try $0.execute(sql: """
+            INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
+            VALUES ('a', ' x ', 'x', 'x', 'h', 'text', '2026-12-01', '2026-12-01', '2026-12-01')
+            """) }
+        for _ in 0..<2 { try Migrations.migrator.migrate(queue) }
+        let row = try #require(try queue.read { try Row.fetchOne($0, sql: "SELECT content, isConcealed FROM clipboard_items") })
+        #expect(row["content"] == " x " && row["isConcealed"] == false)
+    }
+}

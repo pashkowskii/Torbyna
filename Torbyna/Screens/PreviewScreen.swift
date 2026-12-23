@@ -47,6 +47,7 @@ struct PreviewScreen: View {
                 .fieldBox(radius: 9)
                 .clipShape(.rect(cornerRadius: 9))
             if let text = item.imageText { imageText(text) }
+            if model.settings.hidesSecrets, model.hasSecrets { secretNote }
             if isEdited { editNote }
             HStack(spacing: 8) {
                 Button { Task { await model.choose(item.id, model.primaryAction) } } label: {
@@ -79,7 +80,20 @@ struct PreviewScreen: View {
         .padding(.bottom, 5)
     }
 
+    private var secrets: ExactTextView.Secrets { !model.settings.hidesSecrets || model.showsSecrets ? .shown : item.isConcealed ? .allHidden : .hidden }
+
     private var isEdited: Bool { model.drafts[item.id] != nil }
+
+    private var secretNote: some View {
+        HStack(spacing: 6) {
+            Image(systemName: model.showsSecrets ? "eye" : "lock.fill").font(.system(size: 12)).accessibilityHidden(true)
+            Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden").lineLimit(1)
+            Spacer(minLength: 8)
+            Button(model.showsSecrets ? "Hide" : "Show All") { model.showsSecrets.toggle() }.buttonStyle(.plain).foregroundStyle(Theme.accent).fixedSize()
+        }
+        .font(.system(size: 13))
+        .padding(.top, 10)
+    }
 
     private var editNote: some View {
         HStack(spacing: 6) {
@@ -104,7 +118,7 @@ struct PreviewScreen: View {
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.accent)
             }
-            ExactTextView(text: text, isMonospaced: false, label: model.l10n("Text in the image"))
+            ExactTextView(text: text, isMonospaced: false, label: model.l10n("Text in the image"), secrets: secrets)
                 .frame(height: 104)
                 .fieldBox(radius: 9)
                 .clipShape(.rect(cornerRadius: 9))
@@ -117,7 +131,7 @@ struct PreviewScreen: View {
         case .text(let text):
             TextPreview(
                 id: item.id, text: model.drafts[item.id] ?? text, type: item.type, isMonospaced: presentation.isMonospaced,
-                label: model.l10n("Item content"), onEdit: { model.edit($0, of: item) }
+                label: model.l10n("Item content"), secrets: secrets, onEdit: { model.edit($0, of: item) }
             )
         case .image: ImagePreview(model: model, id: item.id)
         case .files(let urls): FilesPreview(urls: urls)
@@ -150,13 +164,14 @@ private struct TextPreview: View {
     let type: ClipType
     let isMonospaced: Bool
     let label: String
+    let secrets: ExactTextView.Secrets
     let onEdit: (String) -> Void
     @State private var colors: (source: Source, runs: [SyntaxRun])?
 
     var body: some View {
         let source = Source(id: id, type: type, text: text)
         // The colors of another item, type or text never fit. Until the new ones come, the letters keep theirs.
-        ExactTextView(text: text, runs: colors?.source == source ? colors?.runs : nil, isMonospaced: isMonospaced, label: label,
+        ExactTextView(text: text, runs: colors?.source == source ? colors?.runs : nil, isMonospaced: isMonospaced, label: label, secrets: secrets,
                       prefersTabs: [.go, .gomod, .makefile].contains(type.language), onEdit: onEdit)
             .id(id)
             .task(id: source) {
@@ -229,11 +244,15 @@ private struct FilesPreview: View {
 
 /// The exact text with all whitespace. Code does not wrap, it scrolls sideways.
 struct ExactTextView: NSViewRepresentable {
+    /// `allHidden` is for a copy that a password manager marked as confidential.
+    enum Secrets { case shown, hidden, allHidden }
+
     let text: String
     /// `nil` while the colors of this text are not known.
     var runs: [SyntaxRun]?
     let isMonospaced: Bool
     let label: String
+    var secrets = Secrets.shown
     /// How to indent a code that has no indentation yet.
     var prefersTabs = false
     /// Makes the text editable and puts the cursor into it.
@@ -246,6 +265,7 @@ struct ExactTextView: NSViewRepresentable {
         var isMonospaced = false
         /// `nil` after typing: new letters took the color of their neighbors, so the colors have to be put again.
         var runs: [SyntaxRun]? = []
+        var secrets = Secrets.shown
         var onEdit: ((String) -> Void)?
 
         private let undoManager = UndoManager()
@@ -295,6 +315,7 @@ struct ExactTextView: NSViewRepresentable {
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
         guard let view = scroll.documentView as? CodeTextView else { return scroll }
+        view.textContainer?.replaceLayoutManager(BlurLayoutManager())
         view.takesFocus = onEdit != nil
         view.isEditable = onEdit != nil
         view.allowsUndo = onEdit != nil
@@ -326,7 +347,11 @@ struct ExactTextView: NSViewRepresentable {
         view.prefersTabs = prefersTabs
         if shown.text?.isExactly(text) != true || shown.isMonospaced != isMonospaced {
             show(text, in: scroll, view)
-            (shown.text, shown.isMonospaced, shown.runs) = (text, isMonospaced, [])
+            (shown.text, shown.isMonospaced, shown.runs, shown.secrets) = (text, isMonospaced, [], .shown)
+        }
+        if shown.secrets != secrets {
+            view.hide(secrets == .shown ? [] : SecretFinder.ranges(in: view.string, isConcealed: secrets == .allHidden))
+            shown.secrets = secrets
         }
         // Unfinished input method composition has its own look.
         if let runs, shown.runs != runs, !view.hasMarkedText(), let storage = view.textStorage {

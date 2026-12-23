@@ -29,6 +29,8 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
     /// The text found in an image. `nil` if there is none or it has not been read yet.
     public var imageText: String?
     public var tags: [ClipTag]
+    /// The source app marked the copy as confidential. Password managers do that.
+    public var isConcealed: Bool
 
     public init(
         id: UUID = UUID(),
@@ -40,7 +42,8 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
         lastCopiedAt: Date,
         pinnedAt: Date? = nil,
         imageText: String? = nil,
-        tags: [ClipTag] = []
+        tags: [ClipTag] = [],
+        isConcealed: Bool = false
     ) {
         self.id = id
         self.content = content
@@ -52,6 +55,7 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
         self.pinnedAt = pinnedAt
         self.imageText = imageText
         self.tags = tags
+        self.isConcealed = isConcealed
     }
 
     public var isPinned: Bool { pinnedAt != nil }
@@ -76,6 +80,8 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
     public let tags: [ClipTag]
     /// The line of the image text that matches the query.
     public let match: String?
+    /// The places of `match` or `snippet` with passwords, tokens and keys, see `SecretFinder`.
+    public let secrets: [NSRange]
     /// The exact stored time of sorting. The next page starts after it.
     let sortKey: String?
 
@@ -84,7 +90,7 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
     /// The names of copied files.
     public var fileNames: [String] { type.kind == .file ? snippet.components(separatedBy: ", ") : [] }
 
-    init(id: UUID, snippet: String, type: ClipType, sourceBundleID: String? = nil, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?, tags: [ClipTag] = [], match: String? = nil, sortKey: String? = nil) {
+    init(id: UUID, snippet: String, type: ClipType, sourceBundleID: String? = nil, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?, tags: [ClipTag] = [], match: String? = nil, isConcealed: Bool = false, sortKey: String? = nil) {
         self.id = id
         self.snippet = snippet
         self.type = type
@@ -94,13 +100,17 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
         self.pinnedAt = pinnedAt
         self.tags = tags
         self.match = match
+        // The size of an image and the names of files are not checked.
+        let isText = match != nil || ![.image, .file].contains(type.kind)
+        secrets = isText ? SecretFinder.ranges(in: match ?? snippet, isConcealed: isConcealed) : []
         self.sortKey = sortKey
     }
 
     public init(_ item: ClipItem) {
         self.init(
             id: item.id, snippet: Self.snippet(of: item.content), type: item.type,
-            sourceBundleID: item.sourceBundleID, sourceName: item.sourceName, lastCopiedAt: item.lastCopiedAt, pinnedAt: item.pinnedAt, tags: item.tags
+            sourceBundleID: item.sourceBundleID, sourceName: item.sourceName, lastCopiedAt: item.lastCopiedAt, pinnedAt: item.pinnedAt, tags: item.tags,
+            isConcealed: item.isConcealed
         )
     }
 

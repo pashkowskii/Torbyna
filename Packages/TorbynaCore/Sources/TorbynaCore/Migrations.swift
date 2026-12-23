@@ -140,6 +140,10 @@ enum Migrations {
                     SELECT id, createdAt FROM clipboard_items UNION SELECT id, lastCopiedAt FROM clipboard_items;
                 """)
         }
+        migrator.registerMigration("7-concealed") { db in
+            // Earlier copies have no such mark, it was not read.
+            try db.execute(sql: "ALTER TABLE clipboard_items ADD COLUMN isConcealed BOOLEAN NOT NULL DEFAULT 0")
+        }
         return migrator
     }
 }

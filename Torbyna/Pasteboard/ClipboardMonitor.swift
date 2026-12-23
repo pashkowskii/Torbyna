@@ -89,10 +89,11 @@ final class ClipboardMonitor {
         let payload = PasteboardReader.read(pasteboard)
         var hint: ClipSourceHint?
         if case .text = payload { hint = self.hint(from: apps) }
+        let isConcealed = PasteboardReader.isConcealed(pasteboard)
         checkAccess()
         // A new copy arrived while reading. The next check takes it whole.
         guard pasteboard.changeCount == count, let payload else { return }
-        onCapture(ClipCapture(payload, sourceBundleID: app.bundleID, sourceName: app.name, hint: hint))
+        onCapture(ClipCapture(payload, sourceBundleID: app.bundleID, sourceName: app.name, hint: hint, isConcealed: isConcealed))
     }
 
     /// What the editor or the window says about the type of the text. Only the type is kept, not the title.
