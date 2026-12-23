@@ -230,7 +230,7 @@ private struct ClipRow: View, @MainActor Equatable {
 
     /// An edited text is plain anyway.
     private var offersPlain: Bool { item.hasFormats && !isEdited }
-    private var plainTitle: LocalizedStringResource { model.primaryAction == .paste ? "Paste Without Formatting" : "Copy Without Formatting" }
+    private var plainTitle: LocalizedStringResource { model.primaryAction == .paste ? "Paste Without Styles" : "Copy Without Styles" }
 
     private func groupMenu(_ group: ShownGroup) -> ActionMenu {
         let menu = ActionMenu()

@@ -38,43 +38,55 @@ struct FormattedPreviewTests {
 
     // MARK: The switch
 
-    @Test func switchChangesOnlyTheView() async throws {
+    @Test func switchChangesTheViewAndThePasting() async throws {
         let item = ClipItem(content: .text("bold word"), type: ClipType(.text), lastCopiedAt: now), html = "<b>bold</b> word"
         let model = try await makeModel(item, html)
-        #expect(isFormatted(model) && model.showsFormatting)
-        var written: [ClipFormats] = []
-        model.onWriteFormats = { formats in
-            written.append(formats)
-            return .written
-        }
-        model.showFormatting(false)
-        #expect(isFormatted(model) && !model.showsFormatting && !model.settings.showsFormatting)
+        #expect(isFormatted(model) && model.showsFormatting && model.offersStyles)
+        var written: [ClipFormats] = [], plain: [ClipCapture.Payload] = []
+        model.onWriteFormats = { written.append($0); return .written }
+        model.onWrite = { plain.append($0); return .written }
         await model.choose(item.id, .copy)
-        #expect(written == [try formats(html)])
+        #expect(written == [try formats(html)] && plain.isEmpty)
+        model.usesStyles = false
+        #expect(isFormatted(model) && !model.showsFormatting && model.offersStyles)
+        await model.choose(item.id, .copy)
+        #expect(written.count == 1 && plain == [.text("bold word")])
     }
 
-    @Test func choiceIsSaved() throws {
+    /// The choice is not saved. A document must not lose its styles because of it.
+    @Test func savedChoiceIsNotUsed() async throws {
         let name = "FormattedPreviewTests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
-        #expect(PanelSettings.load(from: defaults).showsFormatting)
-        PanelSettings(showsFormatting: false).save(to: defaults)
-        #expect(!PanelSettings.load(from: defaults).showsFormatting)
+        defaults.set(false, forKey: "showsFormatting")
+        let model = try await makeModel(ClipItem(content: .text("bold word"), type: ClipType(.text), lastCopiedAt: now), "<b>bold</b> word")
+        model.settings = .load(from: defaults)
+        #expect(model.settings == PanelSettings() && model.showsFormatting)
+        // It is not saved any more.
+        model.usesStyles = false
+        #expect(model.settings == PanelSettings())
+        await model.prepareForOpening(targetIsTerminal: false)
+        #expect(model.usesStyles && model.showsFormatting)
     }
 
     @Test func editingOpensThePlainText() async throws {
         let item = ClipItem(content: .text("bold word"), type: ClipType(.text), lastCopiedAt: now)
         let model = try await makeModel(item, "<b>bold</b> word")
         await model.startEditing(item.id)
-        #expect(!model.showsFormatting && isFormatted(model) && model.settings.showsFormatting)
-        // The switch leaves the editing if nothing has changed.
-        model.showFormatting(true)
-        #expect(model.showsFormatting && model.focus == .preview)
+        #expect(!model.showsFormatting && isFormatted(model) && model.usesStyles && !model.offersStyles)
+        // The picker over the text does not change it, and nothing remains of it later.
+        await model.openPicker(item.id)
+        #expect(model.isEditing && !model.showsFormatting)
+        await model.perform(.escape)
+        #expect(model.focus == .text)
+        // "Done" leaves the text like Esc.
+        model.leaveText()
+        #expect(model.showsFormatting && model.offersStyles && model.focus == .list)
         await model.startEditing(item.id)
         model.edit("bold words", of: item)
         model.focus = .list
-        #expect(!isFormatted(model) && !model.showsFormatting)
+        #expect(!isFormatted(model) && !model.showsFormatting && !model.offersStyles)
         model.resetEdit(of: item.id)
-        #expect(isFormatted(model) && model.showsFormatting)
+        #expect(isFormatted(model) && model.showsFormatting && model.offersStyles)
     }
 
     @Test func codeKeepsItsOwnColors() async throws {

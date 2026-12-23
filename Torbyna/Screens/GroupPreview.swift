@@ -6,20 +6,14 @@ struct GroupPreview: View {
     let model: PanelModel
     let group: ShownGroup
     @State private var tagAnchor = MenuAnchor()
-    @State private var separatorAnchor = MenuAnchor()
 
     private var hidesSecrets: Bool { model.settings.hidesSecrets && !model.showsSecrets }
 
     var body: some View {
         VStack(spacing: 0) {
             header.frame(height: 38).padding(.top, 10).padding(.bottom, 12)
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .fieldBox(radius: Theme.blockRadius, fill: Theme.block, isRaised: false)
-                .clipped(radius: Theme.blockRadius)
-                .focusRing(model.focus == .preview, radius: Theme.blockRadius)
-            notes
-            footer.frame(height: 32).padding(.vertical, 10)
+            PreviewBlock(model: model, group: group) { content }
+            ActionLine(model: model, group: group)
         }
         .onAppear { model.onOpenTags = openTags }
     }
@@ -33,7 +27,13 @@ struct GroupPreview: View {
                 .background(Theme.selection, in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: model.l10n.itemCount(group.items.count)).font(.system(size: 14, weight: .semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
+                HStack(spacing: 4) {
+                    Text(verbatim: model.l10n.itemCount(group.items.count)).font(.system(size: 14, weight: .semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    Button { model.clearChoice() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.textSecondary).frame(width: 22, height: 20) }
+                        .buttonStyle(QuietButtonStyle(radius: 6))
+                        .help(Text(verbatim: "\(model.l10n("Clear Choice")) Esc"))
+                        .accessibilityLabel(Text("Clear Choice"))
+                }
                 HStack(spacing: 0) {
                     Text(verbatim: details).lineLimit(1)
                     if let outside { Text(verbatim: " · " + outside).fixedSize() }
@@ -82,7 +82,7 @@ struct GroupPreview: View {
 
     @ViewBuilder private var content: some View {
         switch group.result {
-        case .text(_, .text(let text, let places)) where model.settings.showsFormatting:
+        case .text(_, .text(let text, let places)) where model.usesStyles:
             FormattedTextPreview(
                 text: text, hidden: hidesSecrets ? places : [], words: model.foundWords, l10n: model.l10n,
                 parts: text.parts.map { TextPart(number: $0.number + 1, start: $0.start) }, pictures: model.picturesOfText, isFocused: model.focus == .preview, onFocus: { model.focus = .preview }
@@ -98,98 +98,6 @@ struct GroupPreview: View {
             }
         case .mixed: MixedPreview(model: model, items: group.items)
         }
-    }
-
-    // MARK: Under the content
-
-    @ViewBuilder private var notes: some View {
-        switch group.result {
-        case .text(let joined, let formatting):
-            if case .tooLarge = formatting { TooLargeNote() }
-            if model.settings.hidesSecrets, !joined.secrets.isEmpty || group.pictures.hasSecrets { SecretNote(model: model) }
-            if model.settings.showsFormatting { PicturesNote(model: model) }
-            HStack(spacing: 8) {
-                Text("Between texts").font(.system(size: 13)).foregroundStyle(Theme.textSecondary).lineLimit(1).accessibilityHidden(true)
-                separatorButton
-                Spacer(minLength: 4)
-                reverseButton
-            }
-            .padding(.top, 10)
-        case .files, .images:
-            if model.settings.hidesSecrets, group.hasHiddenParts { SecretNote(model: model) }
-            reverseButton.frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 10)
-        case .mixed:
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "info.circle").font(.system(size: 12)).accessibilityHidden(true)
-                Text("Texts, files and images can be pasted together only with their own kind. Everything can be pinned, tagged and deleted.")
-                    .font(.system(size: 13)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .foregroundStyle(Theme.onWarning)
-            .padding(10)
-            .background(Theme.warning, in: .rect(cornerRadius: 9))
-            .padding(.top, 10)
-        }
-    }
-
-    private var separatorButton: some View {
-        let name = model.l10n(group.separator.name)
-        return Button {
-            let menu = ActionMenu()
-            for separator in ClipSeparator.allCases {
-                menu.add(model.l10n(separator.name), isOn: separator == model.settings.separator) { model.setSeparator(separator) }
-            }
-            separatorAnchor.open(menu)
-        } label: {
-            HStack(spacing: 6) {
-                Text(verbatim: name).font(.system(size: 13)).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
-            }
-            .padding(.horizontal, 11)
-            .frame(height: 28)
-        }
-        .buttonStyle(QuietButtonStyle(radius: .capsule(height: 28, solid: 8)))
-        .fieldBox(radius: .capsule(height: 28, solid: 8))
-        .background(MenuAnchorView(anchor: separatorAnchor))
-        .fixedSize()
-        .accessibilityLabel(Text("Between texts"))
-        .accessibilityValue(Text(verbatim: name))
-    }
-
-    private var reverseButton: some View {
-        Button { model.reverseChoice() } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.up.arrow.down").font(.system(size: 11, weight: .medium))
-                Text("Reverse").font(.system(size: 13)).lineLimit(1)
-            }
-            .padding(.horizontal, 11)
-            .frame(height: 28)
-        }
-        .buttonStyle(QuietButtonStyle(radius: .capsule(height: 28, solid: 8)))
-        .fieldBox(radius: .capsule(height: 28, solid: 8))
-        .fixedSize()
-        .help(Text("Reverse the Order"))
-        .accessibilityLabel(Text("Reverse the Order"))
-    }
-
-    private var footer: some View {
-        let count = group.items.count
-        var isEmpty = group.isMixed
-        if case .text(let joined, _) = group.result { isEmpty = joined.text.isEmpty }
-        return HStack(spacing: 8) {
-            KeyHints(hints: hints)
-            Button { Task { await model.perform(.primary) } } label: {
-                Text(verbatim: model.primaryAction == .paste ? model.l10n("Paste \(count) ↵") : model.l10n("Copy \(count) ↵"))
-            }
-            .buttonStyle(PanelButtonStyle(kind: .primary))
-            .disabled(isEmpty)
-            .fixedSize()
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var hints: [KeyHints.Hint] {
-        let plain: [KeyHints.Hint] = group.hasFormats ? [("⇧↵", "Without Formatting")] : []
-        return plain + (model.primaryAction == .paste && !group.isMixed ? [("⌘↵", "Copy")] : []) + [("Esc", "Clear Choice")]
     }
 }
 

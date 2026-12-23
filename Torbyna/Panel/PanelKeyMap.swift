@@ -15,7 +15,7 @@ enum PanelCommand: Equatable {
     case toggleCalendar, moveDay(Int, extending: Bool), chooseDay
     /// The arrows and Enter in the type picker.
     case moveType(Int), chooseType
-    /// `primaryPlain` leaves the formatting out.
+    /// `primaryPlain` leaves the styles out, whatever the switch says.
     case primary, primaryPlain, copy, primaryForShortcut(Int)
     case togglePin, openTags, edit, convert, delete, undoDeletion
     case copyImageText, closeImage

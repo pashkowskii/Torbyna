@@ -507,6 +507,16 @@
         }
       }
     },
+    "Between" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Між ними"
+          }
+        }
+      }
+    },
     "Between texts" : {
       "localizations" : {
         "uk" : {
@@ -797,12 +807,12 @@
         }
       }
     },
-    "Copy Without Formatting" : {
+    "Copy Without Styles" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Копіювати без форматування"
+            "value" : "Копіювати без стилів"
           }
         }
       }
@@ -823,16 +833,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Копіювати ↵"
-          }
-        }
-      }
-    },
-    "Copy ⌘↵" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Копіювати ⌘↵"
           }
         }
       }
@@ -883,6 +883,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Темна"
+          }
+        }
+      }
+    },
+    "Decode" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Декодувати"
           }
         }
       }
@@ -963,6 +973,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Визначати автоматично"
+          }
+        }
+      }
+    },
+    "Done" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово"
           }
         }
       }
@@ -1177,6 +1197,16 @@
         }
       }
     },
+    "Format" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Форматувати"
+          }
+        }
+      }
+    },
     "Format JSON" : {
       "localizations" : {
         "uk" : {
@@ -1237,12 +1267,12 @@
         }
       }
     },
-    "Hide" : {
+    "Hide Passwords" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сховати"
+            "value" : "Сховати паролі"
           }
         }
       }
@@ -1283,16 +1313,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Потрібні щонайменше дві клавіші з ⌃ ⌥ ⇧ ⌘, одна з них ⌃ або ⌘."
-          }
-        }
-      }
-    },
-    "How to show the text" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вигляд тексту"
           }
         }
       }
@@ -1467,16 +1487,6 @@
         }
       }
     },
-    "Line" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Рядок"
-          }
-        }
-      }
-    },
     "Link" : {
       "localizations" : {
         "uk" : {
@@ -1493,6 +1503,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Посилання"
+          }
+        }
+      }
+    },
+    "Load Images Again" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завантажити ще раз"
           }
         }
       }
@@ -1667,6 +1687,26 @@
         }
       }
     },
+    "Only Copy" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лише копіювати"
+          }
+        }
+      }
+    },
+    "Only items of one kind can be pasted together: texts, files or images. Everything can be pinned, tagged and deleted." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разом вставляються лише записи одного виду: тексти, файли або зображення. Закріпити, позначити й видалити можна все."
+          }
+        }
+      }
+    },
     "Only spaces or line breaks" : {
       "localizations" : {
         "uk" : {
@@ -1737,6 +1777,16 @@
         }
       }
     },
+    "Passwords" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Паролі"
+          }
+        }
+      }
+    },
     "Passwords and tokens are hidden" : {
       "localizations" : {
         "uk" : {
@@ -1767,12 +1817,12 @@
         }
       }
     },
-    "Paste Without Formatting" : {
+    "Paste Without Styles" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вставити без форматування"
+            "value" : "Вставити без стилів"
           }
         }
       }
@@ -1783,6 +1833,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Автовставлення"
+          }
+        }
+      }
+    },
+    "Paste with styles. ⇧↵ always pastes without them" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставляти зі стилями. ⇧↵ завжди вставляє без них"
           }
         }
       }
@@ -1853,16 +1913,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Закріплені записи й записи з тегами не мають ліміту."
-          }
-        }
-      }
-    },
-    "Plain Text" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Простий текст"
           }
         }
       }
@@ -1983,6 +2033,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Прибрати з вибраних"
+          }
+        }
+      }
+    },
+    "Reset" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скинути"
           }
         }
       }
@@ -2199,22 +2259,22 @@
         }
       }
     },
-    "Show All" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показати все"
-          }
-        }
-      }
-    },
     "Show Images" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показати зображення"
+          }
+        }
+      }
+    },
+    "Show Passwords" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати паролі"
           }
         }
       }
@@ -2275,6 +2335,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Строк зберігання"
+          }
+        }
+      }
+    },
+    "Styles" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стилі"
           }
         }
       }
@@ -2355,16 +2425,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Тексти"
-          }
-        }
-      }
-    },
-    "Texts, files and images can be pasted together only with their own kind. Everything can be pinned, tagged and deleted." : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Разом вставляються лише тексти з текстами, файли з файлами або зображення із зображеннями. Закріпити, позначити тегом і видалити можна все."
           }
         }
       }
@@ -2489,16 +2549,6 @@
         }
       }
     },
-    "To List" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "До списку"
-          }
-        }
-      }
-    },
     "Today" : {
       "localizations" : {
         "uk" : {
@@ -2509,12 +2559,12 @@
         }
       }
     },
-    "Too large to show the formatting. Pasting keeps it." : {
+    "Too large to show the styles. Pasting keeps them." : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Завелике, щоб показати форматування. Під час вставлення воно збережеться."
+            "value" : "Завеликий, щоб показати стилі. Вставиться з ними."
           }
         }
       }
@@ -2629,42 +2679,12 @@
         }
       }
     },
-    "Wider" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ширше"
-          }
-        }
-      }
-    },
     "Will be a new item, this one stays" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Новий запис, цей лишиться"
-          }
-        }
-      }
-    },
-    "With Formatting" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "З форматуванням"
-          }
-        }
-      }
-    },
-    "Without Formatting" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Без форматування"
           }
         }
       }
@@ -2765,6 +2785,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "до %lld"
+          }
+        }
+      }
+    },
+    "will be a new item" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "стане новим записом"
+          }
+        }
+      }
+    },
+    "won’t be saved" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "не збережеться"
+          }
+        }
+      }
+    },
+    "⇧↵ New line" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⇧↵ новий рядок"
           }
         }
       }

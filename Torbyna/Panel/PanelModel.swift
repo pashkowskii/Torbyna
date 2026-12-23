@@ -13,8 +13,11 @@ struct ShownItem: Equatable {
     var formatting = Formatting.none
     var pictures = ShownPictures()
 
-    var hasSecrets: Bool {
-        if case .text(_, let hidden) = formatting, !hidden.isEmpty || pictures.hasSecrets { return true }
+    var hasSecrets: Bool { hasSecrets(withStyles: true) }
+
+    /// The plain text has no pictures.
+    func hasSecrets(withStyles: Bool) -> Bool {
+        if withStyles, case .text(_, let hidden) = formatting, !hidden.isEmpty || pictures.hasSecrets { return true }
         return !secrets.isEmpty || !item.hiddenAreas.isEmpty || item.filePictures.values.contains { !$0.isEmpty }
     }
 
@@ -59,9 +62,9 @@ struct ShownGroup {
     var ids: [UUID] { items.map(\.id) }
     var isAllPinned: Bool { items.allSatisfy(\.isPinned) }
     var isMixed: Bool { if case .mixed = result { true } else { false } }
-    /// Pasting keeps the formatting of at least one text.
     /// Something on the images or in the pictures among the files is blurred.
     var hasHiddenParts: Bool { items.contains { !$0.hiddenAreas.isEmpty || $0.filePictures.values.contains { !$0.isEmpty } } }
+    /// Pasting keeps the formatting of at least one text.
     var hasFormats: Bool { if case .text(let joined, _) = result { joined.formats != nil } else { false } }
 }
 
@@ -92,8 +95,10 @@ final class PanelModel {
     private(set) var shown: ShownItem?
     /// The same for several chosen items. It has priority over `shown`.
     private(set) var shownGroup: ShownGroup?
-    /// "Show All" in the preview. Another selection hides everything again.
+    /// The button "Passwords" in the preview. Another selection hides everything again.
     var showsSecrets = false
+    /// The switch "Styles": the view and what is pasted, only for what is shown now.
+    var usesStyles = true
     /// The languages and formats that the history has. The "Code" menu shows only them.
     private(set) var languages: Set<ClipLanguage> = []
     /// `nil` while the panel shows the history.
@@ -281,7 +286,7 @@ final class PanelModel {
         editor = nil
         question = nil
         tagCounts = nil
-        showsSecrets = false
+        (showsSecrets, usesStyles) = (false, true)
         self.isNarrow = isNarrow
         isSidebarCollapsed = isNarrow || settings.collapsesSidebar
         isAccessNoticeHidden = false
@@ -388,28 +393,32 @@ final class PanelModel {
     /// A click on a row with ⌘ or ⇧ held.
     func addToChoice(_ id: UUID, upTo isRange: Bool = false) {
         copyProblem = nil
+        let old = chosenIDs
         if isRange { choice.extend(from: selection ?? id, to: id, in: list.items) } else { choice.toggle(id, with: isSelectionOwn ? selection : nil) }
-        choiceChanged(movingTo: id)
+        choiceChanged(from: old, movingTo: id)
         focus = .list
     }
 
     private func extendChoice(by offset: Int) async {
         guard let start = selection, list.items.contains(where: { $0.id == start }) else { return }
         copyProblem = nil
+        let old = chosenIDs
         // After a search the first press takes the found item itself.
         if !choice.isEmpty, !choice.contains(start) {
             choice.endRange()
             choice.extend(from: start, to: start, in: list.items)
-            return choiceChanged(movingTo: start)
+            return choiceChanged(from: old, movingTo: start)
         }
         if offset > 0, start == list.items.last?.id { await loadMore() }
         guard let next = SelectionRules.moved(from: start, by: offset, in: list.items) else { return }
         choice.extend(from: start, to: next, in: list.items)
-        choiceChanged(movingTo: next)
+        choiceChanged(from: old, movingTo: next)
     }
 
-    private func choiceChanged(movingTo id: UUID) {
+    private func choiceChanged(from old: [UUID], movingTo id: UUID) {
         _ = changeSelection(id)
+        // More or fewer items are still the same choice.
+        if choice.isEmpty || Set(old).isDisjoint(with: choice.ids) { usesStyles = true }
         isSelectionOwn = true
         showsSecrets = false
         scheduleShow()
@@ -428,7 +437,7 @@ final class PanelModel {
     func clearChoice() {
         guard !choice.isEmpty else { return }
         choice.clear()
-        showsSecrets = false
+        (showsSecrets, usesStyles) = (false, true)
         scheduleShow()
     }
 
@@ -451,6 +460,7 @@ final class PanelModel {
         }
         guard number == shownNumber else { return }
         choice.keep(Set(items.map(\.id)))
+        if choice.isEmpty { usesStyles = true }
         guard items.count > 1 else { return await show() }
         var group = await Self.group(items, formats, drafts, settings.separator)
         if case .text(_, .text(let text, _)) = group.result { group.pictures = await pictures(of: text, in: items) }
@@ -483,6 +493,7 @@ final class PanelModel {
 
     /// All chosen items as one content. They stay as they are, and the result is not a new item.
     private func chooseGroup(_ action: PrimaryAction, isPlain: Bool = false) async {
+        let isPlain = isPlain || !usesStyles
         await waitForPreview()
         guard let group = shownGroup, group.ids == choice.ids else { return }
         let isWritten: Bool
@@ -513,6 +524,8 @@ final class PanelModel {
         selection = id
         isSelectionOwn = false
         showsSecrets = false
+        // The chosen items stay when a search moves the selection.
+        if choice.isEmpty { usesStyles = true }
         // The cursor never gets into the text of another item by itself.
         if focus == .text { focus = .list }
         if focusUnderOverlay == .text { focusUnderOverlay = .list }
@@ -608,22 +621,37 @@ final class PanelModel {
 
     // MARK: Formatting
 
-    /// What the switch is about. An edited text is plain.
+    /// The formats of the shown item. An edited text is plain.
     var formatting: ShownItem.Formatting {
         guard let shown, drafts[shown.item.id] == nil else { return .none }
         return shown.formatting
     }
 
-    /// Editing always opens the plain text, also while the calendar or a menu is over it.
-    var showsFormatting: Bool {
-        guard case .text = formatting else { return false }
-        return settings.showsFormatting && focus != .text && focusUnderOverlay != .text
+    /// The cursor is in the text, also while the calendar, the type picker or a question is over it.
+    var isEditing: Bool {
+        switch focus {
+        case .text: true
+        case .picker, .calendar: focusUnderOverlay == .text
+        case .elsewhere: focusInHistory == .text
+        default: false
+        }
     }
 
-    func showFormatting(_ isOn: Bool) {
-        settings.showsFormatting = isOn
-        if isOn, focus == .text { focus = .preview }
+    /// Editing always opens the plain text.
+    var showsFormatting: Bool {
+        guard case .text = formatting else { return false }
+        return usesStyles && !isEditing
     }
+
+    /// Whether there is something to switch. The view of code and JSON is the same with it, but not what is pasted.
+    var offersStyles: Bool {
+        if let shownGroup { return shownGroup.hasFormats }
+        guard let item = shown?.item else { return false }
+        return item.text != nil && item.hasFormats && drafts[item.id] == nil && !isEditing
+    }
+
+    /// The button "Done"
+    func leaveText() { if focus == .text { focus = .list } }
 
     private func finishShow(_ new: ShownItem, _ number: Int) {
         guard number == shownNumber else { return }
@@ -909,6 +937,8 @@ final class PanelModel {
     func choose(_ id: UUID, _ action: PrimaryAction, isPlain: Bool = false) async {
         // Changes of another item are not visible at this moment, so its original is taken.
         if id == current, let draft = drafts[id] { return await chooseEdited(draft, of: id, action) }
+        // The switch is about the shown item only.
+        let isPlain = isPlain || id == current && !usesStyles
         // Lost formats must not stop the text.
         let formats = isPlain ? nil : try? await history().formats(id)
         selectOnly(id)
@@ -1067,7 +1097,10 @@ final class PanelModel {
         // This also finishes the deletion before it. If that fails, nothing new is deleted.
         guard await change({ try await self.history().deleteLater(ids) }) else { return await reload(.keep) }
         for id in previous { drafts[id] = nil }
-        choice.keep(Set(choice.ids).subtracting(ids))
+        if !choice.isEmpty {
+            choice.keep(Set(choice.ids).subtracting(ids))
+            if choice.isEmpty { usesStyles = true }
+        }
         deletedItems = Set(ids)
         deletionTask = Task { [weak self, undoTime] in
             try? await Task.sleep(for: undoTime)
@@ -1307,7 +1340,7 @@ final class PanelModel {
         case .closeSettings: closeSettings()
         case .closePicker: closePicker()
         case .closeImage: closeImage()
-        case .leaveText: focus = .list
+        case .leaveText: leaveText()
         case .closeCalendar: closeCalendar()
         case .clearChoice: clearChoice()
         case .clearQuery: await search("")
@@ -1432,6 +1465,38 @@ final class PanelModel {
         if let picturesAsked, picturesAsked.ids == ids { return picturesAsked.isLoading ? .loading : .failed }
         let isConcealed = shownGroup?.items.contains(where: \.isConcealed) ?? shown?.item.isConcealed ?? false
         return settings.loadsPictures && !isConcealed ? nil : .offer
+    }
+
+    /// What the line at the bottom of the preview says, in its order
+    enum PreviewState: Equatable { case edited(isSaved: Bool), passwords(isShown: Bool), pictures(PicturesNote), tooLarge }
+
+    var previewStates: [PreviewState] {
+        var states: [PreviewState] = [], hasSecrets = false, isTooLarge = false, hasPictures = false
+        if let group = shownGroup {
+            switch group.result {
+            case .text(let joined, let formatting):
+                hasPictures = usesStyles && formatting != .none
+                hasSecrets = !joined.secrets.isEmpty || hasPictures && group.pictures.hasSecrets
+                isTooLarge = usesStyles && formatting == .tooLarge
+            case .files, .images: hasSecrets = group.hasHiddenParts
+            case .mixed: break
+            }
+        } else if let shown {
+            if drafts[shown.item.id] != nil { states.append(.edited(isSaved: recording == .on)) }
+            hasPictures = showsFormatting
+            hasSecrets = shown.hasSecrets(withStyles: hasPictures) || foundLine?.secrets.isEmpty == false
+            isTooLarge = usesStyles && formatting == .tooLarge
+        }
+        if settings.hidesSecrets, hasSecrets { states.append(.passwords(isShown: showsSecrets)) }
+        if hasPictures, let picturesNote { states.append(.pictures(picturesNote)) }
+        if isTooLarge { states.append(.tooLarge) }
+        return states
+    }
+
+    /// The line of a file that the search found, the same as in the list. The text of a single picture is shown whole.
+    var foundLine: (text: String, secrets: [NSRange])? {
+        guard let item = shown?.item, case .files = item.content, item.imageText == nil, let row = list.items.first(where: { $0.id == item.id }), let line = row.fileMatch else { return nil }
+        return (line, row.secrets)
     }
 
     /// The button "Show Images"

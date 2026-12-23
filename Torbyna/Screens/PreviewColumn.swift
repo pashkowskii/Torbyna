@@ -49,16 +49,10 @@ private struct ItemPreview: View {
         GeometryReader { column in
             VStack(spacing: 0) {
                 header.frame(height: 38).padding(.top, 10).padding(.bottom, 12)
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .fieldBox(radius: Self.radius, fill: Theme.block, isRaised: false)
-                    .clipped(radius: Self.radius)
-                    .focusRing(model.focus == .text || model.focus == .preview, radius: Self.radius)
+                PreviewBlock(model: model) { content }
                 if let text = item.imageText { imageText(text, maxHeight: column.size.height / 3) }
-                if let match = foundLine { fileText(match) }
-                notes
-                if model.drafts[item.id] != nil { editNote }
-                footer.frame(height: 32).padding(.vertical, 10)
+                if let match = model.foundLine { fileText(match) }
+                ActionLine(model: model)
             }
         }
         .onAppear { model.onOpenTags = openTags }
@@ -146,12 +140,6 @@ private struct ItemPreview: View {
         }
     }
 
-    /// The line of a file that the search found, the same as in the list. The text of a single picture is shown whole.
-    private var foundLine: (text: String, secrets: [NSRange])? {
-        guard case .files = item.content, item.imageText == nil, let row = model.list.items.first(where: { $0.id == item.id }), let line = row.fileMatch else { return nil }
-        return (line, row.secrets)
-    }
-
     private func fileText(_ line: (text: String, secrets: [NSRange])) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Found in the file").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textSecondary).accessibilityAddTraits(.isHeader)
@@ -171,15 +159,15 @@ private struct ItemPreview: View {
     private func imageText(_ text: String, maxHeight: CGFloat) -> some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Text in the image").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textSecondary).accessibilityAddTraits(.isHeader)
+                Text("Text in the image").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textSecondary).lineLimit(1).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Copy Text") { Task { await model.copyImageText(item) } }
                     .buttonStyle(LinkButtonStyle())
                     .font(.system(size: 13, weight: .medium))
-                KeyLabel(key: "⇧⌘C").accessibilityHidden(true)
+                    .help(Text(verbatim: "\(model.l10n("Copy Text")) ⇧⌘C"))
+                    .fixedSize()
             }
-            .padding(.leading, 14)
-            .padding(.trailing, 10)
+            .padding(.horizontal, 14)
             .padding(.top, 8)
             ExactTextView(
                 text: text, isMonospaced: false, label: model.l10n("Text in the image"), secrets: secrets, known: shown.known, words: model.foundWords, topMargin: 6,
@@ -191,120 +179,6 @@ private struct ItemPreview: View {
         .fieldBox(radius: Self.radius, fill: Theme.block, isRaised: false)
         .clipped(radius: Self.radius)
         .padding(.top, 10)
-    }
-
-    // MARK: Notes under the content
-
-    /// The switch of the formatting and the note about passwords share a line if it is wide enough.
-    @ViewBuilder private var notes: some View {
-        let hasSecretNote = model.settings.hidesSecrets && (shown.hasSecrets || foundLine?.secrets.isEmpty == false)
-        let conversion = model.offeredConversion
-        switch model.formatting {
-        case .none:
-            if let conversion {
-                if hasSecretNote { withSecrets { conversionButton(conversion) } } else { conversionButton(conversion).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10) }
-            } else if hasSecretNote {
-                SecretNote(model: model)
-            }
-        case .tooLarge:
-            TooLargeNote()
-            if hasSecretNote { SecretNote(model: model) }
-        case .text:
-            if hasSecretNote { withSecrets { formattingSwitch } } else { formattingSwitch.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10) }
-            if model.showsFormatting { PicturesNote(model: model) }
-        }
-        if model.formatting != .none, let conversion { conversionButton(conversion).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10) }
-    }
-
-    private func withSecrets(@ViewBuilder _ control: () -> some View) -> some View {
-        let control = control()
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 7) {
-                control
-                Spacer(minLength: 0)
-                Image(systemName: model.showsSecrets ? "eye" : "lock.fill").font(.system(size: 11))
-                    .help(Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden"))
-                    .accessibilityLabel(Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden"))
-                SecretButton(model: model)
-            }
-            .font(.system(size: 13)).padding(.trailing, 6).padding(.top, 10)
-            VStack(alignment: .leading, spacing: 0) {
-                control.padding(.top, 10)
-                SecretNote(model: model)
-            }
-        }
-    }
-
-    private func conversionButton(_ conversion: TextConversion) -> some View {
-        HStack(spacing: 8) {
-            Button(conversion.name) { Task { await model.perform(.convert) } }.buttonStyle(PanelButtonStyle(kind: .secondary, height: 28))
-            if model.isConvertingLong { ProgressView().controlSize(.small) } else { KeyLabel(key: "⌘J").accessibilityHidden(true) }
-        }
-        .fixedSize()
-    }
-
-    private var formattingSwitch: some View {
-        HStack(spacing: 2) {
-            formattingChoice("With Formatting", isOn: true)
-            formattingChoice("Plain Text", isOn: false)
-        }
-        .padding(2)
-        .fieldBox(radius: .capsule(height: 28, solid: 8))
-        .fixedSize()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("How to show the text"))
-    }
-
-    private func formattingChoice(_ name: LocalizedStringKey, isOn: Bool) -> some View {
-        let isChosen = model.showsFormatting == isOn
-        return Button { model.showFormatting(isOn) } label: {
-            Text(name).font(.system(size: 12.5, weight: isChosen ? .semibold : .regular)).foregroundStyle(isChosen ? Theme.text : Theme.textSecondary)
-                .padding(.horizontal, 9).frame(height: 24)
-        }
-        .buttonStyle(QuietButtonStyle(fill: isChosen ? Theme.selection : .clear, radius: .capsule(height: 24, solid: 6)))
-        .accessibilityAddTraits(isChosen ? .isSelected : [])
-    }
-
-    private var editNote: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "pencil").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
-            Text("Edited").fontWeight(.semibold)
-            Text(model.recording == .on ? "Will be a new item, this one stays" : "Not recording, so it won’t be saved")
-                .foregroundStyle(Theme.textSecondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 4)
-            Button("Reset Changes") { model.resetEdit(of: item.id) }.buttonStyle(LinkButtonStyle()).fontWeight(.medium).fixedSize()
-        }
-        .font(.system(size: 13))
-        .padding(.horizontal, 6)
-        .padding(.top, 10)
-    }
-
-    // MARK: What the keys do
-
-    private var footer: some View {
-        let isEmpty = model.drafts[item.id] == ""
-        return HStack(spacing: 8) {
-            KeyHints(hints: hints)
-            if model.primaryAction == .paste {
-                Button("Copy ⌘↵") { Task { await model.perform(.copy) } }.buttonStyle(PanelButtonStyle(kind: .secondary)).disabled(isEmpty).fixedSize()
-            }
-            Button { Task { await model.perform(.primary) } } label: {
-                Text(model.primaryAction == .paste ? "Paste ↵" : item.type.kind == .image ? "Copy Image ↵" : "Copy ↵")
-            }
-            .buttonStyle(PanelButtonStyle(kind: .primary))
-            .disabled(isEmpty)
-            .fixedSize()
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var hints: [KeyHints.Hint] {
-        if model.focus == .text { return [("Esc", "To List"), ("⇧↵", "Line")] }
-        // An edited text is plain anyway.
-        let plain: [KeyHints.Hint] = item.hasFormats && model.drafts[item.id] == nil ? [("⇧↵", "Without Formatting")] : []
-        let edit: [KeyHints.Hint] = item.text == nil ? [] : plain + [("⌘E", "Edit")]
-        if model.primaryAction == .paste, !edit.isEmpty { return edit }
-        return edit + [(model.l10n("Space"), model.isSidebarCollapsed ? "Standard View" : "Wider")]
     }
 }
 
@@ -336,105 +210,9 @@ struct PreviewActions: View {
     }
 }
 
-struct TooLargeNote: View {
-    var body: some View {
-        Text("Too large to show the formatting. Pasting keeps it.")
-            .font(.system(size: 13)).foregroundStyle(Theme.textSecondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.top, 10)
-    }
-}
-
-/// The pictures that the text only refers to
-struct PicturesNote: View {
-    let model: PanelModel
-
-    var body: some View {
-        if let note = model.picturesNote {
-            HStack(spacing: 6) {
-                Image(systemName: "photo").font(.system(size: 11)).accessibilityHidden(true)
-                Text(note == .offer ? "Images from the internet" : note == .loading ? "Loading images…" : "Some images are unavailable").fontWeight(.medium).lineLimit(1)
-                Spacer(minLength: 8)
-                if note != .loading {
-                    Button(note == .offer ? "Show Images" : "Try Again") { Task { await model.loadPictures() } }.buttonStyle(LinkButtonStyle()).fontWeight(.medium).fixedSize()
-                }
-            }
-            .font(.system(size: 13))
-            .padding(.horizontal, 6)
-            .padding(.top, 10)
-        }
-    }
-}
-
-private extension TextConversion {
-    var name: LocalizedStringKey {
-        switch self {
-        case .formatJSON: "Format JSON"
-        case .compactJSON: "In One Line"
-        case .decodeText, .decodeImage: "Decode Base64"
-        }
-    }
-}
-
 extension PanelModel {
     var picturesOfText: PicturesOfText {
         PicturesOfText(shown: shownPictures, isHidden: hidesImageParts, load: { [weak self] in await self?.picture($0, maxPixelSize: $1) }, onEnlarge: { [weak self] in self?.enlargePicture($0) })
-    }
-}
-
-struct SecretNote: View {
-    let model: PanelModel
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: model.showsSecrets ? "eye" : "lock.fill").font(.system(size: 11)).accessibilityHidden(true)
-            Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden").fontWeight(.medium).lineLimit(1)
-            Spacer(minLength: 8)
-            SecretButton(model: model)
-        }
-        .font(.system(size: 13))
-        .padding(.horizontal, 6)
-        .padding(.top, 10)
-    }
-}
-
-private struct SecretButton: View {
-    let model: PanelModel
-
-    var body: some View {
-        Button(model.showsSecrets ? "Hide" : "Show All") { model.showsSecrets.toggle() }.buttonStyle(LinkButtonStyle()).fontWeight(.medium).fixedSize()
-    }
-}
-
-/// What the keys do. On a narrow panel the hints give way to the buttons.
-struct KeyHints: View {
-    typealias Hint = (key: String, name: LocalizedStringKey)
-    let hints: [Hint]
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 14) { ForEach(hints, id: \.key) { row($0) } }
-            HStack(spacing: 14) { ForEach(hints.prefix(2), id: \.key) { row($0) } }
-            if let first = hints.first { row(first) }
-            Color.clear.frame(width: 0)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func row(_ hint: Hint) -> some View {
-        HStack(spacing: 6) {
-            KeyLabel(key: hint.key)
-            Text(hint.name).font(Theme.meta).foregroundStyle(Theme.textSecondary)
-        }
-        .fixedSize()
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct KeyLabel: View {
-    let key: String
-
-    var body: some View {
-        Text(verbatim: key).font(.system(size: 11.5, weight: .semibold)).padding(.horizontal, 6).frame(height: 20).fieldBox(radius: 6).fixedSize()
     }
 }
 
@@ -699,7 +477,7 @@ struct ExactTextView: NSViewRepresentable {
             shown.runs = runs
         }
         if shown.words != words || shown.needsMarks {
-            // Typing and "Show All" do not move the text, a new text or query does.
+            // Typing and the button "Passwords" do not move the text, a new text or query does.
             view.mark(words.isEmpty ? [] : words.ranges(in: view.string, outside: view.hiddenRanges), showsFirst: shown.words != words)
             (shown.words, shown.needsMarks) = (words, false)
         }

@@ -27,7 +27,7 @@ struct SidebarView: View {
         VStack(alignment: .leading, spacing: 0) {
             Button { model.toggleSidebar() } label: { Image(systemName: "sidebar.left").font(.system(size: 14)).frame(width: 34, height: 28) }
                 .buttonStyle(QuietButtonStyle())
-                .help(Text(verbatim: model.l10n(isCollapsed ? "Expand Sidebar" : "Collapse Sidebar") + " ⌃⌘S"))
+                .help(Text(verbatim: [model.l10n(isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"), model.l10n("Space"), "⌃⌘S"].joined(separator: " · ")))
                 .accessibilityLabel(Text(isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"))
                 .padding(.leading, Self.collapsedInset)
                 .padding(.vertical, 7)

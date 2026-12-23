@@ -53,6 +53,26 @@ class CodeTextView: NSTextView {
         writingToolsBehavior = .none
         drawsBackground = false
         textContainerInset = NSSize(width: Self.margin + partsWidth / 2, height: topMargin)
+        scroll.contentView.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(roomChanged), name: NSView.frameDidChangeNotification, object: scroll.contentView)
+    }
+
+    private var roomHeight: CGFloat = 0
+
+    /// The line of the state comes with the first typed letter and takes the lowest line of the text. The cursor must not get under it.
+    @objc private func roomChanged(_ notification: Notification) {
+        guard let room = enclosingScrollView?.contentView else { return }
+        let old = roomHeight, top = room.bounds.minY
+        roomHeight = room.bounds.height
+        guard roomHeight < old, isEditable, window?.firstResponder === self, let layoutManager, layoutManager.numberOfGlyphs > 0 else { return }
+        let place = selectedRange().location, glyph = layoutManager.glyphIndexForCharacter(at: place)
+        let isAfterLastBreak = place == (string as NSString).length && layoutManager.extraLineFragmentRect.height > 0
+        let line = (isAfterLastBreak ? layoutManager.extraLineFragmentRect : layoutManager.lineFragmentRect(forGlyphAt: min(glyph, layoutManager.numberOfGlyphs - 1), effectiveRange: nil))
+            .offsetBy(dx: 0, dy: textContainerOrigin.y)
+        // A cursor that was scrolled away stays away.
+        guard line.minY < top + old, line.maxY > top + roomHeight else { return }
+        room.scroll(to: NSPoint(x: room.bounds.minX, y: line.maxY - roomHeight))
+        enclosingScrollView?.reflectScrolledClipView(room)
     }
 
     override func viewDidMoveToWindow() {
