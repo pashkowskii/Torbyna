@@ -166,4 +166,60 @@ struct EditingTests {
         host.layoutSubtreeIfNeeded()
         #expect(field.guideRects(in: field.bounds).isEmpty)
     }
+
+    /// The keys reach the field the same way as from the keyboard.
+    @Test func bracketsAndNewLinesInCode() throws {
+        func make(_ text: String, isMonospaced: Bool = true) throws -> (NSWindow, CodeTextView) {
+            let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 300, height: 300), styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            let host = NSHostingView(rootView: ExactTextView(text: text, isMonospaced: isMonospaced, label: "", prefersTabs: true, onEdit: { _ in }))
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            func find(_ view: NSView) -> CodeTextView? { view as? CodeTextView ?? view.subviews.lazy.compactMap(find).first }
+            let field = try #require(find(host))
+            window.makeFirstResponder(field)
+            field.setSelectedRange(NSRange(location: field.string.utf16.count, length: 0))
+            return (window, field)
+        }
+        func press(_ code: UInt16, _ characters: String, _ modifiers: NSEvent.ModifierFlags, _ window: NSWindow, _ field: CodeTextView) throws {
+            field.keyDown(with: try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+            )))
+        }
+        func type(_ text: String, _ field: CodeTextView) { field.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+
+        for modifiers in [NSEvent.ModifierFlags.shift, .option, .control] {
+            let (window, field) = try make("if a ")
+            defer { window.close() }
+            type("{", field)
+            #expect(field.string == "if a {}" && field.selectedRange().location == 6)
+            try press(36, "\r", modifiers, window, field)
+            #expect(field.string == "if a {\n\t\n}" && field.selectedRange().location == 8)
+            type("b", field)
+            type("(", field)
+            type(")", field)
+            #expect(field.string == "if a {\n\tb()\n}" && field.selectedRange().location == 11)
+            while field.undoManager?.canUndo == true { field.undoManager?.undo() }
+            #expect(field.string == "if a ")
+        }
+
+        let (window, field) = try make("a")
+        defer { window.close() }
+        type("[", field)
+        try press(51, "\u{7F}", [], window, field)
+        #expect(field.string == "a")
+        // A bracket that was there before is not stepped over.
+        type("[]", field)
+        field.setSelectedRange(NSRange(location: 2, length: 0))
+        type("]", field)
+        #expect(field.string == "a[]]")
+
+        // Plain text has no such rules.
+        let (plainWindow, plain) = try make("\ta ", isMonospaced: false)
+        defer { plainWindow.close() }
+        type("(", plain)
+        try press(36, "\r", .shift, plainWindow, plain)
+        #expect(plain.string == "\ta (\n")
+    }
 }

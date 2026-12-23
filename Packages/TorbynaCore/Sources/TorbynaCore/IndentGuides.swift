@@ -7,6 +7,8 @@ public struct IndentGuides: Equatable, Sendable {
 
     /// Columns in one level.
     public let step: Int
+    /// `nil` if no line is indented.
+    public let usesTabs: Bool?
     /// For every line the UTF-16 offset of its start and the number of levels.
     private let starts: [Int]
     private let levels: [Int]
@@ -14,6 +16,8 @@ public struct IndentGuides: Equatable, Sendable {
     public init(_ text: String) {
         var lines = Self.lines(text)
         step = Self.step(lines)
+        let indented = lines.filter { !$0.isBlank && $0.columns > 0 }
+        usesTabs = indented.isEmpty ? nil : indented.contains(where: \.hasTab)
         Self.fillBlankLines(&lines, step: step)
         starts = lines.map(\.start)
         let step = step

@@ -156,7 +156,8 @@ private struct TextPreview: View {
     var body: some View {
         let source = Source(id: id, type: type, text: text)
         // The colors of another item, type or text never fit. Until the new ones come, the letters keep theirs.
-        ExactTextView(text: text, runs: colors?.source == source ? colors?.runs : nil, isMonospaced: isMonospaced, label: label, onEdit: onEdit)
+        ExactTextView(text: text, runs: colors?.source == source ? colors?.runs : nil, isMonospaced: isMonospaced, label: label,
+                      prefersTabs: [.go, .gomod, .makefile].contains(type.language), onEdit: onEdit)
             .id(id)
             .task(id: source) {
                 if colors?.source.id == id { try? await Task.sleep(for: .milliseconds(300)) }
@@ -233,6 +234,8 @@ struct ExactTextView: NSViewRepresentable {
     var runs: [SyntaxRun]?
     let isMonospaced: Bool
     let label: String
+    /// How to indent a code that has no indentation yet.
+    var prefersTabs = false
     /// Makes the text editable and puts the cursor into it.
     var onEdit: ((String) -> Void)?
 
@@ -320,6 +323,7 @@ struct ExactTextView: NSViewRepresentable {
         view.setAccessibilityLabel(label)
         let shown = context.coordinator
         shown.onEdit = onEdit
+        view.prefersTabs = prefersTabs
         if shown.text?.isExactly(text) != true || shown.isMonospaced != isMonospaced {
             show(text, in: scroll, view)
             (shown.text, shown.isMonospaced, shown.runs) = (text, isMonospaced, [])
