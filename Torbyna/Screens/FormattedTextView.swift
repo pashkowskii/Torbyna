@@ -10,6 +10,7 @@ struct FormattedTextPreview: NSViewRepresentable {
     let words: FoundWords
     let l10n: L10n
     var parts: [TextPart] = []
+    var pictures = PicturesOfText()
     var isFocused = false
     var onFocus: () -> Void = {}
 
@@ -27,8 +28,21 @@ struct FormattedTextPreview: NSViewRepresentable {
         view.isCovered = !context.environment.isEnabled
         view.wantsFocus = isFocused
         view.parts = parts
-        view.show(.init(text: text, hidden: hidden, words: words, l10n: l10n))
+        view.show(.init(text: text, hidden: hidden, words: words, l10n: l10n), pictures)
     }
+}
+
+/// The pictures of the shown text and how to get them
+struct PicturesOfText {
+    var shown = ShownPictures()
+    /// The passwords on them are blurred now.
+    var isHidden = false
+    var load: (String, Int) async -> CGImage? = { _, _ in nil }
+    var onEnlarge: (String) -> Void = { _ in }
+
+    /// What can be drawn
+    fileprivate var sizes: [String: CGSize] { shown.facts.mapValues { CGSize(width: $0.width, height: $0.height) } }
+    fileprivate func hiddenAreas(_ key: String) -> [ImageArea] { isHidden ? shown.facts[key]?.secretAreas ?? [] : [] }
 }
 
 final class FormattedTextView: CodeTextView {
@@ -43,9 +57,16 @@ final class FormattedTextView: CodeTextView {
     /// The text and the columns of tables are laid out for this width.
     private var shownWidth: CGFloat = 0
 
-    func show(_ new: Content) {
-        let old = content
+    func show(_ new: Content, _ newPictures: PicturesOfText = PicturesOfText()) {
+        let old = content, oldPictures = pictures
         content = new
+        pictures = newPictures
+        if old?.text != new.text {
+            forgetPictures { _ in true }
+        } else {
+            forgetPictures { oldPictures.hiddenAreas($0) != newPictures.hiddenAreas($0) }
+            if oldPictures.sizes != newPictures.sizes { return showNewPictures(old, new) }
+        }
         if old?.text != new.text || old?.l10n != new.l10n {
             layoutText()
             scroll(.zero)
@@ -58,6 +79,15 @@ final class FormattedTextView: CodeTextView {
 
     /// The text gets its height piece by piece, and that may move its beginning out of sight before anyone scrolls.
     private var staysAtStart = false
+
+    /// Also while the scroller is dragged
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        NotificationCenter.default.removeObserver(self, name: NSScrollView.willStartLiveScrollNotification, object: nil)
+        if let scroll = enclosingScrollView { NotificationCenter.default.addObserver(self, selector: #selector(scrollStarted), name: NSScrollView.willStartLiveScrollNotification, object: scroll) }
+    }
+
+    @objc private func scrollStarted() { staysAtStart = false }
 
     override func scrollWheel(with event: NSEvent) {
         staysAtStart = false
@@ -75,9 +105,126 @@ final class FormattedTextView: CodeTextView {
     }
 
     private func keepStart() {
-        guard staysAtStart, wantedPlace == nil, let scroll = enclosingScrollView, scroll.contentView.bounds.minY > 0, scroll.contentView.bounds.minY <= textContainerInset.height else { return }
+        guard staysAtStart, wantedPlace == nil, let scroll = enclosingScrollView, scroll.contentView.bounds.minY > 0 else { return }
         scroll.contentView.scroll(to: .zero)
         scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
+    // MARK: Pictures
+
+    private(set) var pictures = PicturesOfText()
+    /// Only the pictures that have been in sight. `nil` is one that cannot be decoded.
+    private(set) var drawnPictures: [String: CGImage?] = [:]
+    private var loading: [String: Task<Void, Never>] = [:]
+
+    private func forgetPictures(where isOld: (String) -> Bool) {
+        for key in Set(drawnPictures.keys).union(loading.keys) where isOld(key) {
+            drawnPictures[key] = nil
+            loading.removeValue(forKey: key)?.cancel()
+            redraw(key)
+        }
+    }
+
+    /// Pictures come while the text is already being read, so what is in sight stays in its place.
+    private func showNewPictures(_ old: Content?, _ new: Content) {
+        let selection = selectedRange(), place = readingPlace()
+        staysAtStart = place == nil
+        layoutText()
+        setSelectedRange(selection)
+        markWords(showsFirst: false)
+        if let place { restore(place) }
+    }
+
+    private func readingPlace() -> (letter: Int, distance: CGFloat)? {
+        guard let scroll = enclosingScrollView, let layoutManager, let textContainer, scroll.contentView.bounds.minY > textContainerInset.height, layoutManager.numberOfGlyphs > 0 else { return nil }
+        let top = scroll.contentView.bounds.minY - textContainerOrigin.y
+        let glyph = layoutManager.glyphIndex(for: NSPoint(x: 0, y: top), in: textContainer)
+        return (layoutManager.characterIndexForGlyph(at: glyph), layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY - top)
+    }
+
+    private func restore(_ place: (letter: Int, distance: CGFloat)) {
+        guard let scroll = enclosingScrollView, let layoutManager, let textStorage, place.letter < textStorage.length else { return }
+        layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: place.letter + 1))
+        let line = layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: place.letter), effectiveRange: nil)
+        scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.minX, y: max(line.minY + textContainerOrigin.y - place.distance, 0)))
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
+    private func draw(_ key: String, in area: NSRect) {
+        guard let picture = drawnPictures[key] else {
+            fillPlace(area)
+            return load(key, area.size)
+        }
+        guard let picture else {
+            fillPlace(area)
+            let sign = NSImage(systemSymbolName: "photo", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 13, weight: .regular).applying(.init(paletteColors: [NSColor(named: "textSecondary") ?? .secondaryLabelColor])))
+            guard let sign, sign.size.width < area.width, sign.size.height < area.height else { return }
+            return sign.draw(in: NSRect(x: area.midX - sign.size.width / 2, y: area.midY - sign.size.height / 2, width: sign.size.width, height: sign.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        // Badges and icons have their own shape.
+        let isLarge = min(area.width, area.height) >= 40
+        if isLarge { NSBezierPath(roundedRect: area, xRadius: 4, yRadius: 4).addClip() }
+        // Drawings are made for white pages: black lines would disappear on the dark panel.
+        if isLarge, effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua, ![.none, .noneSkipFirst, .noneSkipLast].contains(picture.alphaInfo) {
+            NSColor.white.setFill()
+            area.fill()
+        }
+        NSGraphicsContext.current?.imageInterpolation = .high
+        NSImage(cgImage: picture, size: area.size).draw(in: area, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
+
+    private func fillPlace(_ area: NSRect) {
+        FormattedColors.fill.setFill()
+        NSBezierPath(roundedRect: area, xRadius: 4, yRadius: 4).fill()
+    }
+
+    /// Only what is drawn gets decoded, in the size it is drawn.
+    private func load(_ key: String, _ size: NSSize) {
+        guard loading[key] == nil else { return }
+        let pixels = Self.pixels(size, scale: window?.backingScaleFactor ?? 2), load = pictures.load
+        loading[key] = Task { [weak self] in
+            let image = await load(key, pixels)
+            guard !Task.isCancelled, let self else { return }
+            loading[key] = nil
+            drawnPictures[key] = .some(image)
+            redraw(key)
+        }
+    }
+
+    /// The longer side. A very long picture is a little less sharp instead of taking all the memory.
+    static func pixels(_ size: NSSize, scale: CGFloat) -> Int {
+        let side = max(size.width, size.height) * scale, most = max(size.width, size.height) * (12_000_000 / max(size.width * size.height, 1)).squareRoot()
+        return Int((min(side, most) / 256).rounded(.up)) * 256
+    }
+
+    private func redraw(_ key: String) {
+        guard let textStorage else { return }
+        textStorage.enumerateAttribute(.pictureKey, in: NSRange(location: 0, length: textStorage.length)) { value, range, _ in
+            if value as? String == key { layoutManager?.invalidateDisplay(forCharacterRange: range) }
+        }
+    }
+
+    private func picture(at event: NSEvent) -> String? {
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return nil }
+        let point = convert(event.locationInWindow, from: nil), place = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        let glyph = layoutManager.glyphIndex(for: place, in: textContainer)
+        guard layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer).contains(place) else { return nil }
+        return textStorage.attribute(.pictureKey, at: layoutManager.characterIndexForGlyph(at: glyph), effectiveRange: nil) as? String
+    }
+
+    /// A click on a picture enlarges it. Selecting a text that has pictures works as usual.
+    override func mouseDown(with event: NSEvent) {
+        let key = event.clickCount == 1 && event.modifierFlags.isDisjoint(with: [.shift, .command, .control]) ? picture(at: event) : nil
+        staysAtStart = false
+        // It comes back after the button is released.
+        super.mouseDown(with: event)
+        guard let key, let window else { return }
+        let end = NSApp.currentEvent.flatMap { $0.type == .leftMouseUp ? $0.locationInWindow : nil } ?? window.mouseLocationOutsideOfEventStream
+        guard hypot(end.x - event.locationInWindow.x, end.y - event.locationInWindow.y) < 4 else { return }
+        setSelectedRange(NSRange(location: selectedRange().location, length: 0))
+        pictures.onEnlarge(key)
     }
 
     private func markWords(showsFirst: Bool) {
@@ -94,7 +241,7 @@ final class FormattedTextView: CodeTextView {
         // The new letters have no marks yet.
         mark([], showsFirst: false)
         let margins = 2 * (textContainerInset.width + textContainer.lineFragmentPadding)
-        let layout = FormattedLayout(content.text, width: max(shownWidth - margins, 120), l10n: content.l10n)
+        let layout = FormattedLayout(content.text, width: max(shownWidth - margins, 120), l10n: content.l10n, pictures: pictures.shown.facts) { [weak self] in self?.draw($0, in: $1) }
         // A table with many columns does not get narrower than its words, it scrolls sideways. The text around it stays in sight.
         let isWide = layout.width > shownWidth - margins + 0.5
         isHorizontallyResizable = isWide
@@ -243,4 +390,5 @@ extension NSAttributedString.Key {
     static let inlineCode = NSAttributedString.Key("TorbynaInlineCode")
     static let textMark = NSAttributedString.Key("TorbynaTextMark")
     static let pictureName = NSAttributedString.Key("TorbynaPicture")
+    static let pictureKey = NSAttributedString.Key("TorbynaPictureKey")
 }

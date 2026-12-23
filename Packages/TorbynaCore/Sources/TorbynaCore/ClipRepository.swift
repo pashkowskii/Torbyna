@@ -47,6 +47,15 @@ public struct SectionCounts: Equatable, Sendable {
     public init() {}
 }
 
+/// A picture of a formatted text
+public struct PictureFacts: Hashable, Sendable {
+    public let width, height: Double
+    /// The places of passwords
+    public let secretAreas: [ImageArea]
+
+    public init(width: Double, height: Double, secretAreas: [ImageArea] = []) { (self.width, self.height, self.secretAreas) = (width, height, secretAreas) }
+}
+
 /// The only way for the interface to reach the history. Database types and storage paths stay out of it.
 public protocol ClipRepository: Sendable {
     /// The first `limit` items after the given one, or from the beginning.
@@ -64,6 +73,10 @@ public protocol ClipRepository: Sendable {
     /// The formats that the text was copied with. `nil` if it has none.
     func formats(_ id: UUID) async throws -> ClipFormats?
     func thumbnail(_ id: UUID, maxPixelSize: Int) async throws -> CGImage
+    /// What is known about the pictures of a formatted text, by `FormattedText.Picture.key`. A picture on the internet is here after it was downloaded.
+    func pictures(_ id: UUID) async throws -> [String: PictureFacts]
+    /// A downloaded picture
+    func picture(_ key: String, of id: UUID) async throws -> Data
 
     /// Saves a copy, or refreshes the existing item with exactly the same content, then applies the limits.
     /// Returns `nil` if the data is not a readable image.

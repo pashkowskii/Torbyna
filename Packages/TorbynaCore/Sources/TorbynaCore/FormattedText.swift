@@ -1,7 +1,7 @@
 import Foundation
 
 /// A copied text the way its author made it: headings, lists, tables, links and styles. It is only for showing.
-/// The formats themselves are never changed, and nothing in them is loaded or run.
+/// The formats themselves are never changed, and nothing in them is run. Pictures on the internet are only named here, see `PictureDownloader`.
 public struct FormattedText: Equatable, Sendable {
     public struct RGB: Hashable, Sendable {
         /// From 0 to 1
@@ -27,11 +27,16 @@ public struct FormattedText: Equatable, Sendable {
         public init() {}
     }
 
-    /// A picture is never loaded. Only its place and origin are shown.
     public struct Picture: Hashable, Sendable {
         /// The site that has the picture. `nil` if the picture is not on the internet.
         public let host: String?
         public let name: String?
+        /// The same picture has the same key in every copy. `nil` if only its place is known.
+        public internal(set) var key: String?
+        /// Set if the picture is not in the copy itself.
+        public internal(set) var link: URL?
+        /// The size in its document
+        public internal(set) var width: Double?, height: Double?
 
         public init(host: String?, name: String?) { (self.host, self.name) = (host, name) }
     }
@@ -82,9 +87,12 @@ public struct FormattedText: Equatable, Sendable {
     public let string: String
     /// The same length as `string`, but the cells of a row are separated by tabs, like in a plain copy.
     public let plainString: String
+    /// The pictures that came with the copy, by `Picture.key`
+    public let embedded: [String: EmbeddedPicture]
 
-    init(_ paragraphs: [Paragraph]) {
+    init(_ paragraphs: [Paragraph], embedded: [String: EmbeddedPicture] = [:]) {
         self.paragraphs = paragraphs
+        self.embedded = embedded
         var string = "", plain = ""
         for (index, paragraph) in paragraphs.enumerated() {
             let text = (paragraph.marker.map { $0 + "\t" } ?? "") + paragraph.runs.map(\.text).joined()
@@ -94,6 +102,15 @@ public struct FormattedText: Equatable, Sendable {
             plain += text + (isSameRow ? "\t" : "\n")
         }
         (self.string, self.plainString) = (string, plain)
+    }
+
+    /// The keys in the paragraphs already tell about the pictures.
+    public static func == (first: FormattedText, second: FormattedText) -> Bool { first.paragraphs == second.paragraphs }
+
+    /// Every picture that can be shown, once
+    public var pictures: [Picture] {
+        var keys: Set<String> = []
+        return paragraphs.lazy.flatMap(\.runs).compactMap(\.picture).filter { $0.key.map { keys.insert($0).inserted } ?? false }
     }
 
     /// Where the parts of a `JoinedText` begin in `string`
@@ -163,43 +180,74 @@ extension FormattedText {
     struct TooLarge: Error {}
 
     /// - Parameter text: the plain text of the same copy
-    public static func read(_ formats: ClipFormats, text: String) -> Reading {
+    public static func read(_ formats: ClipFormats, text: String) -> Reading { read(formats, text: text, archives: { WebArchive.find(formats) }) }
+
+    static func read(_ formats: ClipFormats, text: String, archives: @escaping () -> [Data]) -> Reading {
         guard text.utf8.count <= limits.letters * 4 else { return .tooLarge }
         let letters = text.unicodeScalars.lazy.filter { !$0.properties.isWhitespace }.count
-        var isTooLarge = false
+        var isTooLarge = false, withoutPictures: FormattedText?
         for read in [html, rtf] {
             do {
                 var all: [Paragraph] = []
+                let pictures = PictureCollector(archives: archives)
                 for entries in formats.items {
-                    guard let part = try read(entries) else { continue }
+                    guard let part = try read(entries, pictures) else { continue }
                     all += part.shiftingTables(by: (all.compactMap { $0.cell?.table }.max() ?? -1) + 1)
                 }
                 try check(all)
-                let result = FormattedText(polished(all))
+                let result = FormattedText(polished(all), embedded: pictures.embedded)
                 // Some apps put only a part of the text or something else there. Then the plain text is the right one.
                 let shown = result.string.unicodeScalars.lazy.filter { !$0.properties.isWhitespace }.count
-                if result.isStyled, shown * 10 >= letters * 7 { return .formatted(result) }
+                guard result.isStyled, shown * 10 >= letters * 7 else { continue }
+                if let withoutPictures {
+                    // Notes leaves the pictures out of its HTML.
+                    return .formatted(result.embedded.values.contains { max($0.size.width, $0.size.height) > 24 } ? result : withoutPictures)
+                }
+                let hasPictures = result.paragraphs.contains { $0.runs.contains { $0.picture != nil } }
+                guard !hasPictures, formats.items.contains(where: { packedData($0) != nil }) else { return .formatted(result) }
+                withoutPictures = result
             } catch {
                 isTooLarge = isTooLarge || error is TooLarge
             }
         }
-        return isTooLarge ? .tooLarge : .plain
+        return withoutPictures.map(Reading.formatted) ?? (isTooLarge ? .tooLarge : .plain)
     }
 
-    private static func html(_ entries: [ClipFormats.Entry]) throws -> [Paragraph]? {
-        try htmlData(entries).map { try HTMLReader.paragraphs(HTMLReader.text(of: $0)) }
+    private static func html(_ entries: [ClipFormats.Entry], _ pictures: PictureCollector) throws -> [Paragraph]? {
+        guard let data = htmlData(entries) else { return nil }
+        var paragraphs = try HTMLReader.paragraphs(HTMLReader.text(of: data), pictures)
+        findPictures(of: &paragraphs, in: entries, pictures)
+        return paragraphs
+    }
+
+    /// Word and Notes name files on the disk of the author. The same pictures are in the RTF in the same order.
+    private static func findPictures(of paragraphs: inout [Paragraph], in entries: [ClipFormats.Entry], _ pictures: PictureCollector) {
+        var all: [(paragraph: Int, run: Int)] = []
+        for (place, paragraph) in paragraphs.enumerated() { for (run, value) in paragraph.runs.enumerated() where value.picture != nil { all.append((place, run)) } }
+        let lost = all.filter { paragraphs[$0.paragraph].runs[$0.run].picture?.key == nil }
+        guard !lost.isEmpty else { return }
+        let found = packedData(entries).map(RTFReader.pictures) ?? plainData(entries).map(RTFPictures.read) ?? []
+        guard found.count == lost.count || found.count == all.count else { return }
+        for (place, data) in zip(found.count == lost.count ? lost : all, found) where paragraphs[place.paragraph].runs[place.run].picture?.key == nil {
+            paragraphs[place.paragraph].runs[place.run].picture?.key = pictures.add(data, inPoints: true)
+        }
     }
 
     static func htmlData(_ entries: [ClipFormats.Entry]) -> Data? { entries.first { ["public.html", "Apple HTML pasteboard type"].contains($0.type) }?.data }
 
-    private static func rtf(_ entries: [ClipFormats.Entry]) throws -> [Paragraph]? {
-        try rtfData(entries).flatMap { try RTFReader.paragraphs($0, isPacked: $1) }
+    private static func rtf(_ entries: [ClipFormats.Entry], _ pictures: PictureCollector) throws -> [Paragraph]? {
+        try rtfData(entries).flatMap { try RTFReader.paragraphs($0, isPacked: $1, pictures) }
     }
 
+    /// Only the packed one has pictures.
     static func rtfData(_ entries: [ClipFormats.Entry]) -> (Data, isPacked: Bool)? {
-        let plain = ["public.rtf", "NeXT Rich Text Format v1.0 pasteboard type"], packed = ["com.apple.flat-rtfd", "NeXT RTFD pasteboard type"]
-        return entries.first { plain.contains($0.type) }.map { ($0.data, false) } ?? entries.first { packed.contains($0.type) }.map { ($0.data, true) }
+        let plain = plainData(entries).map { ($0, false) }
+        guard let packed = packedData(entries), plain == nil || packed.count <= RTFReader.largestPacked else { return plain }
+        return (packed, true)
     }
+
+    private static func plainData(_ entries: [ClipFormats.Entry]) -> Data? { entries.first { ["public.rtf", "NeXT Rich Text Format v1.0 pasteboard type"].contains($0.type) }?.data }
+    private static func packedData(_ entries: [ClipFormats.Entry]) -> Data? { entries.first { ["com.apple.flat-rtfd", "NeXT RTFD pasteboard type"].contains($0.type) }?.data }
 
     static func check(_ paragraphs: [Paragraph]) throws {
         guard paragraphs.count <= limits.paragraphs, paragraphs.lazy.compactMap(\.cell).count <= limits.cells else { throw TooLarge() }

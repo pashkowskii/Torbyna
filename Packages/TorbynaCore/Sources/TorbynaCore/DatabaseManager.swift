@@ -24,7 +24,7 @@ struct DatabaseManager {
 
         let pool = try DatabasePool(path: file.path, configuration: DatabaseEncryption.configuration(key))
         try migrate(pool)
-        let hashes = Set(try pool.read { try String.fetchAll($0, sql: "SELECT hash FROM attachments UNION ALL SELECT file FROM item_formats") })
+        let hashes = Set(try pool.read { try String.fetchAll($0, sql: "SELECT hash FROM attachments UNION ALL SELECT file FROM item_formats UNION ALL SELECT file FROM item_pictures WHERE file IS NOT NULL") })
         try encryption.removeOriginal()
 
         let storage = AttachmentStorage(folder: folder.appending(path: "Storage", directoryHint: .isDirectory), key: key.imageKey)

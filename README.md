@@ -2,7 +2,7 @@
 
 <img src="Torbyna/Assets.xcassets/AppIcon.appiconset/icon_128@1x.png" width="96" alt="Torbyna icon">
 
-**Torbyna** (Ukrainian *торбина*, “a small bag”) is a clipboard history for macOS that lives in the menu bar. It keeps text, code, links, images and references to files, recognizes their type and puts any of them back in one step. Everything stays on this Mac: there is no account, no server and no network access.
+**Torbyna** (Ukrainian *торбина*, “a small bag”) is a clipboard history for macOS that lives in the menu bar. It keeps text, code, links, images and references to files, recognizes their type and puts any of them back in one step. Everything stays on this Mac: there is no account and no server. The internet is used only to show the linked images of copied texts, and that can be turned off.
 
 ## Install
 
@@ -23,7 +23,7 @@ The build is signed for development and is not notarized by Apple, so macOS bloc
 - A click on the icon opens the panel: sections, the list, the selected item. ↑ and ↓ choose, Enter copies, or pastes if automatic paste is on. Typing searches at once.
 - ⌘1–⌘9 take one of the first items, Space widens the preview, ⌘E edits a copy of the text, ⌘Z brings a deleted item back.
 - Several items can be chosen with ⇧ and ⌘ and pasted together in this order.
-- A text copied with formatting is pasted with it: styles, links, tables. ⇧Enter gives only the text. The preview shows it the way it was copied, and a switch under it shows the plain text. Pictures from the internet are never loaded.
+- A text copied with formatting is pasted with it: styles, links, tables. ⇧Enter gives only the text. The preview shows it the way it was copied, and a switch under it shows the plain text. Its images are in their places, and a click enlarges them.
 - ⌃⌘V opens the panel from any app in the middle of the screen, and closes it. The settings change this shortcut or turn it off.
 - A right click on the icon pauses recording, opens the settings or quits the app.
 - The interface follows the language, the theme and the accessibility settings of the system: "Reduce Transparency", "Increase Contrast", "Reduce Motion". On macOS 26 the panel is glass, on macOS 15 it has solid colors.
@@ -58,6 +58,7 @@ All of them can be changed in System Settings.
 - Anyone who uses your unlocked Mac can still open the panel. A copied password is saved like any other text. It is blurred on the screen, but can be shown and pasted. To avoid that, pause recording or add the password manager under **Don’t record from apps**.
 - Text in images is recognized on this Mac, so a password on a screenshot can be found by search. **Find text in images** in settings turns this off and deletes the recognized text. Passwords on new images are not blurred then.
 - The text of copied PDF, Word and text files is kept in the encrypted history to find them. **Find text in files** in settings turns this off and deletes that text.
+- A text copied from a page often has only links to its images. The app downloads them to show them in the preview and keeps them encrypted with the item. The request has no cookies, but the site sees the address of your network, like when you open the page. **Download images of copied texts** in settings turns this off. Then nothing uses the internet until you press **Show Images**.
 - A copied file is only a reference. The app never changes or deletes the file itself.
 - Time Machine backups may contain the history.
 

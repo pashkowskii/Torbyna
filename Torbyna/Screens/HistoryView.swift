@@ -40,7 +40,9 @@ struct HistoryView: View {
         .animation(.easeOut(duration: 0.15), value: model.isImageEnlarged)
         .overlay {
             ZStack {
-                if model.isImageEnlarged, let item = model.shown?.item, case .image(let info) = item.content {
+                if model.isImageEnlarged, let key = model.enlargedPicture {
+                    EnlargedPicture(model: model, key: key).transition(.opacity)
+                } else if model.isImageEnlarged, let item = model.shown?.item, case .image(let info) = item.content {
                     EnlargedImage(model: model, item: item, info: info).transition(.opacity)
                 }
             }

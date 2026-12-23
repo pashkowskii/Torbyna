@@ -84,7 +84,7 @@ struct GroupPreview: View {
         case .text(_, .text(let text, let places)) where model.settings.showsFormatting:
             FormattedTextPreview(
                 text: text, hidden: hidesSecrets ? places : [], words: model.foundWords, l10n: model.l10n,
-                parts: text.parts.map { TextPart(number: $0.number + 1, start: $0.start) }, isFocused: model.focus == .preview, onFocus: { model.focus = .preview }
+                parts: text.parts.map { TextPart(number: $0.number + 1, start: $0.start) }, pictures: model.picturesOfText, isFocused: model.focus == .preview, onFocus: { model.focus = .preview }
             )
         case .text(let joined, _): JoinedTextPreview(model: model, group: group, joined: joined, hidesSecrets: hidesSecrets)
         case .files: FilesPreview(files: files, words: model.foundWords)
@@ -105,7 +105,8 @@ struct GroupPreview: View {
         switch group.result {
         case .text(let joined, let formatting):
             if case .tooLarge = formatting { TooLargeNote() }
-            if model.settings.hidesSecrets, !joined.secrets.isEmpty { SecretNote(model: model) }
+            if model.settings.hidesSecrets, !joined.secrets.isEmpty || group.pictures.hasSecrets { SecretNote(model: model) }
+            if model.settings.showsFormatting { PicturesNote(model: model) }
             HStack(spacing: 8) {
                 Text("Between texts").font(.system(size: 13)).foregroundStyle(Theme.textSecondary).lineLimit(1).accessibilityHidden(true)
                 separatorButton

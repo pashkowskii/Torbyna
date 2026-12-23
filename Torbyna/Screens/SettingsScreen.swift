@@ -222,6 +222,12 @@ private struct PrivacySettings: View {
         SettingsGroup {
             SettingsRow("Hide passwords and tokens", "They are only blurred on the screen. Pasting works as usual.", isOn: $model.settings.hidesSecrets)
         }
+        SettingsGroup {
+            SettingsRow(
+                "Download images of copied texts", "A text from a page often has only links to its images. They are loaded from their sites without cookies. Nothing else uses the internet.",
+                isOn: Binding(get: { model.settings.loadsPictures }, set: { model.setLoadsPictures($0) })
+            )
+        }
         SettingsGroup("Don’t record from apps", footnote: "Content copied in these apps is not read at all.") {
             ForEach(model.settings.excludedApps.ids, id: \.self, content: app)
             AddButton("Add App…") {

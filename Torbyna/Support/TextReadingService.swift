@@ -77,4 +77,13 @@ extension TextReadingService.Work {
             return { try await repository.saveFileText(text, for: file) }
         }, forgetAll: { try await $0.removeFileTexts() })
     }
+
+    /// Only the places of passwords are kept. The text of these pictures is not a part of the search.
+    static func pictures(_ recognize: @escaping @Sendable (Data) throws -> RecognizedText = TextRecognizer.recognize) -> Self {
+        Self(readNext: { repository in
+            guard let picture = try await repository.nextUnreadPicture() else { return nil }
+            let areas = await Task.detached(priority: .utility) { try? recognize(picture.data).secretAreas }.value
+            return { try await repository.savePictureSecrets(areas ?? [], for: picture) }
+        }, forgetAll: { _ in })
+    }
 }

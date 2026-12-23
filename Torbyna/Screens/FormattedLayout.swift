@@ -19,12 +19,17 @@ struct FormattedLayout {
     private(set) var width: CGFloat
 
     private let visibleWidth: CGFloat
+    private let pictures: [String: PictureFacts]
+    private let draw: (String, NSRect) -> Void
     private let l10n: L10n
     private let main = NSColor(named: "text") ?? .labelColor, secondary = NSColor(named: "textSecondary") ?? .secondaryLabelColor
     private let accent = NSColor(named: "accent") ?? .linkColor, line = NSColor(named: "line") ?? .separatorColor
 
-    init(_ source: FormattedText, width: CGFloat, l10n: L10n) {
-        (self.width, visibleWidth, self.l10n) = (width, width, l10n)
+    /// - Parameters:
+    ///   - pictures: the ones that can be shown. The others leave a mark in their place.
+    ///   - draw: draws a picture in the given place.
+    init(_ source: FormattedText, width: CGFloat, l10n: L10n, pictures: [String: PictureFacts] = [:], draw: @escaping (String, NSRect) -> Void = { _, _ in }) {
+        (self.width, visibleWidth, self.l10n, self.pictures, self.draw) = (width, width, l10n, pictures, draw)
         let paragraphs = source.paragraphs
         var contents = paragraphs.map { letters($0) }
         var tables: [Int: Table] = [:]
@@ -114,7 +119,8 @@ struct FormattedLayout {
         for run in paragraph.runs {
             let style = run.style
             if let picture = run.picture {
-                result.append(self.picture(picture, width: width ?? visibleWidth - 4))
+                let indent = CGFloat(paragraph.quote) * Self.quoteStep + CGFloat(paragraph.level) * Self.listStep + (paragraph.marker == nil ? 0 : 12) + (isCode ? 20 : 0)
+                result.append(self.picture(picture, width: (width ?? visibleWidth) - 4 - indent))
                 continue
             }
             var attributes: [NSAttributedString.Key: Any] = [
@@ -141,7 +147,31 @@ struct FormattedLayout {
 
     // MARK: Pictures
 
+    /// As in its document, but not wider than its place. The proportions are always the ones of the picture.
+    static func size(of picture: FormattedText.Picture, _ facts: PictureFacts, width: CGFloat) -> NSSize {
+        let ratio = facts.height / facts.width, wanted = picture.width ?? picture.height.map { $0 / ratio } ?? facts.width
+        let result = max(min(wanted, width), 1)
+        return NSSize(width: result, height: max(result * ratio, 1))
+    }
+
     private func picture(_ picture: FormattedText.Picture, width: CGFloat) -> NSAttributedString {
+        guard let key = picture.key, let facts = pictures[key] else { return mark(of: picture, width: width) }
+        let name = picture.name ?? l10n("Image"), draw = draw
+        let image = NSImage(size: Self.size(of: picture, facts, width: width), flipped: true) { area in
+            draw(key, area)
+            return true
+        }
+        image.cacheMode = .never
+        let attachment = NSTextAttachment()
+        attachment.image = image
+        attachment.bounds = NSRect(origin: .zero, size: image.size)
+        let result = NSMutableAttributedString(attachment: attachment)
+        result.addAttributes([.pictureName: name, .pictureKey: key, .cursor: NSCursor.pointingHand, .font: Self.font(14)], range: NSRange(location: 0, length: result.length))
+        if let name = picture.name { result.addAttribute(.toolTip, value: name, range: NSRange(location: 0, length: result.length)) }
+        return result
+    }
+
+    private func mark(of picture: FormattedText.Picture, width: CGFloat) -> NSAttributedString {
         let name = [picture.name ?? l10n("Image"), picture.host].compactMap(\.self).joined(separator: " · ")
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail

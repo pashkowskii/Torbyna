@@ -377,6 +377,16 @@
         }
       }
     },
+    "A text from a page often has only links to its images. They are loaded from their sites without cookies. Nothing else uses the internet." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текст зі сторінки часто має лише посилання на зображення. Вони завантажуються зі своїх сайтів без файлів cookie. Більше ніщо не користується інтернетом."
+          }
+        }
+      }
+    },
     "Add App…" : {
       "localizations" : {
         "uk" : {
@@ -957,6 +967,16 @@
         }
       }
     },
+    "Download images of copied texts" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завантажувати зображення скопійованих текстів"
+          }
+        }
+      }
+    },
     "Edit" : {
       "localizations" : {
         "uk" : {
@@ -1267,6 +1287,16 @@
         }
       }
     },
+    "Images from the internet" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зображення з інтернету"
+          }
+        }
+      }
+    },
     "It was moved or deleted. The clipboard is unchanged." : {
       "localizations" : {
         "uk" : {
@@ -1423,6 +1453,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Посилання"
+          }
+        }
+      }
+    },
+    "Loading images…" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завантаження зображень…"
           }
         }
       }
@@ -2139,6 +2179,16 @@
         }
       }
     },
+    "Show Images" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати зображення"
+          }
+        }
+      }
+    },
     "Show Preview" : {
       "localizations" : {
         "uk" : {
@@ -2155,6 +2205,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Torbyna, запис призупинено"
+          }
+        }
+      }
+    },
+    "Some images are unavailable" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Деякі зображення недоступні"
           }
         }
       }

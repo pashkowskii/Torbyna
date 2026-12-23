@@ -182,6 +182,23 @@ enum Migrations {
                 );
                 """)
         }
+        migrator.registerMigration("12-pictures") { db in
+            // Derived data: the pictures of a formatted text, see `FormattedText.Picture`. A downloaded one lies encrypted in `file`,
+            // `file` is NULL if the picture is in the copy itself. `version` is the one of the recognizer, 0 is not read yet.
+            // `secretAreas` are the parts to blur, as JSON.
+            try db.execute(sql: """
+                CREATE TABLE item_pictures (
+                    itemID TEXT NOT NULL REFERENCES clipboard_items(id) ON DELETE CASCADE,
+                    key TEXT NOT NULL,
+                    file TEXT UNIQUE,
+                    width REAL NOT NULL,
+                    height REAL NOT NULL,
+                    version INTEGER NOT NULL DEFAULT 0,
+                    secretAreas TEXT,
+                    PRIMARY KEY (itemID, key)
+                );
+                """)
+        }
         return migrator
     }
 }

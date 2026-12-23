@@ -43,6 +43,8 @@ public struct JoinedText: Equatable, Sendable {
     public let formats: ClipFormats?
     /// The same with the marks that tell where the parts begin. It is only for the preview.
     private let marked: ClipFormats?
+    /// The pictures of Safari and Mail are not in their HTML.
+    private let archives: [Data]
 
     public init(_ parts: [Part], separator: ClipSeparator) {
         var text = "", starts: [Int] = [], secrets: [NSRange] = [], length = 0
@@ -64,10 +66,11 @@ public struct JoinedText: Equatable, Sendable {
         let isFormatted = pieces.contains(where: \.isFormatted)
         formats = isFormatted ? Self.formats(pieces, separator, text, hasMarks: false) : nil
         marked = isFormatted ? Self.formats(pieces, separator, text, hasMarks: true) : nil
+        archives = isFormatted ? parts.compactMap(\.formats).flatMap(WebArchive.find) : []
     }
 
     /// How the text with its formatting looks. The paragraphs know the number of their part, see `FormattedText.Paragraph.part`.
-    public func reading() -> FormattedText.Reading { marked.map { FormattedText.read($0, text: text) } ?? .plain }
+    public func reading() -> FormattedText.Reading { marked.map { FormattedText.read($0, text: text, archives: { archives }) } ?? .plain }
 
     /// The same password may look different across line breaks in a formatted text.
     private static func lines(of range: NSRange, in text: NSString) -> [NSRange] {

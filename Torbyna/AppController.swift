@@ -12,6 +12,8 @@ final class AppController {
     private let paster: PasteController
     private let imageText: TextReadingService
     private let fileText: TextReadingService
+    private let pictureText: TextReadingService
+    private let pictures: PictureLoadingService
     private var menuBar: MenuBarController?
 
     init(folder: URL = HistoryStore.defaultFolder, defaults: UserDefaults = .app, keys: any HistoryKeyStore = HistoryStore.defaultKeys, pasteboard: NSPasteboard) {
@@ -29,6 +31,15 @@ final class AppController {
         let imageText = TextReadingService(.images(), isEnabled: { model.settings.findsTextInImages }, onChange: { await model.foundTextChanged() })
         let fileText = TextReadingService(.files(), isEnabled: { model.settings.findsTextInFiles }, onChange: { await model.foundTextChanged() })
         (self.imageText, self.fileText) = (imageText, fileText)
+        let pictureText = TextReadingService(.pictures(), isEnabled: { true }, onChange: { await model.picturesChanged() })
+        let pictures = PictureLoadingService { id in await model.picturesChanged(of: id) }
+        (self.pictureText, self.pictures) = (pictureText, pictures)
+        let loadPictures: ([UUID], Bool, Bool) async -> Void = { ids, downloads, isForced in
+            guard let repository = history.repository else { return }
+            for id in ids { await pictures.load(id, from: repository, downloads: downloads, isForced: isForced) }
+            pictureText.start(repository)
+        }
+        model.onLoadPictures = loadPictures
         let save: (ClipCapture) -> Void = { capture in
             Task {
                 if await !history.save(capture) { model.diskError = true }
@@ -38,9 +49,13 @@ final class AppController {
                 fileText.start(repository)
             }
         }
-        history.onFormats = { isSaved in
+        history.onFormats = { id, isSaved in
             if !isSaved { model.diskError = true }
             await model.historyChanged()
+            // The addresses of some pictures work only for a short time, so they are not left for later.
+            // What a password manager copied is never looked for on the internet.
+            guard isSaved, let item = try? await history.repository?.item(id) else { return }
+            Task { await loadPictures([id], model.settings.loadsPictures && !item.isConcealed, false) }
         }
         model.onSaveEdited = save
         monitor = ClipboardMonitor(
@@ -125,6 +140,7 @@ final class AppController {
         guard let repository = history.repository else { return }
         imageText.start(repository)
         fileText.start(repository)
+        pictureText.start(repository)
         // After an update the saved items get the types and the titles of the new rules.
         Task {
             let hasNewTypes = try? await repository.detectTypesAgain(), hasNewTitles = try? await repository.updateTitles()

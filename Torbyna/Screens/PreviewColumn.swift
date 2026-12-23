@@ -131,7 +131,8 @@ private struct ItemPreview: View {
         case .text:
             if model.showsFormatting, case .text(let text, let places) = model.formatting {
                 FormattedTextPreview(
-                    text: text, hidden: secrets == .shown ? [] : places, words: model.foundWords, l10n: model.l10n, isFocused: model.focus == .preview, onFocus: { model.focus = .preview }
+                    text: text, hidden: secrets == .shown ? [] : places, words: model.foundWords, l10n: model.l10n, pictures: model.picturesOfText,
+                    isFocused: model.focus == .preview, onFocus: { model.focus = .preview }
                 )
                 .id(item.id)
             } else {
@@ -233,6 +234,7 @@ private struct ItemPreview: View {
             } else {
                 formattingSwitch.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
             }
+            if model.showsFormatting { PicturesNote(model: model) }
         }
     }
 
@@ -334,6 +336,33 @@ struct TooLargeNote: View {
         Text("Too large to show the formatting. Pasting keeps it.")
             .font(.system(size: 13)).foregroundStyle(Theme.textSecondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.top, 10)
+    }
+}
+
+/// The pictures that the text only refers to
+struct PicturesNote: View {
+    let model: PanelModel
+
+    var body: some View {
+        if let note = model.picturesNote {
+            HStack(spacing: 6) {
+                Image(systemName: "photo").font(.system(size: 11)).accessibilityHidden(true)
+                Text(note == .offer ? "Images from the internet" : note == .loading ? "Loading images…" : "Some images are unavailable").fontWeight(.medium).lineLimit(1)
+                Spacer(minLength: 8)
+                if note != .loading {
+                    Button(note == .offer ? "Show Images" : "Try Again") { Task { await model.loadPictures() } }.buttonStyle(LinkButtonStyle()).fontWeight(.medium).fixedSize()
+                }
+            }
+            .font(.system(size: 13))
+            .padding(.horizontal, 6)
+            .padding(.top, 10)
+        }
+    }
+}
+
+extension PanelModel {
+    var picturesOfText: PicturesOfText {
+        PicturesOfText(shown: shownPictures, isHidden: hidesImageParts, load: { [weak self] in await self?.picture($0, maxPixelSize: $1) }, onEnlarge: { [weak self] in self?.enlargePicture($0) })
     }
 }
 

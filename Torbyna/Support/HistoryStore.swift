@@ -29,7 +29,7 @@ final class HistoryStore {
     private var unsaved: [ClipCapture] = []
     private var unsavedFormats: [UUID: ClipFormats] = [:]
     /// The formats of a text come after it. `false` means that they were not written.
-    var onFormats: (Bool) async -> Void = { _ in }
+    var onFormats: (UUID, Bool) async -> Void = { _, _ in }
     private(set) var repository: DatabaseClipRepository?
     /// The history did not open because of the keychain, not because of the database.
     private(set) var isKeyUnavailable = false
@@ -83,7 +83,7 @@ final class HistoryStore {
         Task {
             for await formats in formats {
                 unsavedFormats[id] = formats
-                await onFormats(await saveFormats())
+                await onFormats(id, await saveFormats())
             }
         }
     }

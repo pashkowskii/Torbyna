@@ -5,8 +5,8 @@ struct HTMLReader {
     typealias Paragraph = FormattedText.Paragraph
     typealias Run = FormattedText.Run
 
-    static func paragraphs(_ html: String) throws -> [Paragraph] {
-        var reader = HTMLReader()
+    static func paragraphs(_ html: String, _ pictures: PictureCollector = PictureCollector()) throws -> [Paragraph] {
+        var reader = HTMLReader(pictures: pictures)
         try HTMLTokens.read(html) { try reader.take($0) }
         return reader.finished()
     }
@@ -66,6 +66,9 @@ struct HTMLReader {
         var taken: [Int: Int] = [:]
         var isHead = false
     }
+
+    private let pictures: PictureCollector
+    private init(pictures: PictureCollector) { self.pictures = pictures }
 
     private var sheet = HTMLStyleSheet()
     private var stack: [Element] = []
@@ -471,17 +474,21 @@ struct HTMLReader {
     private mutating func addPicture(_ attributes: [String: String], _ context: Context) {
         let css = HTMLStyle(Substring(attributes["style"] ?? "")), name = (attributes["alt"] ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard css["display"] != "none", css["visibility"] != "hidden" else { return }
-        let sides = ["width", "height"].compactMap { css[Substring($0)].flatMap(HTMLStyle.length) ?? attributes[$0].flatMap(Double.init) }
+        let size = ["width", "height"].map { side in (css[Substring(side)].flatMap(HTMLStyle.length) ?? attributes[side].flatMap(Double.init)).flatMap { $0.isFinite ? min($0, 10_000) : nil } }
         // Senders of letters count their readers with such pictures.
-        if let side = sides.min(), side <= 2 { return }
+        if let side = size.compactMap(\.self).min(), side <= 2 { return }
         let isSign = attributes["data-stringify-emoji"] != nil || attributes["class"]?.contains("emoji") == true || name.unicodeScalars.contains { $0.properties.isEmojiPresentation }
-        if isSign || sides.max().map({ $0 <= 24 }) == true { return append(collapsed(name), context) }
-        let source = attributes["src"] ?? ""
-        let host = ["http", "https", nil].contains(URLComponents(string: source)?.scheme?.lowercased()) ? URLComponents(string: source)?.host : nil
+        // A badge is low but wide, so the height alone says nothing.
+        if isSign || (size[0].map { $0 <= 24 } == true && size[1] ?? 0 <= 24) { return append(collapsed(name), context) }
+        // Pages put the address there until the picture is in sight.
+        let source = [attributes["src"], attributes["data-src"]].compactMap(\.self).first { !$0.isEmpty } ?? ""
+        let place = pictures.find(source.trimmingCharacters(in: .whitespacesAndNewlines))
+        var picture = FormattedText.Picture(host: place?.link?.host(), name: name.isEmpty ? nil : String(name.prefix(80)))
+        (picture.key, picture.link, picture.width, picture.height) = (place?.key, place?.link, size[0], size[1])
         begin(context)
         var style = FormattedText.Style()
         style.link = context.style.link
-        current?.append(Run(text: "\u{FFFC}", style: style, picture: .init(host: host, name: name.isEmpty ? nil : String(name.prefix(80)))))
+        current?.append(Run(text: "\u{FFFC}", style: style, picture: picture))
         (letters, endsWithSpace) = (letters + 1, false)
     }
 }
