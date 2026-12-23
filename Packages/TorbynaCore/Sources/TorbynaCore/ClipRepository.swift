@@ -37,6 +37,11 @@ public enum ClipRepositoryError: Error, Equatable {
 public protocol ClipRepository: Sendable {
     /// The first `limit` items after the given one, or from the beginning.
     func list(_ query: ClipQuery, after last: ClipSummary?, limit: Int) async throws -> ClipList
+    /// The number of items copied on each day of the given time, by the start of the day. Days without items are left out.
+    /// Takes the text and the filter of the query into account, but not its dates.
+    func dayCounts(_ query: ClipQuery, in dates: Range<Date>, calendar: Calendar) async throws -> [Date: Int]
+    /// The time of the earliest known copy.
+    func firstCopyDate() async throws -> Date?
     func item(_ id: UUID) async throws -> ClipItem
     /// The exact content to put back on the pasteboard.
     func payload(_ id: UUID) async throws -> ClipCapture.Payload

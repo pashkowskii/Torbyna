@@ -13,10 +13,11 @@ public enum PanelScreen: Hashable, Sendable {
 }
 
 public enum EscapeAction: Equatable, Sendable {
-    case back, clearQuery, close
+    case back, closeCalendar, clearQuery, close
 
-    public static func resolve(hasScreen: Bool, queryText: String) -> EscapeAction {
+    public static func resolve(hasScreen: Bool, hasCalendar: Bool = false, queryText: String) -> EscapeAction {
         if hasScreen { return .back }
+        if hasCalendar { return .closeCalendar }
         return queryText.isEmpty ? .close : .clearQuery
     }
 }
@@ -87,7 +88,7 @@ public enum PanelContent: Equatable, Sendable {
         if accessDenied { return .accessDenied }
         if list.historyIsEmpty { return .emptyHistory }
         guard list.items.isEmpty else { return .list }
-        return .noMatches(canClearQuery: !query.text.isEmpty, canResetFilter: query.filter != .all)
+        return .noMatches(canClearQuery: !query.text.isEmpty, canResetFilter: query.filter != .all || query.dates != nil)
     }
 
     public static func banners(recording: RecordingState, diskError: Bool) -> [PanelBanner] {

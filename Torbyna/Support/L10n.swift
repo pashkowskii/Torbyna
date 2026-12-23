@@ -33,10 +33,42 @@ struct L10n: Equatable {
         case .today: return self("Today")
         case .yesterday: return self("Yesterday")
         case .day(let date):
-            let style = Date.FormatStyle(locale: locale, calendar: calendar).day().month(.wide)
-            let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
-            return date.formatted(sameYear ? style : style.year())
+            return self.date(date, now: now, calendar: calendar)
         }
+    }
+
+    /// "Yesterday, 22 December" or "14 December – 18 December".
+    func days(_ days: DaySelection, now: Date, calendar: Calendar) -> String {
+        guard days.isOneDay else { return "\(date(days.first, now: now, calendar: calendar)) – \(date(days.last, now: now, calendar: calendar))" }
+        let day = date(days.first, now: now, calendar: calendar)
+        let today = calendar.startOfDay(for: now)
+        if days.first == today { return "\(self("Today")), \(day)" }
+        return days.first == calendar.day(today, offset: -1) ? "\(self("Yesterday")), \(day)" : day
+    }
+
+    /// Without the year for the current one.
+    func date(_ date: Date, now: Date, calendar: Calendar) -> String {
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).day().month(.wide)
+        return date.formatted(calendar.isDate(date, equalTo: now, toGranularity: .year) ? style : style.year())
+    }
+
+    /// The name of a month that stands alone: "Грудень 2026", not "грудня".
+    func month(_ month: Date, calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "LLLL yyyy"
+        let text = formatter.string(from: month)
+        return text.prefix(1).uppercased(with: locale) + text.dropFirst()
+    }
+
+    /// Short names from the first weekday of the calendar.
+    func weekdays(_ calendar: Calendar) -> [String] {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        let names = formatter.shortStandaloneWeekdaySymbols ?? []
+        return (0..<names.count).map { names[($0 + calendar.firstWeekday - 1) % names.count] }
     }
 
     func pauseDetails(until: Date?, now: Date) -> String {

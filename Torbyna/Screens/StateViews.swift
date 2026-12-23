@@ -99,10 +99,7 @@ struct NoMatchesView: View {
             HStack(spacing: 8) {
                 if canClearQuery { Button("Clear Search") { run { await model.search("") } } }
                 if canResetFilter {
-                    Button("Reset Filter") {
-                        model.filterStop = .all
-                        run { await model.apply(.all) }
-                    }
+                    Button("Reset Filter") { run { await model.resetFilters() } }
                 }
             }
             .buttonStyle(PanelButtonStyle(kind: .secondary, height: 30))

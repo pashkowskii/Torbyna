@@ -35,6 +35,18 @@ struct PanelKeyMapTests {
         #expect(command(124, "", [], .history(.filters)) == .moveFilter(1))
     }
 
+    @Test func calendarKeys() {
+        let place = PanelKeyMap.Place.history(.calendar)
+        for (code, days) in [(UInt16(123), -1), (124, 1), (125, 7), (126, -7)] {
+            #expect(command(code, "", [.numericPad, .function], place) == .moveDay(days, extending: false))
+            #expect(command(code, "", .shift, place) == .moveDay(days, extending: true))
+        }
+        #expect(command(36, "\r", [], place) == .chooseDay && command(49, " ", [], place) == .chooseDay)
+        #expect(command(36, "\r", .command, place) == .copy)
+        for focus in [PanelFocus.search, .list, .calendar] { #expect(command(2, "d", .command, .history(focus)) == .toggleCalendar) }
+        #expect(command(2, "d", .command, .preview) == nil && command(2, "d", .command, .other) == nil)
+    }
+
     @Test func commandShortcuts() {
         #expect(command(3, "f", .command, .history(.list)) == .focusSearch)
         #expect(command(35, "p", .command, .preview) == .togglePin)

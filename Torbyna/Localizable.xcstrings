@@ -247,6 +247,16 @@
         }
       }
     },
+    "All Time" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Увесь час"
+          }
+        }
+      }
+    },
     "Also delete pinned and tagged items" : {
       "localizations" : {
         "uk" : {
@@ -343,6 +353,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "За ідентифікатором пакета"
+          }
+        }
+      }
+    },
+    "Calendar" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Календар"
           }
         }
       }
@@ -910,6 +930,26 @@
         }
       }
     },
+    "Last 7 Days" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Останні 7 днів"
+          }
+        }
+      }
+    },
+    "Last Month" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Минулий місяць"
+          }
+        }
+      }
+    },
     "Later" : {
       "localizations" : {
         "uk" : {
@@ -1026,6 +1066,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Нові копії не потрапляють в історію. Перевір доступ для Torbyna у Системних параметрах, розділ «Приватність і безпека»."
+          }
+        }
+      }
+    },
+    "Next Month" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Наступний місяць"
           }
         }
       }
@@ -1190,6 +1240,16 @@
         }
       }
     },
+    "Previous Month" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попередній місяць"
+          }
+        }
+      }
+    },
     "Purple" : {
       "localizations" : {
         "uk" : {
@@ -1266,6 +1326,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Потрібен дозвіл «Доступність». У Terminal лише копіює."
+          }
+        }
+      }
+    },
+    "Reset Dates" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скинути дату"
           }
         }
       }
@@ -1548,6 +1618,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Текст розпізнається на цьому Mac."
+          }
+        }
+      }
+    },
+    "This Month" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей місяць"
           }
         }
       }

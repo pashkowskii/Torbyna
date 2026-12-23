@@ -126,6 +126,20 @@ enum Migrations {
                 CREATE INDEX collections_tag ON collections(tagID);
                 """)
         }
+        migrator.registerMigration("6-copies") { db in
+            // Every copy of an item, to find it by any day it was copied on.
+            // Of the earlier copies only the first and the last are known.
+            try db.execute(sql: """
+                CREATE TABLE clipboard_copies (
+                    itemID TEXT NOT NULL REFERENCES clipboard_items(id) ON DELETE CASCADE,
+                    copiedAt TEXT NOT NULL,
+                    PRIMARY KEY (itemID, copiedAt)
+                );
+                CREATE INDEX clipboard_copies_date ON clipboard_copies(copiedAt);
+                INSERT INTO clipboard_copies (itemID, copiedAt)
+                    SELECT id, createdAt FROM clipboard_items UNION SELECT id, lastCopiedAt FROM clipboard_items;
+                """)
+        }
         return migrator
     }
 }

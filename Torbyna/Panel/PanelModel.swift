@@ -34,6 +34,16 @@ final class PanelModel {
     private(set) var collections: [ClipCollection] = []
     /// The apps offered as a condition of a collection.
     private(set) var sources: [ClipSource] = []
+    private(set) var isCalendarOpen = false
+    /// The month that the calendar shows, as the start of its first day.
+    private(set) var month = Date()
+    private(set) var selectedDays: DaySelection?
+    /// The number of matching items on the days of the month.
+    private(set) var dayCounts: [Date: Int] = [:]
+    /// The month of the earliest copy. There is nothing to look for before it.
+    private(set) var firstMonth = Date()
+    /// The day that the arrows move from.
+    private(set) var dayCursor = Date()
     private(set) var recording: RecordingState
     private(set) var now = Date()
     private(set) var targetIsTerminal = false
@@ -123,11 +133,13 @@ final class PanelModel {
 
     func prepareForOpening(targetIsTerminal: Bool) async {
         query = ClipQuery()
+        selectedDays = nil
         screens = []
         openedItem = nil
         isConfirmingClear = false
         isConfirmingRemoval = false
         isAccessNoticeHidden = false
+        isCalendarOpen = false
         focus = .search
         filterStop = .all
         self.targetIsTerminal = targetIsTerminal
@@ -232,6 +244,7 @@ final class PanelModel {
         selection = list.items.contains { $0.id == wanted }
             ? wanted
             : SelectionRules.initial(in: list.items, isSearching: !query.text.isEmpty)
+        await loadDays()
     }
 
     /// Loads the next page. A result that no longer matches the list is dropped.
@@ -250,13 +263,90 @@ final class PanelModel {
         Task { await loadMore() }
     }
 
+    // MARK: Calendar
+
+    var today: Date { calendar.startOfDay(for: now) }
+    var canShowPreviousMonth: Bool { month > firstMonth }
+    var canShowNextMonth: Bool { month < calendar.month(of: today) }
+
+    /// From the keyboard the calendar takes the focus, a click leaves it in the search field.
+    func toggleCalendar(focusing: Bool = false) async {
+        isCalendarOpen.toggle()
+        guard isCalendarOpen else {
+            if focus == .calendar { focus = .search }
+            return
+        }
+        dayCursor = selectedDays?.end ?? today
+        month = calendar.month(of: dayCursor)
+        if focusing { focus = .calendar }
+        firstMonth = calendar.month(of: (try? await history().firstCopyDate()) ?? today)
+        await loadDays()
+    }
+
+    func showMonth(_ offset: Int) async {
+        guard offset < 0 ? canShowPreviousMonth : canShowNextMonth else { return }
+        month = calendar.month(month, offset: offset)
+        dayCursor = month
+        await loadDays()
+    }
+
+    /// Chooses one day, or takes the choice off if only this day was chosen. An empty day has nothing to show.
+    func chooseDay(_ day: Date, extending: Bool = false) async {
+        guard day <= today else { return }
+        dayCursor = day
+        if extending, let selectedDays { return await choose(DaySelection(selectedDays.anchor, day)) }
+        if selectedDays == DaySelection(day) { return await choose(nil) }
+        if dayCounts[day] != nil { await choose(DaySelection(day)) }
+    }
+
+    /// `nil` shows the items of all days.
+    func choose(_ days: DaySelection?) async {
+        selectedDays = days
+        query.dates = days?.moments(calendar)
+        if let days { dayCursor = min(days.end, today) }
+        await reload(.initial)
+    }
+
+    func choose(_ preset: DayPreset) async {
+        let days = preset.selection(today: today, calendar: calendar)
+        month = calendar.month(of: days.last)
+        await choose(days)
+    }
+
+    private func moveDay(_ offset: Int, extending: Bool) async {
+        let start = dayCursor
+        dayCursor = min(max(calendar.day(start, offset: offset), firstMonth), today)
+        let newMonth = calendar.month(of: dayCursor)
+        let changesMonth = newMonth != month
+        month = newMonth
+        // Choosing days also counts the items of the month.
+        if extending { return await choose(DaySelection(selectedDays?.anchor ?? start, dayCursor)) }
+        if changesMonth { await loadDays() }
+    }
+
+    private func loadDays() async {
+        guard isCalendarOpen, let repository else { return }
+        let month = month, query = query
+        let counts = try? await repository.dayCounts(query, in: month..<calendar.month(month, offset: 1), calendar: calendar)
+        // The user may have gone to another month or changed the query meanwhile.
+        guard month == self.month, query.text == self.query.text, query.filter == self.query.filter else { return }
+        dayCounts = counts ?? [:]
+    }
+
+    /// Takes off the filter and the dates. The text stays.
+    func resetFilters() async {
+        filterStop = .all
+        query.filter = .all
+        await choose(nil)
+    }
+
     // MARK: Item actions
 
     func perform(_ command: PanelCommand) async {
         switch command {
         case .focusSearch: focus = .search
-        case .focusNext: focus = focus == .search ? .filters : focus == .filters ? .list : .search
-        case .focusPrevious: focus = focus == .search ? .list : focus == .filters ? .search : .filters
+        case .focusNext: moveFocus(1)
+        case .focusPrevious: moveFocus(-1)
         case .move(let offset):
             copyProblem = nil
             if offset > 0, selection == list.items.last?.id { await loadMore() }
@@ -267,6 +357,9 @@ final class PanelModel {
             filterStop = stops[min(max(index, 0), stops.count - 1)]
         case .activateFilter:
             if let filter = filterStop.filter { await apply(filter) } else { onOpenFilterMenu(filterStop) }
+        case .toggleCalendar: await toggleCalendar(focusing: true)
+        case .moveDay(let offset, let extending): await moveDay(offset, extending: extending)
+        case .chooseDay: await chooseDay(dayCursor)
         case .primary: if let id = targetID { await choose(id, primaryAction) }
         case .copy: if let id = targetID { await choose(id, .copy) }
         case .primaryForShortcut(let number):
@@ -277,6 +370,11 @@ final class PanelModel {
         case .escape: await escape()
         case .openSettings: await open(.settings)
         }
+    }
+
+    private func moveFocus(_ offset: Int) {
+        let stops: [PanelFocus] = isCalendarOpen ? [.search, .filters, .calendar, .list] : [.search, .filters, .list]
+        focus = stops[((stops.firstIndex(of: focus) ?? 0) + offset + stops.count) % stops.count]
     }
 
     /// The item that shortcuts act on: the previewed one or the one selected in the list.
@@ -340,6 +438,7 @@ final class PanelModel {
         isConfirmingClear = false
         guard await change({ try await self.history().clear(includingKept: includingKept) }) else { return }
         query = ClipQuery()
+        selectedDays = nil
         filterStop = .all
         await reload(.initial)
         showList()
@@ -457,8 +556,9 @@ final class PanelModel {
             isConfirmingRemoval = false
             return
         }
-        switch EscapeAction.resolve(hasScreen: !screens.isEmpty, queryText: query.text) {
+        switch EscapeAction.resolve(hasScreen: !screens.isEmpty, hasCalendar: isCalendarOpen, queryText: query.text) {
         case .back: back()
+        case .closeCalendar: await toggleCalendar()
         case .clearQuery: await search("")
         case .close: onClose()
         }

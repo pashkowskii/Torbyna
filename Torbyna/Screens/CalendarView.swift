@@ -1,0 +1,166 @@
+import TorbynaCore
+import SwiftUI
+
+/// Quick choices and one month. The list below changes at once.
+struct CalendarView: View {
+    let model: PanelModel
+
+    private static let rowHeight: CGFloat = 30
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            presets.frame(width: 136)
+            VStack(spacing: 0) {
+                header
+                weekdays
+                grid
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    // MARK: Quick choices
+
+    private var presets: some View {
+        VStack(spacing: 0) {
+            preset("All Time", isOn: model.selectedDays == nil) { await model.choose(nil) }
+            ForEach(DayPreset.allCases, id: \.self) { option in
+                let days = option.selection(today: model.today, calendar: model.calendar)
+                preset(title(option), isOn: model.selectedDays.map { $0.first == days.first && $0.last == days.last } ?? false) { await model.choose(option) }
+            }
+        }
+    }
+
+    private func title(_ preset: DayPreset) -> LocalizedStringKey {
+        switch preset {
+        case .today: "Today"
+        case .yesterday: "Yesterday"
+        case .lastSevenDays: "Last 7 Days"
+        case .thisMonth: "This Month"
+        case .lastMonth: "Last Month"
+        }
+    }
+
+    private func preset(_ title: LocalizedStringKey, isOn: Bool, action: @escaping () async -> Void) -> some View {
+        Button { Task { await action() } } label: {
+            Text(title).font(.system(size: 13, weight: isOn ? .semibold : .regular))
+                .foregroundStyle(isOn ? Theme.accent : Theme.text)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                .background(isOn ? Theme.selection : .clear, in: .rect(cornerRadius: 7))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    // MARK: Month
+
+    private var header: some View {
+        HStack(spacing: 2) {
+            Text(verbatim: model.l10n.month(model.month, calendar: model.calendar))
+                .font(.system(size: 13, weight: .semibold)).padding(.leading, 14).accessibilityAddTraits(.isHeader)
+            Spacer()
+            arrow("chevron.left", "Previous Month", isShown: model.canShowPreviousMonth, offset: -1)
+            arrow("chevron.right", "Next Month", isShown: model.canShowNextMonth, offset: 1)
+        }
+        .frame(height: 26)
+    }
+
+    private func arrow(_ symbol: String, _ label: LocalizedStringKey, isShown: Bool, offset: Int) -> some View {
+        Button { Task { await model.showMonth(offset) } } label: {
+            Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).frame(width: 28, height: 26).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(label))
+        .opacity(isShown ? 1 : 0)
+        .disabled(!isShown)
+        .accessibilityHidden(!isShown)
+    }
+
+    private var weekdays: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(model.l10n.weekdays(model.calendar).enumerated()), id: \.offset) { _, name in
+                Text(verbatim: name).font(.system(size: 11)).foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity)
+            }
+        }
+        .frame(height: 18)
+        .accessibilityHidden(true)
+    }
+
+    private var grid: some View {
+        let month = MonthGrid(month: model.month, calendar: model.calendar)
+        return GeometryReader { proxy in
+            let width = proxy.size.width / 7
+            VStack(spacing: 0) {
+                ForEach(0..<month.rows, id: \.self) { row in
+                    HStack(spacing: 0) {
+                        ForEach(0..<7, id: \.self) { column in
+                            Group { if let day = month.day(row: row, column: column) { cell(day) } else { Color.clear } }
+                                .frame(width: width, height: Self.rowHeight)
+                        }
+                    }
+                }
+            }
+            .overlay {
+                DayMouseArea { point in
+                    let day = month.day(row: Int((point.y / Self.rowHeight).rounded(.down)), column: Int((point.x / width).rounded(.down)))
+                    return day.flatMap { $0 <= model.today ? $0 : nil }
+                } onClick: { day, extending in
+                    Task { await model.chooseDay(day, extending: extending) }
+                } onDrag: { days in
+                    Task { await model.choose(days) }
+                }
+                .accessibilityHidden(true)
+            }
+        }
+        .frame(height: CGFloat(month.rows) * Self.rowHeight)
+    }
+
+    // MARK: Day
+
+    private func cell(_ day: Date) -> some View {
+        let count = model.dayCounts[day] ?? 0
+        let days = model.selectedDays
+        let isEdge = days?.first == day || days?.last == day
+        let isInside = days?.contains(day) == true
+        return VStack(spacing: 2) {
+            Text(verbatim: model.calendar.component(.day, from: day).formatted(.number.locale(model.l10n.locale)))
+                .font(.system(size: 13, weight: day == model.today ? .bold : .regular))
+                .monospacedDigit()
+            HStack(spacing: 2) {
+                ForEach(0..<Self.dots(count), id: \.self) { _ in Circle().frame(width: 3, height: 3) }
+            }
+            .foregroundStyle(isEdge ? Theme.onAccent : Theme.accent)
+            .frame(height: 3)
+        }
+        .foregroundStyle(isEdge ? Theme.onAccent : count > 0 ? Theme.text : Theme.textSecondary.opacity(0.55))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            if isInside, days?.isOneDay == false {
+                // The band joins the days between the edges.
+                Theme.selection
+                    .clipShape(.rect(topLeadingRadius: days?.first == day ? 7 : 0, bottomLeadingRadius: days?.first == day ? 7 : 0,
+                                     bottomTrailingRadius: days?.last == day ? 7 : 0, topTrailingRadius: days?.last == day ? 7 : 0))
+            }
+            if isEdge { RoundedRectangle(cornerRadius: 7).fill(Theme.accent) }
+            if day == model.today, !isEdge { RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.textSecondary) }
+        }
+        .overlay {
+            if model.focus == .calendar, model.dayCursor == day {
+                RoundedRectangle(cornerRadius: 7).inset(by: isEdge ? 2 : 0).strokeBorder(isEdge ? Theme.onAccent : Theme.accent, lineWidth: 2)
+            }
+        }
+        .padding(.vertical, 1)
+        .help(Text(verbatim: model.l10n.itemCount(count)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(model.l10n.date(day, now: model.now, calendar: model.calendar)), \(model.l10n.itemCount(count))"))
+        .accessibilityAddTraits(isInside ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { Task { await model.chooseDay(day) } }
+    }
+
+    /// One dot for a few items, three for many.
+    static func dots(_ count: Int) -> Int { count == 0 ? 0 : count < 4 ? 1 : count < 8 ? 2 : 3 }
+}

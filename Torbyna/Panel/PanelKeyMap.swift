@@ -1,11 +1,12 @@
 import AppKit
 import TorbynaCore
 
-enum PanelFocus: Hashable { case search, filters, list }
+enum PanelFocus: Hashable { case search, filters, calendar, list }
 
 enum PanelCommand: Equatable {
     case focusSearch, focusNext, focusPrevious
     case move(Int), moveFilter(Int), activateFilter
+    case toggleCalendar, moveDay(Int, extending: Bool), chooseDay
     case primary, copy, primaryForShortcut(Int)
     case togglePin, preview, delete
     case escape, openSettings
@@ -33,11 +34,18 @@ enum PanelKeyMap {
             if character == "p" { return .togglePin }
             guard case .history(let focus) = place else { return nil }
             if character == "f" { return .focusSearch }
+            if character == "d" { return .toggleCalendar }
             if keyCode == 51 { return focus == .list ? .delete : nil }
             if let number = Int(character), (1...9).contains(number) { return .primaryForShortcut(number) }
             return nil
         }
 
+        if place == .history(.calendar) {
+            if isReturn || keyCode == 49, modifiers.isEmpty { return .chooseDay }
+            if modifiers.isEmpty || modifiers == .shift, let days = [123: -1, 124: 1, 125: 7, 126: -7][keyCode] {
+                return .moveDay(days, extending: modifiers == .shift)
+            }
+        }
         if isReturn, modifiers.isEmpty, place != .other { return .primary }
         guard case .history(let focus) = place else { return nil }
         if keyCode == 48 {
@@ -65,6 +73,7 @@ enum PanelKeyMap {
         let character = event.characters(byApplyingModifiers: .command)?.lowercased() ?? ""
         if character.count == 1, character.allSatisfy(\.isASCII) { return character }
         return switch event.keyCode {
+        case 2: "d"
         case 3: "f"
         case 35: "p"
         case 43: ","

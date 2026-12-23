@@ -16,9 +16,12 @@ public enum ClipFilter: Hashable, Sendable {
 public struct ClipQuery: Hashable, Sendable {
     public var text: String
     public var filter: ClipFilter
+    /// Items copied at least once in this time. They are then dated and sorted by the latest copy in it.
+    public var dates: Range<Date>?
 
-    public init(text: String = "", filter: ClipFilter = .all) {
+    public init(text: String = "", filter: ClipFilter = .all, dates: Range<Date>? = nil) {
         self.text = text
         self.filter = filter
+        self.dates = dates
     }
 }

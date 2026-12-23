@@ -32,7 +32,8 @@ public actor DatabaseClipRepository: ClipRepository {
 
     // MARK: Reading
 
-    public func list(_ query: ClipQuery, after last: ClipSummary?, limit: Int) throws -> ClipList {
+    /// The filter and the text of the query. Every condition starts with AND.
+    private func conditions(_ query: ClipQuery) -> (sql: String, arguments: StatementArguments) {
         var conditions: [String] = []
         var arguments: StatementArguments = []
         func add(_ condition: String, _ values: StatementArguments) {
@@ -68,7 +69,24 @@ public actor DatabaseClipRepository: ClipRepository {
                 arguments += [text]
             }
         }
-        let filter = conditions.map { " AND \($0)" }.joined()
+        return (conditions.map { " AND \($0)" }.joined(), arguments)
+    }
+
+    public func list(_ query: ClipQuery, after last: ClipSummary?, limit: Int) throws -> ClipList {
+        let (filter, filterArguments) = conditions(query)
+        var arguments: StatementArguments = []
+        var items = "clipboard_items", copiedAt = "lastCopiedAt"
+        if let dates = query.dates {
+            // An item copied several times in this time is still one row.
+            items += """
+                 JOIN (
+                    SELECT itemID AS datedID, MAX(copiedAt) AS datedAt FROM clipboard_copies WHERE copiedAt >= ? AND copiedAt < ? GROUP BY itemID
+                ) ON datedID = clipboard_items.id
+                """
+            copiedAt = "datedAt"
+            arguments += [dates.lowerBound, dates.upperBound]
+        }
+        arguments += filterArguments
         let search = Self.searchForm(query.text)
         // Read only while searching: the text may be long.
         let imageText = search.isEmpty ? "NULL" : "CASE kind WHEN 'image' THEN (\(Self.imageTextQuery) = clipboard_items.id) END"
@@ -84,24 +102,41 @@ public actor DatabaseClipRepository: ClipRepository {
                     arguments += [last.sortKey, last.sortKey, last.id.uuidString]
                 }
                 return try Row.fetchAll(db, sql: """
-                    SELECT id, snippet, kind, language, sourceName, lastCopiedAt, pinnedAt, \(key) AS sortKey, \(imageText) AS imageText, \(Self.tagIDs) AS tagIDs FROM clipboard_items
+                    SELECT id, snippet, kind, language, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(imageText) AS imageText, \(Self.tagIDs) AS tagIDs FROM \(items)
                     WHERE \(group)\(filter)\(start) ORDER BY \(key) DESC, id LIMIT ?
                     """, arguments: arguments + [limit]).map { Self.summary($0, search: search, tags: tags) }
             }
-            var items: [ClipSummary] = []
+            var rows: [ClipSummary] = []
             if last?.isPinned != false {
-                items = try page("pinnedAt IS NOT NULL", "pinnedAt", after: last, limit: limit)
+                rows = try page("pinnedAt IS NOT NULL", "pinnedAt", after: last, limit: limit)
             }
             if query.filter != .pinned {
                 let start = last?.isPinned == false ? last : nil
-                items += try page("pinnedAt IS NULL", "lastCopiedAt", after: start, limit: limit - items.count)
+                rows += try page("pinnedAt IS NULL", copiedAt, after: start, limit: limit - rows.count)
             }
             let group = query.filter == .pinned ? "pinnedAt IS NOT NULL" : "TRUE"
-            let total = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM clipboard_items WHERE \(group)\(filter)", arguments: arguments)!
+            let total = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(items) WHERE \(group)\(filter)", arguments: arguments)!
             let isEmpty = try total == 0 && !Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM clipboard_items)")!
-            return ClipList(items: items, total: total, historyIsEmpty: isEmpty)
+            return ClipList(items: rows, total: total, historyIsEmpty: isEmpty)
         }
     }
+
+    public func dayCounts(_ query: ClipQuery, in dates: Range<Date>, calendar: Calendar) throws -> [Date: Int] {
+        let (filter, arguments) = conditions(query)
+        let group = query.filter == .pinned ? "pinnedAt IS NOT NULL" : "TRUE"
+        return try readSync { db in
+            // Days belong to the time zone of the Mac, so they are counted in Swift.
+            var days: [Date: Set<String>] = [:]
+            let rows = try Row.fetchCursor(db, sql: """
+                SELECT itemID, copiedAt FROM clipboard_copies JOIN clipboard_items ON clipboard_items.id = itemID
+                WHERE copiedAt >= ? AND copiedAt < ? AND \(group)\(filter)
+                """, arguments: [dates.lowerBound, dates.upperBound] + arguments)
+            while let row = try rows.next() { days[calendar.startOfDay(for: row["copiedAt"]), default: []].insert(row["itemID"]) }
+            return days.mapValues(\.count)
+        }
+    }
+
+    public func firstCopyDate() throws -> Date? { try readSync { try Date.fetchOne($0, sql: "SELECT MIN(copiedAt) FROM clipboard_copies") } }
 
     public func item(_ id: UUID) throws -> ClipItem {
         try readSync { db in
@@ -208,6 +243,7 @@ public actor DatabaseClipRepository: ClipRepository {
                 UPDATE clipboard_items SET lastCopiedAt = ?, updatedAt = ?, sourceBundleID = ?, sourceName = ?, searchText = ?
                 WHERE id = ?
                 """, arguments: [capture.date, capture.date, capture.sourceBundleID, capture.sourceName, search, id.uuidString])
+            try addCopy(of: id, at: capture.date, db)
             return id
         }
         let item = ClipItem(
@@ -272,6 +308,11 @@ public actor DatabaseClipRepository: ClipRepository {
                 item.type.kind.rawValue, item.type.language?.rawValue, item.isManual,
                 item.sourceBundleID, item.sourceName, item.lastCopiedAt, item.lastCopiedAt, item.lastCopiedAt, item.pinnedAt,
             ])
+        try addCopy(of: item.id, at: item.lastCopiedAt, db)
+    }
+
+    private static func addCopy(of id: UUID, at date: Date, _ db: Database) throws {
+        try db.execute(sql: "INSERT OR IGNORE INTO clipboard_copies (itemID, copiedAt) VALUES (?, ?)", arguments: [id.uuidString, date])
     }
 
     // MARK: Changing
@@ -532,7 +573,7 @@ public actor DatabaseClipRepository: ClipRepository {
         let lines = (row["imageText"] as String?)?.components(separatedBy: "\n") ?? []
         return ClipSummary(
             id: UUID(uuidString: row["id"])!, snippet: row["snippet"], type: type(row),
-            sourceName: row["sourceName"], lastCopiedAt: row["lastCopiedAt"], pinnedAt: row["pinnedAt"],
+            sourceName: row["sourceName"], lastCopiedAt: row["shownAt"], pinnedAt: row["pinnedAt"],
             tags: self.tags(of: row, among: tags), match: lines.first { searchForm($0).contains(search) }, sortKey: row["sortKey"]
         )
     }

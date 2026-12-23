@@ -10,7 +10,11 @@ struct HistoryView: View {
             searchField
             FilterBar(model: model).padding(.vertical, 8)
             Theme.line.frame(height: 1)
-            OrganizerFilterRow(model: model)
+            if model.isCalendarOpen {
+                CalendarView(model: model)
+                Theme.line.frame(height: 1)
+            }
+            ActiveFilterRow(model: model)
             ForEach(model.banners, id: \.self) { banner in
                 BannerView(model: model, banner: banner).padding(.horizontal, 12).padding(.top, 8)
             }
@@ -29,11 +33,30 @@ struct HistoryView: View {
                 onFocus: { model.focus = .search }
             )
             Text(verbatim: "⌘F").font(Theme.meta).foregroundStyle(Theme.textSecondary).accessibilityHidden(true)
+            calendarButton
         }
-        .padding(.horizontal, 12)
+        .padding(.leading, 12)
+        .padding(.trailing, 5)
         .frame(height: 36)
         .fieldBox(radius: 9)
         .padding(.horizontal, 12)
+    }
+
+    /// Stays colored while dates are chosen, also when the calendar is closed.
+    private var calendarButton: some View {
+        let hasDays = model.selectedDays != nil
+        return Button { Task { await model.toggleCalendar() } } label: {
+            Image(systemName: "calendar").font(.system(size: 14))
+                .foregroundStyle(hasDays ? Theme.onAccent : model.isCalendarOpen ? Theme.accent : Theme.textSecondary)
+                .frame(width: 30, height: 26)
+                .background(hasDays ? Theme.accent : model.isCalendarOpen ? Theme.selection : .clear, in: .rect(cornerRadius: 7))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(Text(verbatim: model.l10n("Calendar") + " ⌘D"))
+        .accessibilityLabel(Text("Calendar"))
+        .accessibilityValue(Text(verbatim: model.selectedDays.map { model.l10n.days($0, now: model.now, calendar: model.calendar) } ?? ""))
+        .accessibilityAddTraits(model.isCalendarOpen ? .isSelected : [])
     }
 
     @ViewBuilder private var content: some View {
@@ -48,43 +71,65 @@ struct HistoryView: View {
     }
 }
 
-/// The chosen tag or collection with its full name.
-private struct OrganizerFilterRow: View {
+/// The chosen dates and the chosen tag or collection with its full name. Each one can be taken off.
+private struct ActiveFilterRow: View {
     let model: PanelModel
 
     var body: some View {
-        switch model.query.filter {
-        case .collection(let collection):
-            row(collection.name, details: collection.details(model.tags, model.l10n)) {
-                Image(systemName: "folder").font(.system(size: 12)).foregroundStyle(Theme.accent)
+        let organizer = organizerFilter
+        if model.selectedDays != nil || organizer != nil {
+            HStack(spacing: 14) {
+                if let days = model.selectedDays {
+                    part(model.l10n.days(days, now: model.now, calendar: model.calendar), reset: "Reset Dates") {
+                        Task { await model.choose(nil) }
+                    } icon: {
+                        Image(systemName: "calendar").font(.system(size: 12)).foregroundStyle(Theme.accent)
+                    }
+                    .layoutPriority(1)
+                }
+                if let organizer {
+                    part(organizer.name, details: organizer.details, reset: "Reset Filter") {
+                        model.filterStop = .all
+                        Task { await model.apply(.all) }
+                    } icon: {
+                        if let color = organizer.color {
+                            Circle().fill(color).frame(width: 10, height: 10)
+                        } else {
+                            Image(systemName: "folder").font(.system(size: 12)).foregroundStyle(Theme.accent)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
             }
-        case .tag(let id):
-            if let tag = model.tags.first(where: { $0.id == id }) {
-                row(tag.name, details: "") { Circle().fill(tag.color.color).frame(width: 10, height: 10) }
-            }
-        default: EmptyView()
+            .padding(.leading, 16)
+            .padding(.trailing, 12)
+            .frame(height: 32)
+            .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
         }
     }
 
-    private func row(_ name: String, details: String, @ViewBuilder icon: () -> some View) -> some View {
-        HStack(spacing: 8) {
+    /// `color` is `nil` for a collection.
+    private var organizerFilter: (name: String, details: String, color: Color?)? {
+        switch model.query.filter {
+        case .collection(let collection): (collection.name, collection.details(model.tags, model.l10n), nil)
+        case .tag(let id): model.tags.first { $0.id == id }.map { ($0.name, "", $0.color.color) }
+        default: nil
+        }
+    }
+
+    private func part(
+        _ name: String, details: String = "", reset: LocalizedStringKey, action: @escaping () -> Void, @ViewBuilder icon: () -> some View
+    ) -> some View {
+        HStack(spacing: 6) {
             icon().frame(width: 16).accessibilityHidden(true)
             Text(verbatim: name).font(.system(size: 13, weight: .semibold)).lineLimit(1).layoutPriority(1)
-            Text(verbatim: details).font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1)
-            Spacer(minLength: 8)
-            Button {
-                model.filterStop = .all
-                Task { await model.apply(.all) }
-            } label: {
+            if !details.isEmpty { Text(verbatim: details).font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1) }
+            Button(action: action) {
                 Image(systemName: "xmark").font(.system(size: 10)).foregroundStyle(Theme.textSecondary).frame(width: 24, height: 24).contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Text("Reset Filter"))
+            .accessibilityLabel(Text(reset))
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 12)
-        .frame(height: 32)
-        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
     }
 }
 
