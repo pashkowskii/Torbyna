@@ -17,6 +17,9 @@ public enum SecretFinder {
         named.enumerateMatches(in: text, range: all) { match, _, _ in
             if let match, let range = namedValue(match, string) { found.append(range) }
         }
+        labeled.enumerateMatches(in: text, range: all) { match, _, _ in
+            if let range = match?.range(at: 1), !isReference(string.substring(with: range)) { found.append(range) }
+        }
         cards.enumerateMatches(in: text, range: all) { match, _, _ in
             if let range = match?.range, let hidden = card(range, string) { found.append(hidden) }
         }
@@ -64,6 +67,13 @@ public enum SecretFinder {
         #"(?i)(password|passwd|passphrase|passcode|pwd|(?<![a-z])pass|secret|token|пароль|(?:api|access|secret|private|auth|signing|encryption|master|license)[ _-]?key)"#
             + #"(?:[_-]?(?:base|value|confirmation|\d{1,2}))?["'`\]]{0,2}(?:[ \t]?:[ \t]?[\w.?]+(?=[ \t]{0,8}=))?([ \t]{0,8}(?::=|=>|[:=]{1,3}|!==?)[ \t]{0,8})"#
             + #"(?:"([^"\n]+)|'([^'\n]+)|`([^`\n]+)|([^\s"'`,;]+))"#
+    )
+
+    /// A name on a line of its own and the value on the next one: a form on a screenshot or copied from a page.
+    /// The value is one word with a digit and a letter.
+    private static let labeled = rule(
+        #"(?im)^[ \t]*(?:[\p{L}\d]+[ _-]){0,3}(?:password|passwd|passphrase|passcode|secret|token|пароль|(?:api|access|secret|private|auth|signing|encryption|master|license)[ _-]?key)[ \t]*:?[ \t]*\r?\n"#
+            + #"[ \t]*(?=\S*\d)(?=\S*\p{L})(?!\S*[(\[{<>|\\,;=]|\S*:$|\S+@\S+\.\w+[ \t]*$)(\S{6,256})[ \t]*$"#
     )
 
     private static func namedValue(_ match: NSTextCheckingResult, _ text: NSString) -> NSRange? {

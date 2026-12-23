@@ -102,7 +102,7 @@ final class PanelModel {
 
     /// `nil` means that the database did not open.
     private(set) var repository: (any ClipRepository)?
-    @ObservationIgnored private let thumbnails = NSCache<NSUUID, CGImage>()
+    @ObservationIgnored private let thumbnails = NSCache<NSString, CGImage>()
     @ObservationIgnored private var reloadNumber = 0
     @ObservationIgnored private var isLoadingMore = false
     @ObservationIgnored private var resumeTask: Task<Void, Never>?
@@ -176,9 +176,9 @@ final class PanelModel {
     /// A copy was saved in the background. The selection stays where it was.
     func historyChanged() async { await reload(.keep) }
 
-    /// The text of an image was read. It matters only for a search and for an open preview.
+    /// The text of an image was read. It may match the search or have a password to hide.
     func imageTextChanged() async {
-        if !query.text.isEmpty { await reload(.keep) }
+        await reload(.keep)
         if openedItem?.type.kind == .image { await refreshOpenedItem() }
     }
 
@@ -560,9 +560,7 @@ final class PanelModel {
             guard let item = try? await history().item(id) else { return }
             if case .changeType = screen, !item.type.isChangeable { return }
             if case .preview = screen {
-                let texts = [item.text, drafts[id], item.imageText].compactMap(\.self), isConcealed = item.isConcealed
-                // A long text takes a while, so it is not checked on the main thread.
-                hasSecrets = await Task.detached { texts.contains { !SecretFinder.ranges(in: $0, isConcealed: isConcealed).isEmpty } }.value
+                hasSecrets = await checkSecrets(item)
                 showsSecrets = false
             }
             openedItem = item
@@ -592,7 +590,17 @@ final class PanelModel {
 
     private func refreshOpenedItem() async {
         guard let id = openedItem?.id else { return }
-        openedItem = try? await history().item(id)
+        let item = try? await history().item(id)
+        // The text of an image may have been read while the preview is open.
+        if let item { hasSecrets = await checkSecrets(item) }
+        openedItem = item
+    }
+
+    /// A long text takes a while, so it is not checked on the main thread.
+    private func checkSecrets(_ item: ClipItem) async -> Bool {
+        guard item.hiddenAreas.isEmpty else { return true }
+        let texts = [item.text, drafts[item.id], item.imageText].compactMap(\.self), isConcealed = item.isConcealed
+        return await Task.detached { texts.contains { !SecretFinder.ranges(in: $0, isConcealed: isConcealed).isEmpty } }.value
     }
 
     private func escape() async {
@@ -614,15 +622,22 @@ final class PanelModel {
 
     // MARK: Images
 
-    func thumbnail(_ id: UUID) async -> CGImage? {
-        if let cached = thumbnails.object(forKey: id as NSUUID) { return cached }
-        guard let image = try? await history().thumbnail(id, maxPixelSize: 160) else { return nil }
-        thumbnails.setObject(image, forKey: id as NSUUID)
-        return image
+    func thumbnail(_ id: UUID, hiding areas: [ImageArea] = []) async -> CGImage? {
+        let key = "\(id) \(areas.hashValue)" as NSString
+        if let cached = thumbnails.object(forKey: key) { return cached }
+        guard let image = try? await history().thumbnail(id, maxPixelSize: 160), let hidden = await Self.hide(areas, in: image) else { return nil }
+        thumbnails.setObject(hidden, forKey: key)
+        return hidden
     }
 
-    func previewImage(_ id: UUID) async -> CGImage? {
-        try? await history().thumbnail(id, maxPixelSize: 2000)
+    /// The image and the same image with the hidden parts.
+    func previewImage(_ id: UUID, hiding areas: [ImageArea]) async -> (image: CGImage, hidden: CGImage)? {
+        guard let image = try? await history().thumbnail(id, maxPixelSize: 2000), let hidden = await Self.hide(areas, in: image) else { return nil }
+        return (image, hidden)
+    }
+
+    private static func hide(_ areas: [ImageArea], in image: CGImage) async -> CGImage? {
+        areas.isEmpty ? image : await Task.detached { BlurredImage.hide(areas, in: image) }.value
     }
 
     func setAutoPaste(_ isOn: Bool) {

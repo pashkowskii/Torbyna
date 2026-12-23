@@ -34,6 +34,7 @@ struct SecretFinderTests {
         ("https://example.org/a?id=5&token=abcdef12&b=1", "abcdef12"), ("Authorization: Bearer abcdef123456", "abcdef123456"), ("-H 'Authorization: Basic c2hvcDptYWRl'", "c2hvcDptYWRl"),
         ("mysql -u shop -psunflower shop", "sunflower"), ("curl -u shop:sunflower https://example.org", "sunflower"), ("tool --password sunflower --all", "sunflower"),
         ("<db><password>sunflower</password></db>", "sunflower"), ("card 4111 1111 1111 1111 ok", "4111 1111 1111"), ("5555555555554444", "555555555555"),
+        ("Login\nshop\nPassword\ntulip7531x\nSave", "tulip7531x"), ("Your API key:\n0a1b2c3d4e5f\n", "0a1b2c3d4e5f"), ("Пароль\nтюльпан75", "тюльпан75"),
     ])
     func valuesWithNames(_ text: String, _ secret: String) {
         #expect(hidden(text) == [secret])
@@ -57,7 +58,7 @@ struct SecretFinderTests {
         "getUserById2(id);", "$HOME/Shop1", "#FF00AA", "text-gray-500", "iPhone15Pro", "let count = items.count1", "a1 && b2 || c3!", "1234567890123456", "4111 1111 1111 1112",
         "password: string;", "password := os.Getenv(\"NAME\")", "token = getToken()", "const { token, password } = req.body", "PASSWORD=$OTHER", "token: ${{ secrets.NAME }}", "password: process.env.NAME",
         "\"password\": \"Password\"", "\"password\": \"Enter your password\"", "password: must contain at least 8 characters", "maxTokens: 4096", "tokenCount = 1234567", "password_field = \"name12\"",
-        "<input type=\"password\" name=\"q\">", "if err := check(password); err != nil {", "password=<your password>", "secret: \"********\"", "token: null", "PWD=/Users/shop", "return token", "password: user.password,",
+        "<input type=\"password\" name=\"q\">", "if err := check(password); err != nil {", "password=<your password>", "secret: \"********\"", "token: null", "PWD=/Users/shop", "return token", "password: user.password,", "Password\nForgot?", "Password\nshop1@example.org", "token\nitems1 = 5", "password:\n  field1:", "Change password\n12345678",
     ])
     func ordinaryTexts(_ text: String) {
         #expect(hidden(text).isEmpty)

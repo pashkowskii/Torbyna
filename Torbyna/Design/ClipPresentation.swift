@@ -251,6 +251,8 @@ struct ItemIcon: View {
     let type: ClipType
     let content: String
     var fileNames: [String] = []
+    /// The parts of an image to blur.
+    var hiddenAreas: [ImageArea] = []
     @State private var thumbnail: CGImage?
 
     var body: some View {
@@ -264,11 +266,17 @@ struct ItemIcon: View {
                         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line) }
                 }
             }
-            .task(id: id) { thumbnail = await model.thumbnail(id) }
+            .task(id: HiddenImage(id: id, areas: hiddenAreas)) { thumbnail = await model.thumbnail(id, hiding: hiddenAreas) }
         } else {
             ClipIcon(type: type, content: content, fileNames: fileNames)
         }
     }
+}
+
+/// A picture has to be drawn again when its hidden parts change.
+struct HiddenImage: Hashable {
+    let id: UUID
+    let areas: [ImageArea]
 }
 
 extension ClipSummary {

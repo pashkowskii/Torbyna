@@ -1,20 +1,87 @@
+import CoreText
 import Foundation
 import Vision
 
 /// Finds text in a picture with Apple Vision. Works on this Mac without the network.
 public enum TextRecognizer {
-    /// Increase it when recognition gets better: all images are read again.
-    static let version = 1
+    /// Increase it when recognition or `SecretFinder` gets better: all images are read again.
+    static let version = 2
 
-    /// Lines from top to bottom. An empty string means that the picture has no text.
-    public static func recognize(_ image: Data) throws -> String {
+    /// Lines from top to bottom. An empty text means that the picture has none.
+    public static func recognize(_ image: Data) throws -> RecognizedText {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["uk-UA", "en-US"]
         request.automaticallyDetectsLanguage = true
         request.usesLanguageCorrection = true
         try VNImageRequestHandler(data: image).perform([request])
-        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+        let lines = (request.results ?? []).compactMap { line in line.topCandidates(1).first.map { (text: $0, box: line.boundingBox) } }
+        let text = lines.map(\.text.string).joined(separator: "\n"), secrets = SecretFinder.ranges(in: text)
+        var areas: [ImageArea] = [], start = 0
+        for line in lines {
+            let string = line.text.string, all = NSRange(location: start, length: string.utf16.count)
+            for secret in secrets {
+                let part = NSIntersectionRange(secret, all)
+                guard part.length > 0, let range = Range(NSRange(location: part.location - start, length: part.length), in: string) else { continue }
+                // Without an exact place the whole line is hidden.
+                areas.append(ImageArea(fromBottom: place(of: range, in: line.text) ?? line.box))
+            }
+            start = NSMaxRange(all) + 1
+        }
+        return RecognizedText(text: text, secretAreas: areas)
+    }
+
+    /// Vision knows the places of whole words only, and `DB_PASSWORD=value` is one word for it.
+    /// The place of the value is then calculated from the widths of the letters, with some room to be safe.
+    private static func place(of range: Range<String.Index>, in text: VNRecognizedText) -> CGRect? {
+        guard let box = (try? text.boundingBox(for: range))?.boundingBox else { return nil }
+        let string = text.string
+        let start = string[..<range.lowerBound].lastIndex(where: \.isWhitespace).map(string.index(after:)) ?? string.startIndex
+        let end = string[range.upperBound...].firstIndex(where: \.isWhitespace) ?? string.endIndex
+        guard start < range.lowerBound || range.upperBound < end, box.width > box.height,
+              let word = (try? text.boundingBox(for: start..<end))?.boundingBox, abs(word.width - box.width) < 0.02 * word.width else { return box }
+        let (left, right) = part(String(string[start..<range.lowerBound]), String(string[range]), String(string[range.upperBound..<end]))
+        return CGRect(x: box.minX + left * box.width, y: box.minY, width: (right - left) * box.width, height: box.height)
+    }
+
+    /// Where the value begins and ends, from 0 to 1. The font is unknown, so the wider result of two different ones is taken.
+    static func part(_ before: String, _ value: String, _ after: String) -> (left: Double, right: Double) {
+        let results = ["Menlo", "Helvetica"].map { name in
+            let font = CTFontCreateWithName(name as CFString, 20, nil)
+            func width(_ text: String) -> Double {
+                CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])), nil, nil, nil)
+            }
+            let all = width(before + value + after), room = 0.7 * all / Double((before + value + after).count)
+            return (left: before.isEmpty ? 0 : max(0, (width(before) - room) / all), right: after.isEmpty ? 1 : min(1, (width(before + value) + room) / all))
+        }
+        return (results.map(\.left).min()!, results.map(\.right).max()!)
+    }
+}
+
+public struct RecognizedText: Sendable {
+    public let text: String
+    /// The places of passwords, tokens and keys, see `SecretFinder`.
+    public let secretAreas: [ImageArea]
+
+    public init(text: String, secretAreas: [ImageArea] = []) {
+        self.text = text
+        self.secretAreas = secretAreas
+    }
+}
+
+/// A part of a picture from its top left corner. The whole picture is 1 × 1.
+public struct ImageArea: Hashable, Codable, Sendable {
+    public let x, y, width, height: Double
+
+    public static let whole = ImageArea(x: 0, y: 0, width: 1, height: 1)
+
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        (self.x, self.y, self.width, self.height) = (x, y, width, height)
+    }
+
+    /// Vision counts from the bottom left corner.
+    init(fromBottom box: CGRect) {
+        self.init(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height)
     }
 }
 

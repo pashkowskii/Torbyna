@@ -111,4 +111,68 @@ struct SecretsTests {
         PanelSettings(hidesSecrets: false).save(to: defaults)
         #expect(!PanelSettings.load(from: defaults).hidesSecrets)
     }
+
+    // MARK: Images
+
+    /// Made-up text on a plain background.
+    private func screenshot(_ text: String, dark: Bool = false) throws -> CGImage {
+        let rep = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 400, pixelsHigh: 100, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        (dark ? NSColor.black : .white).setFill()
+        NSRect(x: 0, y: 0, width: 400, height: 100).fill()
+        (text as NSString).draw(at: NSPoint(x: 100, y: 40), withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: 20, weight: .regular), .foregroundColor: dark ? NSColor.white : .black])
+        NSGraphicsContext.restoreGraphicsState()
+        return try #require(rep.cgImage)
+    }
+
+    private func bytes(_ image: CGImage?) throws -> Data {
+        let image = try #require(image)
+        return try #require(NSBitmapImageRep(cgImage: image).tiffRepresentation)
+    }
+
+    /// Different secrets in the same place give the same picture, and the rest of the picture stays.
+    @Test(arguments: [false, true]) func hiddenPartOfImageDoesNotDependOnTheSecret(dark: Bool) throws {
+        let area = ImageArea(x: 0.24, y: 0.3, width: 0.36, height: 0.32)
+        let first = try screenshot("sunflower", dark: dark), second = try screenshot("wwwwiiii1", dark: dark)
+        let hidden = BlurredImage.hide([area], in: first)
+        #expect(try bytes(hidden) == bytes(BlurredImage.hide([area], in: second)))
+        #expect(try bytes(hidden) != bytes(BlurredImage.hide([ImageArea(x: 0, y: 0, width: 0.1, height: 0.1)], in: first)))
+        #expect(BlurredImage.hide([], in: first) === first)
+        let top = CGRect(x: 0, y: 0, width: 400, height: 20)
+        #expect(try bytes(hidden?.cropping(to: top)) == bytes(BlurredImage.hide([ImageArea(x: 0.9, y: 0.9, width: 0.05, height: 0.05)], in: first)?.cropping(to: top)))
+    }
+
+    @Test func areasAtTheEdgeAndTinyOnesAreSafe() throws {
+        let image = try screenshot("sunflower")
+        for area in [ImageArea.whole, ImageArea(x: 0, y: 0, width: 0.001, height: 0.001), ImageArea(x: 0.99, y: 0.9, width: 0.5, height: 0.5), ImageArea(x: 2, y: 2, width: 1, height: 1), ImageArea(x: 0.5, y: 0, width: 0.02, height: 1)] {
+            let hidden = try #require(BlurredImage.hide([area], in: image))
+            #expect(hidden.width == 400 && hidden.height == 100)
+        }
+    }
+
+    @Test func openPreviewLearnsAboutSecretsInImage() async throws {
+        let repository = try DatabaseClipRepository.temporary()
+        let picture = NSBitmapImageRep(cgImage: try screenshot("sunflower"))
+        let data = try #require(picture.representation(using: .png, properties: [:]))
+        let id = try #require(await repository.add(ClipCapture(.image(data)), limits: .unlimited))
+        let model = PanelModel(repository: repository, recording: .on)
+        await model.prepareForOpening(targetIsTerminal: false)
+        await model.open(.preview(id))
+        #expect(!model.hasSecrets)
+        let area = ImageArea(x: 0.24, y: 0.3, width: 0.36, height: 0.32)
+        try await repository.saveImageText("made up", secretAreas: [area], for: #require(await repository.nextUnreadImage()))
+        await model.imageTextChanged()
+        #expect(model.hasSecrets && model.openedItem?.hiddenAreas == [area] && model.list.items.first?.hiddenAreas == [area])
+        let images = try #require(await model.previewImage(id, hiding: [area]))
+        #expect(try bytes(images.image) != bytes(images.hidden))
+        // The original is pasted.
+        var written: [ClipCapture.Payload] = []
+        model.onWrite = { written.append($0); return .written }
+        await model.choose(id, .copy)
+        #expect(written == [.image(data)])
+    }
 }

@@ -144,6 +144,10 @@ enum Migrations {
             // Earlier copies have no such mark, it was not read.
             try db.execute(sql: "ALTER TABLE clipboard_items ADD COLUMN isConcealed BOOLEAN NOT NULL DEFAULT 0")
         }
+        migrator.registerMigration("8-image-secrets") { db in
+            // The parts of an image to blur, as JSON. NULL if there are none.
+            try db.execute(sql: "ALTER TABLE content_analysis ADD COLUMN secretAreas TEXT")
+        }
         return migrator
     }
 }

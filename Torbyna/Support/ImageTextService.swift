@@ -6,13 +6,13 @@ import TorbynaCore
 final class ImageTextService {
     private let isEnabled: () -> Bool
     private let onChange: () async -> Void
-    private let recognize: @Sendable (Data) throws -> String
+    private let recognize: @Sendable (Data) throws -> RecognizedText
     private var task: Task<Void, Never>?
     private var hasNewWork = false
 
     init(
         isEnabled: @escaping () -> Bool,
-        recognize: @escaping @Sendable (Data) throws -> String = TextRecognizer.recognize,
+        recognize: @escaping @Sendable (Data) throws -> RecognizedText = TextRecognizer.recognize,
         onChange: @escaping () async -> Void
     ) {
         self.isEnabled = isEnabled
@@ -51,10 +51,10 @@ final class ImageTextService {
     private func readAll(_ repository: DatabaseClipRepository) async {
         while canContinue, let image = try? await repository.nextUnreadImage() {
             let recognize = recognize
-            let text = await Task.detached(priority: .utility) { try? recognize(image.data) }.value
+            let result = await Task.detached(priority: .utility) { try? recognize(image.data) }.value
             guard canContinue else { return }
             // Without saving, the same image would come again and again.
-            guard (try? await repository.saveImageText(text, for: image)) != nil else { return }
+            guard (try? await repository.saveImageText(result?.text, secretAreas: result?.secretAreas ?? [], for: image)) != nil else { return }
             await onChange()
         }
     }

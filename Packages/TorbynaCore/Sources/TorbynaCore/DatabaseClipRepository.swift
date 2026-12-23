@@ -90,6 +90,7 @@ public actor DatabaseClipRepository: ClipRepository {
         let search = Self.searchForm(query.text)
         // Read only while searching: the text may be long.
         let imageText = search.isEmpty ? "NULL" : "CASE kind WHEN 'image' THEN (\(Self.imageTextQuery) = clipboard_items.id) END"
+        let secretAreas = "CASE kind WHEN 'image' THEN (\(Self.imageQuery("secretAreas")) = clipboard_items.id) END"
 
         return try readSync { db in
             let tags = try Self.tags(db)
@@ -102,7 +103,7 @@ public actor DatabaseClipRepository: ClipRepository {
                     arguments += [last.sortKey, last.sortKey, last.id.uuidString]
                 }
                 return try Row.fetchAll(db, sql: """
-                    SELECT id, snippet, kind, language, isConcealed, sourceBundleID, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(imageText) AS imageText, \(Self.tagIDs) AS tagIDs FROM \(items)
+                    SELECT id, snippet, kind, language, isConcealed, sourceBundleID, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(imageText) AS imageText, \(secretAreas) AS secretAreas, \(Self.tagIDs) AS tagIDs FROM \(items)
                     WHERE \(group)\(filter)\(start) ORDER BY \(key) DESC, id LIMIT ?
                     """, arguments: arguments + [limit]).map { Self.summary($0, search: search, tags: tags) }
             }
@@ -154,7 +155,8 @@ public actor DatabaseClipRepository: ClipRepository {
                 sourceBundleID: row["sourceBundleID"], sourceName: row["sourceName"],
                 lastCopiedAt: row["lastCopiedAt"], pinnedAt: row["pinnedAt"],
                 imageText: try String.fetchOne(db, sql: Self.imageTextQuery + " = ?", arguments: [id.uuidString]).flatMap { $0.isEmpty ? nil : $0 },
-                tags: Self.tags(of: row, among: try Self.tags(db)), isConcealed: row["isConcealed"]
+                tags: Self.tags(of: row, among: try Self.tags(db)), isConcealed: row["isConcealed"],
+                hiddenAreas: Self.hiddenAreas(try String.fetchOne(db, sql: Self.imageQuery("secretAreas") + " = ?", arguments: [id.uuidString]), row)
             )
         }
     }
@@ -243,7 +245,7 @@ public actor DatabaseClipRepository: ClipRepository {
             var imageText: String?
             if case .image = prepared.content {
                 // The copy may have brought back a lost original, so a failed analysis gets another try.
-                try db.execute(sql: "DELETE FROM content_analysis WHERE text IS NULL AND attachmentID IN (SELECT id FROM attachments WHERE hash = ?)", arguments: [prepared.hash])
+                try db.execute(sql: "DELETE FROM content_analysis WHERE text IS NULL AND secretAreas IS NULL AND attachmentID IN (SELECT id FROM attachments WHERE hash = ?)", arguments: [prepared.hash])
                 imageText = try String.fetchOne(db, sql: imageTextQuery + " = ?", arguments: [id.uuidString])
             }
             let search = searchText(prepared.content, imageText: imageText, source: capture.sourceName)
@@ -566,21 +568,25 @@ public actor DatabaseClipRepository: ClipRepository {
     }
 
     /// `nil` means that the image could not be read. A result for an already deleted image is dropped.
-    public func saveImageText(_ text: String?, for image: UnreadImage) throws {
+    public func saveImageText(_ text: String?, secretAreas: [ImageArea] = [], for image: UnreadImage) throws {
+        let areas = secretAreas.isEmpty ? nil : String(decoding: try JSONEncoder().encode(secretAreas), as: UTF8.self)
         try writeSync { db in
             guard try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM attachments WHERE id = ?)", arguments: [image.attachmentID])! else { return }
             try db.execute(
-                sql: "INSERT OR REPLACE INTO content_analysis (attachmentID, kind, version, text) VALUES (?, 'text', ?, ?)",
-                arguments: [image.attachmentID, TextRecognizer.version, text]
+                sql: "INSERT OR REPLACE INTO content_analysis (attachmentID, kind, version, text, secretAreas) VALUES (?, 'text', ?, ?, ?)",
+                arguments: [image.attachmentID, TextRecognizer.version, text, areas]
             )
             try Self.updateImageSearch("id IN (SELECT itemID FROM item_attachments WHERE attachmentID = ?)", [image.attachmentID], text, db)
         }
     }
 
-    /// Forgets all recognized text, so it can no longer be found. The images stay.
+    /// Forgets all recognized text, so it can no longer be found. The images stay, and so do the places of passwords in them:
+    /// turning the search off must not show a password that was hidden.
     public func removeImageTexts() throws {
         try writeSync { db in
-            try db.execute(sql: "DELETE FROM content_analysis WHERE kind = 'text'")
+            try db.execute(sql: "DELETE FROM content_analysis WHERE kind = 'text' AND secretAreas IS NULL")
+            // Version 0 is read again after the search is turned on.
+            try db.execute(sql: "UPDATE content_analysis SET text = NULL, version = 0 WHERE kind = 'text'")
             try Self.updateImageSearch("kind = 'image'", [], nil, db)
         }
     }
@@ -607,9 +613,17 @@ public actor DatabaseClipRepository: ClipRepository {
     private static func searchForm(_ text: String) -> String { text.lowercased().precomposedStringWithCanonicalMapping }
 
     /// The rest of the query is the item to look for.
-    private static let imageTextQuery = """
-        SELECT text FROM content_analysis JOIN item_attachments USING (attachmentID) WHERE content_analysis.kind = 'text' AND itemID
-        """
+    private static let imageTextQuery = imageQuery("text")
+
+    private static func imageQuery(_ column: String) -> String {
+        "SELECT \(column) FROM content_analysis JOIN item_attachments USING (attachmentID) WHERE content_analysis.kind = 'text' AND itemID"
+    }
+
+    private static func hiddenAreas(_ json: String?, _ row: Row) -> [ImageArea] {
+        guard type(row).kind == .image else { return [] }
+        if row["isConcealed"] { return [.whole] }
+        return json.flatMap { try? JSONDecoder().decode([ImageArea].self, from: Data($0.utf8)) } ?? []
+    }
 
     private static func searchText(_ content: ClipContent, imageText: String? = nil, source: String?) -> String {
         let text: String? = switch content {
@@ -630,7 +644,8 @@ public actor DatabaseClipRepository: ClipRepository {
         return ClipSummary(
             id: UUID(uuidString: row["id"])!, snippet: row["snippet"], type: type(row),
             sourceBundleID: row["sourceBundleID"], sourceName: row["sourceName"], lastCopiedAt: row["shownAt"], pinnedAt: row["pinnedAt"],
-            tags: self.tags(of: row, among: tags), match: lines.first { searchForm($0).contains(search) }, isConcealed: row["isConcealed"], sortKey: row["sortKey"]
+            tags: self.tags(of: row, among: tags), match: lines.first { searchForm($0).contains(search) }, isConcealed: row["isConcealed"],
+            hiddenAreas: hiddenAreas(row["secretAreas"], row), sortKey: row["sortKey"]
         )
     }
 

@@ -33,9 +33,9 @@ struct ImageTextTests {
     }
 
     @Test(arguments: [false, true]) func recognizesUkrainianAndEnglish(dark: Bool) throws {
-        let text = try TextRecognizer.recognize(screenshot(["Failed to update deal", "Не вдалося оновити угоду: їжак, ґанок"], dark: dark))
+        let text = try TextRecognizer.recognize(screenshot(["Failed to update deal", "Не вдалося оновити угоду: їжак, ґанок"], dark: dark)).text
         #expect(text == "Failed to update deal\nНе вдалося оновити угоду: їжак, ґанок")
-        #expect(try TextRecognizer.recognize(pngData(width: 300, height: 300)).isEmpty)
+        #expect(try TextRecognizer.recognize(pngData(width: 300, height: 300)).text.isEmpty)
         #expect(throws: (any Error).self) { try TextRecognizer.recognize(Data("not an image".utf8)) }
     }
 
@@ -44,7 +44,7 @@ struct ImageTextTests {
         let id = try await add(screenshot(["Failed to update deal", "Не вдалося оновити УГОДУ"]), to: repository, source: "Browser")
         #expect(try await found("update deal", repository).isEmpty)
         let image = try #require(await repository.nextUnreadImage())
-        try await repository.saveImageText(TextRecognizer.recognize(image.data), for: image)
+        try await repository.saveImageText(TextRecognizer.recognize(image.data).text, for: image)
         #expect(try await repository.nextUnreadImage() == nil)
 
         let match = try #require(await found("UPDATE deal", repository).first)
@@ -109,5 +109,91 @@ struct ImageTextTests {
         try await repository.saveImageText("new text", for: image)
         #expect(try await found("old text", repository).isEmpty)
         #expect(try await found("new text", repository).count == 1)
+    }
+
+    // MARK: Passwords in images
+
+    @Test(arguments: [false, true]) func placesOfSecrets(dark: Bool) throws {
+        let result = try TextRecognizer.recognize(screenshot(["DB_HOST=localhost", "DB_PASSWORD=sunflower-2468", "Password", "tulip7531x"], dark: dark))
+        try #require(result.secretAreas.count == 2)
+        let (named, labeled) = (result.secretAreas[0], result.secretAreas[1])
+        // The name stays visible, the value is covered. The picture is 1200 × 420.
+        let start = 40 + ("DB_PASSWORD=" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 28)]).width
+        let end = 40 + ("DB_PASSWORD=sunflower-2468" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 28)]).width
+        #expect((start - 60...start + 3).contains(named.x * 1200) && abs((named.x + named.width) * 1200 - end) < 14)
+        #expect((165...200).contains((named.y + named.height / 2) * 420))
+        #expect(abs(labeled.x * 1200 - 40) < 14 && (290...380).contains((labeled.y + labeled.height / 2) * 420))
+        #expect(try TextRecognizer.recognize(screenshot(["DB_HOST=localhost", "Enter your password"], dark: dark)).secretAreas.isEmpty)
+    }
+
+    /// The whole value is covered in fonts of different widths, also when the name is much wider or narrower.
+    @Test(arguments: ["Menlo", "Helvetica", "Times New Roman", "Arial Narrow", "Verdana", "Courier New"])
+    func calculatedPlaceCoversTheValue(font: String) throws {
+        let font = try #require(NSFont(name: font, size: 20))
+        func width(_ text: String) -> Double { (text as NSString).size(withAttributes: [.font: font]).width }
+        for (before, value, after) in [("DB_PASSWORD=", "sunflower", ""), ("api_token=", "\"abcd-1234\"", ","), ("postgres://shop:", "tulip7531x", "@db.example.org"), ("PASSWORD=", "WMWMWM88", ";")] {
+            let all = width(before + value + after), part = TextRecognizer.part(before, value, after)
+            #expect(part.left <= width(before) / all && part.right >= width(before + value) / all)
+            #expect(part.left > 0.5 * width(before) / all)
+        }
+    }
+
+    /// A photo from a phone lies on its side and has a note how to turn it. The interface shows it turned.
+    @Test func placesInTurnedPhoto() throws {
+        let upright = screenshot(["Wi-Fi", "Password: tulip7531x"])
+        let image = try #require(NSBitmapImageRep(data: upright)?.cgImage)
+        let context = try #require(CGContext(
+            data: nil, width: image.height, height: image.width, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        // A quarter turn to the left. Orientation 6 turns it back.
+        context.translateBy(x: CGFloat(image.height), y: 0)
+        context.rotate(by: .pi / 2)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let data = NSMutableData(), turned = try #require(context.makeImage())
+        let destination = try #require(CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, turned, [kCGImagePropertyOrientation: 6] as CFDictionary)
+        CGImageDestinationFinalize(destination)
+        let shown = try #require(AttachmentStorage.thumbnail(of: data as Data, maxPixelSize: 1200))
+        #expect(shown.width == image.width && shown.height == image.height)
+
+        let expected = try #require(TextRecognizer.recognize(upright).secretAreas.first), found = try #require(TextRecognizer.recognize(data as Data).secretAreas.first)
+        #expect(abs(found.x - expected.x) < 0.02 && abs(found.y - expected.y) < 0.05 && abs(found.width - expected.width) < 0.03)
+    }
+
+    @Test func placesAreSavedAndStayWithoutSearch() async throws {
+        let repository = try DatabaseClipRepository.temporary(), area = ImageArea(x: 0.1, y: 0.2, width: 0.3, height: 0.05)
+        let id = try await add(pngData(), to: repository)
+        #expect(try await repository.list(ClipQuery()).items.first?.hasSecrets == false)
+        try await repository.saveImageText("password: tulip7", secretAreas: [area], for: #require(await repository.nextUnreadImage()))
+        #expect(try await repository.item(id).hiddenAreas == [area])
+        #expect(try await repository.list(ClipQuery()).items.first?.hiddenAreas == [area])
+
+        try await repository.removeImageTexts()
+        #expect(try await repository.item(id).imageText == nil)
+        #expect(try await found("tulip", repository).isEmpty)
+        // The same image copied again is still hidden.
+        #expect(try await add(pngData(), to: repository) == id)
+        #expect(try await repository.item(id).hiddenAreas == [area])
+        #expect(try await repository.nextUnreadImage() != nil)
+    }
+
+    @Test func confidentialImageIsHiddenWhole() async throws {
+        let repository = try DatabaseClipRepository.temporary()
+        let id = try #require(await repository.add(ClipCapture(.image(pngData()), isConcealed: true), limits: .unlimited))
+        #expect(try await repository.item(id).hiddenAreas == [.whole])
+        #expect(try await repository.payload(id) == .image(pngData()))
+    }
+
+    @Test func migrationKeepsRecognizedText() throws {
+        let queue = try DatabaseQueue()
+        try Migrations.migrator.migrate(queue, upTo: "7-concealed")
+        try queue.write { try $0.execute(sql: """
+            INSERT INTO attachments (id, hash, relativePath, contentType, byteCount, width, height, createdAt) VALUES ('a', 'h', 'p', 'public.png', 1, 1, 1, '2026-12-01');
+            INSERT INTO content_analysis (attachmentID, kind, version, text) VALUES ('a', 'text', 1, 'made up');
+            """) }
+        for _ in 0..<2 { try Migrations.migrator.migrate(queue) }
+        let row = try #require(try queue.read { try Row.fetchOne($0, sql: "SELECT text, secretAreas FROM content_analysis") })
+        #expect(row["text"] == "made up" && row["secretAreas"] == nil as String?)
     }
 }

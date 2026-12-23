@@ -85,12 +85,12 @@ private struct ClipRow: View {
         let presentation = ClipPresentation(item.type, fileNames: item.fileNames)
         let time = model.l10n.time(.make(for: item, now: model.now, calendar: model.calendar))
         return HStack(spacing: 12) {
-            ItemIcon(model: model, id: item.id, type: item.type, content: item.snippet, fileNames: item.fileNames)
+            ItemIcon(model: model, id: item.id, type: item.type, content: item.snippet, fileNames: item.fileNames, hiddenAreas: model.settings.hidesSecrets ? item.hiddenAreas : [])
             VStack(alignment: .leading, spacing: 3) {
                 ItemTitle(model: model, item: item)
                 // When space runs out the source is truncated, the type and the time stay complete.
                 HStack(spacing: 0) {
-                    if model.settings.hidesSecrets, !item.secrets.isEmpty {
+                    if model.settings.hidesSecrets, item.hasSecrets {
                         Image(systemName: "lock.fill").font(.system(size: 9)).foregroundStyle(Theme.textSecondary).padding(.trailing, 5)
                     }
                     Text(verbatim: presentation.label(model.l10n)).fontWeight(.medium).fixedSize()

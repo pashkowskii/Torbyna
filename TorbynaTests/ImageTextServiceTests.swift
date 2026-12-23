@@ -30,7 +30,7 @@ struct ImageTextServiceTests {
         let broken = image(12)
         let service = ImageTextService(isEnabled: { settings.isOn }, recognize: { data in
             if data == broken { throw CocoaError(.fileReadCorruptFile) }
-            return "made-up words"
+            return RecognizedText(text: "made-up words")
         }, onChange: { settings.changes += 1 })
 
         service.start(repository)

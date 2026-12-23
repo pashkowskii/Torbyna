@@ -22,7 +22,7 @@ struct PreviewScreen: View {
     private func details(_ presentation: ClipPresentation) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                ItemIcon(model: model, id: item.id, type: item.type, content: item.text ?? "", fileNames: fileNames)
+                ItemIcon(model: model, id: item.id, type: item.type, content: item.text ?? "", fileNames: fileNames, hiddenAreas: secrets == .shown ? [] : item.hiddenAreas)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: presentation.label(model.l10n)).font(.system(size: 14, weight: .semibold)).fixedSize()
                     HStack(spacing: 0) {
@@ -133,7 +133,7 @@ struct PreviewScreen: View {
                 id: item.id, text: model.drafts[item.id] ?? text, type: item.type, isMonospaced: presentation.isMonospaced,
                 label: model.l10n("Item content"), secrets: secrets, onEdit: { model.edit($0, of: item) }
             )
-        case .image: ImagePreview(model: model, id: item.id)
+        case .image: ImagePreview(model: model, id: item.id, areas: item.hiddenAreas, isHidden: secrets != .shown)
         case .files(let urls): FilesPreview(urls: urls)
         }
     }
@@ -186,12 +186,14 @@ private struct TextPreview: View {
 private struct ImagePreview: View {
     let model: PanelModel
     let id: UUID
-    @State private var image: CGImage?
+    let areas: [ImageArea]
+    let isHidden: Bool
+    @State private var images: (image: CGImage, hidden: CGImage)?
     @State private var isMissing = false
 
     var body: some View {
         Group {
-            if let image {
+            if let image = isHidden ? images?.hidden : images?.image {
                 Image(decorative: image, scale: 2).resizable().scaledToFit()
                     .frame(maxWidth: CGFloat(image.width), maxHeight: CGFloat(image.height))
                     .padding(10)
@@ -203,9 +205,9 @@ private struct ImagePreview: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text("Item content"))
-        .task(id: id) {
-            image = await model.previewImage(id)
-            isMissing = image == nil
+        .task(id: HiddenImage(id: id, areas: areas)) {
+            images = await model.previewImage(id, hiding: areas)
+            isMissing = images == nil
         }
     }
 }

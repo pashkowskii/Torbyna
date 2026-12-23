@@ -6,7 +6,11 @@ import SwiftUI
 /// Blurred letters in place of a password. They are always the same made-up ones: a real password could be guessed even from its blurred shape.
 @MainActor
 enum BlurredText {
-    private static let letters = Array("maQe8wRu5nGoK3xs")
+    nonisolated static func letters(_ count: Int) -> String {
+        let letters = Array("maQe8wRu5nGoK3xs")
+        return String((0..<count).map { letters[$0 % letters.count] })
+    }
+
     private static let radius = 3.8
     /// Room around the letters for the soft edge.
     static let margin = 7.0
@@ -18,7 +22,7 @@ enum BlurredText {
         let rgb = color.usingColorSpace(.sRGB) ?? .gray
         let key = "\(count) \(font.fontName) \(font.pointSize) \(side) \(rgb.redComponent) \(rgb.greenComponent) \(rgb.blueComponent) \(rgb.alphaComponent) \(scale)" as NSString
         if let image = cache.object(forKey: key) { return image }
-        let text = NSAttributedString(string: String((0..<count).map { letters[$0 % letters.count] }), attributes: [.font: font, .foregroundColor: rgb])
+        let text = NSAttributedString(string: letters(count), attributes: [.font: font, .foregroundColor: rgb])
         let size = NSSize(width: ceil(text.size().width) + 2 * side, height: ceil(font.ascender - font.descender) + 2 * margin)
         let result = NSImage(size: size)
         if let bitmap = NSBitmapImageRep(
