@@ -13,19 +13,41 @@ final class ClipboardMonitor {
     private let access: () -> NSPasteboard.AccessBehavior
     private let onAccessChange: (Bool) -> Void
     private let onCapture: (ClipCapture) -> Void
+    private let now: () -> ContinuousClock.Instant
     private var isDenied = false
     private var lastCount: Int
-    private var lastApp: SourceApp
+    /// The apps that were active lately, the current one is the last.
+    private var recentApps: [(app: SourceApp, seen: ContinuousClock.Instant)]
+    private var change: Change?
     private var polling: Task<Void, Never>?
+
+    static let interval = Duration.milliseconds(200)
+    /// How long an excluded app counts after the user has left it.
+    static let exclusionTime = Duration.milliseconds(500)
+    /// How long a cleared pasteboard may stay empty before its content comes.
+    static let contentTime = Duration.seconds(3)
+
+    /// A change whose content has not been read yet, and the apps that were active when it was noticed.
+    private struct Change {
+        let count: Int
+        let apps: [SourceApp]
+        let deadline: ContinuousClock.Instant
+    }
 
     struct SourceApp {
         var bundleID: String?
         var name: String?
         var pid: pid_t?
 
+        @MainActor private static var last: SourceApp?
+
+        /// The names are slow to get, so they are asked only when the app changes.
         @MainActor static func current() -> SourceApp {
             let app = NSWorkspace.shared.frontmostApplication
-            return SourceApp(bundleID: app?.bundleIdentifier, name: app?.localizedName, pid: app?.processIdentifier)
+            if let last, let pid = app?.processIdentifier, last.pid == pid { return last }
+            let new = SourceApp(bundleID: app?.bundleIdentifier, name: app?.localizedName, pid: app?.processIdentifier)
+            last = new
+            return new
         }
     }
 
@@ -38,6 +60,7 @@ final class ClipboardMonitor {
         windowTitle: @escaping (pid_t) -> String? = { _ in nil },
         access: (() -> NSPasteboard.AccessBehavior)? = nil,
         onAccessChange: @escaping (Bool) -> Void = { _ in },
+        now: @escaping () -> ContinuousClock.Instant = { .now },
         onCapture: @escaping (ClipCapture) -> Void
     ) {
         self.pasteboard = pasteboard
@@ -48,7 +71,8 @@ final class ClipboardMonitor {
         self.access = access ?? { pasteboard.accessBehavior }
         self.onAccessChange = onAccessChange
         self.onCapture = onCapture
-        lastApp = activeApp()
+        self.now = now
+        recentApps = [(activeApp(), now())]
         lastCount = pasteboard.changeCount
     }
 
@@ -57,14 +81,17 @@ final class ClipboardMonitor {
         skipCurrent()
         polling = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(500), tolerance: .milliseconds(100))
+                try? await Task.sleep(for: Self.interval, tolerance: .milliseconds(50))
                 self?.poll()
             }
         }
     }
 
     /// Remembers the counter without reading. Call it on every change of the recording state.
-    func skipCurrent() { lastCount = pasteboard.changeCount }
+    func skipCurrent() {
+        lastCount = pasteboard.changeCount
+        change = nil
+    }
 
     /// "Ask" also counts as denied: macOS would show a question about every copy.
     /// In the initial state one read is allowed, so that macOS asks and lists the app in System Settings.
@@ -77,30 +104,49 @@ final class ClipboardMonitor {
 
     func poll() {
         checkAccess()
-        let app = activeApp()
-        let apps = [lastApp, app]
-        lastApp = app
+        let apps = appsNow()
         let count = pasteboard.changeCount
-        guard count != lastCount else { return }
-        lastCount = count
+        if count != lastCount {
+            lastCount = count
+            change = Change(count: count, apps: apps, deadline: now() + Self.contentTime)
+        }
+        guard let change else { return }
+        self.change = nil
         guard isRecording(), !isDenied else { return }
-        // The user may copy and switch to another app between two checks, so the previous app counts too.
-        guard !apps.compactMap(\.bundleID).contains(where: isExcluded) else { return }
-        let payload = PasteboardReader.read(pasteboard)
+        // The user may copy and switch to another app between two checks, so the apps before it count too.
+        guard !(change.apps + apps).compactMap(\.bundleID).contains(where: isExcluded) else { return }
+        guard let payload = PasteboardReader.read(pasteboard) else {
+            // Some apps clear the pasteboard first and write a little later, and the counter does not change again.
+            if pasteboard.changeCount == count, now() < change.deadline { self.change = change }
+            return
+        }
         var hint: ClipSourceHint?
-        if case .text = payload { hint = self.hint(from: apps) }
+        if case .text = payload { hint = self.hint(from: change.apps + apps) }
         let isConcealed = PasteboardReader.isConcealed(pasteboard)
         checkAccess()
         // A new copy arrived while reading. The next check takes it whole.
-        guard pasteboard.changeCount == count, let payload else { return }
-        onCapture(ClipCapture(payload, sourceBundleID: app.bundleID, sourceName: app.name, hint: hint, isConcealed: isConcealed))
+        guard pasteboard.changeCount == count else { return }
+        let app = change.apps.last
+        onCapture(ClipCapture(payload, sourceBundleID: app?.bundleID, sourceName: app?.name, hint: hint, isConcealed: isConcealed))
+    }
+
+    /// The active app and the ones before it: those of the last half a second and always the one of the previous check.
+    private func appsNow() -> [SourceApp] {
+        let time = now(), app = activeApp()
+        let previous = recentApps.last
+        recentApps.removeAll { $0.seen + Self.exclusionTime < time }
+        if recentApps.isEmpty, let previous { recentApps = [previous] }
+        let apps = recentApps.map(\.app) + [app]
+        if let last = recentApps.last, last.app.pid == app.pid, last.app.bundleID == app.bundleID { recentApps.removeLast() }
+        recentApps.append((app, time))
+        return apps
     }
 
     /// What the editor or the window says about the type of the text. Only the type is kept, not the title.
     private func hint(from apps: [SourceApp]) -> ClipSourceHint? {
         if let language = PasteboardReader.editorLanguage(pasteboard) { return ClipSourceHint(editorLanguage: language) }
         // After a switch between apps it is not known whose window the text comes from.
-        guard let pid = apps[1].pid, apps[0].pid == pid else { return nil }
+        guard let pid = apps.last?.pid, apps.allSatisfy({ $0.pid == pid }) else { return nil }
         return windowTitle(pid).flatMap(ClipSourceHint.init(windowTitle:))
     }
 }

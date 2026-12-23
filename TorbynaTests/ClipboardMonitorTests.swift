@@ -18,7 +18,8 @@ final class ClipboardMonitorTests {
     nonisolated(unsafe) private let pasteboard = NSPasteboard.withUniqueName()
     private var isRecording = true
     private var captured: [ClipCapture.Payload] = []
-    private lazy var monitor = ClipboardMonitor(pasteboard: pasteboard, isRecording: { self.isRecording }) { self.captured.append($0.payload) }
+    private var time = ContinuousClock.now
+    private lazy var monitor = ClipboardMonitor(pasteboard: pasteboard, isRecording: { self.isRecording }, now: { self.time }) { self.captured.append($0.payload) }
 
     deinit { pasteboard.releaseGlobally() }
 
@@ -34,6 +35,92 @@ final class ClipboardMonitorTests {
         monitor.poll()
         monitor.poll()
         #expect(captured == [.text("\ta \n")])
+    }
+
+    @Test func contentThatComesLateIsRead() {
+        _ = monitor
+        pasteboard.clearContents()
+        monitor.poll()
+        time += .seconds(2)
+        monitor.poll()
+        #expect(captured.isEmpty)
+        // The counter stays the same.
+        pasteboard.setString("late", forType: .string)
+        monitor.poll()
+        monitor.poll()
+        #expect(captured == [.text("late")])
+        // An empty pasteboard is not watched forever.
+        pasteboard.clearContents()
+        monitor.poll()
+        time += .seconds(4)
+        monitor.poll()
+        pasteboard.setString("too late", forType: .string)
+        monitor.poll()
+        #expect(captured.count == 1)
+    }
+
+    @Test func lateContentKeepsAllRules() {
+        var active = "com.example.secrets"
+        var sources: [String?] = []
+        let monitor = ClipboardMonitor(
+            pasteboard: pasteboard, isRecording: { self.isRecording }, isExcluded: { $0 == "com.example.secrets" },
+            activeApp: { .init(bundleID: active, name: "Made-up app") }, now: { self.time }
+        ) { sources.append($0.sourceBundleID) }
+        // Cleared in the excluded app, written after a switch.
+        pasteboard.clearContents()
+        monitor.poll()
+        active = "com.example.editor"
+        time += .seconds(1)
+        pasteboard.setString("made-up", forType: .string)
+        monitor.poll()
+        #expect(sources.isEmpty)
+        // Cleared before a pause, written during it and after it.
+        time += .seconds(1)
+        monitor.poll()
+        pasteboard.clearContents()
+        monitor.poll()
+        isRecording = false
+        monitor.skipCurrent()
+        pasteboard.setString("made-up", forType: .string)
+        monitor.poll()
+        isRecording = true
+        monitor.skipCurrent()
+        monitor.poll()
+        #expect(sources.isEmpty)
+        // The source is the app that was active when the pasteboard changed.
+        pasteboard.clearContents()
+        monitor.poll()
+        active = "com.example.other"
+        time += .seconds(1)
+        pasteboard.setString("made-up", forType: .string)
+        monitor.poll()
+        #expect(sources == ["com.example.editor"])
+    }
+
+    /// Made-up copies at random moments: some are written at once, some up to two seconds after clearing.
+    @Test func noCopyIsLost() {
+        _ = monitor
+        var random = SystemRandomNumberGenerator()
+        var untilCheck = 0
+        func pass(_ milliseconds: Int) {
+            var left = milliseconds
+            while left >= untilCheck {
+                left -= untilCheck
+                time += .milliseconds(untilCheck)
+                monitor.poll()
+                // The timer of the app may be 50 ms late.
+                untilCheck = Int.random(in: 200...250, using: &random)
+            }
+            untilCheck -= left
+            time += .milliseconds(left)
+        }
+        for number in 0..<1000 {
+            pasteboard.clearContents()
+            if number % 2 == 0 { pass(Int.random(in: 0...2000, using: &random)) }
+            pasteboard.setString("made-up \(number)", forType: .string)
+            pass(Int.random(in: 251...600, using: &random))
+        }
+        #expect(captured == (0..<1000).map { .text("made-up \($0)") })
     }
 
     @Test func pausedContentIsNeverRead() {
@@ -57,7 +144,7 @@ final class ClipboardMonitorTests {
         var active = "com.example.secrets"
         let monitor = ClipboardMonitor(
             pasteboard: pasteboard, isRecording: { true }, isExcluded: { $0 == "com.example.secrets" },
-            activeApp: { .init(bundleID: active, name: "Made-up app") }
+            activeApp: { .init(bundleID: active, name: "Made-up app") }, now: { self.time }
         ) { self.captured.append($0.payload) }
         let probe = ContentProbe()
         func copyProbe() {
@@ -73,6 +160,12 @@ final class ClipboardMonitorTests {
         active = "com.example.editor"
         monitor.poll()
         #expect(probe.reads == 0 && captured.isEmpty)
+        // Checks are frequent, but the excluded app counts for half a second.
+        time += .milliseconds(400)
+        copyProbe()
+        monitor.poll()
+        #expect(probe.reads == 0 && captured.isEmpty)
+        time += .milliseconds(200)
         copy("from the editor")
         monitor.poll()
         #expect(captured == [.text("from the editor")])
