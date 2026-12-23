@@ -273,6 +273,7 @@ struct ExactTextView: NSViewRepresentable {
             new.makeContiguousUTF8()
             guard text?.isExactly(new) != true else { return }
             (text, runs) = (new, nil)
+            if isMonospaced { (view as? CodeTextView)?.guides = IndentGuides(new) }
             onEdit?(new)
         }
 
@@ -287,10 +288,11 @@ struct ExactTextView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = onEdit == nil ? NSTextView.scrollableTextView() : EditorView.scrollableTextView()
+        let scroll = CodeTextView.scrollableTextView()
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
-        guard let view = scroll.documentView as? NSTextView else { return scroll }
+        guard let view = scroll.documentView as? CodeTextView else { return scroll }
+        view.takesFocus = onEdit != nil
         view.isEditable = onEdit != nil
         view.allowsUndo = onEdit != nil
         view.delegate = context.coordinator
@@ -314,7 +316,7 @@ struct ExactTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard let view = scroll.documentView as? NSTextView else { return }
+        guard let view = scroll.documentView as? CodeTextView else { return }
         view.setAccessibilityLabel(label)
         let shown = context.coordinator
         shown.onEdit = onEdit
@@ -340,7 +342,7 @@ struct ExactTextView: NSViewRepresentable {
         }
     }
 
-    private func show(_ text: String, in scroll: NSScrollView, _ view: NSTextView) {
+    private func show(_ text: String, in scroll: NSScrollView, _ view: CodeTextView) {
         let font = isMonospaced ? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular) : .systemFont(ofSize: 14)
         let style = NSMutableParagraphStyle()
         style.lineSpacing = 3
@@ -357,21 +359,10 @@ struct ExactTextView: NSViewRepresentable {
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: style, .foregroundColor: NSColor(named: "text") ?? .labelColor]
         view.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: attributes))
         view.typingAttributes = attributes
+        view.guides = isMonospaced ? IndentGuides(text) : nil
         view.setSelectedRange(NSRange(location: 0, length: 0))
         // The steps of undo belong to the text that is gone.
         view.breakUndoCoalescing()
         view.undoManager?.removeAllActions()
-    }
-
-    /// Takes the keyboard when the preview opens.
-    private final class EditorView: NSTextView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            // Never changes focus in the middle of a SwiftUI update.
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                window?.makeFirstResponder(self)
-            }
-        }
     }
 }

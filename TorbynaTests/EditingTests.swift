@@ -141,4 +141,29 @@ struct EditingTests {
         try await settle()
         #expect(field.string == original && field.undoManager?.canUndo == false)
     }
+
+    /// The guides follow the text while typing and never get into it.
+    @Test func guidesAreOnlyDrawn() throws {
+        let text = "a {\n\tb {\n\n\t\tc\n\t}\n}"
+        func view(_ isMonospaced: Bool) -> ExactTextView { ExactTextView(text: text, isMonospaced: isMonospaced, label: "", onEdit: { _ in }) }
+        let host = NSHostingView(rootView: view(true))
+        host.frame = NSRect(x: 0, y: 0, width: 300, height: 300)
+        host.layoutSubtreeIfNeeded()
+        func find(_ view: NSView) -> CodeTextView? { view as? CodeTextView ?? view.subviews.lazy.compactMap(find).first }
+        let field = try #require(find(host))
+        // One, two (the empty line), two and one.
+        var rects = field.guideRects(in: field.bounds)
+        #expect(rects.count == 6 && Set(rects.map(\.minX)).count == 2)
+        let left = rects.filter { $0.minX == rects[0].minX }
+        #expect(zip(left, left.dropFirst()).allSatisfy { abs($0.maxY - $1.minY) < 0.01 })
+        #expect(field.string == text)
+
+        field.insertText("\t", replacementRange: NSRange(location: 0, length: 0))
+        rects = field.guideRects(in: field.bounds)
+        #expect(rects.count == 7 && field.string == "\t" + text)
+
+        host.rootView = view(false)
+        host.layoutSubtreeIfNeeded()
+        #expect(field.guideRects(in: field.bounds).isEmpty)
+    }
 }
