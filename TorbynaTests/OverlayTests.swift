@@ -112,7 +112,7 @@ struct OverlayTests {
 
             await model.perform(.openSettings)
             await model.perform(.escape)
-            #expect(model.screens.isEmpty && model.focus == focus)
+            #expect(model.settingsSection == nil && model.focus == focus)
         }
     }
 
@@ -144,7 +144,7 @@ struct OverlayTests {
         #expect(model.picker == nil && model.focus == .search)
         try await openPicker(model)
         await model.perform(.openSettings)
-        #expect(model.picker == nil && model.screens == [.settings])
+        #expect(model.picker == nil && model.settingsSection == .general)
     }
 
     @Test func escapeClosesOneThingAtATime() async throws {
@@ -161,7 +161,7 @@ struct OverlayTests {
         await model.perform(.toggleCalendar)
         await model.perform(.openSettings)
         await model.perform(.escape)
-        #expect(model.screens.isEmpty && model.isCalendarOpen && model.focus == .calendar)
+        #expect(model.settingsSection == nil && model.isCalendarOpen && model.focus == .calendar)
         await model.perform(.escape)
         #expect(!model.isCalendarOpen && model.query.text == "func")
         await model.perform(.escape)

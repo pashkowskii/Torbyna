@@ -47,6 +47,17 @@ struct PanelKeyMapTests {
         #expect(command(36, "\r", [], .other) == nil)
     }
 
+    @Test func settingsEditorAndQuestion() {
+        #expect(command(125, "", [.numericPad, .function], .settings) == .moveSettings(1) && command(126, "", [.numericPad, .function], .settings) == .moveSettings(-1))
+        for place in [PanelKeyMap.Place.settings, .editor, .question] {
+            #expect(command(53, "", [], place) == .escape)
+            #expect(command(3, "f", .command, place) == nil && command(51, "", .command, place) == nil && command(43, ",", .command, place) == nil)
+        }
+        // The name field saves by Enter itself. A deletion is never confirmed by it.
+        #expect(command(36, "\r", [], .editor) == nil && command(125, "", [.numericPad, .function], .editor) == nil)
+        for modifiers in [NSEvent.ModifierFlags(), .command] { #expect(command(36, "\r", modifiers, .question) == .nothing) }
+    }
+
     /// The preview is a text field: everything that is not a panel shortcut belongs to it.
     @Test func previewLeavesEditingKeysToTheText() {
         for modifiers in [NSEvent.ModifierFlags.shift, .option, .control] { #expect(command(36, "\r", modifiers, at(.text)) == nil) }

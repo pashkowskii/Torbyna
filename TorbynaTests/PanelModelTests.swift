@@ -30,7 +30,7 @@ struct PanelModelTests {
         await model.perform(.openSettings)
         await model.prepareForOpening(targetIsTerminal: false)
         #expect(model.query == ClipQuery())
-        #expect(model.screens.isEmpty)
+        #expect(model.settingsSection == nil)
         #expect(model.focus == .search)
         #expect(selected(model) == "func a()")
     }
@@ -66,7 +66,7 @@ struct PanelModelTests {
         await model.toggleCalendar()
         await model.perform(.openSettings)
         await model.perform(.escape)
-        #expect(model.screens.isEmpty && model.isCalendarOpen)
+        #expect(model.settingsSection == nil && model.isCalendarOpen)
         model.focus = .text
         await model.perform(.escape)
         #expect(model.focus == .list && model.isCalendarOpen && model.query.text == "func")
@@ -264,7 +264,7 @@ struct PanelModelTests {
             if isRefused { throw Refused() }
             state = isOn ? .on : .off
         })
-        await model.open(.settings)
+        model.openSettings()
         model.setLaunchAtLogin(true)
         #expect(model.loginState == .on && !model.loginChangeFailed)
         isRefused = true
@@ -277,8 +277,8 @@ struct PanelModelTests {
         model.setLaunchAtLogin(true)
         #expect(model.loginState == .off && model.loginChangeFailed)
         // The error disappears when the settings are opened again.
-        model.back()
-        await model.open(.settings)
+        model.closeSettings()
+        model.openSettings()
         #expect(!model.loginChangeFailed)
         // macOS throws an error, but only waits for the user.
         model.loginItem?.set = { _ in state = .needsApproval; throw Refused() }

@@ -21,15 +21,15 @@ struct OrganizerModelTests {
         let menu = model.tagMenu(for: id, current: [])
         #expect(menu.items.count == 1)
         var tag = model.newTag()
-        await model.open(.tagEditor(tag, item: id))
-        #expect(model.keyPlace == .other)
+        await model.open(.tag(tag, item: id))
+        #expect(model.keyPlace == .editor)
 
         // An empty name keeps the editor open and is not a disk error.
         await model.save(tag, for: id)
-        #expect(model.screens.count == 1 && !model.diskError && model.tags.isEmpty)
+        #expect(model.editor != nil && !model.diskError && model.tags.isEmpty)
         tag.name = "Work"
         await model.save(tag, for: id)
-        #expect(model.screens.isEmpty && model.selection == id && model.tags == [tag])
+        #expect(model.editor == nil && model.selection == id && model.tags == [tag])
         #expect(model.list.items.map(\.tags) == [[tag], []])
         #expect(model.newTag().color != tag.color)
         #expect(model.tagMenu(for: id, current: [tag]).items.first?.state == .on)
@@ -38,9 +38,9 @@ struct OrganizerModelTests {
     @Test func previewShowsNewTagAtOnce() async throws {
         let (model, _) = try await makeModel(["first"])
         let id = try #require(model.selection), tag = ClipTag(name: "Work", color: .red)
-        await model.open(.tagEditor(tag, item: id))
+        await model.open(.tag(tag, item: id))
         await model.save(tag, for: id)
-        #expect(model.screens.isEmpty && model.shown?.item.tags == [tag])
+        #expect(model.editor == nil && model.shown?.item.tags == [tag])
         await model.setTag(tag.id, false, for: id)
         #expect(model.shown?.item.tags == [])
     }
@@ -70,7 +70,7 @@ struct OrganizerModelTests {
         #expect(model.count(of: model.section) == 1)
         #expect(model.list.items.map(\.snippet) == ["https://example.org/1"])
 
-        await model.open(.collectionEditor(collection))
+        await model.open(.collection(collection))
         collection.type = .kind(.text)
         await model.save(collection)
         #expect(model.query.filter == .collection(collection) && model.list.items.map(\.snippet) == ["words"])
@@ -83,17 +83,87 @@ struct OrganizerModelTests {
         #expect(model.query.filter == .all && model.section == .all && model.list.items.count == 2 && model.collections.isEmpty)
     }
 
-    @Test func escapeCancelsQuestionFirst() async throws {
+    @Test func escapeGoesBackOneStepAtATime() async throws {
         let (model, _) = try await makeModel(["a"])
-        await model.open(.organizer)
-        await model.open(.tagEditor(ClipTag(name: "Work", color: .red), item: nil))
-        model.isConfirmingRemoval = true
+        let tag = ClipTag(name: "Work", color: .red)
+        await model.perform(.openSettings)
+        await model.open(.tag(tag, item: nil))
+        model.ask(.deleteTag(tag))
+        #expect(model.keyPlace == .question)
         await model.perform(.escape)
-        #expect(!model.isConfirmingRemoval && model.screens.count == 2)
+        // The same editor, so nothing typed is lost.
+        #expect(model.question == nil && model.editor == .tag(tag, item: nil) && model.keyPlace == .editor)
         await model.perform(.escape)
-        #expect(model.screens == [.organizer])
+        #expect(model.editor == nil && model.settingsSection == .general && model.keyPlace == .settings)
         await model.perform(.escape)
-        #expect(model.screens.isEmpty)
+        #expect(model.settingsSection == nil && model.focus == .search)
+    }
+
+    @Test func focusReturnsToHistoryAfterEditorAndQuestion() async throws {
+        let (model, _) = try await makeModel(["a", "b"])
+        await model.save(ClipTag(name: "Work", color: .red), for: nil)
+        let tag = try #require(model.tags.first)
+        for focus in [PanelFocus.search, .sections, .list, .preview, .text] {
+            if focus == .text { await model.perform(.edit) } else { model.focus = focus }
+            await model.open(.tag(tag, item: nil))
+            #expect(model.focus == .elsewhere)
+            model.closeEditor()
+            #expect(model.focus == focus)
+            model.ask(.deleteTag(tag))
+            #expect(model.focus == .elsewhere && model.editor == nil)
+            model.cancelQuestion()
+            #expect(model.focus == focus)
+        }
+        // From the settings it returns there.
+        model.openSettings()
+        await model.open(.tag(tag, item: nil))
+        model.closeEditor()
+        #expect(model.focus == .elsewhere && model.settingsSection == .general)
+    }
+
+    @Test func deletingFromEditorClosesBoth() async throws {
+        let (model, _) = try await makeModel(["a"])
+        let tag = ClipTag(name: "Work", color: .red)
+        await model.save(tag, for: model.selection)
+        await model.save(ClipCollection(name: "Mine", tagID: tag.id))
+        model.openSettings()
+        model.showSettings(.organizer)
+        await model.open(.tag(tag, item: nil))
+        model.ask(.deleteTag(tag))
+        await model.confirm(.deleteTag(tag))
+        #expect(model.tags.isEmpty && model.collections.isEmpty && model.list.items.count == 1)
+        #expect(model.editor == nil && model.question == nil && model.settingsSection == .organizer)
+
+        let collection = ClipCollection(name: "Code", type: .kind(.code))
+        await model.save(collection)
+        await model.confirm(.deleteCollection(collection))
+        #expect(model.collections.isEmpty)
+    }
+
+    @Test func numbersInSettingsIgnoreTheSearch() async throws {
+        let (model, repository) = try await makeModel(["apple", "plum", "pear"])
+        let tag = ClipTag(name: "Work", color: .red), empty = ClipTag(name: "Empty", color: .blue)
+        for tag in [tag, empty] { try await repository.saveTag(tag) }
+        for item in model.list.items { try await repository.setTag(tag.id, true, itemID: item.id) }
+        await model.prepareForOpening(targetIsTerminal: false)
+        await model.search("apple")
+        await model.waitForCounts()
+        #expect(model.count(of: .tag(tag.id)) == 1 && model.tagCounts == nil)
+        model.openSettings()
+        model.showSettings(.organizer)
+        await model.waitForCounts()
+        #expect(model.tagCounts?[tag.id] == 3 && model.tagCounts?[empty.id] == nil)
+        // A copy arrives while the settings are open.
+        let id = try #require(await repository.add(ClipCapture(.text("fig")), limits: .unlimited))
+        try await repository.setTag(tag.id, true, itemID: id)
+        await model.historyChanged()
+        await model.waitForCounts()
+        #expect(model.tagCounts?[tag.id] == 4)
+    }
+
+    @Test func excludedAppIsShownByItsName() {
+        #expect(AppIcons.name(of: "com.apple.finder")?.isEmpty == false && AppIcons.name(of: "com.apple.finder")?.hasSuffix(".app") == false)
+        #expect(AppIcons.name(of: "com.example.made-up.missing") == nil && AppIcons.icon(of: "com.example.made-up.missing") == nil)
     }
 
     @Test func everyColorAndConditionHasName() {

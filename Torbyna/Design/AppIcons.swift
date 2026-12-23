@@ -1,10 +1,12 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Icons of the apps that items were copied from. macOS finds them by the bundle identifier.
 @MainActor
 enum AppIcons {
     private static var icons: [String: NSImage] = [:]
+    private static var names: [String: String] = [:]
     /// Apps that are not on this Mac. They are looked for again at the next opening of the panel.
     private static var missing: Set<String> = []
 
@@ -22,6 +24,20 @@ enum AppIcons {
         icons[bundleID] = icon
         return icon
     }
+
+    /// The name that Finder shows. `nil` if the app is not on this Mac.
+    static func name(of bundleID: String) -> String? {
+        if missing.contains(bundleID) { return nil }
+        if let name = names[bundleID] { return name }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        let name = (try? url.resourceValues(forKeys: [.localizedNameKey]))?.localizedName ?? url.lastPathComponent
+        let short = name.hasSuffix(".app") ? String(name.dropLast(4)) : name
+        names[bundleID] = short
+        return short
+    }
+
+    /// The usual icon of an app.
+    static let unknown = NSWorkspace.shared.icon(for: .applicationBundle)
 
     static func forgetMissing() { missing = [] }
 }

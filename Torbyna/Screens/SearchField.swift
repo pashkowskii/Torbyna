@@ -37,6 +37,8 @@ struct SearchField: NSViewRepresentable {
             field.setAccessibilityLabel(placeholder)
         }
         if field.stringValue != text { field.stringValue = text }
+        // Tab does not get under an editor.
+        field.isEnabled = context.environment.isEnabled
         field.wantsFocus = isFocused
     }
 

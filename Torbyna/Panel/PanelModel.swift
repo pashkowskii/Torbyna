@@ -30,8 +30,13 @@ final class PanelModel {
     var showsSecrets = false
     /// The languages and formats that the history has. The "Code" menu shows only them.
     private(set) var languages: Set<ClipLanguage> = []
-    private(set) var screens: [PanelScreen] = []
+    /// `nil` while the panel shows the history.
+    private(set) var settingsSection: SettingsSection?
+    private(set) var editor: PanelEditor?
+    private(set) var question: PanelQuestion?
     private(set) var counts = SectionCounts()
+    /// How many items every tag has in the whole history. `nil` until the settings need it.
+    private(set) var tagCounts: [UUID: Int]?
     private(set) var tags: [ClipTag] = []
     private(set) var collections: [ClipCollection] = []
     /// The apps offered as a condition of a collection.
@@ -60,8 +65,8 @@ final class PanelModel {
     var focus = PanelFocus.search
     /// Where the focus was before the calendar or the type picker opened. Only one of them is open at a time.
     @ObservationIgnored private var focusUnderOverlay = PanelFocus.search
-    /// The same for a screen that takes the whole panel.
-    @ObservationIgnored private var focusUnderScreens = PanelFocus.list
+    /// The same for the settings, an editor or a question.
+    @ObservationIgnored private var focusInHistory = PanelFocus.list
     /// Set while the focus is on "Other…" and another section is chosen.
     private(set) var sectionCursor: PanelSection?
     /// Only icons in the sidebar. The setting keeps the choice, except for a narrow screen.
@@ -77,9 +82,6 @@ final class PanelModel {
     /// Why the chosen item was not copied.
     var copyProblem: PanelBanner?
     var diskError = false
-    var isConfirmingClear = false
-    /// The question before deleting a tag or a collection.
-    var isConfirmingRemoval = false
 
     /// Close the panel and return focus to the previous app.
     @ObservationIgnored var onClose: () -> Void = {}
@@ -115,6 +117,7 @@ final class PanelModel {
     @ObservationIgnored private var isLoadingMore = false
     @ObservationIgnored private var resumeTask: Task<Void, Never>?
     @ObservationIgnored private var countsTask: Task<Void, Never>?
+    @ObservationIgnored private var tagCountsTask: Task<Void, Never>?
     @ObservationIgnored private var shownNumber = 0
     @ObservationIgnored private var showTask: Task<Void, Never>?
     @ObservationIgnored private var isShowScheduled = false
@@ -136,12 +139,16 @@ final class PanelModel {
     var banners: [PanelBanner] {
         [copyProblem].compactMap(\.self) + PanelContent.banners(recording: recording, diskError: diskError)
     }
+    /// An editor or a question is on top of the history or the settings.
+    var isCovered: Bool { editor != nil || question != nil }
     var sections: [ClipSection] { ClipSection.split(list.items, now: now, calendar: calendar) }
     var primaryAction: PrimaryAction {
         .resolve(autoPaste: settings.autoPaste && canPaste, targetIsTerminal: targetIsTerminal)
     }
     var keyPlace: PanelKeyMap.Place {
-        guard screens.isEmpty else { return .other }
+        if question != nil { return .question }
+        if editor != nil { return .editor }
+        if settingsSection != nil { return .settings }
         if picker != nil { return .picker }
         if isImageEnlarged { return .image }
         switch content {
@@ -158,12 +165,13 @@ final class PanelModel {
         lastImage = nil
         query = ClipQuery()
         selectedDays = nil
-        screens = []
+        settingsSection = nil
+        editor = nil
+        question = nil
+        tagCounts = nil
         showsSecrets = false
         self.isNarrow = isNarrow
         isSidebarCollapsed = isNarrow || settings.collapsesSidebar
-        isConfirmingClear = false
-        isConfirmingRemoval = false
         isAccessNoticeHidden = false
         isCalendarOpen = false
         isImageEnlarged = false
@@ -179,7 +187,7 @@ final class PanelModel {
     func tick(_ date: Date = Date()) {
         now = date
         canPaste = isPasteAllowed()
-        if screens.last == .settings { refreshLoginState() }
+        if settingsSection != nil { refreshLoginState() }
         if case .paused(let until?) = recording, until <= date { resume() }
     }
 
@@ -247,7 +255,7 @@ final class PanelModel {
         // The cursor never gets into the text of another item by itself.
         if focus == .text { focus = .list }
         if focusUnderOverlay == .text { focusUnderOverlay = .list }
-        if focusUnderScreens == .text { focusUnderScreens = .list }
+        if focusInHistory == .text { focusInHistory = .list }
         // The item of the picker or the enlarged image is gone.
         closePicker()
         isImageEnlarged = false
@@ -287,8 +295,8 @@ final class PanelModel {
         var secrets = shown?.secrets ?? []
         if shown?.item.id != id || shown?.item.isConcealed != item.isConcealed || shown?.text.isExactly(text) != true {
             // A long text takes a while, so it is not checked on the main thread.
-            let isConcealed = item.isConcealed
-            secrets = await Task.detached { SecretFinder.ranges(in: text, isConcealed: isConcealed) }.value
+            let isConcealed = item.isConcealed, isImage = item.type.kind == .image
+            secrets = await Task.detached { SecretFinder.ranges(in: text, isConcealed: isConcealed, isRecognized: isImage) }.value
         }
         guard number == shownNumber else { return }
         let new = ShownItem(item: item, text: text, secrets: secrets)
@@ -301,7 +309,10 @@ final class PanelModel {
         if shown?.item.id != selection { await show() }
     }
 
-    func waitForCounts() async { await countsTask?.value }
+    func waitForCounts() async {
+        await countsTask?.value
+        await tagCountsTask?.value
+    }
 
     private enum Reselection { case initial, keep, exact(UUID?) }
 
@@ -358,6 +369,17 @@ final class PanelModel {
         countsTask = Task {
             guard let new = try? await repository.sectionCounts(query), !Task.isCancelled else { return }
             if new != counts { counts = new }
+        }
+        loadTagCounts()
+    }
+
+    /// The numbers in the settings do not depend on the search.
+    private func loadTagCounts() {
+        tagCountsTask?.cancel()
+        guard settingsSection == .organizer, let repository else { return }
+        tagCountsTask = Task {
+            guard let new = try? await repository.sectionCounts(ClipQuery()).tags, !Task.isCancelled else { return }
+            if new != tagCounts { tagCounts = new }
         }
     }
 
@@ -505,7 +527,8 @@ final class PanelModel {
         case .edit: if let id = selection { await startEditing(id) }
         case .delete: if let id = selection { await delete(id) }
         case .escape: await escape()
-        case .openSettings: await open(.settings)
+        case .openSettings: openSettings()
+        case .moveSettings(let offset): if let settingsSection { showSettings(settingsSection.moved(by: offset)) }
         }
     }
 
@@ -655,7 +678,7 @@ final class PanelModel {
     }
 
     func clearHistory(includingKept: Bool) async {
-        isConfirmingClear = false
+        cancelQuestion()
         guard await change({ try await self.history().clear(includingKept: includingKept) }) else { return }
         drafts = [:]
         query = ClipQuery()
@@ -708,11 +731,12 @@ final class PanelModel {
 
     /// Changes tags or collections and closes the editor.
     private func organize(_ body: () async throws -> Void) async {
-        isConfirmingRemoval = false
-        guard await change(body) else { return }
+        guard await change(body) else { return cancelQuestion() }
         await loadOrganizer()
         await reload(.keep)
-        back()
+        question = nil
+        editor = nil
+        returnFocus()
     }
 
     @discardableResult
@@ -728,49 +752,87 @@ final class PanelModel {
         }
     }
 
-    // MARK: Screens
+    // MARK: Settings, editors and questions
 
-    func open(_ screen: PanelScreen) async {
-        guard screens.last != screen else { return }
-        switch screen {
-        case .collectionEditor: sources = (try? await history().sources()) ?? []
-        case .organizer, .tagEditor: break
-        case .settings:
-            canPaste = isPasteAllowed()
-            loginChangeFailed = false
-            refreshLoginState()
-        }
-        closePicker()
-        isImageEnlarged = false
-        if screens.isEmpty { focusUnderScreens = focus }
-        screens.append(screen)
+    func openSettings() {
+        guard settingsSection == nil, editor == nil, question == nil else { return }
+        canPaste = isPasteAllowed()
+        loginChangeFailed = false
+        refreshLoginState()
+        takeFocus()
+        settingsSection = .general
     }
 
-    func back() {
+    func showSettings(_ section: SettingsSection) {
+        settingsSection = section
+        loadTagCounts()
+    }
+
+    func closeSettings() {
+        settingsSection = nil
+        returnFocus()
+    }
+
+    func open(_ editor: PanelEditor) async {
+        if case .collection = editor { sources = (try? await history().sources()) ?? [] }
+        guard self.editor == nil, question == nil else { return }
+        takeFocus()
+        self.editor = editor
+    }
+
+    func closeEditor() {
+        editor = nil
+        returnFocus()
+    }
+
+    func ask(_ question: PanelQuestion) {
+        takeFocus()
+        self.question = question
+    }
+
+    /// Goes back to the editor if the question came from it.
+    func cancelQuestion() {
+        question = nil
+        returnFocus()
+    }
+
+    func confirm(_ question: PanelQuestion, includingKept: Bool = false) async {
+        switch question {
+        case .clearHistory: await clearHistory(includingKept: includingKept)
+        case .deleteTag(let tag): await deleteTag(tag.id)
+        case .deleteCollection(let collection): await deleteCollection(collection.id)
+        }
+    }
+
+    /// The columns give the focus away until everything on top of them is closed.
+    private func takeFocus() {
+        closePicker()
+        isImageEnlarged = false
+        guard focus != .elsewhere else { return }
+        focusInHistory = focus
+        focus = .elsewhere
+    }
+
+    private func returnFocus() {
+        guard focus == .elsewhere, settingsSection == nil, editor == nil, question == nil else { return }
         copyProblem = nil
-        isConfirmingRemoval = false
-        guard !screens.isEmpty else { return }
-        screens.removeLast()
         // The calendar may have closed meanwhile.
-        if screens.isEmpty { focus = focusUnderScreens == .calendar && !isCalendarOpen ? .list : focusUnderScreens }
+        focus = focusInHistory == .calendar && !isCalendarOpen ? .list : focusInHistory
     }
 
     private func showList() {
-        screens = []
+        settingsSection = nil
         focus = .list
     }
 
     private func escape() async {
-        if isConfirmingClear {
-            isConfirmingClear = false
-            return
-        }
-        if isConfirmingRemoval {
-            isConfirmingRemoval = false
-            return
-        }
-        switch EscapeAction.resolve(hasScreen: !screens.isEmpty, hasPicker: picker != nil, hasImage: isImageEnlarged, isEditing: focus == .text, hasCalendar: isCalendarOpen, queryText: query.text) {
-        case .back: back()
+        switch EscapeAction.resolve(
+            hasQuestion: question != nil, hasEditor: editor != nil, hasSettings: settingsSection != nil, hasPicker: picker != nil,
+            hasImage: isImageEnlarged, isEditing: focus == .text, hasCalendar: isCalendarOpen, queryText: query.text
+        ) {
+        case .cancelQuestion: cancelQuestion()
+        case .closeEditor: closeEditor()
+        case .closeSettings: closeSettings()
         case .closePicker: closePicker()
         case .closeImage: closeImage()
         case .leaveText: focus = .list

@@ -533,6 +533,8 @@ struct ExactTextView: NSViewRepresentable {
             if view.guides != nil { view.guides = IndentGuides(view.string, usualStep: style.step) }
         }
         view.onFocus = onFocus
+        // Tab does not get under an editor.
+        view.isCovered = !context.environment.isEnabled
         view.wantsFocus = isFocused
         if shown.text?.isExactly(text) != true || shown.isMonospaced != isMonospaced {
             shown.longestLine = isMonospaced && text.utf16.count <= 100_000 ? Self.longestLine(text) : .max

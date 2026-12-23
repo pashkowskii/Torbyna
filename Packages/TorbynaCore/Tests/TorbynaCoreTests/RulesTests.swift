@@ -61,13 +61,35 @@ struct SectionTests {
 
 struct PanelRulesTests {
     @Test func escapeOrder() {
-        #expect(EscapeAction.resolve(hasScreen: true, queryText: "deal") == .back)
-        #expect(EscapeAction.resolve(hasScreen: false, queryText: "deal") == .clearQuery)
-        #expect(EscapeAction.resolve(hasScreen: true, isEditing: true, hasCalendar: true, queryText: "deal") == .back)
-        #expect(EscapeAction.resolve(hasScreen: false, hasPicker: true, isEditing: true, hasCalendar: true, queryText: "deal") == .closePicker)
-        #expect(EscapeAction.resolve(hasScreen: false, hasImage: true, isEditing: true, hasCalendar: true, queryText: "deal") == .closeImage)
-        #expect(EscapeAction.resolve(hasScreen: false, isEditing: true, hasCalendar: true, queryText: "deal") == .leaveText)
-        #expect(EscapeAction.resolve(hasScreen: false, queryText: "") == .close)
+        // Everything is open at once: every press closes the topmost thing.
+        var open = (question: true, editor: true, settings: true, picker: true, image: true, editing: true, calendar: true)
+        func action() -> EscapeAction {
+            .resolve(
+                hasQuestion: open.question, hasEditor: open.editor, hasSettings: open.settings, hasPicker: open.picker,
+                hasImage: open.image, isEditing: open.editing, hasCalendar: open.calendar, queryText: "deal"
+            )
+        }
+        #expect(action() == .cancelQuestion)
+        open.question = false
+        #expect(action() == .closeEditor)
+        open.editor = false
+        #expect(action() == .closeSettings)
+        open.settings = false
+        #expect(action() == .closePicker)
+        open.picker = false
+        #expect(action() == .closeImage)
+        open.image = false
+        #expect(action() == .leaveText)
+        open.editing = false
+        #expect(action() == .closeCalendar)
+        open.calendar = false
+        #expect(action() == .clearQuery)
+        #expect(EscapeAction.resolve(queryText: "") == .close)
+    }
+
+    @Test func settingsSectionsStopAtTheEnds() {
+        #expect(SettingsSection.general.moved(by: 1) == .history && SettingsSection.general.moved(by: -1) == .general)
+        #expect(SettingsSection.organizer.moved(by: 1) == .organizer && SettingsSection.organizer.moved(by: -1) == .privacy)
     }
 
     @Test func terminalOnlyCopies() {

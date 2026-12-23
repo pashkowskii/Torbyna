@@ -154,9 +154,4 @@ struct CalendarTests {
         #expect(days(.thisMonth, today) == [date(1, 1, year: 2027), today])
         #expect(days(.lastMonth, today) == [date(12, 1), date(12, 31)])
     }
-
-    @Test func escapeClosesCalendarBeforeSearch() {
-        #expect(EscapeAction.resolve(hasScreen: true, hasCalendar: true, queryText: "x") == .back)
-        #expect(EscapeAction.resolve(hasScreen: false, hasCalendar: true, queryText: "x") == .closeCalendar)
-    }
 }

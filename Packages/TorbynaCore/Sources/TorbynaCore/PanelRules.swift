@@ -1,20 +1,41 @@
 import Foundation
 
-/// A screen on top of the list. An empty stack is the list itself.
-public enum PanelScreen: Hashable, Sendable {
-    case settings
-    /// The list of tags and collections.
+public enum SettingsSection: CaseIterable, Sendable {
+    case general, history, privacy
+    /// Tags and collections.
     case organizer
+
+    /// The next or the previous section, or the same one at the end.
+    public func moved(by offset: Int) -> SettingsSection {
+        let all = Self.allCases, index = all.firstIndex(of: self)! + offset
+        return all.indices.contains(index) ? all[index] : self
+    }
+}
+
+/// An editor on top of the history or the settings.
+public enum PanelEditor: Hashable, Sendable {
     /// A new or an existing tag. A new one can be put on the item at once.
-    case tagEditor(ClipTag, item: UUID?)
-    case collectionEditor(ClipCollection)
+    case tag(ClipTag, item: UUID?)
+    case collection(ClipCollection)
+}
+
+/// A question on top of everything else before something is deleted for good.
+public enum PanelQuestion: Hashable, Sendable {
+    case clearHistory
+    case deleteTag(ClipTag)
+    case deleteCollection(ClipCollection)
 }
 
 public enum EscapeAction: Equatable, Sendable {
-    case back, closePicker, closeImage, leaveText, closeCalendar, clearQuery, close
+    case cancelQuestion, closeEditor, closeSettings, closePicker, closeImage, leaveText, closeCalendar, clearQuery, close
 
-    public static func resolve(hasScreen: Bool, hasPicker: Bool = false, hasImage: Bool = false, isEditing: Bool = false, hasCalendar: Bool = false, queryText: String) -> EscapeAction {
-        if hasScreen { return .back }
+    public static func resolve(
+        hasQuestion: Bool = false, hasEditor: Bool = false, hasSettings: Bool = false, hasPicker: Bool = false,
+        hasImage: Bool = false, isEditing: Bool = false, hasCalendar: Bool = false, queryText: String
+    ) -> EscapeAction {
+        if hasQuestion { return .cancelQuestion }
+        if hasEditor { return .closeEditor }
+        if hasSettings { return .closeSettings }
         if hasPicker { return .closePicker }
         if hasImage { return .closeImage }
         if isEditing { return .leaveText }

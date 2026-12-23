@@ -2,7 +2,8 @@ import AppKit
 import TorbynaCore
 
 /// `preview` is the whole column, `text` is the cursor in its text. `picker` is the search field of the type picker.
-enum PanelFocus: Hashable { case search, sections, calendar, list, preview, text, picker }
+/// `elsewhere` is the settings, an editor or a question: nothing in the columns has the focus.
+enum PanelFocus: Hashable { case search, sections, calendar, list, preview, text, picker, elsewhere }
 
 enum PanelCommand: Equatable {
     case focusSearch, focusNext, focusPrevious
@@ -17,7 +18,7 @@ enum PanelCommand: Equatable {
     case copyImageText, closeImage
     /// A key that must not reach the search field under the enlarged image.
     case nothing
-    case escape, openSettings
+    case escape, openSettings, moveSettings(Int)
 }
 
 /// What every key does. Applies only while the panel is open.
@@ -29,7 +30,12 @@ enum PanelKeyMap {
         case picker
         /// The image covers the whole panel.
         case image
-        /// Settings, first run, access denied.
+        case settings
+        /// The editor of a tag or a collection. Its name field takes Enter and all other keys.
+        case editor
+        /// Enter never confirms a deletion.
+        case question
+        /// First run, access denied.
         case other
     }
 
@@ -37,9 +43,15 @@ enum PanelKeyMap {
         let modifiers = modifiers.intersection([.command, .shift, .option, .control])
         let isReturn = keyCode == 36 || keyCode == 76
         if keyCode == 53, modifiers.isEmpty { return .escape }
-        if modifiers == .command, character == ",", place != .image { return .openSettings }
+        switch place {
+        case .question: return isReturn ? .nothing : nil
+        case .editor: return nil
+        case .settings: return modifiers.isEmpty ? [125: .moveSettings(1), 126: .moveSettings(-1)][keyCode] : nil
+        case .image: return imageCommand(keyCode, character, isReturn: isReturn, modifiers)
+        case .history, .picker, .other: break
+        }
+        if modifiers == .command, character == "," { return .openSettings }
         guard place != .other else { return nil }
-        if place == .image { return imageCommand(keyCode, character, isReturn: isReturn, modifiers) }
         if modifiers == [.command, .control], character == "s" { return .toggleSidebar }
         if modifiers == [.command, .shift], character == "c", place != .picker { return .copyImageText }
         if modifiers == .command, character == "f" { return .focusSearch }

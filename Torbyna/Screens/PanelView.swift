@@ -1,26 +1,22 @@
 import TorbynaCore
 import SwiftUI
 
-/// The panel root: the list or a screen on top of it.
+/// The panel root: the history or the settings, and an editor or a question on top of them.
 struct PanelView: View {
     let model: PanelModel
 
     var body: some View {
         Group {
-            switch model.screens.last {
-            case .settings: SettingsScreen(model: model)
-            case .organizer: OrganizerScreen(model: model)
-            case .tagEditor(let tag, let itemID): TagEditor(model: model, tag: tag, itemID: itemID).id(tag.id)
-            case .collectionEditor(let collection): CollectionEditor(model: model, collection: collection).id(collection.id)
-            case nil: MainScreen(model: model)
-            }
+            if let section = model.settingsSection { SettingsScreen(model: model, section: section) } else { MainScreen(model: model) }
         }
-        // The other screens still have their old width.
-        .frame(maxWidth: model.screens.isEmpty ? .infinity : 620)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .disabled(model.isCovered)
+        .environment(\.isCovered, model.isCovered)
+        .accessibilityHidden(model.isCovered)
+        .overlay { PanelBox(model: model) }
         .environment(\.locale, model.l10n.locale)
         .font(Theme.body)
         .foregroundStyle(Theme.text)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Theme.background.ignoresSafeArea())
     }
 }
@@ -40,7 +36,7 @@ struct MainScreen: View {
     /// The whole panel without the columns. The settings stay reachable.
     private func message(@ViewBuilder _ content: () -> some View) -> some View {
         content().overlay(alignment: .topTrailing) {
-            Button { Task { await model.open(.settings) } } label: {
+            Button { model.openSettings() } label: {
                 Label("Settings", systemImage: "slider.horizontal.3").labelStyle(HeaderLabelStyle())
             }
             .buttonStyle(.plain)
@@ -58,39 +54,5 @@ private struct HeaderLabelStyle: LabelStyle {
         }
         .frame(height: 28)
         .contentShape(.rect)
-    }
-}
-
-/// The "Back" bar with the screen title.
-struct ScreenHeader: View {
-    let title: LocalizedStringKey
-    let onBack: () -> Void
-
-    var body: some View {
-        ZStack {
-            Text(title).font(.system(size: 14, weight: .semibold))
-            HStack {
-                Button(action: onBack) {
-                    Label("Back", systemImage: "chevron.left").labelStyle(BackLabelStyle())
-                }
-                .buttonStyle(.plain)
-                Spacer()
-            }
-        }
-        .padding(.horizontal, 20)
-        .frame(height: 49)
-        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
-    }
-
-    private struct BackLabelStyle: LabelStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            HStack(spacing: 7) {
-                configuration.icon.font(.system(size: 12, weight: .semibold))
-                configuration.title
-            }
-            .foregroundStyle(Theme.accent)
-            .frame(height: 28)
-            .contentShape(.rect)
-        }
     }
 }

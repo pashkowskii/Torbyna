@@ -53,7 +53,7 @@ extension PanelModel {
             menu.add(tag.name, isOn: isOn, image: tag.color.menuImage) { Task { await self.setTag(tag.id, !isOn, for: id) } }
         }
         if !tags.isEmpty { menu.addItem(.separator()) }
-        return menu.add(l10n("New Tag…")) { Task { await self.open(.tagEditor(self.newTag(), item: id)) } }
+        return menu.add(l10n("New Tag…")) { Task { await self.open(.tag(self.newTag(), item: id)) } }
     }
 
     func newTag() -> ClipTag { ClipTag(name: "", color: tags.nextColor) }

@@ -46,9 +46,9 @@ struct SidebarView: View {
                     title("Types")
                     ForEach(PanelSection.kinds, id: \.self) { row(.kind($0)) }
                     row(.other).background(MenuAnchorView(anchor: otherAnchor))
-                    title("Tags", add: "New Tag…") { await model.open(.tagEditor(model.newTag(), item: nil)) }
+                    title("Tags", add: "New Tag…") { await model.open(.tag(model.newTag(), item: nil)) }
                     ForEach(model.tags) { row(.tag($0.id)) }
-                    title("Collections", add: "New Collection…") { await model.open(.collectionEditor(ClipCollection(name: ""))) }
+                    title("Collections", add: "New Collection…") { await model.open(.collection(ClipCollection(name: ""))) }
                     ForEach(model.collections) { row(.collection($0.id)) }
                 }
                 .padding(.leading, isCollapsed ? Self.collapsedInset : Self.inset)
@@ -96,9 +96,9 @@ struct SidebarView: View {
         .accessibilityValue(Text(verbatim: count > 0 ? model.l10n.itemCount(count) : ""))
         .accessibilityAddTraits(isChosen ? .isSelected : [])
         .accessibilityActions {
-            if let edit = editAction(of: section) {
-                Button("Edit…") { edit(false) }
-                Button("Delete…") { edit(true) }
+            if let (editor, question) = editing(of: section) {
+                Button("Edit…") { Task { await model.open(editor) } }
+                Button("Delete…") { model.ask(question) }
             }
         }
         .id(section)
@@ -196,28 +196,20 @@ struct SidebarView: View {
 
     // MARK: Tags and collections
 
-    /// Opens the editor, at once with the question before deletion if asked.
-    private func editAction(of section: PanelSection) -> (@MainActor (_ deletes: Bool) -> Void)? {
-        let screen: PanelScreen? = switch section {
-        case .tag(let id): model.tags.first { $0.id == id }.map { .tagEditor($0, item: nil) }
-        case .collection(let id): model.collections.first { $0.id == id }.map { .collectionEditor($0) }
+    private func editing(of section: PanelSection) -> (PanelEditor, PanelQuestion)? {
+        switch section {
+        case .tag(let id): model.tags.first { $0.id == id }.map { (.tag($0, item: nil), .deleteTag($0)) }
+        case .collection(let id): model.collections.first { $0.id == id }.map { (.collection($0), .deleteCollection($0)) }
         default: nil
-        }
-        guard let screen else { return nil }
-        return { deletes in
-            Task {
-                await model.open(screen)
-                model.isConfirmingRemoval = deletes
-            }
         }
     }
 
     private func menu(of section: PanelSection) -> (@MainActor () -> ActionMenu)? {
-        guard let edit = editAction(of: section) else { return nil }
+        guard let (editor, question) = editing(of: section) else { return nil }
         return {
             ActionMenu()
-                .add(model.l10n("Edit…")) { edit(false) }
-                .add(model.l10n("Delete…"), isDestructive: true) { edit(true) }
+                .add(model.l10n("Edit…")) { Task { await model.open(editor) } }
+                .add(model.l10n("Delete…"), isDestructive: true) { model.ask(question) }
         }
     }
 
@@ -227,7 +219,7 @@ struct SidebarView: View {
         let layout = isCollapsed ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 4))
         return layout {
             pauseButton
-            Button { Task { await model.open(.settings) } } label: { bottomIcon("slider.horizontal.3") }
+            Button { model.openSettings() } label: { bottomIcon("slider.horizontal.3") }
                 .buttonStyle(QuietButtonStyle())
                 .help(Text(verbatim: model.l10n("Settings") + " ⌘,"))
                 .accessibilityLabel(Text("Settings"))

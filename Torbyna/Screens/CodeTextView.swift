@@ -7,6 +7,8 @@ final class CodeTextView: NSTextView {
     /// The panel wants the keyboard to be here. A click brings it here too and tells the panel.
     var wantsFocus = false { didSet { if wantsFocus != oldValue { scheduleFocus() } } }
     var onFocus: () -> Void = {}
+    var isCovered = false
+    override var acceptsFirstResponder: Bool { !isCovered && super.acceptsFirstResponder }
     /// `nil` for plain text.
     var guides: IndentGuides? { didSet { needsDisplay = true } }
     var style = CodeStyle(.code(nil))

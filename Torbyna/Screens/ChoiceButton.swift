@@ -23,10 +23,9 @@ struct ChoiceButton<Value: Hashable>: View {
             .padding(.leading, 11)
             .padding(.trailing, 9)
             .frame(height: 28)
-            .fieldBox(radius: 8)
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(QuietButtonStyle(fill: Theme.field))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line).allowsHitTesting(false) }
         .background(MenuAnchorView(anchor: anchor))
         .accessibilityLabel(Text(label))
         .accessibilityValue(Text(verbatim: title(selection)))

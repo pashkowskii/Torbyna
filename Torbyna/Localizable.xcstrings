@@ -399,32 +399,12 @@
         }
       }
     },
-    "Back" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Назад"
-          }
-        }
-      }
-    },
     "Blue" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Синій"
-          }
-        }
-      }
-    },
-    "By bundle identifier" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "За ідентифікатором пакета"
           }
         }
       }
@@ -579,6 +559,16 @@
         }
       }
     },
+    "Content copied in these apps is not read at all." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вміст, скопійований у цих програмах, не читається зовсім."
+          }
+        }
+      }
+    },
     "Copied. Press ⌘V where you need it" : {
       "localizations" : {
         "uk" : {
@@ -719,22 +709,22 @@
         }
       }
     },
-    "Delete the collection?" : {
+    "Delete the collection “%@”?" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Видалити колекцію?"
+            "value" : "Видалити колекцію «%@»?"
           }
         }
       }
     },
-    "Delete the tag?" : {
+    "Delete the tag “%@”?" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Видалити тег?"
+            "value" : "Видалити тег «%@»?"
           }
         }
       }
@@ -839,6 +829,16 @@
         }
       }
     },
+    "Enter pastes the item at once. Requires the Accessibility permission. In Terminal it only copies." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter одразу вставляє запис. Потрібен дозвіл «Доступність». У Terminal лише копіює."
+          }
+        }
+      }
+    },
     "Expand Sidebar" : {
       "localizations" : {
         "uk" : {
@@ -935,6 +935,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Знайдено у файлі"
+          }
+        }
+      }
+    },
+    "General" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загальні"
           }
         }
       }
@@ -1095,16 +1105,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Мову не визначено"
-          }
-        }
-      }
-    },
-    "Language and appearance" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Мова і вигляд"
           }
         }
       }
@@ -1429,6 +1429,16 @@
         }
       }
     },
+    "Pasting" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставлення"
+          }
+        }
+      }
+    },
     "Pause" : {
       "localizations" : {
         "uk" : {
@@ -1479,12 +1489,32 @@
         }
       }
     },
+    "Privacy" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приватність"
+          }
+        }
+      }
+    },
     "Purple" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Фіолетовий"
+          }
+        }
+      }
+    },
+    "Quit" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершити"
           }
         }
       }
@@ -1545,16 +1575,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Прибрати %@"
-          }
-        }
-      }
-    },
-    "Requires the Accessibility permission. In Terminal it only copies." : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Потрібен дозвіл «Доступність». У Terminal лише копіює."
           }
         }
       }
@@ -1677,6 +1697,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зберігати новий скопійований текст на цьому Mac?"
+          }
+        }
+      }
+    },
+    "Search" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пошук"
           }
         }
       }
@@ -1811,16 +1841,6 @@
         }
       }
     },
-    "Tags and collections" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Теги й колекції"
-          }
-        }
-      }
-    },
     "Teal" : {
       "localizations" : {
         "uk" : {
@@ -1901,12 +1921,22 @@
         }
       }
     },
-    "The text is recognized on this Mac." : {
+    "The text is recognized on this Mac. Without it, passwords on new images are not blurred." : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Текст розпізнається на цьому Mac."
+            "value" : "Текст розпізнається на цьому Mac. Без цього паролі на нових зображеннях не розмиваються."
+          }
+        }
+      }
+    },
+    "Theme" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тема"
           }
         }
       }
@@ -1927,6 +1957,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Цей місяць"
+          }
+        }
+      }
+    },
+    "This can’t be undone." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скасувати це не можна."
           }
         }
       }
