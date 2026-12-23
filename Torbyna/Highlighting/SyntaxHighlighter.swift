@@ -104,7 +104,7 @@ enum SyntaxHighlighter {
         alarm(timeLimit)
         if let request = try? JSONDecoder().decode(Request.self, from: FileHandle.standardInput.readDataToEndOfFile()),
            let html = html(of: request.text, language: request.language), let runs = runs(in: html, of: request.text),
-           let answer = try? JSONEncoder().encode(runs.flatMap { [$0.range.location, $0.range.length, $0.role.rawValue] }) {
+           let answer = try? JSONEncoder().encode(withCalls(runs, in: request.text, language: request.language).flatMap { [$0.range.location, $0.range.length, $0.role.rawValue] }) {
             FileHandle.standardOutput.write(answer)
         }
         exit(0)
@@ -164,6 +164,36 @@ enum SyntaxHighlighter {
         }
         finish()
         return position == original.count && roles.isEmpty ? runs : nil
+    }
+
+    // MARK: Calls and fields
+
+    private static let languagesWithCalls: Set<String> = [
+        "go", "c", "cpp", "csharp", "objectivec", "java", "kotlin", "swift", "javascript", "typescript", "python", "ruby", "php", "rust", "dart", "scala",
+        "groovy", "lua", "perl", "r", "julia", "zig", "elixir",
+    ]
+    private static let call = try! NSRegularExpression(pattern: #"\b[\p{L}_]\w*(?=\()"#)
+    /// `Name: value` and `Options{` of Go.
+    private static let field = try! NSRegularExpression(pattern: #"(?m)(?:^[ \t]*|[{,][ \t]*)([\p{L}_]\w*)(?=:(?:[ \t]|$))|\b(\p{Lu}\w*)(?=\{)"#)
+
+    /// highlight.js leaves calls of functions plain in many languages, so a piece of code that has nothing else would have no colors at all.
+    /// Only the parts that are still plain are colored.
+    static func withCalls(_ runs: [SyntaxRun], in text: String, language: String) -> [SyntaxRun] {
+        guard languagesWithCalls.contains(language) else { return runs }
+        let all = NSRange(location: 0, length: text.utf16.count)
+        var new = call.matches(in: text, range: all).map { SyntaxRun(range: $0.range, role: .function) }
+        if language == "go" {
+            new += field.matches(in: text, range: all).map { SyntaxRun(range: $0.range(at: 1).location == NSNotFound ? $0.range(at: 2) : $0.range(at: 1), role: .name) }
+        }
+        var result: [SyntaxRun] = [], index = 0
+        for part in new.sorted(by: { $0.range.location < $1.range.location }) {
+            while index < runs.count, NSMaxRange(runs[index].range) <= part.range.location {
+                result.append(runs[index])
+                index += 1
+            }
+            if index == runs.count || runs[index].range.location >= NSMaxRange(part.range) { result.append(part) }
+        }
+        return result + runs[index...]
     }
 
     private static let entities: [String: UInt16] = [

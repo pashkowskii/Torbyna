@@ -43,6 +43,24 @@ struct SyntaxHighlighterTests {
         #expect(SyntaxHighlighter.runs(in: "<span", of: "") == nil && SyntaxHighlighter.runs(in: "", of: "") == [])
     }
 
+    /// Code that has only calls and fields: highlight.js finds nothing in it.
+    @Test func callsAndFieldsHaveColors() async throws {
+        let text = "\tgarden, err := flowers.NewGarden(flowers.Options{\n\t\tSeeds:    seeds,\n\t\tOwnerName: cfg.Garden.OwnerName,\n\t}, svc, logger)\n"
+        let runs = await SyntaxHighlighter.runs(of: text, type: .code(.go))
+        #expect(runs.map { (text as NSString).substring(with: $0.range) } == ["NewGarden", "Options", "Seeds", "OwnerName"])
+        #expect(runs.map(\.role) == [.function, .name, .name, .name])
+        // What already has a color keeps it.
+        let other = "if (ready) { grow(\"seed(1)\") } // water(2)"
+        let parts = await SyntaxHighlighter.runs(of: other, type: .code(.java))
+        #expect(parts.map { (other as NSString).substring(with: $0.range) } == ["if", "grow", "\"seed(1)\"", "// water(2)"])
+        #expect(parts.map(\.role) == [.keyword, .function, .string, .comment])
+        #expect(SyntaxHighlighter.withCalls([], in: "grow(1)", language: "yaml").isEmpty)
+        for sample in Self.samples {
+            let runs = await SyntaxHighlighter.runs(of: sample.text, type: sample.type)
+            #expect(zip(runs, runs.dropFirst()).allSatisfy { NSMaxRange($0.range) <= $1.range.location })
+        }
+    }
+
     @Test func unfinishedCodeIsFine() throws {
         for (text, name) in [("let a = \"no end", "swift"), ("/* no end\nx", "c"), ("<div class=\"", "xml"), ("", "go"), ("}\n)", "javascript"), ("\u{0}\u{FEFF}", "json")] {
             let html = try #require(SyntaxHighlighter.html(of: text, language: name))
