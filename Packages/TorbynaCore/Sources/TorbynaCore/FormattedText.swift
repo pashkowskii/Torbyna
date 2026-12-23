@@ -1,0 +1,233 @@
+import Foundation
+
+/// A copied text the way its author made it: headings, lists, tables, links and styles. It is only for showing.
+/// The formats themselves are never changed, and nothing in them is loaded or run.
+public struct FormattedText: Equatable, Sendable {
+    public struct RGB: Hashable, Sendable {
+        /// From 0 to 1
+        public let red, green, blue: Double
+
+        public init(_ red: Double, _ green: Double, _ blue: Double) { (self.red, self.green, self.blue) = (red, green, blue) }
+
+        /// Black, white and grays. The panel has its own ones, which fit both themes.
+        var isGray: Bool { isGray(0.16) }
+        /// Marks and cells often have very pale colors.
+        var isGrayBack: Bool { isGray(0.05) }
+
+        private func isGray(_ limit: Double) -> Bool { max(red, green, blue) - min(red, green, blue) < limit }
+    }
+
+    public struct Style: Hashable, Sendable {
+        public var isBold = false, isItalic = false, isUnderlined = false, isStruck = false, isCode = false
+        /// 1 is above the line, -1 is under it.
+        public var baseline = 0
+        public var color: RGB?, highlight: RGB?
+        public var link: String?
+
+        public init() {}
+    }
+
+    /// A picture is never loaded. Only its place and origin are shown.
+    public struct Picture: Hashable, Sendable {
+        /// The site that has the picture. `nil` if the picture is not on the internet.
+        public let host: String?
+        public let name: String?
+
+        public init(host: String?, name: String?) { (self.host, self.name) = (host, name) }
+    }
+
+    public struct Run: Hashable, Sendable {
+        /// A picture has the sign U+FFFC here.
+        public internal(set) var text: String
+        public internal(set) var style: Style
+        public internal(set) var picture: Picture?
+        /// In the units of the source. It matters only next to the other sizes of the same text.
+        var size: Double?
+    }
+
+    public struct Cell: Hashable, Sendable {
+        /// The number of the table in the text
+        public internal(set) var table: Int
+        public internal(set) var row, column: Int
+        public internal(set) var rows = 1, columns = 1
+        public internal(set) var isHeader = false
+        public internal(set) var fill: RGB?
+    }
+
+    public enum Alignment: Hashable, Sendable { case natural, center, right }
+
+    public struct Paragraph: Hashable, Sendable {
+        public enum Kind: Hashable, Sendable { case body, heading(Int), code, line }
+
+        public internal(set) var runs: [Run] = []
+        public internal(set) var kind = Kind.body
+        /// A dot, a number or a checkbox before the item of a list
+        public internal(set) var marker: String?
+        /// How deep the paragraph is in lists
+        public internal(set) var level = 0
+        /// How many quotes it is in
+        public internal(set) var quote = 0
+        public internal(set) var alignment = Alignment.natural
+        public internal(set) var cell: Cell?
+        /// There is some space before the next paragraph.
+        public internal(set) var hasGap = false
+
+        var isEmpty: Bool { runs.allSatisfy { $0.picture == nil && $0.text.allSatisfy(\.isWhitespace) } }
+    }
+
+    public let paragraphs: [Paragraph]
+    /// All paragraphs with their markers, as they are shown. Each ends with a new line.
+    public let string: String
+    /// The same length as `string`, but the cells of a row are separated by tabs, like in a plain copy.
+    public let plainString: String
+
+    init(_ paragraphs: [Paragraph]) {
+        self.paragraphs = paragraphs
+        var string = "", plain = ""
+        for (index, paragraph) in paragraphs.enumerated() {
+            let text = (paragraph.marker.map { $0 + "\t" } ?? "") + paragraph.runs.map(\.text).joined()
+            let next = index + 1 < paragraphs.count ? paragraphs[index + 1].cell : nil
+            let isSameRow = paragraph.cell.map { cell in next.map { $0.table == cell.table && $0.row == cell.row && $0.column != cell.column } ?? false } ?? false
+            string += text + "\n"
+            plain += text + (isSameRow ? "\t" : "\n")
+        }
+        (self.string, self.plainString) = (string, plain)
+    }
+
+    /// Passwords are looked for in the cells of a row together, and the ones known from the plain text are hidden here too.
+    public func secrets(knownIn text: String, at known: [NSRange], isConcealed: Bool) -> [NSRange] {
+        var found = SecretFinder.ranges(in: plainString, isConcealed: isConcealed)
+        guard !isConcealed else { return found }
+        let own = string as NSString, original = text as NSString
+        for value in Set(known.filter { NSMaxRange($0) <= original.length }.map(original.substring)) where !value.isEmpty {
+            var start = 0
+            while start < own.length {
+                let place = own.range(of: value, options: .literal, range: NSRange(location: start, length: own.length - start))
+                guard place.length > 0 else { break }
+                found.append(place)
+                start = NSMaxRange(place)
+            }
+        }
+        return Self.merged(found)
+    }
+
+    private static func merged(_ ranges: [NSRange]) -> [NSRange] {
+        ranges.sorted { $0.location < $1.location }.reduce(into: []) { result, range in
+            if let last = result.last, range.location <= NSMaxRange(last) {
+                result[result.count - 1] = NSUnionRange(last, range)
+            } else {
+                result.append(range)
+            }
+        }
+    }
+}
+
+// MARK: Reading
+
+extension FormattedText {
+    public enum Reading: Equatable, Sendable {
+        case formatted(FormattedText)
+        /// There is nothing to show besides the plain text.
+        case plain
+        /// Showing it would stop the panel for a noticeable time.
+        case tooLarge
+    }
+
+    static let limits = (letters: 60_000, paragraphs: 3_000, cells: 1_000, columns: 40)
+    struct TooLarge: Error {}
+
+    /// - Parameter text: the plain text of the same copy
+    public static func read(_ formats: ClipFormats, text: String) -> Reading {
+        guard text.utf8.count <= limits.letters * 4 else { return .tooLarge }
+        let letters = text.unicodeScalars.lazy.filter { !$0.properties.isWhitespace }.count
+        var isTooLarge = false
+        for read in [html, rtf] {
+            do {
+                var all: [Paragraph] = []
+                for entries in formats.items {
+                    guard let part = try read(entries) else { continue }
+                    all += part.shiftingTables(by: (all.compactMap { $0.cell?.table }.max() ?? -1) + 1)
+                }
+                try check(all)
+                let result = FormattedText(polished(all))
+                // Some apps put only a part of the text or something else there. Then the plain text is the right one.
+                let shown = result.string.unicodeScalars.lazy.filter { !$0.properties.isWhitespace }.count
+                if result.isStyled, shown * 10 >= letters * 7 { return .formatted(result) }
+            } catch {
+                isTooLarge = isTooLarge || error is TooLarge
+            }
+        }
+        return isTooLarge ? .tooLarge : .plain
+    }
+
+    private static func html(_ entries: [ClipFormats.Entry]) throws -> [Paragraph]? {
+        guard let data = entries.first(where: { ["public.html", "Apple HTML pasteboard type"].contains($0.type) })?.data else { return nil }
+        return try HTMLReader.paragraphs(HTMLReader.text(of: data))
+    }
+
+    private static func rtf(_ entries: [ClipFormats.Entry]) throws -> [Paragraph]? {
+        let plain = ["public.rtf", "NeXT Rich Text Format v1.0 pasteboard type"], packed = ["com.apple.flat-rtfd", "NeXT RTFD pasteboard type"]
+        if let data = entries.first(where: { plain.contains($0.type) })?.data { return try RTFReader.paragraphs(data, isPacked: false) }
+        if let data = entries.first(where: { packed.contains($0.type) })?.data { return try RTFReader.paragraphs(data, isPacked: true) }
+        return nil
+    }
+
+    static func check(_ paragraphs: [Paragraph]) throws {
+        guard paragraphs.count <= limits.paragraphs, paragraphs.lazy.compactMap(\.cell).count <= limits.cells else { throw TooLarge() }
+        guard paragraphs.reduce(0, { $0 + $1.runs.reduce(0) { $0 + $1.text.utf16.count } }) <= limits.letters else { throw TooLarge() }
+    }
+
+    /// Something that the plain text does not show
+    private var isStyled: Bool {
+        paragraphs.contains { paragraph in
+            paragraph.kind != .body || paragraph.marker != nil || paragraph.quote > 0 || paragraph.cell != nil
+                || paragraph.runs.contains { $0.picture != nil || $0.style != Style() }
+        } && paragraphs.contains { !$0.isEmpty }
+    }
+
+    /// A large text is a heading, a table of one cell is not a table, and there are no empty lines at the ends.
+    private static func polished(_ source: [Paragraph]) -> [Paragraph] {
+        var paragraphs = source
+        var sizes: [Double: Int] = [:]
+        for run in source.lazy.flatMap(\.runs) { if let size = run.size, run.picture == nil { sizes[size, default: 0] += run.text.count } }
+        // The smaller one of two equally frequent sizes is the usual text.
+        let usual = sizes.max { ($0.value, -$0.key) < ($1.value, -$1.key) }?.key
+        var places: [Int: Set<[Int]>] = [:]
+        for cell in source.lazy.compactMap(\.cell) { places[cell.table, default: []].insert([cell.row, cell.column]) }
+        for index in paragraphs.indices {
+            if let cell = paragraphs[index].cell, places[cell.table]?.count == 1 { paragraphs[index].cell = nil }
+            if paragraphs[index].kind == .body, paragraphs[index].marker == nil, paragraphs[index].cell == nil, let usual, usual > 0 {
+                let runs = paragraphs[index].runs.filter { !$0.text.allSatisfy(\.isWhitespace) }
+                if let smallest = runs.map({ $0.size ?? usual }).min(), runs.reduce(0, { $0 + $1.text.count }) <= 200 {
+                    let isBold = runs.allSatisfy(\.style.isBold), ratio = smallest / usual
+                    if ratio >= 1.6 { paragraphs[index].kind = .heading(1) } else if ratio >= 1.3 { paragraphs[index].kind = .heading(2) } else if ratio >= 1.12, isBold { paragraphs[index].kind = .heading(3) }
+                }
+            }
+            for place in paragraphs[index].runs.indices { paragraphs[index].runs[place].size = nil }
+        }
+        func isBlank(_ paragraph: Paragraph) -> Bool { paragraph.isEmpty && paragraph.cell == nil && paragraph.kind != .line && paragraph.marker == nil }
+        while let last = paragraphs.last, isBlank(last) { paragraphs.removeLast() }
+        return Array(paragraphs.drop(while: isBlank))
+    }
+}
+
+extension [FormattedText.Paragraph] {
+    fileprivate func shiftingTables(by count: Int) -> [Element] {
+        map { paragraph in
+            var paragraph = paragraph
+            paragraph.cell?.table += count
+            return paragraph
+        }
+    }
+}
+
+extension FormattedText.Paragraph {
+    /// Neighbors with the same look become one piece.
+    mutating func append(_ run: FormattedText.Run) {
+        if let last = runs.last, last.picture == nil, run.picture == nil, last.style == run.style, last.size == run.size {
+            runs[runs.count - 1].text += run.text
+        } else {
+            runs.append(run)
+        }
+    }
+}

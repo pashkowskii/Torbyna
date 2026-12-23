@@ -10,8 +10,21 @@ struct ShownItem: Equatable {
     let text: String
     /// The places of passwords in `text`.
     let secrets: [NSRange]
+    var formatting = Formatting.none
 
-    var hasSecrets: Bool { !secrets.isEmpty || !item.hiddenAreas.isEmpty }
+    var hasSecrets: Bool {
+        if case .text(_, let hidden) = formatting, !hidden.isEmpty { return true }
+        return !secrets.isEmpty || !item.hiddenAreas.isEmpty
+    }
+
+    /// How the text looked where it was copied.
+    enum Formatting: Equatable, Sendable {
+        case none
+        /// The panel would stop for a noticeable time.
+        case tooLarge
+        /// The text and the places of passwords in its `string`
+        case text(FormattedText, secrets: [NSRange])
+    }
 }
 
 /// Panel state. Reads and changes the history only through `ClipRepository`.
@@ -321,6 +334,9 @@ final class PanelModel {
         }
         guard number == shownNumber else { return }
         let text = drafts[id] ?? item.text ?? item.imageText ?? ""
+        // Code keeps the colors of its syntax.
+        let formats = item.hasFormats && item.type.kind == .text ? try? await history().formats(id) : nil
+        guard number == shownNumber else { return }
         var secrets = shown?.secrets ?? []
         if shown?.item.id != id || shown?.item.isConcealed != item.isConcealed || shown?.text.isExactly(text) != true {
             // It is not checked on the main thread.
@@ -329,12 +345,48 @@ final class PanelModel {
             if text.utf8.count > Self.longText {
                 // The panel opens without waiting, and meanwhile the preview does not show another item.
                 if shown?.item.id != id { shown = nil }
-                longCheck = (number, Task { finishShow(ShownItem(item: item, text: text, secrets: await check.value), number) })
+                longCheck = (number, Task {
+                    let secrets = await check.value
+                    finishShow(ShownItem(item: item, text: text, secrets: secrets, formatting: await Self.formatting(formats, of: item, secrets)), number)
+                })
                 return
             }
             secrets = await check.value
         }
-        finishShow(ShownItem(item: item, text: text, secrets: secrets), number)
+        finishShow(ShownItem(item: item, text: text, secrets: secrets, formatting: await Self.formatting(formats, of: item, drafts[id] == nil ? secrets : nil)), number)
+    }
+
+    /// - Parameter known: the places of passwords in the original text, `nil` if they are not known.
+    private static func formatting(_ formats: ClipFormats?, of item: ClipItem, _ known: [NSRange]?) async -> ShownItem.Formatting {
+        guard let formats, let text = item.text else { return .none }
+        let isConcealed = item.isConcealed
+        return await Task.detached {
+            switch FormattedText.read(formats, text: text) {
+            case .plain: .none
+            case .tooLarge: .tooLarge
+            case .formatted(let formatted):
+                .text(formatted, secrets: formatted.secrets(knownIn: text, at: known ?? SecretFinder.ranges(in: text, isConcealed: isConcealed), isConcealed: isConcealed))
+            }
+        }.value
+    }
+
+    // MARK: Formatting
+
+    /// What the switch is about. An edited text is plain.
+    var formatting: ShownItem.Formatting {
+        guard let shown, drafts[shown.item.id] == nil else { return .none }
+        return shown.formatting
+    }
+
+    /// Editing always opens the plain text, also while the calendar or a menu is over it.
+    var showsFormatting: Bool {
+        guard case .text = formatting else { return false }
+        return settings.showsFormatting && focus != .text && focusUnderOverlay != .text
+    }
+
+    func showFormatting(_ isOn: Bool) {
+        settings.showsFormatting = isOn
+        if isOn, focus == .text { focus = .preview }
     }
 
     private func finishShow(_ new: ShownItem, _ number: Int) {

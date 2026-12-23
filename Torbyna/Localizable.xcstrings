@@ -1059,6 +1059,16 @@
         }
       }
     },
+    "How to show the text" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вигляд тексту"
+          }
+        }
+      }
+    },
     "Image" : {
       "localizations" : {
         "uk" : {
@@ -1575,6 +1585,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Закріплені записи й записи з тегами не мають ліміту."
+          }
+        }
+      }
+    },
+    "Plain Text" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Простий текст"
           }
         }
       }
@@ -2151,6 +2171,16 @@
         }
       }
     },
+    "Too large to show the formatting. Pasting keeps it." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завелике, щоб показати форматування. Під час вставлення воно збережеться."
+          }
+        }
+      }
+    },
     "Try Again" : {
       "localizations" : {
         "uk" : {
@@ -2277,6 +2307,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Новий запис, цей лишиться"
+          }
+        }
+      }
+    },
+    "With Formatting" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З форматуванням"
           }
         }
       }

@@ -92,6 +92,26 @@ struct ContrastTests {
         for text in ["text", "textSecondary", "accent", "danger"] { try check(text, on: color("popup"), "a question") }
     }
 
+    /// Any color of a copied text becomes readable, also in a code block and in the heading of a table.
+    @Test(arguments: surfaces) func colorsOfCopiedTextAreReadable(on surface: Surface) throws {
+        let steps = stride(from: 0.0, through: 1, by: 0.25), isDark = surface.isDark
+        let colors = steps.flatMap { red in steps.flatMap { green in steps.map { FormattedText.RGB(red, green, $0) } } }
+        for back in surface.backs {
+            let block = try RGB(surface.isGlass ? "blockGlass" : "block", isDark: isDark).over(RGB(surface.isGlass ? "backgroundGlass" : "background", isDark: isDark).over(back))
+            let filled = isDark ? RGB(1, 1, 1).over(block, alpha: 0.09) : RGB(0.08, 0.11, 0.16).over(block, alpha: 0.07)
+            for color in colors {
+                let shown = FormattedColors.readable(color, isDark: isDark)
+                let least = [block, filled].map { RGB(shown.red, shown.green, shown.blue).contrast(to: $0) }.min() ?? 0
+                if least < 4.5 { Issue.record("\(color): \(least)") }
+            }
+            for name in ["text", "textSecondary", "accent"] { #expect(try RGB(name, isDark: isDark).contrast(to: filled) >= 4.5, "\(name)") }
+        }
+        for color in colors {
+            let back = FormattedColors.quiet(color, isDark: isDark)
+            #expect(try RGB("text", isDark: isDark).contrast(to: RGB(back.red, back.green, back.blue)) >= 6.9)
+        }
+    }
+
     @Test func glassNeedsTheSystemAndNoSettingAgainstIt() {
         #expect(PanelGlass.isUsed(isAvailable: true, reducesTransparency: false, increasesContrast: false))
         #expect(!PanelGlass.isUsed(isAvailable: false, reducesTransparency: false, increasesContrast: false))

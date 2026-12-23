@@ -1,0 +1,127 @@
+import Foundation
+
+/// Splits HTML into tags and texts in one pass. Broken and endless markup is only text or is skipped, scripts never run.
+enum HTMLTokens {
+    enum Token {
+        case text(String)
+        case open(String, [String: String])
+        case close(String)
+        /// The content of `<style>`
+        case css(String)
+    }
+
+    /// The content of these is not a text for people.
+    private static let raw: Set<String> = ["script", "style", "title", "textarea", "xml", "noscript", "template", "iframe", "svg", "math", "object", "select"]
+
+    static func read(_ html: String, _ emit: (Token) throws -> Void) rethrows {
+        let bytes = Array(html.utf8), count = bytes.count
+        var place = 0, text = 0
+
+        func isLetter(_ byte: UInt8) -> Bool { (97...122).contains(byte | 32) }
+        func isSpace(_ byte: UInt8) -> Bool { byte == 32 || (9...13).contains(byte) }
+        func find(_ wanted: [UInt8], from start: Int, ignoringCase: Bool = false) -> Int? {
+            var index = start
+            while index + wanted.count <= count {
+                if wanted.indices.allSatisfy({ bytes[index + $0] == wanted[$0] || (ignoringCase && isLetter(bytes[index + $0]) && bytes[index + $0] | 32 == wanted[$0]) }) { return index }
+                index += 1
+            }
+            return nil
+        }
+        func finishText(at end: Int) throws { if end > text { try emit(.text(decoded(bytes[text..<end]))) } }
+
+        while place < count {
+            guard bytes[place] == UInt8(ascii: "<"), place + 1 < count else { place += 1; continue }
+            let next = bytes[place + 1]
+            if next == UInt8(ascii: "!") || next == UInt8(ascii: "?") {
+                try finishText(at: place)
+                let isComment = place + 3 < count && bytes[place + 2] == UInt8(ascii: "-") && bytes[place + 3] == UInt8(ascii: "-")
+                place = isComment ? find(Array("-->".utf8), from: place + 4).map { $0 + 3 } ?? count : find([UInt8(ascii: ">")], from: place).map { $0 + 1 } ?? count
+                text = place
+                continue
+            }
+            let isClosing = next == UInt8(ascii: "/")
+            var index = place + (isClosing ? 2 : 1)
+            guard index < count, isLetter(bytes[index]) else { place += 1; continue }
+            try finishText(at: place)
+            let nameStart = index
+            while index < count, !isSpace(bytes[index]), bytes[index] != UInt8(ascii: ">"), bytes[index] != UInt8(ascii: "/") { index += 1 }
+            let name = String(decoding: bytes[nameStart..<index], as: UTF8.self).lowercased()
+            var attributes: [String: String] = [:]
+            while index < count, bytes[index] != UInt8(ascii: ">") {
+                if isSpace(bytes[index]) || bytes[index] == UInt8(ascii: "/") { index += 1; continue }
+                let keyStart = index
+                // The first character may be anything, so that the reading always moves on.
+                index += 1
+                while index < count, !isSpace(bytes[index]), ![UInt8(ascii: "="), UInt8(ascii: ">"), UInt8(ascii: "/")].contains(bytes[index]) { index += 1 }
+                let key = String(decoding: bytes[keyStart..<index], as: UTF8.self).lowercased()
+                while index < count, isSpace(bytes[index]) { index += 1 }
+                var value = ""
+                if index < count, bytes[index] == UInt8(ascii: "=") {
+                    index += 1
+                    while index < count, isSpace(bytes[index]) { index += 1 }
+                    if index < count, bytes[index] == UInt8(ascii: "\"") || bytes[index] == UInt8(ascii: "'") {
+                        let quote = bytes[index], start = index + 1
+                        index = start
+                        while index < count, bytes[index] != quote { index += 1 }
+                        value = decoded(bytes[start..<index])
+                        index = min(index + 1, count)
+                    } else {
+                        let start = index
+                        while index < count, !isSpace(bytes[index]), bytes[index] != UInt8(ascii: ">") { index += 1 }
+                        value = decoded(bytes[start..<index])
+                    }
+                }
+                if attributes[key] == nil { attributes[key] = value }
+            }
+            place = min(index + 1, count)
+            text = place
+            guard !isClosing else { try emit(.close(name)); continue }
+            guard raw.contains(name) else { try emit(.open(name, attributes)); continue }
+            let isSelfClosed = place >= 2 && bytes[place - 2] == UInt8(ascii: "/") && ["svg", "math"].contains(name)
+            guard !isSelfClosed else { continue }
+            let end = find(Array("</\(name)".utf8), from: place, ignoringCase: true) ?? count
+            if name == "style" { try emit(.css(String(decoding: bytes[place..<end], as: UTF8.self))) }
+            place = end
+            text = end
+        }
+        try finishText(at: count)
+    }
+
+    // MARK: Signs
+
+    private static let names: [String: String] = [
+        "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{A0}", "ensp": "\u{2002}", "emsp": "\u{2003}", "thinsp": "\u{2009}", "shy": "\u{AD}",
+        "zwnj": "\u{200C}", "zwj": "\u{200D}", "copy": "©", "reg": "®", "trade": "™", "sect": "§", "para": "¶", "middot": "·", "bull": "•", "hellip": "…", "prime": "′",
+        "mdash": "—", "ndash": "–", "laquo": "«", "raquo": "»", "lsaquo": "‹", "rsaquo": "›", "lsquo": "‘", "rsquo": "’", "sbquo": "‚", "ldquo": "“", "rdquo": "”",
+        "bdquo": "„", "deg": "°", "plusmn": "±", "times": "×", "divide": "÷", "minus": "−", "ne": "≠", "le": "≤", "ge": "≥", "asymp": "≈", "infin": "∞", "sum": "∑",
+        "radic": "√", "micro": "µ", "frac12": "½", "frac14": "¼", "frac34": "¾", "sup2": "²", "sup3": "³", "euro": "€", "pound": "£", "yen": "¥", "cent": "¢",
+        "larr": "←", "rarr": "→", "uarr": "↑", "darr": "↓", "harr": "↔", "rArr": "⇒", "check": "✓", "iexcl": "¡", "iquest": "¿"
+    ]
+
+    private static func decoded(_ bytes: ArraySlice<UInt8>) -> String {
+        guard bytes.contains(UInt8(ascii: "&")) else { return String(decoding: bytes, as: UTF8.self) }
+        var result: [UInt8] = [], place = bytes.startIndex
+        result.reserveCapacity(bytes.count)
+        while place < bytes.endIndex {
+            if bytes[place] == UInt8(ascii: "&"), let end = bytes[place...].prefix(12).firstIndex(of: UInt8(ascii: ";")),
+               let sign = sign(String(decoding: bytes[(place + 1)..<end], as: UTF8.self)) {
+                result += Array(sign.utf8)
+                place = end + 1
+            } else {
+                result.append(bytes[place])
+                place += 1
+            }
+        }
+        return String(decoding: result, as: UTF8.self)
+    }
+
+    private static func sign(_ name: String) -> String? {
+        guard name.hasPrefix("#") else { return names[name] }
+        let digits = name.dropFirst()
+        guard let number = digits.first.map({ "xX".contains($0) }) == true ? UInt32(digits.dropFirst(), radix: 16) : UInt32(digits) else { return nil }
+        // Old programs write the numbers of Windows signs.
+        if (128...159).contains(number) { return String(data: Data([UInt8(number)]), encoding: .windowsCP1252) }
+        guard number >= 32 || [9, 10, 13].contains(number) else { return "" }
+        return Unicode.Scalar(number).map { String(Character($0)) }
+    }
+}

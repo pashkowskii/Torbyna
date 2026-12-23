@@ -14,6 +14,8 @@ struct PanelSettings: Equatable {
     var findsTextInFiles = true
     /// Blur passwords, tokens and keys on the screen.
     var hidesSecrets = true
+    /// The preview shows a formatted text the way it was copied. It does not change what is pasted.
+    var showsFormatting = true
     /// The sidebar of the panel shows only icons.
     var collapsesSidebar = false
     var limits = RetentionLimits(count: 500, days: 30)
@@ -32,6 +34,7 @@ extension PanelSettings {
             autoPaste: loadAutoPaste(from: defaults), findsTextInImages: defaults.object(forKey: imageTextKey) as? Bool ?? true,
             findsTextInFiles: defaults.object(forKey: fileTextKey) as? Bool ?? true,
             hidesSecrets: defaults.object(forKey: secretsKey) as? Bool ?? true,
+            showsFormatting: defaults.object(forKey: formattingKey) as? Bool ?? true,
             collapsesSidebar: defaults.bool(forKey: sidebarKey), limits: .load(from: defaults), excludedApps: .load(from: defaults),
             theme: .load(from: defaults), language: .load(from: defaults),
             opensByShortcut: defaults.object(forKey: shortcutKey) as? Bool ?? true, shortcut: .load(from: defaults)
@@ -43,6 +46,7 @@ extension PanelSettings {
         defaults.set(findsTextInImages, forKey: Self.imageTextKey)
         defaults.set(findsTextInFiles, forKey: Self.fileTextKey)
         defaults.set(hidesSecrets, forKey: Self.secretsKey)
+        defaults.set(showsFormatting, forKey: Self.formattingKey)
         defaults.set(collapsesSidebar, forKey: Self.sidebarKey)
         limits.save(to: defaults)
         excludedApps.save(to: defaults)
@@ -54,6 +58,7 @@ extension PanelSettings {
 
     private static let shortcutKey = "opensByShortcut"
     private static let sidebarKey = "collapsesSidebar"
+    private static let formattingKey = "showsFormatting"
     private static let secretsKey = "hidesSecrets"
     private static let fileTextKey = "findsTextInFiles"
     private static let imageTextKey = "findsTextInImages"

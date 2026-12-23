@@ -3,7 +3,7 @@ import TorbynaCore
 
 /// A text view for code. The thin lines at the levels of indentation are only drawn behind the letters and are not a part of the text.
 /// Brackets, quotes, new lines and Tab follow the rules of `CodeEditing`.
-final class CodeTextView: NSTextView {
+class CodeTextView: NSTextView {
     /// The panel wants the keyboard to be here. A click brings it here too and tells the panel.
     var wantsFocus = false { didSet { if wantsFocus != oldValue { scheduleFocus() } } }
     var onFocus: () -> Void = {}
@@ -12,6 +12,27 @@ final class CodeTextView: NSTextView {
     /// `nil` for plain text.
     var guides: IndentGuides? { didSet { needsDisplay = true } }
     var style = CodeStyle(.code(nil))
+
+    func prepare(in scroll: NSScrollView, topMargin: CGFloat) {
+        scroll.drawsBackground = false
+        scroll.autohidesScrollers = true
+        textContainer?.replaceLayoutManager(BlurLayoutManager())
+        isRichText = false
+        // Nothing may change the text except the user.
+        isAutomaticQuoteSubstitutionEnabled = false
+        isAutomaticDashSubstitutionEnabled = false
+        isAutomaticTextReplacementEnabled = false
+        isAutomaticSpellingCorrectionEnabled = false
+        isAutomaticTextCompletionEnabled = false
+        isAutomaticLinkDetectionEnabled = false
+        isAutomaticDataDetectionEnabled = false
+        isContinuousSpellCheckingEnabled = false
+        smartInsertDeleteEnabled = false
+        inlinePredictionType = .no
+        writingToolsBehavior = .none
+        drawsBackground = false
+        textContainerInset = NSSize(width: 9, height: topMargin)
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -167,7 +188,7 @@ final class CodeTextView: NSTextView {
     /// The places of found words in order. They are only drawn, like the lines.
     private(set) var marks: [NSRange] = []
     /// The place to scroll to as soon as the view has a size.
-    private var wantedPlace: NSRange?
+    private(set) var wantedPlace: NSRange?
 
     /// - Parameter showsFirst: scroll to the first word. The cursor stays where it was.
     func mark(_ ranges: [NSRange], showsFirst: Bool) {
@@ -215,7 +236,7 @@ final class CodeTextView: NSTextView {
 
     /// The backgrounds of the marks in this area.
     func markRects(in area: NSRect) -> [NSRect] {
-        guard !marks.isEmpty, let layoutManager, let textContainer, let font = typingAttributes[.font] as? NSFont else { return [] }
+        guard !marks.isEmpty, let layoutManager, let textContainer, let usualFont = typingAttributes[.font] as? NSFont else { return [] }
         let origin = textContainerOrigin, area = area.offsetBy(dx: -origin.x, dy: -origin.y)
         var rects: [NSRect] = []
         layoutManager.enumerateLineFragments(forGlyphRange: layoutManager.glyphRange(forBoundingRect: area, in: textContainer)) { line, used, _, glyphs, _ in
@@ -224,11 +245,13 @@ final class CodeTextView: NSTextView {
             let last = min(NSMaxRange(glyphs) - 1, layoutManager.glyphIndex(for: NSPoint(x: area.maxX, y: line.midY), in: textContainer))
             guard first <= last else { return }
             let visible = layoutManager.characterRange(forGlyphRange: NSRange(location: first, length: last - first + 1), actualGlyphRange: nil)
-            let baseline = line.minY + layoutManager.location(forGlyphAt: glyphs.location).y
             for mark in self.marks[self.firstMark(endingAfter: visible.location)...] {
                 guard mark.location < NSMaxRange(visible) else { break }
                 let part = NSIntersectionRange(layoutManager.glyphRange(forCharacterRange: mark, actualCharacterRange: nil), glyphs)
                 guard part.length > 0 else { continue }
+                // Formatted text has letters of several sizes in a line.
+                let font = self.textStorage?.attribute(.font, at: layoutManager.characterIndexForGlyph(at: part.location), effectiveRange: nil) as? NSFont ?? usualFont
+                let baseline = line.minY + layoutManager.location(forGlyphAt: part.location).y
                 // `boundingRect` is too wide in a line that also has right-to-left text.
                 let nothing = NSRange(location: NSNotFound, length: 0)
                 layoutManager.enumerateEnclosingRects(forGlyphRange: part, withinSelectedGlyphRange: nothing, in: textContainer) { bounds, _ in
@@ -258,10 +281,14 @@ final class CodeTextView: NSTextView {
     override func draw(_ dirtyRect: NSRect) {
         (NSColor(named: "indentGuide") ?? .separatorColor).setFill()
         for rect in guideRects(in: dirtyRect) { rect.fill() }
+        drawBack(in: dirtyRect)
         (NSColor(named: "mark") ?? .findHighlightColor).setFill()
         for rect in markRects(in: dirtyRect) { NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3).fill() }
         super.draw(dirtyRect)
     }
+
+    /// What lies under the letters and the marks. Plain text has nothing there.
+    func drawBack(in area: NSRect) {}
 
     /// Code does not wrap, so a line on the screen is a line of the text.
     func guideRects(in area: NSRect) -> [NSRect] {

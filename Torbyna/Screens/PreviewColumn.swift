@@ -54,7 +54,7 @@ private struct ItemPreview: View {
                     .focusRing(model.focus == .text || model.focus == .preview, radius: Self.radius)
                 if let text = item.imageText { imageText(text, maxHeight: column.size.height / 3) }
                 if let match = foundLine { fileText(match) }
-                if model.settings.hidesSecrets, shown.hasSecrets || foundLine?.secrets.isEmpty == false { secretNote }
+                notes
                 if model.drafts[item.id] != nil { editNote }
                 footer.frame(height: 32).padding(.vertical, 10)
             }
@@ -144,7 +144,15 @@ private struct ItemPreview: View {
 
     @ViewBuilder private var content: some View {
         switch item.content {
-        case .text: TextPreview(model: model, shown: shown, secrets: secrets)
+        case .text:
+            if model.showsFormatting, case .text(let text, let places) = model.formatting {
+                FormattedTextPreview(
+                    text: text, hidden: secrets == .shown ? [] : places, words: model.foundWords, l10n: model.l10n, isFocused: model.focus == .preview, onFocus: { model.focus = .preview }
+                )
+                .id(item.id)
+            } else {
+                TextPreview(model: model, shown: shown, secrets: secrets)
+            }
         case .image(let info):
             ImagePreview(model: model, id: item.id, info: info, areas: item.hiddenAreas, isHidden: model.hidesImageParts, onTap: { model.enlargeImage() })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -213,13 +221,71 @@ private struct ItemPreview: View {
 
     // MARK: Notes under the content
 
+    /// The switch of the formatting and the note about passwords share a line if it is wide enough.
+    @ViewBuilder private var notes: some View {
+        let hasSecretNote = model.settings.hidesSecrets && (shown.hasSecrets || foundLine?.secrets.isEmpty == false)
+        switch model.formatting {
+        case .none: if hasSecretNote { secretNote }
+        case .tooLarge:
+            Text("Too large to show the formatting. Pasting keeps it.")
+                .font(.system(size: 13)).foregroundStyle(Theme.textSecondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.top, 10)
+            if hasSecretNote { secretNote }
+        case .text:
+            if hasSecretNote {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 7) {
+                        formattingSwitch
+                        Spacer(minLength: 0)
+                        Image(systemName: model.showsSecrets ? "eye" : "lock.fill").font(.system(size: 11))
+                            .help(Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden"))
+                            .accessibilityLabel(Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden"))
+                        secretButton
+                    }
+                    .font(.system(size: 13)).padding(.trailing, 6).padding(.top, 10)
+                    VStack(alignment: .leading, spacing: 0) {
+                        formattingSwitch.padding(.top, 10)
+                        secretNote
+                    }
+                }
+            } else {
+                formattingSwitch.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
+            }
+        }
+    }
+
+    private var formattingSwitch: some View {
+        HStack(spacing: 2) {
+            formattingChoice("With Formatting", isOn: true)
+            formattingChoice("Plain Text", isOn: false)
+        }
+        .padding(2)
+        .fieldBox(radius: .capsule(height: 28, solid: 8))
+        .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("How to show the text"))
+    }
+
+    private func formattingChoice(_ name: LocalizedStringKey, isOn: Bool) -> some View {
+        let isChosen = model.showsFormatting == isOn
+        return Button { model.showFormatting(isOn) } label: {
+            Text(name).font(.system(size: 12.5, weight: isChosen ? .semibold : .regular)).foregroundStyle(isChosen ? Theme.text : Theme.textSecondary)
+                .padding(.horizontal, 9).frame(height: 24)
+        }
+        .buttonStyle(QuietButtonStyle(fill: isChosen ? Theme.selection : .clear, radius: .capsule(height: 24, solid: 6)))
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+
+    private var secretButton: some View {
+        Button(model.showsSecrets ? "Hide" : "Show All") { model.showsSecrets.toggle() }.buttonStyle(LinkButtonStyle()).fontWeight(.medium).fixedSize()
+    }
+
     private var secretNote: some View {
         HStack(spacing: 6) {
             Image(systemName: model.showsSecrets ? "eye" : "lock.fill").font(.system(size: 11)).accessibilityHidden(true)
             Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden").fontWeight(.medium).lineLimit(1)
             Spacer(minLength: 8)
-            Button(model.showsSecrets ? "Hide" : "Show All") { model.showsSecrets.toggle() }
-                .buttonStyle(LinkButtonStyle()).fontWeight(.medium).fixedSize()
+            secretButton
         }
         .font(.system(size: 13))
         .padding(.horizontal, 6)
@@ -499,29 +565,12 @@ struct ExactTextView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = CodeTextView.scrollableTextView()
-        scroll.drawsBackground = false
-        scroll.autohidesScrollers = true
         guard let view = scroll.documentView as? CodeTextView else { return scroll }
-        view.textContainer?.replaceLayoutManager(BlurLayoutManager())
+        view.prepare(in: scroll, topMargin: topMargin)
         view.isEditable = onEdit != nil
         view.allowsUndo = onEdit != nil
         view.delegate = context.coordinator
         context.coordinator.watchUndo(of: view)
-        view.isRichText = false
-        // Nothing may change the text except the user.
-        view.isAutomaticQuoteSubstitutionEnabled = false
-        view.isAutomaticDashSubstitutionEnabled = false
-        view.isAutomaticTextReplacementEnabled = false
-        view.isAutomaticSpellingCorrectionEnabled = false
-        view.isAutomaticTextCompletionEnabled = false
-        view.isAutomaticLinkDetectionEnabled = false
-        view.isAutomaticDataDetectionEnabled = false
-        view.isContinuousSpellCheckingEnabled = false
-        view.smartInsertDeleteEnabled = false
-        view.inlinePredictionType = .no
-        view.writingToolsBehavior = .none
-        view.drawsBackground = false
-        view.textContainerInset = NSSize(width: 9, height: topMargin)
         return scroll
     }
 
