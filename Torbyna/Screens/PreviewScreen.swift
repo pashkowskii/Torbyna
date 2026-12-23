@@ -139,7 +139,7 @@ struct PreviewScreen: View {
     }
 
     private var metadata: String {
-        let time = model.l10n.time(.make(for: ClipSummary(item), now: model.now, calendar: model.calendar))
+        let time = model.l10n.time(.make(copiedAt: item.lastCopiedAt, isPinned: item.isPinned, now: model.now, calendar: model.calendar))
         let size: String? = switch item.content {
         case .text(let text): model.l10n.byteCount((model.drafts[item.id] ?? text).utf8.count)
         case .image(let info): "\(info.width) × \(info.height) · \(model.l10n.byteCount(info.byteCount))"

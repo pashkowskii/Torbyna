@@ -7,7 +7,6 @@ struct ChangeTypeScreen: View {
     @State private var search = ""
 
     var body: some View {
-        let presentation = ClipPresentation(item.type)
         VStack(alignment: .leading, spacing: 0) {
             ScreenHeader(title: "Type or Language") { model.back() }
             SearchField(
@@ -19,7 +18,8 @@ struct ChangeTypeScreen: View {
             .fieldBox(radius: 9)
             .padding(.horizontal, 17)
             .padding(.top, 12)
-            ItemTitle(model: model, item: ClipSummary(item))
+            // The list already knows the title. Making it again checks the whole text for passwords.
+            ItemTitle(model: model, item: model.list.items.first { $0.id == item.id && $0.match == nil } ?? ClipSummary(item))
                 .padding(.horizontal, 13)
                 .frame(maxWidth: .infinity, minHeight: 35, alignment: .leading)
                 .fieldBox(radius: 8)

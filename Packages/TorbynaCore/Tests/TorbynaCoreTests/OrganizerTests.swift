@@ -102,7 +102,7 @@ struct OrganizerTests {
         #expect(try await snippets(repository, .collection(go)) == [code])
         #expect(try await snippets(repository, .collection(all[1])).count == 3)
         #expect(try await snippets(repository, .collection(all[2])) == ["some fragment"])
-        #expect(try await snippets(repository, .collection(all[3])) == ["package main"])
+        #expect(try await snippets(repository, .collection(all[3])) == ["func other() {}"])
         #expect(try await snippets(repository, .collection(all[4])).isEmpty)
         try await repository.setTag(tag.id, true, itemID: id)
         #expect(try await snippets(repository, .collection(all[4])) == [code])

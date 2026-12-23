@@ -48,7 +48,7 @@ struct ImageTextTests {
         #expect(try await repository.nextUnreadImage() == nil)
 
         let match = try #require(await found("UPDATE deal", repository).first)
-        #expect(match.id == id && match.match == "Failed to update deal" && match.snippet.hasPrefix("1200 ×"))
+        #expect(match.id == id && match.match == "Failed to update deal" && match.snippet == "Failed to update deal")
         #expect(try await found("угоду", repository).first?.match == "Не вдалося оновити УГОДУ")
         #expect(try await found("browser", repository).first?.match == nil)
         #expect(try await repository.item(id).imageText?.contains("Failed") == true)

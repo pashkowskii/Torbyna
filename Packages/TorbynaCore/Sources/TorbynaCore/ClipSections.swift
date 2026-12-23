@@ -41,13 +41,17 @@ public enum ClipTimeLabel: Equatable, Sendable {
     /// Regular items older than an hour show the time of day, because the group title shows the day.
     /// Pinned items stand apart, so their time is always relative.
     public static func make(for item: ClipSummary, now: Date, calendar: Calendar) -> ClipTimeLabel {
-        let minutes = Int(now.timeIntervalSince(item.lastCopiedAt) / 60)
+        make(copiedAt: item.lastCopiedAt, isPinned: item.isPinned, now: now, calendar: calendar)
+    }
+
+    public static func make(copiedAt: Date, isPinned: Bool, now: Date, calendar: Calendar) -> ClipTimeLabel {
+        let minutes = Int(now.timeIntervalSince(copiedAt) / 60)
         if minutes < 1 { return .justNow }
         if minutes < 60 { return .minutes(minutes) }
-        guard item.isPinned else { return .clock(item.lastCopiedAt) }
+        guard isPinned else { return .clock(copiedAt) }
         let days = calendar.dateComponents(
             [.day],
-            from: calendar.startOfDay(for: item.lastCopiedAt),
+            from: calendar.startOfDay(for: copiedAt),
             to: calendar.startOfDay(for: now)
         ).day ?? 0
         return days < 1 ? .hours(minutes / 60) : .days(days)

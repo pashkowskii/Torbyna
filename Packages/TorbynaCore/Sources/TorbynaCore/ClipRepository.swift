@@ -56,6 +56,9 @@ public protocol ClipRepository: Sendable {
     /// Detects the types of saved texts once after the rules have changed. Manual corrections stay.
     /// Returns whether anything changed.
     func detectTypesAgain() async throws -> Bool
+    /// Makes the titles of saved items again after their rules have changed. The content stays as it is.
+    /// Returns whether anything changed.
+    func updateTitles() async throws -> Bool
     /// The languages and formats that the history has.
     func languages() async throws -> Set<ClipLanguage>
 

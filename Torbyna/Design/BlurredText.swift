@@ -11,19 +11,19 @@ enum BlurredText {
         return String((0..<count).map { letters[$0 % letters.count] })
     }
 
-    private static let radius = 3.8
+    nonisolated static let radius = 3.8
     /// Room around the letters for the soft edge.
-    static let margin = 7.0
+    nonisolated static let margin = 7.0
     private static let context = CIContext()
     private static let cache = NSCache<NSString, NSImage>()
 
-    /// The image is larger than the line of letters by `margin` above and below, and by `side` on the left and on the right.
-    static func image(_ count: Int, font: NSFont, color: NSColor, side: CGFloat = margin, scale: CGFloat = 2) -> NSImage {
+    /// The image is larger than the line of letters by `margin` on every side.
+    static func image(_ count: Int, font: NSFont, color: NSColor, scale: CGFloat = 2) -> NSImage {
         let rgb = color.usingColorSpace(.sRGB) ?? .gray
-        let key = "\(count) \(font.fontName) \(font.pointSize) \(side) \(rgb.redComponent) \(rgb.greenComponent) \(rgb.blueComponent) \(rgb.alphaComponent) \(scale)" as NSString
+        let key = "\(count) \(font.fontName) \(font.pointSize) \(rgb.redComponent) \(rgb.greenComponent) \(rgb.blueComponent) \(rgb.alphaComponent) \(scale)" as NSString
         if let image = cache.object(forKey: key) { return image }
         let text = NSAttributedString(string: letters(count), attributes: [.font: font, .foregroundColor: rgb])
-        let size = NSSize(width: ceil(text.size().width) + 2 * side, height: ceil(font.ascender - font.descender) + 2 * margin)
+        let size = NSSize(width: ceil(text.size().width) + 2 * margin, height: ceil(font.ascender - font.descender) + 2 * margin)
         let result = NSImage(size: size)
         if let bitmap = NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale), bitsPerSample: 8,
@@ -32,7 +32,7 @@ enum BlurredText {
             bitmap.size = size
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
-            text.draw(with: NSRect(x: side, y: margin - font.descender, width: size.width, height: 0), options: [])
+            text.draw(with: NSRect(x: margin, y: margin - font.descender, width: size.width, height: 0), options: [])
             NSGraphicsContext.restoreGraphicsState()
             let filter = CIFilter.gaussianBlur()
             filter.inputImage = CIImage(bitmapImageRep: bitmap)
@@ -86,13 +86,7 @@ private struct SecretLine: View {
 
     var body: some View {
         Group {
-            if secrets.isEmpty {
-                Text(verbatim: text)
-            } else {
-                // The blurred images make the line higher, so usual text sets the place of the letters.
-                Text(verbatim: " ").frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(alignment: .leadingFirstTextBaseline) { blurred(text as NSString) }
-            }
+            if secrets.isEmpty { Text(verbatim: text) } else { blurred(text as NSString).textRenderer(SecretRenderer()) }
         }
         .font(Font(font))
         .lineLimit(1)
@@ -102,13 +96,27 @@ private struct SecretLine: View {
     private func blurred(_ text: NSString) -> Text {
         var result = Text(verbatim: ""), place = 0
         for range in secrets {
-            let image = BlurredText.image(min(max(range.length, 6), Self.limit), font: font, color: .black, side: 4)
-            image.isTemplate = true
             result = result + Text(verbatim: text.substring(with: NSRange(location: place, length: range.location - place)))
-                + Text(Image(nsImage: image)).baselineOffset(font.descender - BlurredText.margin)
+                + Text(verbatim: BlurredText.letters(min(max(range.length, 6), Self.limit))).customAttribute(SecretMark())
             place = NSMaxRange(range)
         }
         return result + Text(verbatim: text.substring(from: place))
+    }
+}
+
+private struct SecretMark: TextAttribute {}
+
+/// Blurs the marked parts. They have made-up letters already, so the real ones are never drawn.
+private struct SecretRenderer: TextRenderer {
+    /// Room for the soft edge.
+    var displayPadding: EdgeInsets { EdgeInsets(top: BlurredText.margin, leading: BlurredText.margin, bottom: BlurredText.margin, trailing: BlurredText.margin) }
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for run in layout.joined() {
+            var part = context
+            if run[SecretMark.self] != nil { part.addFilter(.blur(radius: BlurredText.radius)) }
+            part.draw(run)
+        }
     }
 }
 

@@ -161,6 +161,16 @@ enum Migrations {
                 );
                 """)
         }
+        migrator.registerMigration("10-titles") { db in
+            // Derived data about the title in `snippet`, see `RowTitle`. Version 0 is the first line of the text from before.
+            // `titleSecrets` has the places of passwords in the title, `hasSecrets` tells about the whole item.
+            try db.execute(sql: """
+                ALTER TABLE clipboard_items ADD COLUMN titleVersion INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE clipboard_items ADD COLUMN titleSecrets TEXT;
+                ALTER TABLE clipboard_items ADD COLUMN hasSecrets BOOLEAN NOT NULL DEFAULT 0;
+                CREATE INDEX clipboard_items_title ON clipboard_items(titleVersion);
+                """)
+        }
         return migrator
     }
 }

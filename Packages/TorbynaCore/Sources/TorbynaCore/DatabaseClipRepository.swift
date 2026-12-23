@@ -105,7 +105,7 @@ public actor DatabaseClipRepository: ClipRepository {
                     arguments += [last.sortKey, last.sortKey, last.id.uuidString]
                 }
                 return try Row.fetchAll(db, sql: """
-                    SELECT id, snippet, kind, language, isConcealed, sourceBundleID, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(foundText) AS foundText, \(searchText) AS searchText, \(secretAreas) AS secretAreas, \(Self.tagIDs) AS tagIDs FROM \(items)
+                    SELECT id, snippet, titleVersion, titleSecrets, hasSecrets, kind, language, isConcealed, sourceBundleID, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(foundText) AS foundText, \(searchText) AS searchText, \(secretAreas) AS secretAreas, \(Self.tagIDs) AS tagIDs FROM \(items)
                     WHERE \(group)\(filter)\(start) ORDER BY \(key) DESC, id LIMIT ?
                     """, arguments: arguments + [limit]).map { Self.summary($0, words: words, tags: tags) }
             }
@@ -195,23 +195,35 @@ public actor DatabaseClipRepository: ClipRepository {
 
     // MARK: Adding
 
+    /// A long text is analyzed outside the actor, so it does not delay the search.
     @discardableResult
-    public func add(_ capture: ClipCapture, limits: RetentionLimits) throws -> UUID? {
+    nonisolated public func add(_ capture: ClipCapture, limits: RetentionLimits) async throws -> UUID? {
+        guard case .text(let text) = capture.payload else { return try await add(capture, text: nil, limits: limits) }
+        guard !text.isEmpty else { return nil }
+        let type = ClipClassifier.classify(text, hint: capture.hint)
+        let prepared = Prepared(
+            content: .text(text), type: type, title: .make(.text(text), type: type, isConcealed: capture.isConcealed), hash: AttachmentStorage.hash(Data(text.utf8))
+        )
+        return try await add(capture, text: prepared, limits: limits)
+    }
+
+    private func add(_ capture: ClipCapture, text: Prepared?, limits: RetentionLimits) throws -> UUID? {
         let prepared: Prepared
         switch capture.payload {
-        case .text(let text):
-            guard !text.isEmpty else { return nil }
-            prepared = Prepared(content: .text(text), type: ClipClassifier.classify(text, hint: capture.hint), hash: AttachmentStorage.hash(Data(text.utf8)))
+        case .text:
+            guard let text else { return nil }
+            prepared = text
         case .files(let urls):
             guard !urls.isEmpty else { return nil }
             let paths = urls.map(\.standardizedFileURL.path).joined(separator: "\0")
-            prepared = Prepared(content: .files(urls), type: ClipType(.file), hash: AttachmentStorage.hash(Data(paths.utf8)))
+            prepared = Prepared(content: .files(urls), type: ClipType(.file), title: .make(.files(urls), type: ClipType(.file)), hash: AttachmentStorage.hash(Data(paths.utf8)))
         case .image(let data):
             guard let facts = AttachmentStorage.facts(of: data) else { return nil }
             let hash = AttachmentStorage.hash(data)
             // The file goes first: the database never points to an original that was not written.
             try storage.write(data, hash: hash)
-            prepared = Prepared(content: .image(facts.info), type: ClipType(.image), hash: hash, imageType: facts.contentType)
+            let title = RowTitle.make(.image(facts.info), type: ClipType(.image), isConcealed: capture.isConcealed)
+            prepared = Prepared(content: .image(facts.info), type: ClipType(.image), title: title, hash: hash, imageType: facts.contentType)
         }
         do {
             let (id, removed) = try writeSync { db in
@@ -229,12 +241,18 @@ public actor DatabaseClipRepository: ClipRepository {
     private struct Prepared {
         let content: ClipContent
         let type: ClipType
+        let title: RowTitle
         let hash: String
         var imageType: String?
     }
 
     private static func save(_ prepared: Prepared, _ capture: ClipCapture, _ db: Database) throws -> UUID {
         if let id = try duplicate(of: prepared, db) {
+            func look() throws -> (type: ClipType, isConcealed: Bool) {
+                let row = try Row.fetchOne(db, sql: "SELECT kind, language, isConcealed FROM clipboard_items WHERE id = ?", arguments: [id.uuidString])!
+                return (type(row), row["isConcealed"])
+            }
+            let old = try look()
             // The pin, the statistics and a manual correction stay. The type changes only if the source tells it.
             if capture.hint != nil {
                 try db.execute(
@@ -255,6 +273,12 @@ public actor DatabaseClipRepository: ClipRepository {
                 try db.execute(sql: "DELETE FROM content_analysis WHERE text IS NULL AND secretAreas IS NULL AND attachmentID IN (SELECT id FROM attachments WHERE hash = ?)", arguments: [prepared.hash])
                 foundText = try String.fetchOne(db, sql: imageTextQuery + " = ?", arguments: [id.uuidString])
             }
+            let new = try look()
+            if new != old {
+                let isPrepared = foundText == nil && new == (prepared.type, capture.isConcealed)
+                let title = isPrepared ? prepared.title : RowTitle.make(prepared.content, type: new.type, imageText: foundText, isConcealed: new.isConcealed)
+                try setTitle(title, "id = ?", [id.uuidString], db)
+            }
             let search = searchText(prepared.content, foundText: foundText, source: capture.sourceName)
             try db.execute(sql: """
                 UPDATE clipboard_items SET lastCopiedAt = ?, updatedAt = ?, sourceBundleID = ?, sourceName = ?, searchText = ?
@@ -267,7 +291,7 @@ public actor DatabaseClipRepository: ClipRepository {
             content: prepared.content, type: prepared.type,
             sourceBundleID: capture.sourceBundleID, sourceName: capture.sourceName, lastCopiedAt: capture.date, isConcealed: capture.isConcealed
         )
-        try insert(item, hash: prepared.hash, into: db)
+        try insert(item, title: prepared.title, hash: prepared.hash, into: db)
         switch prepared.content {
         case .text: break
         case .image(let info): try attach(info, prepared, to: item.id, at: capture.date, db)
@@ -313,18 +337,19 @@ public actor DatabaseClipRepository: ClipRepository {
         )
     }
 
-    private static func insert(_ item: ClipItem, hash: String? = nil, into db: Database) throws {
+    private static func insert(_ item: ClipItem, title: RowTitle? = nil, hash: String? = nil, into db: Database) throws {
         try db.execute(sql: """
             INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, language, isManual, isConcealed,
                 sourceBundleID, sourceName, createdAt, lastCopiedAt, updatedAt, pinnedAt)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, arguments: [
-                item.id.uuidString, item.text, ClipSummary.snippet(of: item.content),
+                item.id.uuidString, item.text, "",
                 searchText(item.content, source: item.sourceName),
                 hash ?? AttachmentStorage.hash(Data((item.text ?? "").utf8)),
                 item.type.kind.rawValue, item.type.language?.rawValue, item.isManual, item.isConcealed,
                 item.sourceBundleID, item.sourceName, item.lastCopiedAt, item.lastCopiedAt, item.lastCopiedAt, item.pinnedAt,
             ])
+        try setTitle(title ?? .make(item.content, type: item.type, imageText: item.imageText, isConcealed: item.isConcealed), "id = ?", [item.id.uuidString], db)
         try addCopy(of: item.id, at: item.lastCopiedAt, db)
     }
 
@@ -343,11 +368,22 @@ public actor DatabaseClipRepository: ClipRepository {
         try update(id, "pinnedAt = \(pinned ? "COALESCE(pinnedAt, ?)" : "NULL"), updatedAt = ?", pinned ? [date, date] : [date])
     }
 
-    public func setManualType(_ type: ClipType?, id: UUID) throws {
-        let item = try item(id)
+    nonisolated public func setManualType(_ type: ClipType?, id: UUID) async throws {
+        let item = try await item(id)
         guard let text = item.text, type?.isChangeable != false else { return }
         let new = type ?? ClipClassifier.classify(text)
-        try update(id, "kind = ?, language = ?, isManual = ?, updatedAt = ?", [new.kind.rawValue, new.language?.rawValue, type != nil, Date()])
+        try await setType(new, isManual: type != nil, title: .make(item.content, type: new, isConcealed: item.isConcealed), id: id)
+    }
+
+    private func setType(_ new: ClipType, isManual: Bool, title: RowTitle, id: UUID) throws {
+        try writeSync { db in
+            try db.execute(
+                sql: "UPDATE clipboard_items SET kind = ?, language = ?, isManual = ?, updatedAt = ? WHERE id = ?",
+                arguments: [new.kind.rawValue, new.language?.rawValue, isManual, Date(), id.uuidString]
+            )
+            guard db.changesCount > 0 else { throw ClipRepositoryError.itemNotFound }
+            try Self.setTitle(title, "id = ?", [id.uuidString], db)
+        }
     }
 
     public func detectTypesAgain() async throws -> Bool {
@@ -383,13 +419,60 @@ public actor DatabaseClipRepository: ClipRepository {
             try writeSync { db in
                 for (rowID, type) in changes {
                     try db.execute(
-                        sql: "UPDATE clipboard_items SET kind = ?, language = ? WHERE rowID = ?",
+                        // The title follows the type, see `updateTitles`.
+                        sql: "UPDATE clipboard_items SET kind = ?, language = ?, titleVersion = 0 WHERE rowID = ?",
                         arguments: [type.kind.rawValue, type.language?.rawValue, rowID]
                     )
                 }
             }
         }
         return (end["rowID"], !changes.isEmpty)
+    }
+
+    nonisolated public func updateTitles() async throws -> Bool {
+        var last = Int64.max, hasChanges = false
+        // The newest items first: the list begins with them. Copies and searches go in between.
+        while let page = try await untitledPage(before: last), let end = page.last {
+            last = end.rowID
+            let titles = page.map { ($0.rowID, $0.title()) }
+            try await save(titles)
+            hasChanges = true
+        }
+        return hasChanges
+    }
+
+    private struct Untitled: Sendable {
+        let rowID: Int64, type: ClipType, isConcealed: Bool
+        let content: String?, names: String, foundText: String?, width: Int?, height: Int?
+
+        func title() -> RowTitle {
+            if let content { return .make(.text(content), type: type, isConcealed: isConcealed) }
+            guard type.kind == .image, let width, let height else { return RowTitle(text: names, secrets: [], hasSecrets: false) }
+            return .make(imageText: foundText, width: width, height: height, isConcealed: isConcealed)
+        }
+    }
+
+    private func untitledPage(before last: Int64) throws -> [Untitled]? {
+        try readSync { db in
+            try Row.fetchAll(db, sql: """
+                SELECT rowID, content, snippet, kind, language, isConcealed, (\(Self.imageTextQuery) = clipboard_items.id) AS foundText,
+                    (SELECT width FROM attachments JOIN item_attachments ON attachmentID = attachments.id WHERE itemID = clipboard_items.id) AS width,
+                    (SELECT height FROM attachments JOIN item_attachments ON attachmentID = attachments.id WHERE itemID = clipboard_items.id) AS height
+                FROM clipboard_items WHERE titleVersion < ? AND rowID < ? ORDER BY rowID DESC LIMIT 20
+                """, arguments: [RowTitle.version, last]).map {
+                    Untitled(
+                        rowID: $0["rowID"], type: Self.type($0), isConcealed: $0["isConcealed"],
+                        content: $0["content"], names: $0["snippet"], foundText: $0["foundText"], width: $0["width"], height: $0["height"]
+                    )
+                }
+        }
+    }
+
+    private func save(_ titles: [(rowID: Int64, title: RowTitle)]) throws {
+        try writeSync { db in
+            // A title that was made meanwhile with a new type or text is newer.
+            for (rowID, title) in titles { try Self.setTitle(title, "rowID = ? AND titleVersion < \(RowTitle.version)", [rowID], db) }
+        }
     }
 
     public func languages() throws -> Set<ClipLanguage> {
@@ -599,9 +682,12 @@ public actor DatabaseClipRepository: ClipRepository {
     }
 
     private static func updateImageSearch(_ condition: String, _ arguments: StatementArguments, _ text: String?, _ db: Database) throws {
-        for row in try Row.fetchAll(db, sql: "SELECT rowID, sourceName FROM clipboard_items WHERE \(condition)", arguments: arguments) {
+        for row in try Row.fetchAll(db, sql: "SELECT rowID, id, sourceName, isConcealed FROM clipboard_items WHERE \(condition)", arguments: arguments) {
             let search = searchForm([text, row["sourceName"]].compactMap(\.self).joined(separator: "\n"))
             try db.execute(sql: "UPDATE clipboard_items SET searchText = ? WHERE rowID = ?", arguments: [search, row["rowID"] as Int64])
+            guard let id = UUID(uuidString: row["id"]), let info = try? imageInfo(id, db) else { continue }
+            let title = RowTitle.make(info, type: ClipType(.image), imageText: text, isConcealed: row["isConcealed"])
+            try setTitle(title, "rowID = ?", [row["rowID"] as Int64], db)
         }
     }
 
@@ -718,10 +804,31 @@ public actor DatabaseClipRepository: ClipRepository {
             }
         }
         return ClipSummary(
-            id: UUID(uuidString: row["id"])!, snippet: row["snippet"], type: type,
+            id: UUID(uuidString: row["id"])!, title: title(row, type), type: type,
             sourceBundleID: row["sourceBundleID"], sourceName: row["sourceName"], lastCopiedAt: row["shownAt"], pinnedAt: row["pinnedAt"],
-            tags: self.tags(of: row, among: tags), match: match, isConcealed: row["isConcealed"],
+            tags: self.tags(of: row, among: tags), match: match,
             hiddenAreas: hiddenAreas(row["secretAreas"], row), sortKey: row["sortKey"]
+        )
+    }
+
+    private static func title(_ row: Row, _ type: ClipType) -> RowTitle {
+        let text: String = row["snippet"]
+        guard row["titleVersion"] as Int > 0 else {
+            // Not made again yet, so only the title itself can be checked.
+            let secrets = [.image, .file].contains(type.kind) ? [] : SecretFinder.ranges(in: text, isConcealed: row["isConcealed"])
+            return RowTitle(text: text, secrets: secrets, hasSecrets: !secrets.isEmpty)
+        }
+        let places = (row["titleSecrets"] as String?)?.split(separator: " ").compactMap { Int($0) } ?? []
+        let secrets = stride(from: 0, to: places.count - 1, by: 2).map { NSRange(location: places[$0], length: places[$0 + 1]) }
+        return RowTitle(text: text, secrets: secrets, hasSecrets: row["hasSecrets"])
+    }
+
+    /// Every change of the content, the type or the recognized text comes with a new title.
+    private static func setTitle(_ title: RowTitle, _ condition: String, _ arguments: StatementArguments, _ db: Database) throws {
+        let places = title.secrets.isEmpty ? nil : title.secrets.map { "\($0.location) \($0.length)" }.joined(separator: " ")
+        try db.execute(
+            sql: "UPDATE clipboard_items SET snippet = ?, titleSecrets = ?, hasSecrets = ?, titleVersion = \(RowTitle.version) WHERE \(condition)",
+            arguments: [title.text, places, title.hasSecrets] + arguments
         )
     }
 

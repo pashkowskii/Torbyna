@@ -107,8 +107,11 @@ final class AppController {
         guard let repository = history.repository else { return }
         imageText.start(repository)
         fileText.start(repository)
-        // After an update the saved texts get the types of the new rules.
-        Task { if (try? await repository.detectTypesAgain()) == true { await model.historyChanged() } }
+        // After an update the saved items get the types and the titles of the new rules.
+        Task {
+            let hasNewTypes = try? await repository.detectTypesAgain(), hasNewTitles = try? await repository.updateTitles()
+            if hasNewTypes == true || hasNewTitles == true { await model.historyChanged() }
+        }
     }
 
     private func retry() async {
