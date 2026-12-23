@@ -128,6 +128,8 @@ final class PanelModel {
     @ObservationIgnored private var shownNumber = 0
     @ObservationIgnored private var showTask: Task<Void, Never>?
     @ObservationIgnored private var isShowScheduled = false
+    /// The check of a long text and the number of its preview.
+    @ObservationIgnored private var longCheck: (number: Int, task: Task<Void, Never>)?
     @ObservationIgnored private var lastShow = ContinuousClock.now
     @ObservationIgnored let calendar: Calendar
 
@@ -279,6 +281,8 @@ final class PanelModel {
 
     /// While an arrow is held, items are loaded no more often than this.
     private static let showInterval = Duration.milliseconds(50)
+    /// The search for passwords in a longer text takes a noticeable time.
+    static let longText = 200_000
 
     private func scheduleShow() {
         // What is being loaded now belongs to the old selection.
@@ -307,19 +311,31 @@ final class PanelModel {
         let text = drafts[id] ?? item.text ?? item.imageText ?? ""
         var secrets = shown?.secrets ?? []
         if shown?.item.id != id || shown?.item.isConcealed != item.isConcealed || shown?.text.isExactly(text) != true {
-            // A long text takes a while, so it is not checked on the main thread.
+            // It is not checked on the main thread.
             let isConcealed = item.isConcealed, isImage = item.type.kind == .image
-            secrets = await Task.detached { SecretFinder.ranges(in: text, isConcealed: isConcealed, isRecognized: isImage) }.value
+            let check = Task.detached { SecretFinder.ranges(in: text, isConcealed: isConcealed, isRecognized: isImage) }
+            if text.utf8.count > Self.longText {
+                // The panel opens without waiting, and meanwhile the preview does not show another item.
+                if shown?.item.id != id { shown = nil }
+                longCheck = (number, Task { finishShow(ShownItem(item: item, text: text, secrets: await check.value), number) })
+                return
+            }
+            secrets = await check.value
         }
+        finishShow(ShownItem(item: item, text: text, secrets: secrets), number)
+    }
+
+    private func finishShow(_ new: ShownItem, _ number: Int) {
         guard number == shownNumber else { return }
-        let new = ShownItem(item: item, text: text, secrets: secrets)
         if shown != new { shown = new }
     }
 
     /// Waits until the preview shows the selected item.
     func waitForPreview() async {
         while isShowScheduled { await showTask?.value }
-        if shown?.item.id != selection { await show() }
+        guard shown?.item.id != selection else { return }
+        if longCheck?.number != shownNumber { await show() }
+        await longCheck?.task.value
     }
 
     func waitForCounts() async {
@@ -971,6 +987,11 @@ final class PanelModel {
         }
     }
 
-    func pause(_ option: PauseOption) { setRecording(.paused(until: option.end(from: Date()))) }
+    func pause(_ option: PauseOption) {
+        // The time of the panel is a few seconds old, and the banner would say one minute more.
+        let start = Date()
+        tick(start)
+        setRecording(.paused(until: option.end(from: start)))
+    }
     func resume() { setRecording(.on) }
 }

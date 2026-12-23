@@ -7,7 +7,7 @@ final class HistoryStore {
     /// Debug builds have their own folder, so made-up data never mixes with the real history.
     static var defaultFolder: URL {
         #if DEBUG
-        let name = "Torbyna Debug"
+        let name = "Torbyna Debug" + TestRun.suffix
         #else
         let name = "Torbyna"
         #endif
@@ -17,7 +17,7 @@ final class HistoryStore {
     /// The encryption key has the same separation.
     static var defaultKeys: KeychainKeyStore {
         #if DEBUG
-        KeychainKeyStore(service: "dev.pavlo.Torbyna.debug.history")
+        KeychainKeyStore(service: "dev.pavlo.Torbyna.debug\(TestRun.suffix).history")
         #else
         KeychainKeyStore(service: "dev.pavlo.Torbyna.history")
         #endif

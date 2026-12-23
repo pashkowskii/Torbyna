@@ -12,6 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let delegate = AppDelegate()
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
+        #if DEBUG
+        if TestRun.isInDock { app.setActivationPolicy(.regular) }
+        #endif
         withExtendedLifetime(delegate) {
             app.run()
         }
@@ -21,7 +24,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = Self.editMenu()
         // Tests build their own parts and must not touch the saved history.
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        #if DEBUG
+        let controller = AppController(pasteboard: TestRun.pasteboard)
+        #else
         let controller = AppController(pasteboard: .general)
+        #endif
         self.controller = controller
         Task { await controller.start() }
     }

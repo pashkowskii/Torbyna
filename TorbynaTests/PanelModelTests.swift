@@ -136,6 +136,15 @@ struct PanelModelTests {
         #expect(model.recording == .paused(until: nil))
     }
 
+    @Test func pauseStartsWithTheWholeTime() async {
+        let model = await makeModel()
+        // The panel has been open for a while, so its time is a little behind.
+        model.tick(Date().addingTimeInterval(-10))
+        model.pause(.fifteenMinutes)
+        guard case .paused(let until) = model.recording else { Issue.record("Not paused"); return }
+        #expect(model.l10n.pauseDetails(until: until, now: model.now).contains("15"))
+    }
+
     @Test func tabCyclesThroughTheColumns() async {
         let model = await makeModel()
         var seen: [PanelFocus] = []

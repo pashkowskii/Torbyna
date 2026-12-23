@@ -229,13 +229,16 @@ final class CodeTextView: NSTextView {
                 guard mark.location < NSMaxRange(visible) else { break }
                 let part = NSIntersectionRange(layoutManager.glyphRange(forCharacterRange: mark, actualCharacterRange: nil), glyphs)
                 guard part.length > 0 else { continue }
-                let bounds = layoutManager.boundingRect(forGlyphRange: part, in: textContainer)
-                // The bounds of a line break reach to the edge of the container.
-                let width = min(bounds.maxX, used.maxX) - bounds.minX
-                guard width > 0 else { continue }
-                rects.append(NSRect(
-                    x: origin.x + bounds.minX - 0.5, y: origin.y + baseline - font.ascender - 1, width: width + 1, height: font.ascender - font.descender + 2
-                ))
+                // `boundingRect` is too wide in a line that also has right-to-left text.
+                let nothing = NSRange(location: NSNotFound, length: 0)
+                layoutManager.enumerateEnclosingRects(forGlyphRange: part, withinSelectedGlyphRange: nothing, in: textContainer) { bounds, _ in
+                    // The bounds of a line break reach to the edge of the container.
+                    let width = min(bounds.maxX, used.maxX) - bounds.minX
+                    guard width > 0 else { return }
+                    rects.append(NSRect(
+                        x: origin.x + bounds.minX - 0.5, y: origin.y + baseline - font.ascender - 1, width: width + 1, height: font.ascender - font.descender + 2
+                    ))
+                }
             }
         }
         return rects

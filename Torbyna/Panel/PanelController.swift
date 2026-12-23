@@ -30,6 +30,7 @@ final class PanelController: NSObject, NSPopoverDelegate {
     /// The app and window that were active before the panel opened.
     private(set) var pasteTarget: PasteTarget?
     private var closingClick: TimeInterval?
+    private weak var iconWindow: NSWindow?
 
     init(model: PanelModel) {
         self.model = model
@@ -47,6 +48,8 @@ final class PanelController: NSObject, NSPopoverDelegate {
         // 16 pt to the lower edge plus about 14 pt for the popover arrow.
         NSSize(width: min(size.width, max(minimumWidth, visible.width - margins)), height: min(size.height, visible.height - 30))
     }
+
+    var isShown: Bool { popover.isShown }
 
     func toggle(from button: NSStatusBarButton) {
         if popover.isShown { return close(returningFocus: true) }
@@ -80,9 +83,12 @@ final class PanelController: NSObject, NSPopoverDelegate {
         // The final size is needed before showing, otherwise the list scrolls against a temporary height.
         content.view.frame = NSRect(origin: .zero, size: popover.contentSize)
         popover.contentViewController = content
-        NSApp.activate()
+        // macOS often refuses the plain `activate()` here. Then the first click in the panel activates the app,
+        // and that late activation takes the focus back from the previous app after an item was chosen.
+        NSApp.activate(ignoringOtherApps: true)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
+        iconWindow = button.window
         startKeyMonitor()
         startClock()
         onVisibilityChange(true)
@@ -98,7 +104,7 @@ final class PanelController: NSObject, NSPopoverDelegate {
         popover.appearance = model.settings.theme.appearance
     }
 
-    private func returnFocus() {
+    func returnFocus() {
         guard let previousApp, !previousApp.isTerminated else { return }
         NSApp.yieldActivation(to: previousApp)
         previousApp.activate(from: .current)
@@ -108,11 +114,19 @@ final class PanelController: NSObject, NSPopoverDelegate {
 
     func popoverWillClose(_ notification: Notification) {
         closingClick = NSApp.currentEvent?.type == .leftMouseDown ? NSApp.currentEvent?.timestamp : nil
+        if isClickOnIcon(NSApp.currentEvent) { returnFocus() }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         clock?.cancel()
         onVisibilityChange(false)
         Task { await model.finishDeletion() }
+    }
+
+    /// A click on the icon closes the panel as a click outside it, and the button does not report it.
+    /// The last event can also be an old one, for example the click that opened the panel.
+    private func isClickOnIcon(_ event: NSEvent?) -> Bool {
+        guard let event, [.leftMouseDown, .leftMouseUp].contains(event.type), let icon = iconWindow, event.window === icon else { return false }
+        return ProcessInfo.processInfo.systemUptime - event.timestamp < 0.5
     }
 
     // MARK: Keyboard

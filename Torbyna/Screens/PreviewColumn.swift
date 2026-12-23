@@ -231,7 +231,7 @@ private struct ItemPreview: View {
             Image(systemName: "pencil").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
             Text("Edited").fontWeight(.semibold)
             Text(model.recording == .on ? "Will be a new item, this one stays" : "Not recording, so it won’t be saved")
-                .foregroundStyle(Theme.textSecondary).lineLimit(1)
+                .foregroundStyle(Theme.textSecondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             Button("Reset Changes") { model.resetEdit(of: item.id) }.buttonStyle(LinkButtonStyle()).fontWeight(.medium).fixedSize()
         }

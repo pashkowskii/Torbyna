@@ -77,6 +77,26 @@ struct SecretsTests {
         #expect(hidden(field) == ["abcd-1234"])
     }
 
+    /// The panel opens before a very long text is checked, and nothing of it is visible until then.
+    @Test func panelDoesNotWaitForALongText() async throws {
+        let long = String(repeating: "one more line\n", count: PanelModel.longText / 10) + text
+        let items = [long, "a note"].enumerated().map { ClipItem(content: .text($1), type: ClipType(.text), lastCopiedAt: Date(timeIntervalSinceNow: Double(-$0))) }
+        let model = PanelModel(repository: try DatabaseClipRepository.temporary(items), recording: .on)
+        await model.prepareForOpening(targetIsTerminal: false)
+        #expect(model.selection == items[0].id && model.shown == nil)
+        await model.waitForPreview()
+        #expect(model.shown?.item.id == items[0].id && model.shown?.secrets.count == 2)
+        // Another item takes its place at once, and the late check does not come back.
+        model.select(items[1].id)
+        await model.waitForPreview()
+        model.select(items[0].id)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(model.shown?.item.id != items[1].id)
+        model.select(items[1].id)
+        await model.waitForPreview()
+        #expect(model.shown?.item.id == items[1].id)
+    }
+
     @Test func modelHidesAgainAfterAnotherSelection() async throws {
         let items = [text, "a note"].map { ClipItem(content: .text($0), type: ClipType(.text), lastCopiedAt: Date()) }
         let model = PanelModel(repository: try DatabaseClipRepository.temporary(items), recording: .on)

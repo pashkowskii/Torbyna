@@ -17,7 +17,7 @@ final class MenuBarController: NSObject {
         super.init()
         statusItem.button?.target = self
         statusItem.button?.action = #selector(clicked)
-        statusItem.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        statusItem.button?.sendAction(on: [.leftMouseDown, .rightMouseUp])
         panel.onVisibilityChange = { [weak self] isVisible in
             // The button drops its highlight after a click, so turn it on one step later.
             DispatchQueue.main.async { self?.statusItem.button?.highlight(isVisible) }
@@ -49,14 +49,22 @@ final class MenuBarController: NSObject {
     @objc private func clicked() {
         guard let button = statusItem.button else { return }
         hint.hide()
-        let event = NSApp.currentEvent
-        guard event?.type != .rightMouseDown, event?.modifierFlags.contains(.control) != true else { return openMenu() }
-        panel.toggle(from: button)
+        // The menu waits for the release: opened on the press, it would swallow the release,
+        // and the button would lose the next click.
+        guard let event = NSApp.currentEvent, event.type != .rightMouseUp else { return openMenu() }
+        guard event.modifierFlags.contains(.control) else { return panel.toggle(from: button) }
+        Task {
+            // The button does not report the release of a Control-click.
+            while NSEvent.pressedMouseButtons != 0 { try? await Task.sleep(for: .milliseconds(10)) }
+            openMenu()
+        }
     }
 
     /// The status item shows the menu itself, so the system places it below the menu bar without clipping the top.
     private func openMenu() {
-        panel.close(returningFocus: true)
+        // Another app that becomes active closes the menu, so the focus returns only after it.
+        let hidesPanel = panel.isShown
+        panel.close(returningFocus: false)
         let menu = StatusMenu.make(for: model, openSettings: { [weak self] in
             self?.open { self?.model.openSettings() }
         }, quit: { NSApp.terminate(nil) })
@@ -67,6 +75,7 @@ final class MenuBarController: NSObject {
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
         statusItem.menu = nil
+        if hidesPanel { panel.returnFocus() }
     }
 
     /// The icon, theme and language update even while the panel is closed.

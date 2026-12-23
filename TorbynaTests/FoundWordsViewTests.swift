@@ -123,6 +123,15 @@ struct FoundWordsViewTests {
         #expect(field.view.marks.count == 1 && field.view.markRects(in: field.view.bounds).count > 1)
     }
 
+    /// A right-to-left word in the same line must not make the mark wider than its word.
+    @Test func markNextToRightToLeftText() throws {
+        let word = "River"
+        let plain = try Field(content("\(word) here", word, isMonospaced: false))
+        let mixed = try Field(content("\(word) 🇺🇦 שלום кінець", word, isMonospaced: false))
+        let expected = plain.view.markRects(in: plain.view.bounds)
+        #expect(expected.count == 1 && mixed.view.markRects(in: mixed.view.bounds) == expected)
+    }
+
     @Test(arguments: [("let value = 1\n", "deal"), ("нехай ї = 1;\n", "а"), ("let value = 1 ", "a")])
     func longTextIsFast(_ line: String, _ query: String) throws {
         let text = String(repeating: line, count: 1_000_000 / line.count) + "deal а"
