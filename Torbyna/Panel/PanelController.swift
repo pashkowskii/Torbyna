@@ -123,12 +123,14 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         let panel = spare ?? CenterPanel(size: size, content: PanelView(model: model))
         dropSpare(closing: false)
         panel.place(size, on: screen)
-        panel.delegate = self
         center = panel
         applyTheme()
         let animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         panel.alphaValue = animates ? 0 : 1
         panel.makeKeyAndOrderFront(nil)
+        // Not earlier: the keyboard can go away and come back while the window is being shown.
+        // The panel would count as closed then, but stay on the screen.
+        panel.delegate = self
         if animates { appear(panel) }
         startKeyMonitor()
         startClock()
