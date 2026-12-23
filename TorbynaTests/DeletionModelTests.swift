@@ -52,13 +52,13 @@ struct DeletionModelTests {
 
     @Test func onlyTheLastOfTwoDeletionsCanBeUndone() async throws {
         let repository = try makeRepository(), model = await makeModel(repository)
-        model.undoTime = .milliseconds(300)
+        model.undoTime = .seconds(3)
         let first = try #require(model.selection)
         await model.perform(.delete)
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(1_800))
         await model.perform(.delete)
         // The time of the second one starts again.
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(1_800))
         #expect(!model.deletedItems.isEmpty)
         await model.perform(.undoDeletion)
         #expect(texts(model) == ["two", "three"] && selected(model) == "two")

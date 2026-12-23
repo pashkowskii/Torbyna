@@ -68,7 +68,7 @@ private struct ItemPreview: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            ClipIcon(type: item.type, content: item.text ?? "", fileNames: fileNames)
+            ClipIcon(type: item.type, content: item.text ?? "", fileNames: fileNames, fileSet: item.fileSet)
             VStack(alignment: .leading, spacing: 2) {
                 typeName
                 HStack(spacing: 0) {
@@ -93,7 +93,7 @@ private struct ItemPreview: View {
     }
 
     @ViewBuilder private var typeName: some View {
-        let name = Text(verbatim: ClipPresentation(item.type, fileNames: fileNames).label(model.l10n)).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+        let name = Text(verbatim: ClipPresentation(item.type, fileNames: fileNames, fileSet: item.fileSet).label(model.l10n)).font(.system(size: 14, weight: .semibold)).lineLimit(1)
         if item.type.isChangeable {
             Button { Task { await model.openPicker(item.id) } } label: {
                 HStack(spacing: 5) {
@@ -141,25 +141,14 @@ private struct ItemPreview: View {
         case .image(let info):
             ImagePreview(model: model, id: item.id, info: info, areas: item.hiddenAreas, isHidden: model.hidesImageParts, onTap: { model.enlargeImage() })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .topTrailing) { enlargeButton }
-        case .files(let urls): FilesPreview(files: urls.map { ($0, nil) }, words: model.foundWords)
+                .overlay(alignment: .topTrailing) { EnlargeButton { model.enlargeImage() } }
+        case .files: FilesPreview(model: model, files: ShownFile.files(of: [item], isNumbered: false))
         }
     }
 
-    private var enlargeButton: some View {
-        Button { model.enlargeImage() } label: {
-            Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 12, weight: .medium)).frame(width: 32, height: 28)
-        }
-        .buttonStyle(QuietButtonStyle(radius: 8))
-        .fieldBox(radius: 8, fill: Theme.popup)
-        .padding(8)
-        .help(Text("Enlarge"))
-        .accessibilityLabel(Text("Enlarge"))
-    }
-
-    /// The line of a file that the search found, the same as in the list.
+    /// The line of a file that the search found, the same as in the list. The text of a single picture is shown whole.
     private var foundLine: (text: String, secrets: [NSRange])? {
-        guard case .files = item.content, let row = model.list.items.first(where: { $0.id == item.id }), let line = row.fileMatch else { return nil }
+        guard case .files = item.content, item.imageText == nil, let row = model.list.items.first(where: { $0.id == item.id }), let line = row.fileMatch else { return nil }
         return (line, row.secrets)
     }
 
@@ -504,42 +493,6 @@ struct ImagePreview: View {
             full = images.map { (key, $0) }
             isMissing = images == nil
         }
-    }
-}
-
-struct FilesPreview: View {
-    /// The number is for the first file of every chosen item.
-    let files: [(url: URL, number: Int?)]
-    let words: FoundWords
-
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
-                ForEach(Array(files.enumerated()), id: \.offset) { _, file in row(file.url, file.number) }
-            }
-            .padding(14)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-    }
-
-    private func row(_ url: URL, _ number: Int?) -> some View {
-        let exists = FileManager.default.fileExists(atPath: url.path)
-        return HStack(spacing: 12) {
-            if files.contains(where: { $0.number != nil }) { PartNumber(number: number) }
-            ClipIcon(type: ClipType(.file), fileNames: [url.lastPathComponent])
-            VStack(alignment: .leading, spacing: 2) {
-                MarkedText(text: url.lastPathComponent, secrets: [], words: words, font: .systemFont(ofSize: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-                Group {
-                    if exists {
-                        Text(verbatim: (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath)
-                    } else {
-                        Text("File unavailable").foregroundStyle(Theme.danger)
-                    }
-                }
-                .font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1).truncationMode(.middle)
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 

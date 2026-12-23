@@ -52,6 +52,7 @@ struct GroupPreview: View {
         switch group.result {
         case .text(let joined, _): model.l10n("Texts") + " · " + model.l10n.byteCount(joined.text.utf8.count)
         case .files(let urls): model.l10n.fileCount(urls.count)
+        case .images: model.l10n("Images") + " · " + model.l10n.byteCount(group.items.reduce(0) { sum, item in if case .image(let info) = item.content { sum + info.byteCount } else { sum } })
         case .mixed: kinds
         }
     }
@@ -87,15 +88,15 @@ struct GroupPreview: View {
                 parts: text.parts.map { TextPart(number: $0.number + 1, start: $0.start) }, pictures: model.picturesOfText, isFocused: model.focus == .preview, onFocus: { model.focus = .preview }
             )
         case .text(let joined, _): JoinedTextPreview(model: model, group: group, joined: joined, hidesSecrets: hidesSecrets)
-        case .files: FilesPreview(files: files, words: model.foundWords)
+        case .files: FilesPreview(model: model, files: ShownFile.files(of: group.items, isNumbered: true))
+        case .images:
+            PictureGrid(model: model, elements: Array(group.items.enumerated()), tile: { ImageTile(id: $0.element.id, areas: $0.element.hiddenAreas) }) { place, item in
+                HStack(spacing: 6) {
+                    PartNumber(number: place + 1, width: 0)
+                    ItemTitle(model: model, item: ClipSummary(item))
+                }
+            }
         case .mixed: MixedPreview(model: model, items: group.items)
-        }
-    }
-
-    private var files: [(url: URL, number: Int?)] {
-        group.items.enumerated().flatMap { place, item -> [(url: URL, number: Int?)] in
-            guard case .files(let urls) = item.content else { return [] }
-            return urls.enumerated().map { ($1, $0 == 0 ? place + 1 : nil) }
         }
     }
 
@@ -114,11 +115,13 @@ struct GroupPreview: View {
                 reverseButton
             }
             .padding(.top, 10)
-        case .files: reverseButton.frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 10)
+        case .files, .images:
+            if model.settings.hidesSecrets, group.hasHiddenParts { SecretNote(model: model) }
+            reverseButton.frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 10)
         case .mixed:
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "info.circle").font(.system(size: 12)).accessibilityHidden(true)
-                Text("Only texts with texts or files with files can be pasted together. Everything can be pinned, tagged and deleted.")
+                Text("Texts, files and images can be pasted together only with their own kind. Everything can be pinned, tagged and deleted.")
                     .font(.system(size: 13)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             }
             .foregroundStyle(Theme.onWarning)
@@ -237,16 +240,16 @@ private struct MixedPreview: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { place, item in
-                    let row = ClipSummary(item), presentation = ClipPresentation(row.type, fileNames: row.fileNames)
+                    let row = ClipSummary(item), presentation = ClipPresentation(row)
                     HStack(spacing: 12) {
                         PartNumber(number: place + 1)
-                        ClipIcon(type: row.type, content: row.snippet, size: 26, fileNames: row.fileNames)
+                        ClipIcon(type: row.type, content: row.snippet, size: 26, fileNames: row.fileNames, fileSet: row.fileSet)
                         VStack(alignment: .leading, spacing: 2) {
                             ItemTitle(model: model, item: row)
                             Text(verbatim: presentation.label(model.l10n)).font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        if row.type.kind == .image { RowThumbnail(model: model, id: row.id, hiddenAreas: model.settings.hidesSecrets ? row.hiddenAreas : []) }
+                        if row.hasPicture { RowThumbnail(model: model, id: row.id, isFile: row.type.kind == .file, hiddenAreas: model.settings.hidesSecrets ? row.hiddenAreas : []) }
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: "\(place + 1), \(presentation.label(model.l10n)), \(row.spokenTitle(model.l10n, hidesSecrets: model.settings.hidesSecrets))"))
@@ -260,9 +263,10 @@ private struct MixedPreview: View {
 
 struct PartNumber: View {
     let number: Int?
+    var width: CGFloat = 16
 
     var body: some View {
-        Text(verbatim: number.map(String.init) ?? "").font(.system(size: 11.5, weight: .semibold).monospacedDigit()).foregroundStyle(Theme.accent).frame(minWidth: 16, alignment: .trailing)
+        Text(verbatim: number.map(String.init) ?? "").font(.system(size: 11.5, weight: .semibold).monospacedDigit()).foregroundStyle(Theme.accent).frame(minWidth: width, alignment: .trailing)
     }
 }
 

@@ -18,7 +18,7 @@ public enum FileTextReader {
     }
 
     /// Reading a file that iCloud keeps only online would download it, and a network disk may not answer.
-    private static func isLocalFile(_ url: URL) -> Bool {
+    static func isLocalFile(_ url: URL) -> Bool {
         var info = stat()
         guard stat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_flags & UInt32(SF_DATALESS) == 0 else { return false }
         return (try? url.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == true
@@ -82,5 +82,10 @@ public enum FileTextReader {
 public struct UnreadFile: Sendable {
     let itemID: String
     let position: Int
+    /// The state of a picture that is about to be read, see `ImageFile.date`.
+    var date: Double?
     public let url: URL
+
+    /// `nil` if this picture cannot be opened now.
+    public func imageData() -> Data? { ImageFile.data(url) }
 }

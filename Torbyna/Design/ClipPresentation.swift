@@ -15,9 +15,25 @@ struct ClipPresentation: Equatable {
     let colorName: String
     /// What the name of a copied file says, for example "Go" or "PDF".
     private let fileType: String?
+    private let fileSet: FileSet
 
-    init(_ type: ClipType, fileNames: [String] = []) {
+    init(_ item: ClipSummary) { self.init(item.type, fileNames: item.fileNames, fileSet: item.fileSet) }
+
+    init(_ type: ClipType, fileNames: [String] = [], fileSet: FileSet = .single(isImage: false)) {
         self.type = type
+        self.fileSet = fileSet
+        // Several files have a sign of their own. What they are is in the label.
+        let files: (Sign, String)? = switch fileSet {
+        case .single(let isImage): isImage ? (.symbol("photo"), "typeImage") : nil
+        case .images: (.symbol("photo.on.rectangle.angled"), "typeImage")
+        case .files: (.symbol("doc.on.doc"), "typeFile")
+        case .mixed: (.symbol("doc.richtext"), "typeFile")
+        }
+        if type.kind == .file, let files {
+            (sign, colorName) = files
+            fileType = fileSet == .mixed ? nil : Self.fileType(fileNames)?.name
+            return
+        }
         if type.kind == .file, let file = Self.fileType(fileNames) {
             fileType = file.name
             if let known = file.type {
@@ -116,11 +132,19 @@ struct ClipPresentation: Equatable {
         case .uuid: "UUID"
         case .color: l10n("Color")
         case .image: l10n("Image")
-        case .file: fileType.map { "\(l10n("File")) · \($0)" } ?? l10n("File")
+        case .file:
+            switch fileSet {
+            case .single: named(l10n("File"))
+            case .images: named(l10n("Images"))
+            case .files: named(l10n("Files"))
+            case .mixed: l10n("Files, images")
+            }
         case .code:
             type.language.map { $0.isFormat ? Self.name(of: $0) : "\(l10n("Code")) · \(Self.name(of: $0))" } ?? l10n("Code")
         }
     }
+
+    private func named(_ kind: String) -> String { fileType.map { "\(kind) · \($0)" } ?? kind }
 
     var isMonospaced: Bool { ![.text, .url, .email, .image, .file].contains(type.kind) }
     var color: Color { Color(colorName) }
@@ -235,13 +259,14 @@ struct ClipIcon: View {
     var content = ""
     var size: CGFloat = 32
     var fileNames: [String] = []
+    var fileSet = FileSet.single(isImage: false)
     /// In the selected row the sign has its own background, otherwise its contrast is too low.
     var isSelected = false
 
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let presentation = ClipPresentation(type, fileNames: fileNames)
+        let presentation = ClipPresentation(type, fileNames: fileNames, fileSet: fileSet)
         sign(presentation)
             .foregroundStyle(presentation.color)
             .frame(width: size, height: size)
@@ -269,6 +294,7 @@ struct ClipIcon: View {
 struct RowThumbnail: View {
     let model: PanelModel
     let id: UUID
+    var isFile = false
     /// The parts of the image to blur.
     let hiddenAreas: [ImageArea]
     @State private var thumbnail: CGImage?
@@ -280,7 +306,7 @@ struct RowThumbnail: View {
             .clipShape(.rect(cornerRadius: 6))
             .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line) }
             .accessibilityHidden(true)
-            .task(id: HiddenImage(id: id, areas: hiddenAreas)) { thumbnail = await model.thumbnail(id, hiding: hiddenAreas) }
+            .task(id: HiddenImage(id: id, areas: hiddenAreas)) { thumbnail = await model.thumbnail(id, isFile: isFile, hiding: hiddenAreas) }
     }
 }
 

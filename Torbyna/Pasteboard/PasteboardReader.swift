@@ -1,7 +1,7 @@
 import AppKit
 import TorbynaCore
 
-/// Turns the pasteboard into one item: files, then text, then an image.
+/// Turns the pasteboard into one item: files, then text, then an image. Only several images become several items.
 @MainActor
 enum PasteboardReader {
     /// PNG goes first: it is exact and much smaller than the TIFF that macOS adds next to it.
@@ -9,6 +9,26 @@ enum PasteboardReader {
         [.png] + ["public.jpeg", "public.heic", "com.compuserve.gif", "org.webmproject.webp"].map { .init($0) } + [.tiff]
 
     private static let webData = NSPasteboard.PasteboardType("org.chromium.web-custom-data")
+
+    /// More than one only for images: `read` would lose all but the first.
+    static func readAll(_ pasteboard: NSPasteboard) -> [ClipCapture.Payload] {
+        guard let first = read(pasteboard) else { return [] }
+        guard let items = pasteboard.pasteboardItems, items.count > 1 else { return [first] }
+        switch first {
+        case .files: return [first]
+        // Browsers add a link to every picture.
+        case .text(let text): guard text.split(whereSeparator: \.isNewline).map(String.init).allSatisfy(isLink) else { return [first] }
+        case .image: break
+        }
+        var images: [Data] = []
+        for item in items {
+            guard let type = item.availableType(from: imageTypes), let data = item.data(forType: type), !images.contains(data) else { continue }
+            images.append(data)
+        }
+        // Links with one picture among them are still a text.
+        if case .text = first, images.count < 2 { return [first] }
+        return images.isEmpty ? [first] : images.map { .image($0) }
+    }
 
     static func read(_ pasteboard: NSPasteboard) -> ClipCapture.Payload? {
         // Finder also puts file names on the pasteboard as text, so files are checked first.

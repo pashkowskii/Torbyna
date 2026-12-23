@@ -206,6 +206,8 @@ actor SlowRepository: ClipRepository {
     func dayCounts(_ query: ClipQuery, in dates: Range<Date>, calendar: Calendar) async throws -> [Date: Int] { try await base.dayCounts(query, in: dates, calendar: calendar) }
     func sectionCounts(_ query: ClipQuery) async throws -> SectionCounts { try await base.sectionCounts(query) }
     func firstCopyDate() async throws -> Date? { try await base.firstCopyDate() }
+    func fileImage(_ id: UUID, at position: Int, maxPixelSize: Int) async throws -> CGImage { try await base.fileImage(id, at: position, maxPixelSize: maxPixelSize) }
+    func checkFiles(_ id: UUID) async throws -> Bool { try await base.checkFiles(id) }
     func payload(_ id: UUID) async throws -> ClipCapture.Payload { try await base.payload(id) }
     func formats(_ id: UUID) async throws -> ClipFormats? { try await base.formats(id) }
     func setFormats(_ formats: ClipFormats, id: UUID) async throws { try await base.setFormats(formats, id: id) }

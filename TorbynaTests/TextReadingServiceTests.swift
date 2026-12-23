@@ -81,8 +81,8 @@ struct TextReadingServiceTests {
         let settings = Settings()
         let service = TextReadingService(.files { $0.pathExtension == "txt" ? "made-up words\npassword: tulip7" : nil }, isEnabled: { settings.isOn }, onChange: { settings.changes += 1 })
         service.start(repository)
-        await wait { await count("words", repository) == 2 && settings.changes == 3 }
-        #expect(await count("words", repository) == 2 && settings.changes == 3)
+        await wait { await count("words", repository) == 2 && settings.changes == 2 }
+        #expect(await count("words", repository) == 2 && settings.changes == 2)
 
         // The name stays in the title, the found line goes under it.
         let row = try #require(await repository.list(ClipQuery(text: "tulip7 a.txt"), after: nil, limit: 1).items.first)
@@ -98,6 +98,26 @@ struct TextReadingServiceTests {
         await service.settingChanged(repository)
         await wait { await count("words", repository) == 2 }
         #expect(await count("words", repository) == 2)
+    }
+
+    @Test func readsPicturesAmongFiles() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let urls = ["a.png", "b.txt", "c.png"].map { folder.appending(path: $0) }
+        for url in urls.prefix(2) { try image(12).write(to: url) }
+        let repository = try DatabaseClipRepository.temporary(), id = try #require(await repository.add(ClipCapture(.files(urls)), limits: .unlimited))
+        let settings = Settings(), area = ImageArea(x: 0, y: 0, width: 0.5, height: 0.5)
+        let service = TextReadingService(.imageFiles { _ in RecognizedText(text: "password: tulip7", secretAreas: [area]) }, isEnabled: { settings.isOn }, onChange: { settings.changes += 1 })
+        service.start(repository)
+        await wait { settings.changes == 2 }
+        // The text file is not for this service, the missing picture stops nothing.
+        #expect(try await repository.item(id).filePictures == [0: [area], 2: []])
+        #expect(await count("tulip7", repository) == 1)
+        settings.isOn = false
+        await service.settingChanged(repository)
+        #expect(await count("tulip7", repository) == 0)
+        #expect(try await repository.item(id).filePictures[0] == [area])
     }
 
     private final class Settings {

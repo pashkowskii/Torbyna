@@ -28,6 +28,19 @@ final class PasteboardWriterTests {
         #expect(pasteboard.data(forType: .png) != nil)
     }
 
+    @Test func severalImagesKeepTheirOrder() throws {
+        let images = (1...3).map { DebugData.sampleImage(hue: 0.2 * Double($0)) }, jpeg = try #require(NSBitmapImageRep(data: images[0])?.representation(using: .jpeg, properties: [:]))
+        #expect(PasteboardWriter.write([images[2], jpeg, images[1]], to: pasteboard) == .written)
+        let parts = try #require(pasteboard.pasteboardItems)
+        #expect(parts.count == 3 && parts[0].data(forType: .png) == images[2] && parts[1].data(forType: .init("public.jpeg")) == jpeg && parts[2].data(forType: .png) == images[1])
+        #expect(parts[1].data(forType: .png) != nil && PasteboardReader.readAll(pasteboard).count == 3)
+        #expect(pasteboard.readObjects(forClasses: [NSImage.self])?.count == 3)
+        // One broken image must not take away what is on the pasteboard.
+        let count = pasteboard.changeCount
+        #expect(PasteboardWriter.write([images[0], Data("broken".utf8)], to: pasteboard) == .fileUnavailable && PasteboardWriter.write([], to: pasteboard) == .failed)
+        #expect(pasteboard.changeCount == count)
+    }
+
     @Test func filesReturnAndMissingOnesLeavePasteboardAlone() throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString).txt")
         try Data("made-up".utf8).write(to: file)

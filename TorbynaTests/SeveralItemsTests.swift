@@ -96,6 +96,69 @@ struct SeveralItemsTests {
         #expect(model.choice.isEmpty && model.shownGroup == nil && model.shown != nil)
     }
 
+    // MARK: Images
+
+    @Test func imagesArePastedTogether() async throws {
+        let repository = try DatabaseClipRepository.temporary(), images = (1...3).map { DebugData.sampleImage(hue: 0.2 * Double($0)) }, now = Date()
+        for (index, image) in images.enumerated() { try await repository.add(ClipCapture(.image(image), date: now - Double(index)), limits: .unlimited) }
+        let model = PanelModel(repository: repository, recording: .on)
+        var written: [[Data]] = [], actions = 0
+        model.onWriteImages = { written.append($0); return .written }
+        model.onChoose = { _ in actions += 1 }
+        await model.prepareForOpening(targetIsTerminal: false)
+        await model.perform(.extendChoice(1))
+        await model.perform(.extendChoice(1))
+        await model.waitForPreview()
+        guard case .images = model.shownGroup?.result else { Issue.record("Not images"); return }
+        #expect(model.shownGroup?.isMixed == false)
+        await model.perform(.primary)
+        // The one in the middle is taken off.
+        model.addToChoice(model.list.items[1].id)
+        model.reverseChoice()
+        await model.perform(.primary)
+        #expect(written.map { $0.map { images.firstIndex(of: $0) } } == [[0, 1, 2], [2, 0]] && actions == 2)
+        // Together with a text there is nothing to paste.
+        try await repository.add(ClipCapture(.text("made-up"), date: Date()), limits: .unlimited)
+        await model.prepareForOpening(targetIsTerminal: false)
+        await model.perform(.extendChoice(1))
+        await model.perform(.primary)
+        #expect(model.shownGroup?.isMixed == true && written.count == 2)
+    }
+
+    @Test func picturesOfFilesAreShownAndEnlarged() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let urls = (1...2).map { folder.appending(path: "\($0).png") }
+        for (place, url) in urls.enumerated() { try DebugData.sampleImage(hue: 0.3 * Double(place)).write(to: url) }
+        let repository = try DatabaseClipRepository.temporary(), id = try #require(await repository.add(ClipCapture(.files(urls)), limits: .unlimited))
+        let area = ImageArea(x: 0, y: 0, width: 0.5, height: 0.5)
+        try await repository.saveImageFileText("made-up", secretAreas: [area], for: #require(await repository.nextUnreadImageFile()))
+        let model = PanelModel(repository: repository, recording: .on)
+        var asked = 0
+        model.onReadFiles = { asked += 1 }
+        await model.prepareForOpening(targetIsTerminal: false)
+        await model.waitForPreview()
+        let item = try #require(model.shown?.item), files = ShownFile.files(of: [item], isNumbered: false)
+        #expect(files.map(\.tile) == [ImageTile(id: id, position: 0, areas: [area]), ImageTile(id: id, position: 1)] && files.allSatisfy { $0.number == nil })
+        #expect(model.shown?.hasSecrets == true && model.hidesImageParts)
+        let tile = try #require(files[0].tile), hidden = try #require(await model.image(tile, maxPixelSize: 50))
+        model.showsSecrets = true
+        let open = try #require(await model.image(tile, maxPixelSize: 50))
+        #expect(hidden !== open && hidden.width == 50 && open.width == 50)
+        #expect(await model.image(ImageTile(id: id, position: 5), maxPixelSize: 50) == nil)
+        model.enlarge(tile)
+        #expect(model.isImageEnlarged && model.enlargedTile == tile && model.keyPlace == .image)
+        await model.perform(.closeImage)
+        #expect(!model.isImageEnlarged && asked == 0)
+        // Found out at the next opening, and once in it.
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -9_000)], ofItemAtPath: urls[0].path)
+        await model.prepareForOpening(targetIsTerminal: false)
+        await model.waitForPreview()
+        for _ in 0..<200 where asked == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(asked == 1)
+    }
+
     // MARK: The result
 
     @Test func separatorIsRemembered() async throws {

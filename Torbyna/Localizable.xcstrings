@@ -1107,6 +1107,16 @@
         }
       }
     },
+    "Files, images" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файли й фото"
+          }
+        }
+      }
+    },
     "Find a type" : {
       "localizations" : {
         "uk" : {
@@ -1633,16 +1643,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Лише пробіли або переноси"
-          }
-        }
-      }
-    },
-    "Only texts with texts or files with files can be pasted together. Everything can be pinned, tagged and deleted." : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Разом вставляються лише тексти з текстами або файли з файлами. Закріпити, позначити тегом і видалити можна все."
           }
         }
       }
@@ -2325,6 +2325,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Тексти"
+          }
+        }
+      }
+    },
+    "Texts, files and images can be pasted together only with their own kind. Everything can be pinned, tagged and deleted." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разом вставляються лише тексти з текстами, файли з файлами або зображення із зображеннями. Закріпити, позначити тегом і видалити можна все."
           }
         }
       }

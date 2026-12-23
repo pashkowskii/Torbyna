@@ -199,6 +199,18 @@ enum Migrations {
                 );
                 """)
         }
+        migrator.registerMigration("13-image-files") { db in
+            // Derived data: `isImage` is known by the name of the file. `secretAreas` are the parts of the picture to blur, as JSON,
+            // `fileDate` tells which version of the file they are for.
+            try db.execute(sql: """
+                ALTER TABLE item_files ADD COLUMN isImage BOOLEAN NOT NULL DEFAULT 0;
+                ALTER TABLE file_texts ADD COLUMN secretAreas TEXT;
+                ALTER TABLE file_texts ADD COLUMN fileDate REAL;
+                """)
+            for name in try String.fetchAll(db, sql: "SELECT DISTINCT name FROM item_files") where ImageFile.isImage(name) {
+                try db.execute(sql: "UPDATE item_files SET isImage = 1 WHERE name = ?", arguments: [name])
+            }
+        }
         return migrator
     }
 }

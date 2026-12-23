@@ -250,6 +250,36 @@ final class ClipboardMonitorTests {
         #expect(read(nil, image: false) == nil)
     }
 
+    @Test func allImagesOfOneCopyAreSaved() {
+        let images = (1...3).map { DebugData.sampleImage(hue: 0.2 * Double($0)) }
+        func put(_ parts: [(Data?, String?)]) {
+            pasteboard.clearContents()
+            pasteboard.writeObjects(parts.map { image, text in
+                let item = NSPasteboardItem()
+                if let image { item.setData(image, forType: .png) }
+                if let text { item.setString(text, forType: .string) }
+                return item
+            })
+        }
+        var copies: [ClipCapture] = []
+        let monitor = ClipboardMonitor(pasteboard: pasteboard, isRecording: { true }, now: { self.time }) { copies.append($0) }
+        put([(images[0], nil), (images[1], nil), (images[0], nil), (images[2], nil)])
+        monitor.poll()
+        monitor.poll()
+        #expect(copies.map(\.payload) == images.map { .image($0) })
+        // The list puts the newest first, so the first image comes first.
+        #expect(copies.map(\.date) == copies.map(\.date).sorted(by: >) && Set(copies.map(\.date)).count == 3)
+        put([(images[0], "https://example.org/a.png"), (images[1], "https://example.org/b.png")])
+        #expect(PasteboardReader.readAll(pasteboard) == [.image(images[0]), .image(images[1])])
+        // A text with images stays one text.
+        put([(nil, "made-up words"), (images[0], nil), (images[1], nil)])
+        #expect(PasteboardReader.readAll(pasteboard) == [.text("made-up words")])
+        put([(images[1], nil)])
+        #expect(PasteboardReader.readAll(pasteboard) == [.image(images[1])])
+        pasteboard.clearContents()
+        #expect(PasteboardReader.readAll(pasteboard).isEmpty)
+    }
+
     @Test func filesWinOverTheirNames() {
         let urls = [URL(filePath: "/tmp/report.pdf"), URL(filePath: "/tmp/Звіт.txt")]
         pasteboard.clearContents()

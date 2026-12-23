@@ -167,7 +167,7 @@ final class FormattedTextView: CodeTextView {
         let isLarge = min(area.width, area.height) >= 40
         if isLarge { NSBezierPath(roundedRect: area, xRadius: 4, yRadius: 4).addClip() }
         // Drawings are made for white pages: black lines would disappear on the dark panel.
-        if isLarge, effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua, ![.none, .noneSkipFirst, .noneSkipLast].contains(picture.alphaInfo) {
+        if isLarge, effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua, picture.isSeeThrough {
             NSColor.white.setFill()
             area.fill()
         }

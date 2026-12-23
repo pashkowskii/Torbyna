@@ -15,7 +15,7 @@ struct ShownItem: Equatable {
 
     var hasSecrets: Bool {
         if case .text(_, let hidden) = formatting, !hidden.isEmpty || pictures.hasSecrets { return true }
-        return !secrets.isEmpty || !item.hiddenAreas.isEmpty
+        return !secrets.isEmpty || !item.hiddenAreas.isEmpty || item.filePictures.values.contains { !$0.isEmpty }
     }
 
     /// How the text looked where it was copied.
@@ -45,7 +45,8 @@ struct ShownGroup {
     enum Result {
         case text(JoinedText, formatting: ShownItem.Formatting)
         case files([URL])
-        /// Different kinds or several images. No pasteboard can take them together.
+        case images
+        /// Different kinds. No pasteboard can take them together.
         case mixed
     }
 
@@ -59,6 +60,8 @@ struct ShownGroup {
     var isAllPinned: Bool { items.allSatisfy(\.isPinned) }
     var isMixed: Bool { if case .mixed = result { true } else { false } }
     /// Pasting keeps the formatting of at least one text.
+    /// Something on the images or in the pictures among the files is blurred.
+    var hasHiddenParts: Bool { items.contains { !$0.hiddenAreas.isEmpty || $0.filePictures.values.contains { !$0.isEmpty } } }
     var hasFormats: Bool { if case .text(let joined, _) = result { joined.formats != nil } else { false } }
 }
 
@@ -101,6 +104,8 @@ final class PanelModel {
     private(set) var isImageEnlarged = false
     /// The enlarged picture of a formatted text. `nil` if it is the image of the item.
     private(set) var enlargedPicture: String?
+    /// The enlarged one of several images or a picture among copied files.
+    private(set) var enlargedTile: ImageTile?
     /// The user asked for the pictures of these texts.
     private(set) var picturesAsked: (ids: [UUID], isLoading: Bool)?
     private(set) var isCalendarOpen = false
@@ -160,6 +165,7 @@ final class PanelModel {
     @ObservationIgnored var onSaveEdited: (ClipCapture) -> Void = { _ in }
     /// Put the content on the pasteboard.
     @ObservationIgnored var onWrite: (ClipCapture.Payload) -> PasteboardWriter.Outcome = { _ in .written }
+    @ObservationIgnored var onWriteImages: ([Data]) -> PasteboardWriter.Outcome = { _ in .written }
     @ObservationIgnored var onWriteFormats: (ClipFormats) -> PasteboardWriter.Outcome = { _ in .written }
     /// The item is on the pasteboard.
     @ObservationIgnored var onChoose: (PrimaryAction) -> Void = { _ in }
@@ -176,6 +182,8 @@ final class PanelModel {
     /// Start reading the text of images or forget it.
     @ObservationIgnored var onImageTextSettingChange: () -> Void = {}
     @ObservationIgnored var onFileTextSettingChange: () -> Void = {}
+    /// Some pictures among copied files have to be read again.
+    @ObservationIgnored var onReadFiles: () -> Void = {}
     /// Look for the pictures of formatted texts: which texts, whether to download, whether to try again after a failure.
     @ObservationIgnored var onLoadPictures: ([UUID], Bool, Bool) async -> Void = { _, _, _ in }
     /// Open the database again or write the copies that were not saved.
@@ -193,6 +201,8 @@ final class PanelModel {
         cache.totalCostLimit = 150_000_000
         return cache
     }()
+    /// The items whose files were compared with what is known about them since the opening.
+    @ObservationIgnored private var checkedFiles: Set<UUID> = []
     @ObservationIgnored private var reloadNumber = 0
     @ObservationIgnored private var isLoadingMore = false
     @ObservationIgnored private var resumeTask: Task<Void, Never>?
@@ -250,6 +260,7 @@ final class PanelModel {
         AppIcons.forgetMissing()
         lastImage = nil
         pictures.removeAllObjects()
+        checkedFiles = []
         picturesAsked = nil
         choice.clear()
         query = ClipQuery()
@@ -434,12 +445,14 @@ final class PanelModel {
         if case .text(_, .text(let text, _)) = group.result { group.pictures = await pictures(of: text, in: items) }
         guard number == shownNumber else { return }
         (shown, shownGroup) = (nil, group)
+        checkFiles(of: items)
         findPictures(group.pictures, of: items)
     }
 
     private static func group(_ items: [ClipItem], _ formats: [ClipFormats?], _ drafts: [UUID: String], _ separator: ClipSeparator) async -> ShownGroup {
         let files = items.compactMap { if case .files(let urls) = $0.content { urls } else { nil } }
         if files.count == items.count { return ShownGroup(items: items, separator: separator, result: .files(files.flatMap(\.self))) }
+        if items.allSatisfy({ $0.type.kind == .image }) { return ShownGroup(items: items, separator: separator, result: .images) }
         guard items.allSatisfy({ $0.text != nil }) else { return ShownGroup(items: items, separator: separator, result: .mixed) }
         let parts = zip(items, formats).map { item, formats in
             JoinedText.Part(drafts[item.id] ?? item.text ?? "", formats: formats, isCode: ClipPresentation(item.type).isMonospaced, isConcealed: item.isConcealed)
@@ -464,10 +477,16 @@ final class PanelModel {
         let isWritten: Bool
         switch group.result {
         case .mixed: return
-        case .files(let urls): isWritten = await write(action) { .files(urls) }
+        case .files(let urls): isWritten = await write(action) { onWrite(.files(urls)) }
+        case .images:
+            isWritten = await write(action) {
+                var images: [Data] = []
+                for id in group.ids { if case .image(let data) = try await history().payload(id) { images.append(data) } }
+                return onWriteImages(images)
+            }
         case .text(let joined, _):
             guard !joined.text.isEmpty else { return }
-            isWritten = await write(action, formats: isPlain ? nil : joined.formats) { .text(joined.text) }
+            isWritten = await write(action, formats: isPlain ? nil : joined.formats) { onWrite(.text(joined.text)) }
         }
         if isWritten { try? await history().markUsed(group.ids, at: Date()) }
     }
@@ -532,7 +551,7 @@ final class PanelModel {
         var secrets = shown?.secrets ?? []
         if shown?.item.id != id || shown?.item.isConcealed != item.isConcealed || shown?.text.isExactly(text) != true {
             // It is not checked on the main thread.
-            let isConcealed = item.isConcealed, isImage = item.type.kind == .image
+            let isConcealed = item.isConcealed, isImage = item.type.kind == .image || !item.filePictures.isEmpty
             let check = Task.detached { SecretFinder.ranges(in: text, isConcealed: isConcealed, isRecognized: isImage) }
             if text.utf8.count > Self.longText {
                 // The panel opens without waiting, and meanwhile the preview does not show another item.
@@ -592,6 +611,7 @@ final class PanelModel {
         guard number == shownNumber else { return }
         if shown != new { shown = new }
         shownGroup = nil
+        checkFiles(of: [new.item])
         findPictures(new.pictures, of: [new.item])
     }
 
@@ -873,7 +893,7 @@ final class PanelModel {
         // Lost formats must not stop the text.
         let formats = isPlain ? nil : try? await history().formats(id)
         selectOnly(id)
-        if await write(action, formats: formats, { try await self.history().payload(id) }) { try? await history().markUsed(id, at: Date()) }
+        if await write(action, formats: formats, { onWrite(try await history().payload(id)) }) { try? await history().markUsed(id, at: Date()) }
     }
 
     // MARK: Editing in the preview
@@ -901,7 +921,7 @@ final class PanelModel {
 
     /// The old item does not change. The edited text becomes a new one, unless recording is paused.
     private func chooseEdited(_ text: String, of id: UUID, _ action: PrimaryAction) async {
-        guard !text.isEmpty, let item = try? await history().item(id), await write(action, { .text(text) }) else { return }
+        guard !text.isEmpty, let item = try? await history().item(id), await write(action, { onWrite(.text(text)) }) else { return }
         drafts[item.id] = nil
         guard recording == .on else { return }
         onSaveEdited(ClipCapture(.text(text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: ClipSourceHint(edited: item.type), isConcealed: item.isConcealed))
@@ -910,13 +930,13 @@ final class PanelModel {
     /// Copies the text found in the image instead of the image.
     func copyImageText(_ item: ClipItem) async {
         guard let text = item.imageText else { return }
-        if await write(.copy, { .text(text) }) { try? await history().markUsed(item.id, at: Date()) }
+        if await write(.copy, { onWrite(.text(text)) }) { try? await history().markUsed(item.id, at: Date()) }
     }
 
-    private func write(_ action: PrimaryAction, formats: ClipFormats? = nil, _ payload: () async throws -> ClipCapture.Payload) async -> Bool {
+    private func write(_ action: PrimaryAction, formats: ClipFormats? = nil, _ put: () async throws -> PasteboardWriter.Outcome) async -> Bool {
         copyProblem = nil
         do {
-            let outcome = if let formats { onWriteFormats(formats) } else { onWrite(try await payload()) }
+            let outcome = if let formats { onWriteFormats(formats) } else { try await put() }
             switch outcome {
             case .written: break
             case .fileUnavailable: copyProblem = .fileUnavailable
@@ -1218,23 +1238,56 @@ final class PanelModel {
     func enlargeImage() {
         guard shown?.item.id == current, shown?.item.type.kind == .image else { return }
         closePicker()
-        (isImageEnlarged, enlargedPicture) = (true, nil)
+        (isImageEnlarged, enlargedPicture, enlargedTile) = (true, nil, nil)
+    }
+
+    func enlarge(_ tile: ImageTile) {
+        closePicker()
+        (isImageEnlarged, enlargedPicture, enlargedTile) = (true, nil, tile)
     }
 
     func enlargePicture(_ key: String) {
         guard shownPictures.facts[key] != nil else { return }
         closePicker()
-        (isImageEnlarged, enlargedPicture) = (true, key)
+        (isImageEnlarged, enlargedPicture, enlargedTile) = (true, key, nil)
     }
 
     func closeImage() { isImageEnlarged = false }
 
-    func thumbnail(_ id: UUID, hiding areas: [ImageArea] = []) async -> CGImage? {
+    func thumbnail(_ id: UUID, isFile: Bool = false, hiding areas: [ImageArea] = []) async -> CGImage? {
         let key = "\(id) \(areas.hashValue)" as NSString
+        // The user may change a file, so it is not remembered after the panel is closed.
+        let thumbnails = isFile ? pictures : thumbnails
         if let cached = thumbnails.object(forKey: key) { return cached }
         guard let image = try? await history().thumbnail(id, maxPixelSize: 160), let hidden = await Self.hide(areas, in: image) else { return nil }
-        thumbnails.setObject(hidden, forKey: key)
+        thumbnails.setObject(hidden, forKey: key, cost: hidden.bytesPerRow * hidden.height)
         return hidden
+    }
+
+    /// One of several images or a picture among copied files, the way the preview shows it now.
+    func image(_ tile: ImageTile, maxPixelSize: Int) async -> CGImage? {
+        let areas = hidesImageParts ? tile.areas : [], key = "\(tile.id) \(tile.position ?? -1) \(maxPixelSize) \(areas.hashValue)" as NSString
+        if let cached = pictures.object(forKey: key) { return cached }
+        let image = if let position = tile.position {
+            try? await history().fileImage(tile.id, at: position, maxPixelSize: maxPixelSize)
+        } else {
+            try? await history().thumbnail(tile.id, maxPixelSize: maxPixelSize)
+        }
+        guard let image, let hidden = await Self.hide(areas, in: image) else { return nil }
+        pictures.setObject(hidden, forKey: key, cost: hidden.bytesPerRow * hidden.height)
+        return hidden
+    }
+
+    /// The user may have changed a file after it was copied. Its new passwords have to be found.
+    private func checkFiles(of items: [ClipItem]) {
+        let ids = items.filter { !$0.filePictures.isEmpty }.map(\.id).filter { !checkedFiles.contains($0) }
+        guard !ids.isEmpty else { return }
+        checkedFiles.formUnion(ids)
+        Task {
+            var hasChanges = false
+            for id in ids where (try? await history().checkFiles(id)) == true { hasChanges = true }
+            if hasChanges { onReadFiles() }
+        }
     }
 
     /// The image and the same image with the hidden parts.

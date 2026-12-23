@@ -11,6 +11,7 @@ final class AppController {
     private let folder: URL
     private let paster: PasteController
     private let imageText: TextReadingService
+    private let imageFileText: TextReadingService
     private let fileText: TextReadingService
     private let pictureText: TextReadingService
     private let pictures: PictureLoadingService
@@ -30,7 +31,9 @@ final class AppController {
         self.history = history
         let imageText = TextReadingService(.images(), isEnabled: { model.settings.findsTextInImages }, onChange: { await model.foundTextChanged() })
         let fileText = TextReadingService(.files(), isEnabled: { model.settings.findsTextInFiles }, onChange: { await model.foundTextChanged() })
-        (self.imageText, self.fileText) = (imageText, fileText)
+        let imageFileText = TextReadingService(.imageFiles(), isEnabled: { model.settings.findsTextInImages }, onChange: { await model.foundTextChanged() })
+        (self.imageText, self.fileText, self.imageFileText) = (imageText, fileText, imageFileText)
+        model.onReadFiles = { if let repository = history.repository { imageFileText.start(repository) } }
         let pictureText = TextReadingService(.pictures(), isEnabled: { true }, onChange: { await model.picturesChanged() })
         let pictures = PictureLoadingService { id in await model.picturesChanged(of: id) }
         (self.pictureText, self.pictures) = (pictureText, pictures)
@@ -47,6 +50,7 @@ final class AppController {
                 guard let repository = history.repository else { return }
                 imageText.start(repository)
                 fileText.start(repository)
+                imageFileText.start(repository)
             }
         }
         history.onFormats = { id, isSaved in
@@ -69,6 +73,7 @@ final class AppController {
         model.onImageTextSettingChange = {
             guard let repository = history.repository else { return }
             Task { await imageText.settingChanged(repository) }
+            Task { await imageFileText.settingChanged(repository) }
         }
         model.onFileTextSettingChange = {
             guard let repository = history.repository else { return }
@@ -85,6 +90,7 @@ final class AppController {
             return outcome
         }
         model.onWrite = { write(PasteboardWriter.write($0, to: pasteboard)) }
+        model.onWriteImages = { write(PasteboardWriter.write($0, to: pasteboard)) }
         model.onWriteFormats = { write(PasteboardWriter.write($0, to: pasteboard)) }
         model.onRetry = { [weak self] in await self?.retry() }
         model.onRecordingChange = { [recordingStore, monitor] state in
@@ -140,6 +146,7 @@ final class AppController {
         guard let repository = history.repository else { return }
         imageText.start(repository)
         fileText.start(repository)
+        imageFileText.start(repository)
         pictureText.start(repository)
         // After an update the saved items get the types and the titles of the new rules.
         Task {

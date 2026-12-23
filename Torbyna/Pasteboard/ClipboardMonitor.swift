@@ -126,13 +126,14 @@ final class ClipboardMonitor {
         guard isRecording(), !isDenied else { return }
         // The user may copy and switch to another app between two checks, so the apps before it count too.
         guard !(change.apps + apps).compactMap(\.bundleID).contains(where: isExcluded) else { return }
-        guard let payload = PasteboardReader.read(pasteboard) else {
+        let payloads = PasteboardReader.readAll(pasteboard)
+        guard !payloads.isEmpty else {
             // Some apps clear the pasteboard first and write a little later, and the counter does not change again.
             if pasteboard.changeCount == count, now() < change.deadline { self.change = change }
             return
         }
         var hint: ClipSourceHint?, isText = false
-        if case .text = payload { (hint, isText) = (self.hint(from: change.apps + apps), true) }
+        if case .text = payloads[0] { (hint, isText) = (self.hint(from: change.apps + apps), true) }
         let isConcealed = PasteboardReader.isConcealed(pasteboard)
         checkAccess()
         // A new copy arrived while reading. The next check takes it whole.
@@ -140,7 +141,14 @@ final class ClipboardMonitor {
         let app = change.apps.last
         // After a refusal nothing more is asked for.
         if isText, !isDenied { formatReader = FormatReader(pasteboard, count: count) }
-        onCapture(ClipCapture(payload, sourceBundleID: app?.bundleID, sourceName: app?.name, hint: hint, isConcealed: isConcealed, formats: formatReader?.formats))
+        let date = Date()
+        for (index, payload) in payloads.enumerated() {
+            // The first of several images is the newest, so the list keeps their order.
+            onCapture(ClipCapture(
+                payload, sourceBundleID: app?.bundleID, sourceName: app?.name, hint: hint, isConcealed: isConcealed,
+                date: date.addingTimeInterval(-0.002 * Double(index)), formats: formatReader?.formats
+            ))
+        }
     }
 
     /// The active app and the ones before it: those of the last half a second and always the one of the previous check.

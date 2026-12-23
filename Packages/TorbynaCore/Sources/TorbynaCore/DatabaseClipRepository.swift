@@ -86,7 +86,12 @@ public actor DatabaseClipRepository: ClipRepository {
             CASE kind WHEN 'image' THEN (\(Self.imageTextQuery) = clipboard_items.id) WHEN 'file' THEN (\(Self.fileTextQuery) = clipboard_items.id) END
             """
         let searchText = words.isEmpty ? "NULL" : "CASE WHEN kind IN ('image', 'file') THEN searchText END"
-        let secretAreas = "CASE kind WHEN 'image' THEN (\(Self.imageQuery("secretAreas")) = clipboard_items.id) END"
+        let secretAreas = "CASE kind WHEN 'image' THEN (\(Self.imageQuery("secretAreas")) = clipboard_items.id) WHEN 'file' THEN (SELECT secretAreas FROM \(Self.filePictures)) END"
+        let files = """
+            CASE kind WHEN 'file' THEN (SELECT COUNT(*) FROM item_files WHERE itemID = clipboard_items.id) ELSE 0 END AS files,
+            CASE kind WHEN 'file' THEN (SELECT COUNT(*) FROM item_files WHERE itemID = clipboard_items.id AND isImage) ELSE 0 END AS fileImages,
+            CASE kind WHEN 'file' THEN EXISTS (SELECT 1 FROM file_texts WHERE itemID = clipboard_items.id AND secretAreas IS NOT NULL) ELSE 0 END AS hasFileSecrets
+            """
         let deleted = deletedIDs
 
         return try readSync { db in
@@ -100,7 +105,7 @@ public actor DatabaseClipRepository: ClipRepository {
                     arguments += [last.sortKey, last.sortKey, last.id.uuidString]
                 }
                 return try Row.fetchAll(db, sql: """
-                    SELECT id, snippet, titleVersion, titleSecrets, hasSecrets, \(Self.hasFormats) AS hasFormats, kind, language, isConcealed, sourceBundleID, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(foundText) AS foundText, \(searchText) AS searchText, \(secretAreas) AS secretAreas, \(Self.tagIDs) AS tagIDs FROM \(items)
+                    SELECT id, snippet, titleVersion, titleSecrets, hasSecrets, \(Self.hasFormats) AS hasFormats, kind, language, isConcealed, sourceBundleID, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(foundText) AS foundText, \(searchText) AS searchText, \(secretAreas) AS secretAreas, \(files), \(Self.tagIDs) AS tagIDs FROM \(items)
                     WHERE \(group)\(filter)\(start) ORDER BY \(key) DESC, id LIMIT ?
                     """, arguments: arguments + [limit]).map { Self.summary($0, words: words, tags: tags) }
             }
@@ -199,13 +204,22 @@ public actor DatabaseClipRepository: ClipRepository {
             case .file: .files(try Self.fileURLs(id, db))
             default: .text(row["content"] ?? "")
             }
+            let isConcealed: Bool = row["isConcealed"]
+            var pictures: [Int: [ImageArea]] = [:], imageText = try String.fetchOne(db, sql: Self.imageTextQuery + " = ?", arguments: [id.uuidString])
+            if case .files(let urls) = content {
+                for file in try Row.fetchAll(db, sql: "SELECT position, secretAreas FROM item_files LEFT JOIN file_texts USING (itemID, position) WHERE itemID = ? AND isImage", arguments: [id.uuidString]) {
+                    pictures[file["position"]] = isConcealed ? [.whole] : Self.areas(file["secretAreas"])
+                }
+                if urls.count == 1, !pictures.isEmpty { imageText = try String.fetchOne(db, sql: Self.fileTextQuery + " = ?", arguments: [id.uuidString]) }
+            }
             return ClipItem(
                 id: id, content: content, type: type, isManual: row["isManual"],
                 sourceBundleID: row["sourceBundleID"], sourceName: row["sourceName"],
                 lastCopiedAt: row["lastCopiedAt"], pinnedAt: row["pinnedAt"],
-                imageText: try String.fetchOne(db, sql: Self.imageTextQuery + " = ?", arguments: [id.uuidString]).flatMap { $0.isEmpty ? nil : $0 },
-                tags: Self.tags(of: row, among: try Self.tags(db)), isConcealed: row["isConcealed"],
+                imageText: imageText.flatMap { $0.isEmpty ? nil : $0 },
+                tags: Self.tags(of: row, among: try Self.tags(db)), isConcealed: isConcealed,
                 hiddenAreas: Self.hiddenAreas(try String.fetchOne(db, sql: Self.imageQuery("secretAreas") + " = ?", arguments: [id.uuidString]), row),
+                filePictures: pictures,
                 hasFormats: row["hasFormats"]
             )
         }
@@ -223,11 +237,41 @@ public actor DatabaseClipRepository: ClipRepository {
 
     /// Decoding runs outside the actor, so a large image does not delay the search.
     nonisolated public func thumbnail(_ id: UUID, maxPixelSize: Int) async throws -> CGImage {
+        let position = try await writer.read { try Int.fetchOne($0, sql: "SELECT position FROM item_files WHERE itemID = ? AND isImage ORDER BY position", arguments: [id.uuidString]) }
+        if let position { return try await fileImage(id, at: position, maxPixelSize: maxPixelSize) }
         let hash = try await originalHash(id)
         guard let data = try? storage.read(hash), let image = AttachmentStorage.thumbnail(of: data, maxPixelSize: maxPixelSize) else {
             throw ClipRepositoryError.imageUnavailable
         }
         return image
+    }
+
+    /// A folder that the user has not allowed, a file in the cloud or a broken one gives an error like a deleted file.
+    nonisolated public func fileImage(_ id: UUID, at position: Int, maxPixelSize: Int) async throws -> CGImage {
+        let url = try await writer.read { try Self.fileURL(id, position, $0) }
+        // Many large files at once would take the memory and all threads.
+        await Self.fileImages.wait()
+        // The row may have been scrolled away meanwhile.
+        let image = Task.isCancelled ? nil : await Task.detached(priority: .userInitiated) { url.flatMap { ImageFile.image($0, maxPixelSize: maxPixelSize) } }.value
+        await Self.fileImages.signal()
+        guard let image else { throw ClipRepositoryError.imageUnavailable }
+        return image
+    }
+
+    private static let fileImages = Places(3)
+
+    /// Lets in only a few at a time, in the order they came.
+    private actor Places {
+        private var free: Int
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+
+        init(_ count: Int) { free = count }
+
+        func wait() async {
+            if free > 0 { free -= 1 } else { await withCheckedContinuation { waiting.append($0) } }
+        }
+
+        func signal() { if waiting.isEmpty { free += 1 } else { waiting.removeFirst().resume() } }
     }
 
     private func originalHash(_ id: UUID) throws -> String {
@@ -502,8 +546,8 @@ public actor DatabaseClipRepository: ClipRepository {
         case .files(let urls):
             for (position, url) in urls.enumerated() {
                 try db.execute(
-                    sql: "INSERT INTO item_files (itemID, position, path, name, bookmark) VALUES (?, ?, ?, ?, ?)",
-                    arguments: [item.id.uuidString, position, url.standardizedFileURL.path, url.lastPathComponent, try? url.bookmarkData()]
+                    sql: "INSERT INTO item_files (itemID, position, path, name, bookmark, isImage) VALUES (?, ?, ?, ?, ?, ?)",
+                    arguments: [item.id.uuidString, position, url.standardizedFileURL.path, url.lastPathComponent, try? url.bookmarkData(), ImageFile.isImage(url.lastPathComponent)]
                 )
             }
         }
@@ -927,44 +971,89 @@ public actor DatabaseClipRepository: ClipRepository {
 
     // MARK: Text in files
 
-    /// The file of the newest item that has not been read by the current version of the reader.
-    public func nextUnreadFile() throws -> UnreadFile? {
+    /// The file of the newest item that has not been read by the current version of the reader. Pictures are read by `nextUnreadImageFile`.
+    public func nextUnreadFile() throws -> UnreadFile? { try nextUnreadFile(isImage: false, version: FileTextReader.version) }
+
+    /// The same for the pictures among the files. Their text is recognized.
+    public func nextUnreadImageFile() throws -> UnreadFile? {
+        guard var file = try nextUnreadFile(isImage: true, version: TextRecognizer.version) else { return nil }
+        // Taken before the reading: a later change has to be noticed.
+        file.date = ImageFile.date(file.url)
+        return file
+    }
+
+    private func nextUnreadFile(isImage: Bool, version: Int) throws -> UnreadFile? {
         try readSync { db in
             let row = try Row.fetchOne(db, sql: """
                 SELECT itemID, position FROM item_files JOIN clipboard_items ON clipboard_items.id = itemID
-                WHERE NOT EXISTS (
+                WHERE isImage = ? AND NOT EXISTS (
                     SELECT 1 FROM file_texts AS done
                     WHERE done.itemID = item_files.itemID AND done.position = item_files.position AND done.version >= ?
                 )
                 ORDER BY lastCopiedAt DESC, position LIMIT 1
-                """, arguments: [FileTextReader.version])
+                """, arguments: [isImage, version])
             guard let row, let id = UUID(uuidString: row["itemID"]) else { return nil }
-            let position: Int = row["position"], places = try Int.fetchAll(db, sql: "SELECT position FROM item_files WHERE itemID = ? ORDER BY position", arguments: [id.uuidString])
-            guard let index = places.firstIndex(of: position) else { return nil }
-            return UnreadFile(itemID: id.uuidString, position: position, url: try Self.fileURLs(id, db)[index])
+            let position: Int = row["position"]
+            return try Self.fileURL(id, position, db).map { UnreadFile(itemID: id.uuidString, position: position, url: $0) }
         }
     }
 
     /// `nil` means that the file has no text or could not be read. A result for an already deleted item is dropped.
-    public func saveFileText(_ text: String?, for file: UnreadFile) throws {
+    public func saveFileText(_ text: String?, for file: UnreadFile) throws { try saveFile(text, areas: [], for: file, version: FileTextReader.version) }
+
+    /// Without a text the file is tried again later, see `checkFiles`.
+    public func saveImageFileText(_ text: String?, secretAreas: [ImageArea], for file: UnreadFile) throws {
+        try saveFile(text, areas: secretAreas, for: file, version: TextRecognizer.version)
+    }
+
+    private func saveFile(_ text: String?, areas: [ImageArea], for file: UnreadFile, version: Int) throws {
+        let json = areas.isEmpty ? nil : String(decoding: try JSONEncoder().encode(areas), as: UTF8.self)
         try writeSync { db in
             let exists = try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM item_files WHERE itemID = ? AND position = ?)", arguments: [file.itemID, file.position])!
             guard exists else { return }
             try db.execute(
-                sql: "INSERT OR REPLACE INTO file_texts (itemID, position, version, text) VALUES (?, ?, ?, ?)",
-                arguments: [file.itemID, file.position, FileTextReader.version, text]
+                sql: "INSERT OR REPLACE INTO file_texts (itemID, position, version, text, secretAreas, fileDate) VALUES (?, ?, ?, ?, ?, ?)",
+                arguments: [file.itemID, file.position, version, text, json, text == nil ? nil : file.date]
             )
             try Self.updateFileSearch("id = ?", [file.itemID], db)
         }
     }
 
-    /// Forgets the text of all files, so it can no longer be found. The items stay.
+    /// Forgets the text of all files, so it can no longer be found. The items stay, and so does the text of pictures: it has its own setting.
     public func removeFileTexts() throws {
         try writeSync { db in
-            try db.execute(sql: "DELETE FROM file_texts")
+            try db.execute(sql: "DELETE FROM file_texts WHERE NOT \(Self.isImageFile)")
             try Self.updateFileSearch("kind = 'file'", [], db)
         }
     }
+
+    /// The same for the pictures. The places of passwords stay, see `removeImageTexts`.
+    public func removeImageFileTexts() throws {
+        try writeSync { db in
+            try db.execute(sql: "DELETE FROM file_texts WHERE secretAreas IS NULL AND \(Self.isImageFile)")
+            try db.execute(sql: "UPDATE file_texts SET text = NULL, version = 0 WHERE \(Self.isImageFile)")
+            try Self.updateFileSearch("kind = 'file'", [], db)
+        }
+    }
+
+    public func checkFiles(_ id: UUID) throws -> Bool {
+        let changed = try readSync { db in
+            try Row.fetchAll(db, sql: """
+                SELECT position, fileDate FROM item_files JOIN file_texts USING (itemID, position) WHERE itemID = ? AND isImage AND version > 0
+                """, arguments: [id.uuidString]).compactMap { row -> Int? in
+                    let position: Int = row["position"]
+                    guard let url = try Self.fileURL(id, position, db), let date = ImageFile.date(url) else { return nil }
+                    return date == (row["fileDate"] as Double?) ? nil : position
+                }
+        }
+        guard !changed.isEmpty else { return false }
+        try writeSync { db in
+            for position in changed { try db.execute(sql: "UPDATE file_texts SET version = 0 WHERE itemID = ? AND position = ?", arguments: [id.uuidString, position]) }
+        }
+        return true
+    }
+
+    private static let isImageFile = "EXISTS (SELECT 1 FROM item_files WHERE item_files.itemID = file_texts.itemID AND item_files.position = file_texts.position AND isImage)"
 
     private static func updateFileSearch(_ condition: String, _ arguments: StatementArguments, _ db: Database) throws {
         for row in try Row.fetchAll(db, sql: "SELECT rowID, id, sourceName FROM clipboard_items WHERE \(condition)", arguments: arguments) {
@@ -998,8 +1087,11 @@ public actor DatabaseClipRepository: ClipRepository {
     /// The texts of all files of the item. The item to look for follows.
     private static let fileTextQuery = "SELECT group_concat(text, char(10) ORDER BY position) FROM file_texts WHERE itemID"
 
-    private static func hiddenAreas(_ json: String?, _ row: Row) -> [ImageArea] {
-        guard type(row).kind == .image else { return [] }
+    /// The first picture among the files of the item in `clipboard_items`
+    private static let filePictures = "(SELECT secretAreas FROM item_files LEFT JOIN file_texts USING (itemID, position) WHERE itemID = clipboard_items.id AND isImage ORDER BY position LIMIT 1)"
+
+    private static func hiddenAreas(_ json: String?, _ row: Row, hasPicture: Bool = false) -> [ImageArea] {
+        guard hasPicture || type(row).kind == .image else { return [] }
         return row["isConcealed"] ? [.whole] : areas(json)
     }
 
@@ -1024,21 +1116,22 @@ public actor DatabaseClipRepository: ClipRepository {
     }
 
     private static func summary(_ row: Row, words: [String], tags: [ClipTag]) -> ClipSummary {
-        let type = type(row)
+        let type = type(row), files = FileSet(files: row["files"], images: row["fileImages"]), hasPicture = row["fileImages"] as Int > 0
         var match: TextMatch?
         if let text: String = row["foundText"], let search: String = row["searchText"] {
             let snippet: String? = row["snippet"], source: String? = row["sourceName"]
             let names = type.kind == .file ? searchForm([snippet, source].compactMap(\.self).joined(separator: "\n")) : ""
             // A file found by its name needs no explanation.
             if !words.allSatisfy(names.contains) {
-                match = .find(words, in: search, skipping: type.kind == .file ? 1 : 0, original: text, isConcealed: row["isConcealed"], isRecognized: type.kind == .image)
+                match = .find(words, in: search, skipping: type.kind == .file ? 1 : 0, original: text, isConcealed: row["isConcealed"], isRecognized: type.kind == .image || hasPicture)
             }
         }
         return ClipSummary(
             id: UUID(uuidString: row["id"])!, title: title(row, type), type: type,
             sourceBundleID: row["sourceBundleID"], sourceName: row["sourceName"], lastCopiedAt: row["shownAt"], pinnedAt: row["pinnedAt"],
             tags: self.tags(of: row, among: tags), match: match,
-            hiddenAreas: hiddenAreas(row["secretAreas"], row), hasFormats: row["hasFormats"], sortKey: row["sortKey"]
+            fileSet: files, hiddenAreas: hiddenAreas(row["secretAreas"], row, hasPicture: hasPicture), hasFileSecrets: row["hasFileSecrets"],
+            hasFormats: row["hasFormats"], sortKey: row["sortKey"]
         )
     }
 
@@ -1074,13 +1167,19 @@ public actor DatabaseClipRepository: ClipRepository {
 
     /// The bookmark finds a moved or renamed file. Without it the saved path is used.
     private static func fileURLs(_ id: UUID, _ db: Database) throws -> [URL] {
-        try Row.fetchAll(db, sql: "SELECT path, bookmark FROM item_files WHERE itemID = ? ORDER BY position", arguments: [id.uuidString]).map { row in
-            let path: String = row["path"]
-            if !FileManager.default.fileExists(atPath: path), let bookmark: Data = row["bookmark"] {
-                var isStale = false
-                if let url = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], bookmarkDataIsStale: &isStale) { return url }
-            }
-            return URL(filePath: path)
+        try Row.fetchAll(db, sql: "SELECT path, bookmark FROM item_files WHERE itemID = ? ORDER BY position", arguments: [id.uuidString]).map(fileURL)
+    }
+
+    private static func fileURL(_ id: UUID, _ position: Int, _ db: Database) throws -> URL? {
+        try Row.fetchOne(db, sql: "SELECT path, bookmark FROM item_files WHERE itemID = ? AND position = ?", arguments: [id.uuidString, position]).map(fileURL)
+    }
+
+    private static func fileURL(_ row: Row) -> URL {
+        let path: String = row["path"]
+        if !FileManager.default.fileExists(atPath: path), let bookmark: Data = row["bookmark"] {
+            var isStale = false
+            if let url = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], bookmarkDataIsStale: &isStale) { return url }
         }
+        return URL(filePath: path)
     }
 }

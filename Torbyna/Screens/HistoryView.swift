@@ -42,6 +42,8 @@ struct HistoryView: View {
             ZStack {
                 if model.isImageEnlarged, let key = model.enlargedPicture {
                     EnlargedPicture(model: model, key: key).transition(.opacity)
+                } else if model.isImageEnlarged, let tile = model.enlargedTile {
+                    EnlargedTile(model: model, tile: tile).transition(.opacity)
                 } else if model.isImageEnlarged, let item = model.shown?.item, case .image(let info) = item.content {
                     EnlargedImage(model: model, item: item, info: info).transition(.opacity)
                 }

@@ -127,19 +127,19 @@ private struct ClipRow: View, @MainActor Equatable {
 
     /// The action is about this row.
     private var isTaken: Bool { isChoosing ? chosenNumber != nil : isSelected }
-    private var typeName: String { ClipPresentation(item.type, fileNames: item.fileNames).label(model.l10n) }
+    private var typeName: String { ClipPresentation(item).label(model.l10n) }
     private var time: ClipTimeLabel { .make(for: item, now: model.now, calendar: model.calendar) }
 
     var body: some View {
         HStack(spacing: 10) {
-            ClipIcon(type: item.type, content: item.snippet, size: 26, fileNames: item.fileNames, isSelected: isTaken)
+            ClipIcon(type: item.type, content: item.snippet, size: 26, fileNames: item.fileNames, fileSet: item.fileSet, isSelected: isTaken)
             VStack(alignment: .leading, spacing: 3) {
                 ItemTitle(model: model, item: item)
                 if item.fileMatch != nil { FileMatch(model: model, item: item) }
                 details
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if item.type.kind == .image { RowThumbnail(model: model, id: item.id, hiddenAreas: model.settings.hidesSecrets ? item.hiddenAreas : []) }
+            if item.hasPicture { RowThumbnail(model: model, id: item.id, isFile: item.type.kind == .file, hiddenAreas: model.settings.hidesSecrets ? item.hiddenAreas : []) }
             sign
         }
         .padding(.leading, 11)

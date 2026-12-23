@@ -138,6 +138,19 @@ struct PresentationTests {
         #expect(ClipPresentation(ClipType(.file), fileNames: ["main.go"]).sign == .monogram("GO"))
     }
 
+    @Test func severalFilesHaveTheirOwnSigns() {
+        func show(_ files: Int, _ images: Int, _ names: String..., language: AppLanguage = .english) -> (String, ClipPresentation.Sign) {
+            let presentation = ClipPresentation(ClipType(.file), fileNames: names, fileSet: FileSet(files: files, images: images))
+            return (presentation.label(L10n(language)), presentation.sign)
+        }
+        #expect(show(2, 2, "a.png", "b.png") == ("Images · PNG", .symbol("photo.on.rectangle.angled")) && show(2, 2, "a.png", "b.jpg").0 == "Images")
+        #expect(show(2, 0, "a.go", "b.go") == ("Files · Go", .symbol("doc.on.doc")) && show(2, 0, "a.go", "b.pdf").0 == "Files")
+        #expect(show(3, 1, "a.go", "b.png", "c.go") == ("Files, images", .symbol("doc.richtext")))
+        #expect(show(1, 1, "a.png") == ("File · PNG", .symbol("photo")) && show(1, 0, "a.pdf") == ("File · PDF", .symbol("doc")))
+        #expect(show(2, 2, "a.png", "b.jpg", language: .ukrainian).0 == "Зображення" && show(2, 1, "a.png", "b.go", language: .ukrainian).0 == "Файли й фото")
+        for name in ["photo.on.rectangle.angled", "doc.on.doc", "doc.richtext"] { #expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil) }
+    }
+
     @Test func typeSearchFindsNamesAndExtensions() {
         let l10n = L10n(.english)
         func found(_ search: String) -> [ClipType] { ClipType.options(matching: search, l10n) }

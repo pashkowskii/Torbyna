@@ -28,7 +28,14 @@ enum PasteboardWriter {
             guard urls.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else { return .fileUnavailable }
             pasteboard.clearContents()
             return pasteboard.writeObjects(urls as [NSURL]) ? .written : .failed
-        case .image(let data):
+        case .image(let data): return write([data], to: pasteboard)
+        }
+    }
+
+    /// Several images, each one as a part of its own. Some apps take only the first part.
+    static func write(_ images: [Data], to pasteboard: NSPasteboard) -> Outcome {
+        var items: [NSPasteboardItem] = []
+        for data in images {
             guard let source = CGImageSourceCreateWithData(data as CFData, nil), let type = CGImageSourceGetType(source) as String? else {
                 return .fileUnavailable
             }
@@ -38,8 +45,10 @@ enum PasteboardWriter {
             if type != "public.png", type != "public.tiff", let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) {
                 item.setData(png, forType: .png)
             }
-            pasteboard.clearContents()
-            return pasteboard.writeObjects([item]) ? .written : .failed
+            items.append(item)
         }
+        guard !items.isEmpty else { return .failed }
+        pasteboard.clearContents()
+        return pasteboard.writeObjects(items) ? .written : .failed
     }
 }
