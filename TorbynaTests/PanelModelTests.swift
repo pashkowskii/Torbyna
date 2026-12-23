@@ -282,7 +282,7 @@ struct PanelModelTests {
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         #expect(PanelSettings.load(from: defaults) == PanelSettings())
-        var settings = PanelSettings(autoPaste: true, findsTextInImages: false, limits: RetentionLimits(count: nil, days: 7), theme: .dark, language: .ukrainian)
+        var settings = PanelSettings(autoPaste: true, findsTextInImages: false, findsTextInFiles: false, limits: RetentionLimits(count: nil, days: 7), theme: .dark, language: .ukrainian)
         settings.excludedApps.add("com.example.app")
         settings.save(to: defaults)
         #expect(PanelSettings.load(from: defaults) == settings)

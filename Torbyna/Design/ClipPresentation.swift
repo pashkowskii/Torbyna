@@ -280,7 +280,10 @@ struct HiddenImage: Hashable {
 }
 
 extension ClipSummary {
-    func title(_ l10n: L10n) -> String { match ?? (snippet.isEmpty ? l10n("Only spaces or line breaks") : snippet) }
+    /// The name of a file stays in the title. The found line is shown under it.
+    var fileMatch: String? { type.kind == .file ? match : nil }
+
+    func title(_ l10n: L10n) -> String { (fileMatch == nil ? match : nil) ?? (snippet.isEmpty ? l10n("Only spaces or line breaks") : snippet) }
 }
 
 extension Color {

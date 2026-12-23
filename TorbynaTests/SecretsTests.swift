@@ -165,7 +165,7 @@ struct SecretsTests {
         #expect(!model.hasSecrets)
         let area = ImageArea(x: 0.24, y: 0.3, width: 0.36, height: 0.32)
         try await repository.saveImageText("made up", secretAreas: [area], for: #require(await repository.nextUnreadImage()))
-        await model.imageTextChanged()
+        await model.foundTextChanged()
         #expect(model.hasSecrets && model.openedItem?.hiddenAreas == [area] && model.list.items.first?.hiddenAreas == [area])
         let images = try #require(await model.previewImage(id, hiding: [area]))
         #expect(try bytes(images.image) != bytes(images.hidden))

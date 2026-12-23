@@ -148,6 +148,19 @@ enum Migrations {
             // The parts of an image to blur, as JSON. NULL if there are none.
             try db.execute(sql: "ALTER TABLE content_analysis ADD COLUMN secretAreas TEXT")
         }
+        migrator.registerMigration("9-file-texts") { db in
+            // Derived data: the text of copied files, for the search only. `text` is NULL if the file has none or could not be read.
+            try db.execute(sql: """
+                CREATE TABLE file_texts (
+                    itemID TEXT NOT NULL,
+                    position INTEGER NOT NULL,
+                    version INTEGER NOT NULL,
+                    text TEXT,
+                    PRIMARY KEY (itemID, position),
+                    FOREIGN KEY (itemID, position) REFERENCES item_files(itemID, position) ON DELETE CASCADE
+                );
+                """)
+        }
         return migrator
     }
 }

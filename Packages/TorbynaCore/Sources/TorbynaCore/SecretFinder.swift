@@ -181,7 +181,7 @@ public enum SecretFinder {
         return start < end ? NSRange(location: start, length: end - start) : nil
     }
 
-    private static func merged(_ ranges: [NSRange]) -> [NSRange] {
+    static func merged(_ ranges: [NSRange]) -> [NSRange] {
         ranges.sorted { $0.location < $1.location }.reduce(into: []) { result, range in
             if let last = result.last, NSMaxRange(last) >= range.location {
                 result[result.count - 1] = NSUnionRange(last, range)

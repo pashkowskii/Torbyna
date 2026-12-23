@@ -52,43 +52,71 @@ enum BlurredText {
 struct ItemTitle: View {
     let model: PanelModel
     let item: ClipSummary
+
+    var body: some View {
+        let isMonospaced = ClipPresentation(item.type).isMonospaced
+        SecretLine(
+            text: item.title(model.l10n), secrets: model.settings.hidesSecrets && item.fileMatch == nil ? item.secrets : [],
+            font: isMonospaced ? .monospacedSystemFont(ofSize: 13, weight: .regular) : .systemFont(ofSize: 14)
+        )
+        // The soft edge of a blurred part does not make the row higher.
+        .frame(height: 17)
+    }
+}
+
+/// The line of a file that matches the search.
+struct FileMatch: View {
+    let model: PanelModel
+    let item: ClipSummary
+
+    var body: some View {
+        SecretLine(text: item.fileMatch ?? "", secrets: model.settings.hidesSecrets ? item.secrets : [], font: .systemFont(ofSize: 12))
+            .foregroundStyle(Theme.textSecondary)
+            .frame(height: 15)
+    }
+}
+
+/// One line of text with blurred parts.
+private struct SecretLine: View {
+    let text: String
+    let secrets: [NSRange]
+    let font: NSFont
     /// The longest blurred piece. The real length stays unknown.
     private static let limit = 16
 
     var body: some View {
-        let isMonospaced = ClipPresentation(item.type).isMonospaced, title = item.title(model.l10n)
         Group {
-            if model.settings.hidesSecrets, !item.secrets.isEmpty {
-                blurred(title as NSString, font: isMonospaced ? .monospacedSystemFont(ofSize: 13, weight: .regular) : .systemFont(ofSize: 14))
+            if secrets.isEmpty {
+                Text(verbatim: text)
             } else {
-                Text(verbatim: title)
+                // The blurred images make the line higher, so usual text sets the place of the letters.
+                Text(verbatim: " ").frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .leadingFirstTextBaseline) { blurred(text as NSString) }
             }
         }
-        .font(isMonospaced ? Theme.code : Theme.body)
+        .font(Font(font))
         .lineLimit(1)
         .truncationMode(.tail)
-        // The soft edge of a blurred part does not make the row higher.
-        .frame(height: 17)
     }
 
-    private func blurred(_ title: NSString, font: NSFont) -> Text {
+    private func blurred(_ text: NSString) -> Text {
         var result = Text(verbatim: ""), place = 0
-        for range in item.secrets {
+        for range in secrets {
             let image = BlurredText.image(min(max(range.length, 6), Self.limit), font: font, color: .black, side: 4)
             image.isTemplate = true
-            result = result + Text(verbatim: title.substring(with: NSRange(location: place, length: range.location - place)))
+            result = result + Text(verbatim: text.substring(with: NSRange(location: place, length: range.location - place)))
                 + Text(Image(nsImage: image)).baselineOffset(font.descender - BlurredText.margin)
             place = NSMaxRange(range)
         }
-        return result + Text(verbatim: title.substring(from: place))
+        return result + Text(verbatim: text.substring(from: place))
     }
 }
 
 extension ClipSummary {
-    /// The title for VoiceOver.
+    /// The title for VoiceOver, with the found line of a file.
     func spokenTitle(_ l10n: L10n, hidesSecrets: Bool) -> String {
-        let title = title(l10n)
-        guard hidesSecrets else { return title }
-        return secrets.reversed().reduce(into: NSMutableString(string: title)) { $0.replaceCharacters(in: $1, with: l10n("hidden")) } as String
+        let line = fileMatch ?? title(l10n)
+        let spoken = !hidesSecrets ? line : secrets.reversed().reduce(into: NSMutableString(string: line)) { $0.replaceCharacters(in: $1, with: l10n("hidden")) } as String
+        return fileMatch == nil ? spoken : title(l10n) + ", " + spoken
     }
 }

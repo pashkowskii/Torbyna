@@ -12,7 +12,7 @@ public enum ClipFilter: Hashable, Sendable {
     case collection(ClipCollection)
 }
 
-/// A history query. The text is taken literally, there is no search syntax.
+/// A history query. All words of the text have to be found, see `SearchWords`.
 public struct ClipQuery: Hashable, Sendable {
     public var text: String
     public var filter: ClipFilter

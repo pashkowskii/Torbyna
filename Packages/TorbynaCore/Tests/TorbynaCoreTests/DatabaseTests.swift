@@ -73,7 +73,8 @@ struct TextHistoryTests {
         try await repository.add(ClipCapture(.files([URL(filePath: "/tmp/Зві\u{438}\u{306}.pdf")]), date: noon), limits: standard)
         #expect(try await repository.snippets("DealHist") == ["func ListDealHistory()"])
         #expect(try await repository.snippets("::") == ["std::vector"])
-        #expect(try await repository.snippets("\"hi\"") == ["say \"hi\" 100%_*"])
+        // Quotation marks around a phrase are not searched. Doubled ones are.
+        #expect(try await repository.snippets("\"\"hi\"\"") == ["say \"hi\" 100%_*"])
         #expect(try await repository.snippets("%_*") == ["say \"hi\" 100%_*"])
         #expect(try await repository.snippets("їжак") == ["МІЙ ЇЖАК"])
         #expect(try await repository.snippets("звій", .kind(.file)).count == 1)

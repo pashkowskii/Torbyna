@@ -11,6 +11,7 @@ struct PanelSettings: Equatable {
 
     var autoPaste = false
     var findsTextInImages = true
+    var findsTextInFiles = true
     /// Blur passwords, tokens and keys on the screen.
     var hidesSecrets = true
     var limits = RetentionLimits(count: 500, days: 30)
@@ -24,6 +25,7 @@ extension PanelSettings {
     static func load(from defaults: UserDefaults = .app) -> PanelSettings {
         PanelSettings(
             autoPaste: loadAutoPaste(from: defaults), findsTextInImages: defaults.object(forKey: imageTextKey) as? Bool ?? true,
+            findsTextInFiles: defaults.object(forKey: fileTextKey) as? Bool ?? true,
             hidesSecrets: defaults.object(forKey: secretsKey) as? Bool ?? true,
             limits: .load(from: defaults), excludedApps: .load(from: defaults),
             theme: .load(from: defaults), language: .load(from: defaults)
@@ -33,6 +35,7 @@ extension PanelSettings {
     func save(to defaults: UserDefaults = .app) {
         saveAutoPaste(to: defaults)
         defaults.set(findsTextInImages, forKey: Self.imageTextKey)
+        defaults.set(findsTextInFiles, forKey: Self.fileTextKey)
         defaults.set(hidesSecrets, forKey: Self.secretsKey)
         limits.save(to: defaults)
         excludedApps.save(to: defaults)
@@ -41,6 +44,7 @@ extension PanelSettings {
     }
 
     private static let secretsKey = "hidesSecrets"
+    private static let fileTextKey = "findsTextInFiles"
     private static let imageTextKey = "findsTextInImages"
     private static let autoPasteKey = "pastesAutomatically"
     static func loadAutoPaste(from defaults: UserDefaults = .app) -> Bool { defaults.bool(forKey: autoPasteKey) }

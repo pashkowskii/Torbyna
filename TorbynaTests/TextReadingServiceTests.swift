@@ -4,7 +4,7 @@ import Testing
 @testable import Torbyna
 
 @MainActor
-struct ImageTextServiceTests {
+struct TextReadingServiceTests {
     /// Made-up pictures that differ by size.
     private func image(_ width: Int) -> Data {
         let rep = NSBitmapImageRep(
@@ -28,10 +28,10 @@ struct ImageTextServiceTests {
         let settings = Settings()
         // One picture cannot be read. The others must not wait for it.
         let broken = image(12)
-        let service = ImageTextService(isEnabled: { settings.isOn }, recognize: { data in
+        let service = TextReadingService(.images { data in
             if data == broken { throw CocoaError(.fileReadCorruptFile) }
             return RecognizedText(text: "made-up words")
-        }, onChange: { settings.changes += 1 })
+        }, isEnabled: { settings.isOn }, onChange: { settings.changes += 1 })
 
         service.start(repository)
         await wait { settings.isOn = false; return true }
@@ -64,7 +64,7 @@ struct ImageTextServiceTests {
         await model.open(.preview(id))
         #expect(model.openedItem?.imageText == nil)
         try await repository.saveImageText("made-up words\nsecond line", for: #require(await repository.nextUnreadImage()))
-        await model.imageTextChanged()
+        await model.foundTextChanged()
         let item = try #require(model.openedItem)
         #expect(item.imageText == "made-up words\nsecond line")
 
@@ -74,6 +74,31 @@ struct ImageTextServiceTests {
         await model.copyImageText(item)
         await model.choose(id, .copy)
         #expect(written == [.text("made-up words\nsecond line"), .image(image(20))] && chosen == [.copy, .copy])
+    }
+
+    @Test func readsFilesAndForgetsThem() async throws {
+        let repository = try DatabaseClipRepository.temporary()
+        for name in ["a.txt", "b.png", "c.txt"] { try await repository.add(ClipCapture(.files([URL(filePath: "/made-up/\(name)")])), limits: .unlimited) }
+        let settings = Settings()
+        let service = TextReadingService(.files { $0.pathExtension == "txt" ? "made-up words\npassword: tulip7" : nil }, isEnabled: { settings.isOn }, onChange: { settings.changes += 1 })
+        service.start(repository)
+        await wait { await count("words", repository) == 2 && settings.changes == 3 }
+        #expect(await count("words", repository) == 2 && settings.changes == 3)
+
+        // The name stays in the title, the found line goes under it.
+        let row = try #require(await repository.list(ClipQuery(text: "tulip7 a.txt"), after: nil, limit: 1).items.first)
+        #expect(row.title(L10n(.english)) == "a.txt" && row.fileMatch == "password: tulip7")
+        #expect(row.spokenTitle(L10n(.english), hidesSecrets: true) == "a.txt, password: hidden")
+        #expect(row.spokenTitle(L10n(.english), hidesSecrets: false) == "a.txt, password: tulip7")
+
+        settings.isOn = false
+        await service.settingChanged(repository)
+        #expect(await count("words", repository) == 0)
+        #expect(await count("txt", repository) == 2)
+        settings.isOn = true
+        await service.settingChanged(repository)
+        await wait { await count("words", repository) == 2 }
+        #expect(await count("words", repository) == 2)
     }
 
     private final class Settings {

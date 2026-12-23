@@ -1,0 +1,80 @@
+import Foundation
+import TorbynaCore
+
+/// Reads the text of saved images or files in the background, one at a time, from the newest to the oldest.
+@MainActor
+final class TextReadingService {
+    /// What to read and where to keep the result.
+    struct Work: Sendable {
+        /// Reads the next one and returns how to save it. `nil` if everything has been read.
+        let readNext: @Sendable (DatabaseClipRepository) async throws -> (@Sendable () async throws -> Void)?
+        let forgetAll: @Sendable (DatabaseClipRepository) async throws -> Void
+    }
+
+    private let work: Work
+    private let isEnabled: () -> Bool
+    private let onChange: () async -> Void
+    private var task: Task<Void, Never>?
+    private var hasNewWork = false
+
+    init(_ work: Work, isEnabled: @escaping () -> Bool, onChange: @escaping () async -> Void) {
+        self.work = work
+        self.isEnabled = isEnabled
+        self.onChange = onChange
+    }
+
+    /// Call it after opening the history and after every copy.
+    func start(_ repository: DatabaseClipRepository) {
+        guard isEnabled() else { return }
+        hasNewWork = true
+        guard task == nil else { return }
+        task = Task(priority: .utility) {
+            while hasNewWork, canContinue {
+                hasNewWork = false
+                await readAll(repository)
+            }
+            task = nil
+        }
+    }
+
+    /// Turning the search off also forgets the text that has already been read.
+    func settingChanged(_ repository: DatabaseClipRepository) async {
+        guard !isEnabled() else { return start(repository) }
+        task?.cancel()
+        await task?.value
+        // The user may have turned it on again meanwhile.
+        guard !isEnabled() else { return start(repository) }
+        try? await work.forgetAll(repository)
+        await onChange()
+        start(repository)
+    }
+
+    private var canContinue: Bool { !Task.isCancelled && isEnabled() }
+
+    private func readAll(_ repository: DatabaseClipRepository) async {
+        while canContinue, let save = try? await work.readNext(repository) {
+            guard canContinue else { return }
+            // Without saving, the same one would come again and again.
+            guard (try? await save()) != nil else { return }
+            await onChange()
+        }
+    }
+}
+
+extension TextReadingService.Work {
+    static func images(_ recognize: @escaping @Sendable (Data) throws -> RecognizedText = TextRecognizer.recognize) -> Self {
+        Self(readNext: { repository in
+            guard let image = try await repository.nextUnreadImage() else { return nil }
+            let result = await Task.detached(priority: .utility) { try? recognize(image.data) }.value
+            return { try await repository.saveImageText(result?.text, secretAreas: result?.secretAreas ?? [], for: image) }
+        }, forgetAll: { try await $0.removeImageTexts() })
+    }
+
+    static func files(_ read: @escaping @Sendable (URL) -> String? = { FileTextReader.read($0) }) -> Self {
+        Self(readNext: { repository in
+            guard let file = try await repository.nextUnreadFile() else { return nil }
+            let text = await Task.detached(priority: .utility) { read(file.url) }.value
+            return { try await repository.saveFileText(text, for: file) }
+        }, forgetAll: { try await $0.removeFileTexts() })
+    }
+}

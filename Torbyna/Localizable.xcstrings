@@ -767,6 +767,16 @@
         }
       }
     },
+    "Find text in files" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шукати текст у файлах"
+          }
+        }
+      }
+    },
     "Find text in images" : {
       "localizations" : {
         "uk" : {
@@ -1226,6 +1236,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Помаранчевий"
+          }
+        }
+      }
+    },
+    "PDF, Word and text files that you copied." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопійовані PDF, Word і текстові файли."
           }
         }
       }

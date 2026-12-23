@@ -313,6 +313,10 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Torbyna";
 				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSDesktopFolderUsageDescription = "Torbyna reads the files that you copied, to find them by their text.";
+				INFOPLIST_KEY_NSDocumentsFolderUsageDescription = "Torbyna reads the files that you copied, to find them by their text.";
+				INFOPLIST_KEY_NSDownloadsFolderUsageDescription = "Torbyna reads the files that you copied, to find them by their text.";
+				INFOPLIST_KEY_NSRemovableVolumesUsageDescription = "Torbyna reads the files that you copied, to find them by their text.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -340,6 +344,10 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Torbyna";
 				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSDesktopFolderUsageDescription = "Torbyna reads the files that you copied, to find them by their text.";
+				INFOPLIST_KEY_NSDocumentsFolderUsageDescription = "Torbyna reads the files that you copied, to find them by their text.";
+				INFOPLIST_KEY_NSDownloadsFolderUsageDescription = "Torbyna reads the files that you copied, to find them by their text.";
+				INFOPLIST_KEY_NSRemovableVolumesUsageDescription = "Torbyna reads the files that you copied, to find them by their text.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

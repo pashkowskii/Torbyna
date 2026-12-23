@@ -67,7 +67,7 @@ struct EncryptionTests {
                 let repository = try DatabaseClipRepository(folder: folder, keys: keys)
                 #expect(try await items(in: repository) == before)
                 #expect(try await repository.list(ClipQuery(text: "ЇЖАК")).items.count == 1)
-                #expect(try await repository.list(ClipQuery(text: "item 19")).items.count == 11)
+                #expect(try await repository.list(ClipQuery(text: "\"item 19\"")).items.count == 11)
                 let image = try #require(before.first { $0.type.kind == .image })
                 #expect(try await repository.payload(image.id) == .image(pngData()))
                 try await repository.close()

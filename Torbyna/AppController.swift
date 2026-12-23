@@ -10,7 +10,8 @@ final class AppController {
     private let recordingStore: RecordingStore
     private let folder: URL
     private let paster: PasteController
-    private let imageText: ImageTextService
+    private let imageText: TextReadingService
+    private let fileText: TextReadingService
     private var menuBar: MenuBarController?
 
     init(folder: URL = HistoryStore.defaultFolder, defaults: UserDefaults = .app, keys: any HistoryKeyStore = HistoryStore.defaultKeys, pasteboard: NSPasteboard) {
@@ -25,13 +26,16 @@ final class AppController {
         self.model = model
         let history = HistoryStore(folder: folder, keys: keys, limits: { model.settings.limits })
         self.history = history
-        let imageText = ImageTextService(isEnabled: { model.settings.findsTextInImages }, onChange: { await model.imageTextChanged() })
-        self.imageText = imageText
+        let imageText = TextReadingService(.images(), isEnabled: { model.settings.findsTextInImages }, onChange: { await model.foundTextChanged() })
+        let fileText = TextReadingService(.files(), isEnabled: { model.settings.findsTextInFiles }, onChange: { await model.foundTextChanged() })
+        (self.imageText, self.fileText) = (imageText, fileText)
         let save: (ClipCapture) -> Void = { capture in
             Task {
                 if await !history.save(capture) { model.diskError = true }
                 await model.historyChanged()
-                if let repository = history.repository { imageText.start(repository) }
+                guard let repository = history.repository else { return }
+                imageText.start(repository)
+                fileText.start(repository)
             }
         }
         model.onSaveEdited = save
@@ -46,6 +50,10 @@ final class AppController {
         model.onImageTextSettingChange = {
             guard let repository = history.repository else { return }
             Task { await imageText.settingChanged(repository) }
+        }
+        model.onFileTextSettingChange = {
+            guard let repository = history.repository else { return }
+            Task { await fileText.settingChanged(repository) }
         }
         let paster = PasteController(pasteboard: pasteboard)
         self.paster = paster
@@ -98,6 +106,7 @@ final class AppController {
         await model.replaceRepository(history.repository)
         guard let repository = history.repository else { return }
         imageText.start(repository)
+        fileText.start(repository)
         // After an update the saved texts get the types of the new rules.
         Task { if (try? await repository.detectTypesAgain()) == true { await model.historyChanged() } }
     }

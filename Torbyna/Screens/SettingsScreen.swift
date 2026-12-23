@@ -33,6 +33,9 @@ struct SettingsScreen: View {
                     row("Find text in images", "The text is recognized on this Mac.") {
                         toggle("Find text in images", isOn: Binding(get: { model.settings.findsTextInImages }, set: { model.setFindsTextInImages($0) }))
                     }
+                    row("Find text in files", "PDF, Word and text files that you copied.") {
+                        toggle("Find text in files", isOn: Binding(get: { model.settings.findsTextInFiles }, set: { model.setFindsTextInFiles($0) }))
+                    }
                     row("Hide passwords and tokens", "They are only blurred on the screen. Pasting works as usual.") {
                         toggle("Hide passwords and tokens", isOn: $model.settings.hidesSecrets)
                     }

@@ -1,0 +1,34 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSDesktopFolderUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Torbyna reads the files that you copied, to find them by their text." } },
+        "uk" : { "stringUnit" : { "state" : "translated", "value" : "Torbyna читає скопійовані вами файли, щоб знаходити їх за текстом." } }
+      }
+    },
+    "NSDocumentsFolderUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Torbyna reads the files that you copied, to find them by their text." } },
+        "uk" : { "stringUnit" : { "state" : "translated", "value" : "Torbyna читає скопійовані вами файли, щоб знаходити їх за текстом." } }
+      }
+    },
+    "NSDownloadsFolderUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Torbyna reads the files that you copied, to find them by their text." } },
+        "uk" : { "stringUnit" : { "state" : "translated", "value" : "Torbyna читає скопійовані вами файли, щоб знаходити їх за текстом." } }
+      }
+    },
+    "NSRemovableVolumesUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Torbyna reads the files that you copied, to find them by their text." } },
+        "uk" : { "stringUnit" : { "state" : "translated", "value" : "Torbyna читає скопійовані вами файли, щоб знаходити їх за текстом." } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

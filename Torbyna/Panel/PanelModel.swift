@@ -95,6 +95,7 @@ final class PanelModel {
     @ObservationIgnored var loginItem: (state: () -> LoginItemState, set: (Bool) throws -> Void)?
     /// Start reading the text of images or forget it.
     @ObservationIgnored var onImageTextSettingChange: () -> Void = {}
+    @ObservationIgnored var onFileTextSettingChange: () -> Void = {}
     /// Open the database again or write the copies that were not saved.
     @ObservationIgnored var onRetry: () async -> Void = {}
     /// Save the recording state and skip what is already on the pasteboard.
@@ -176,8 +177,8 @@ final class PanelModel {
     /// A copy was saved in the background. The selection stays where it was.
     func historyChanged() async { await reload(.keep) }
 
-    /// The text of an image was read. It may match the search or have a password to hide.
-    func imageTextChanged() async {
+    /// The text of an image or a file was read. It may match the search or have a password to hide.
+    func foundTextChanged() async {
         await reload(.keep)
         if openedItem?.type.kind == .image { await refreshOpenedItem() }
     }
@@ -649,6 +650,11 @@ final class PanelModel {
     func setFindsTextInImages(_ isOn: Bool) {
         settings.findsTextInImages = isOn
         onImageTextSettingChange()
+    }
+
+    func setFindsTextInFiles(_ isOn: Bool) {
+        settings.findsTextInFiles = isOn
+        onFileTextSettingChange()
     }
 
     func setLaunchAtLogin(_ isOn: Bool) {

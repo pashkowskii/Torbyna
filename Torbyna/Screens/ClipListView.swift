@@ -70,7 +70,7 @@ private struct ClipRow: View {
         }
         .padding(.leading, 10)
         .padding(.trailing, 8)
-        .frame(height: 52)
+        .frame(height: item.fileMatch == nil ? 52 : 70)
         .background(isSelected ? Theme.selection : .clear, in: .rect(cornerRadius: 8))
         .overlay(alignment: .leading) {
             if isSelected { RoundedRectangle(cornerRadius: 1.5).fill(Theme.accent).frame(width: 3, height: 28) }
@@ -88,6 +88,7 @@ private struct ClipRow: View {
             ItemIcon(model: model, id: item.id, type: item.type, content: item.snippet, fileNames: item.fileNames, hiddenAreas: model.settings.hidesSecrets ? item.hiddenAreas : [])
             VStack(alignment: .leading, spacing: 3) {
                 ItemTitle(model: model, item: item)
+                if item.fileMatch != nil { FileMatch(model: model, item: item) }
                 // When space runs out the source is truncated, the type and the time stay complete.
                 HStack(spacing: 0) {
                     if model.settings.hidesSecrets, item.hasSecrets {

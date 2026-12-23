@@ -58,16 +58,15 @@ public actor DatabaseClipRepository: ClipRepository {
             if let id = collection.tagID { add(tag: id) }
         }
         if !query.text.isEmpty {
-            let text = Self.searchForm(query.text)
+            let words = SearchWords.words(Self.searchForm(query.text))
             // The trigram index does not find texts shorter than three characters.
-            if usesIndex, text.unicodeScalars.count >= 3, !text.contains("\0") {
-                conditions.append("rowID IN (SELECT rowid FROM clipboard_search WHERE clipboard_search MATCH ?)")
-                arguments += ["\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\""]
-            } else {
-                // Not LIKE or lower(): in SQLite they change the case of Latin letters only.
-                conditions.append("instr(searchText, ?) > 0")
-                arguments += [text]
+            let indexed = usesIndex ? words.filter { $0.unicodeScalars.count >= 3 && !$0.contains("\0") } : []
+            if !indexed.isEmpty {
+                let phrases = indexed.map { "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
+                add("rowID IN (SELECT rowid FROM clipboard_search WHERE clipboard_search MATCH ?)", [phrases.joined(separator: " AND ")])
             }
+            // Not LIKE or lower(): in SQLite they change the case of Latin letters only.
+            for word in words where !indexed.contains(word) { add("instr(searchText, ?) > 0", [word]) }
         }
         return (conditions.map { " AND \($0)" }.joined(), arguments)
     }
@@ -87,9 +86,12 @@ public actor DatabaseClipRepository: ClipRepository {
             arguments += [dates.lowerBound, dates.upperBound]
         }
         arguments += filterArguments
-        let search = Self.searchForm(query.text)
+        let words = query.text.isEmpty ? [] : SearchWords.words(Self.searchForm(query.text))
         // Read only while searching: the text may be long.
-        let imageText = search.isEmpty ? "NULL" : "CASE kind WHEN 'image' THEN (\(Self.imageTextQuery) = clipboard_items.id) END"
+        let foundText = words.isEmpty ? "NULL" : """
+            CASE kind WHEN 'image' THEN (\(Self.imageTextQuery) = clipboard_items.id) WHEN 'file' THEN (\(Self.fileTextQuery) = clipboard_items.id) END
+            """
+        let searchText = words.isEmpty ? "NULL" : "CASE WHEN kind IN ('image', 'file') THEN searchText END"
         let secretAreas = "CASE kind WHEN 'image' THEN (\(Self.imageQuery("secretAreas")) = clipboard_items.id) END"
 
         return try readSync { db in
@@ -103,9 +105,9 @@ public actor DatabaseClipRepository: ClipRepository {
                     arguments += [last.sortKey, last.sortKey, last.id.uuidString]
                 }
                 return try Row.fetchAll(db, sql: """
-                    SELECT id, snippet, kind, language, isConcealed, sourceBundleID, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(imageText) AS imageText, \(secretAreas) AS secretAreas, \(Self.tagIDs) AS tagIDs FROM \(items)
+                    SELECT id, snippet, kind, language, isConcealed, sourceBundleID, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(foundText) AS foundText, \(searchText) AS searchText, \(secretAreas) AS secretAreas, \(Self.tagIDs) AS tagIDs FROM \(items)
                     WHERE \(group)\(filter)\(start) ORDER BY \(key) DESC, id LIMIT ?
-                    """, arguments: arguments + [limit]).map { Self.summary($0, search: search, tags: tags) }
+                    """, arguments: arguments + [limit]).map { Self.summary($0, words: words, tags: tags) }
             }
             var rows: [ClipSummary] = []
             if last?.isPinned != false {
@@ -242,13 +244,18 @@ public actor DatabaseClipRepository: ClipRepository {
             }
             // The same password may also be copied from a note. The mark stays then.
             if capture.isConcealed { try db.execute(sql: "UPDATE clipboard_items SET isConcealed = 1 WHERE id = ?", arguments: [id.uuidString]) }
-            var imageText: String?
+            var foundText: String?
+            if case .files = prepared.content {
+                // The files may have changed since then. The old text works until the new one is ready.
+                try db.execute(sql: "UPDATE file_texts SET version = 0 WHERE itemID = ?", arguments: [id.uuidString])
+                foundText = try String.fetchOne(db, sql: fileTextQuery + " = ?", arguments: [id.uuidString])
+            }
             if case .image = prepared.content {
                 // The copy may have brought back a lost original, so a failed analysis gets another try.
                 try db.execute(sql: "DELETE FROM content_analysis WHERE text IS NULL AND secretAreas IS NULL AND attachmentID IN (SELECT id FROM attachments WHERE hash = ?)", arguments: [prepared.hash])
-                imageText = try String.fetchOne(db, sql: imageTextQuery + " = ?", arguments: [id.uuidString])
+                foundText = try String.fetchOne(db, sql: imageTextQuery + " = ?", arguments: [id.uuidString])
             }
-            let search = searchText(prepared.content, imageText: imageText, source: capture.sourceName)
+            let search = searchText(prepared.content, foundText: foundText, source: capture.sourceName)
             try db.execute(sql: """
                 UPDATE clipboard_items SET lastCopiedAt = ?, updatedAt = ?, sourceBundleID = ?, sourceName = ?, searchText = ?
                 WHERE id = ?
@@ -598,6 +605,57 @@ public actor DatabaseClipRepository: ClipRepository {
         }
     }
 
+    // MARK: Text in files
+
+    /// The file of the newest item that has not been read by the current version of the reader.
+    public func nextUnreadFile() throws -> UnreadFile? {
+        try readSync { db in
+            let row = try Row.fetchOne(db, sql: """
+                SELECT itemID, position FROM item_files JOIN clipboard_items ON clipboard_items.id = itemID
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM file_texts AS done
+                    WHERE done.itemID = item_files.itemID AND done.position = item_files.position AND done.version >= ?
+                )
+                ORDER BY lastCopiedAt DESC, position LIMIT 1
+                """, arguments: [FileTextReader.version])
+            guard let row, let id = UUID(uuidString: row["itemID"]) else { return nil }
+            let position: Int = row["position"], places = try Int.fetchAll(db, sql: "SELECT position FROM item_files WHERE itemID = ? ORDER BY position", arguments: [id.uuidString])
+            guard let index = places.firstIndex(of: position) else { return nil }
+            return UnreadFile(itemID: id.uuidString, position: position, url: try Self.fileURLs(id, db)[index])
+        }
+    }
+
+    /// `nil` means that the file has no text or could not be read. A result for an already deleted item is dropped.
+    public func saveFileText(_ text: String?, for file: UnreadFile) throws {
+        try writeSync { db in
+            let exists = try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM item_files WHERE itemID = ? AND position = ?)", arguments: [file.itemID, file.position])!
+            guard exists else { return }
+            try db.execute(
+                sql: "INSERT OR REPLACE INTO file_texts (itemID, position, version, text) VALUES (?, ?, ?, ?)",
+                arguments: [file.itemID, file.position, FileTextReader.version, text]
+            )
+            try Self.updateFileSearch("id = ?", [file.itemID], db)
+        }
+    }
+
+    /// Forgets the text of all files, so it can no longer be found. The items stay.
+    public func removeFileTexts() throws {
+        try writeSync { db in
+            try db.execute(sql: "DELETE FROM file_texts")
+            try Self.updateFileSearch("kind = 'file'", [], db)
+        }
+    }
+
+    private static func updateFileSearch(_ condition: String, _ arguments: StatementArguments, _ db: Database) throws {
+        for row in try Row.fetchAll(db, sql: "SELECT rowID, id, sourceName FROM clipboard_items WHERE \(condition)", arguments: arguments) {
+            let id: String = row["id"]
+            let names = try String.fetchAll(db, sql: "SELECT name FROM item_files WHERE itemID = ? ORDER BY position", arguments: [id])
+            let text = fileSearch(names, try String.fetchOne(db, sql: fileTextQuery + " = ?", arguments: [id])), source: String? = row["sourceName"]
+            let search = searchForm([text, source].compactMap(\.self).joined(separator: "\n"))
+            try db.execute(sql: "UPDATE clipboard_items SET searchText = ? WHERE rowID = ?", arguments: [search, row["rowID"] as Int64])
+        }
+    }
+
     // MARK: Helpers
 
     /// Synchronous access keeps every operation of the actor whole: nothing else runs in between.
@@ -619,19 +677,28 @@ public actor DatabaseClipRepository: ClipRepository {
         "SELECT \(column) FROM content_analysis JOIN item_attachments USING (attachmentID) WHERE content_analysis.kind = 'text' AND itemID"
     }
 
+    /// The texts of all files of the item. The item to look for follows.
+    private static let fileTextQuery = "SELECT group_concat(text, char(10) ORDER BY position) FROM file_texts WHERE itemID"
+
     private static func hiddenAreas(_ json: String?, _ row: Row) -> [ImageArea] {
         guard type(row).kind == .image else { return [] }
         if row["isConcealed"] { return [.whole] }
         return json.flatMap { try? JSONDecoder().decode([ImageArea].self, from: Data($0.utf8)) } ?? []
     }
 
-    private static func searchText(_ content: ClipContent, imageText: String? = nil, source: String?) -> String {
+    /// - Parameter foundText: the text in the image or in the files.
+    private static func searchText(_ content: ClipContent, foundText: String? = nil, source: String?) -> String {
         let text: String? = switch content {
         case .text(let text): text
-        case .image: imageText
-        case .files(let urls): urls.map(\.lastPathComponent).joined(separator: "\n")
+        case .image: foundText
+        case .files(let urls): fileSearch(urls.map(\.lastPathComponent), foundText)
         }
         return searchForm([text, source].compactMap(\.self).joined(separator: "\n"))
+    }
+
+    /// The names take one line, the text of the files begins on the next one.
+    private static func fileSearch(_ names: [String], _ text: String?) -> String {
+        [names.joined(separator: " / ").replacingOccurrences(of: "\n", with: " "), text].compactMap(\.self).joined(separator: "\n")
     }
 
     private static func type(_ row: Row) -> ClipType {
@@ -639,12 +706,21 @@ public actor DatabaseClipRepository: ClipRepository {
         return kind == .code ? .code((row["language"] as String?).flatMap(ClipLanguage.init)) : ClipType(kind)
     }
 
-    private static func summary(_ row: Row, search: String, tags: [ClipTag]) -> ClipSummary {
-        let lines = (row["imageText"] as String?)?.components(separatedBy: "\n") ?? []
+    private static func summary(_ row: Row, words: [String], tags: [ClipTag]) -> ClipSummary {
+        let type = type(row)
+        var match: TextMatch?
+        if let text: String = row["foundText"], let search: String = row["searchText"] {
+            let snippet: String? = row["snippet"], source: String? = row["sourceName"]
+            let names = type.kind == .file ? searchForm([snippet, source].compactMap(\.self).joined(separator: "\n")) : ""
+            // A file found by its name needs no explanation.
+            if !words.allSatisfy(names.contains) {
+                match = .find(words, in: search, skipping: type.kind == .file ? 1 : 0, original: text, isConcealed: row["isConcealed"])
+            }
+        }
         return ClipSummary(
-            id: UUID(uuidString: row["id"])!, snippet: row["snippet"], type: type(row),
+            id: UUID(uuidString: row["id"])!, snippet: row["snippet"], type: type,
             sourceBundleID: row["sourceBundleID"], sourceName: row["sourceName"], lastCopiedAt: row["shownAt"], pinnedAt: row["pinnedAt"],
-            tags: self.tags(of: row, among: tags), match: lines.first { searchForm($0).contains(search) }, isConcealed: row["isConcealed"],
+            tags: self.tags(of: row, among: tags), match: match, isConcealed: row["isConcealed"],
             hiddenAreas: hiddenAreas(row["secretAreas"], row), sortKey: row["sortKey"]
         )
     }

@@ -30,6 +30,7 @@ The certificate is valid for one year. After it is renewed, macOS may ask for th
 |---|---|---|
 | Clipboard access | Recording new copies. macOS does not always ask for it | New copies are not recorded, the saved history works |
 | Accessibility | Automatic paste, off by default. If allowed, the title of the window you copy from also helps to detect the language. The title is not saved | Enter copies, you press ⌘V yourself. The language is detected by the text and by editors made from VS Code |
+| Desktop, Documents, Downloads, removable disks | Finding copied files by the text inside them. macOS asks when the first such file is read | These files are found by their names only |
 | Login items | Launch at login, off by default | You start the app yourself |
 
 All of them can be changed in System Settings.
@@ -46,6 +47,7 @@ All of them can be changed in System Settings.
 - **The history is encrypted on disk.** The key is in the login keychain under the name "Torbyna history key". If this item is deleted, the history cannot be recovered.
 - Anyone who uses your unlocked Mac can still open the panel. A copied password is saved like any other text. It is blurred on the screen, but can be shown and pasted. To avoid that, pause recording or add the password manager under **Don’t record from apps**.
 - Text in images is recognized on this Mac, so a password on a screenshot can be found by search. **Find text in images** in settings turns this off and deletes the recognized text. Passwords on new images are not blurred then.
+- The text of copied PDF, Word and text files is kept in the encrypted history to find them. **Find text in files** in settings turns this off and deletes that text.
 - A copied file is only a reference. The app never changes or deletes the file itself.
 - Time Machine backups may contain the history.
 

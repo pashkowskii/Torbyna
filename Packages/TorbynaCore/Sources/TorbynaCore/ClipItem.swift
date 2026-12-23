@@ -82,7 +82,7 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
     public let lastCopiedAt: Date
     public let pinnedAt: Date?
     public let tags: [ClipTag]
-    /// The line of the image text that matches the query.
+    /// The line of the text in an image or a file that matches the query.
     public let match: String?
     /// The places of `match` or `snippet` with passwords, tokens and keys, see `SecretFinder`.
     public let secrets: [NSRange]
@@ -97,7 +97,7 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
     /// The names of copied files.
     public var fileNames: [String] { type.kind == .file ? snippet.components(separatedBy: ", ") : [] }
 
-    init(id: UUID, snippet: String, type: ClipType, sourceBundleID: String? = nil, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?, tags: [ClipTag] = [], match: String? = nil, isConcealed: Bool = false, hiddenAreas: [ImageArea] = [], sortKey: String? = nil) {
+    init(id: UUID, snippet: String, type: ClipType, sourceBundleID: String? = nil, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?, tags: [ClipTag] = [], match: TextMatch? = nil, isConcealed: Bool = false, hiddenAreas: [ImageArea] = [], sortKey: String? = nil) {
         self.id = id
         self.snippet = snippet
         self.type = type
@@ -106,10 +106,9 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
         self.lastCopiedAt = lastCopiedAt
         self.pinnedAt = pinnedAt
         self.tags = tags
-        self.match = match
+        self.match = match?.text
         // The size of an image and the names of files are not checked.
-        let isText = match != nil || ![.image, .file].contains(type.kind)
-        secrets = isText ? SecretFinder.ranges(in: match ?? snippet, isConcealed: isConcealed) : []
+        secrets = match?.secrets ?? ([.image, .file].contains(type.kind) ? [] : SecretFinder.ranges(in: snippet, isConcealed: isConcealed))
         self.hiddenAreas = hiddenAreas
         self.sortKey = sortKey
     }
