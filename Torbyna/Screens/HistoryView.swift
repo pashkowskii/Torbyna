@@ -25,6 +25,16 @@ struct HistoryView: View {
             }
         }
         .overlay { overlays }
+        .overlay {
+            ZStack {
+                if model.isImageEnlarged, let item = model.shown?.item, case .image(let info) = item.content {
+                    EnlargedImage(model: model, item: item, info: info).transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: model.isImageEnlarged)
+            // While it fades out the next click belongs to the columns.
+            .allowsHitTesting(model.isImageEnlarged)
+        }
         .animation(reducesMotion ? nil : .easeInOut(duration: 0.22), value: model.isSidebarCollapsed)
         .onAppear {
             model.onOpenSectionMenu = { menu in

@@ -98,6 +98,21 @@ struct PanelKeyMapTests {
         #expect(PanelKeyMap.command(for: event, place: at(.list)) == .openTags)
     }
 
+    @Test func textOfAnImage() {
+        for focus in everywhere { #expect(command(8, "c", [.command, .shift], at(focus)) == .copyImageText) }
+        #expect(command(8, "c", .command, at(.list)) == nil && command(8, "c", [.command, .shift], .picker) == nil && command(8, "c", [.command, .shift], .other) == nil)
+    }
+
+    /// Nothing typed over the enlarged image gets into the search field under it.
+    @Test func enlargedImageKeys() {
+        #expect(command(49, " ", [], .image) == .closeImage && command(53, "", [], .image) == .escape)
+        #expect(command(36, "\r", [], .image) == .primary && command(76, "\r", .command, .image) == .copy)
+        for key in [command(0, "a", [], .image), command(125, "", [], .image), command(48, "\t", [], .image), command(9, "v", .command, .image), command(3, "f", .command, .image), command(43, ",", .command, .image), command(51, "", .command, .image)] {
+            #expect(key == .nothing)
+        }
+        #expect(command(12, "q", .command, .image) == nil)
+    }
+
     @Test func commandShortcuts() {
         #expect(command(3, "f", .command, at(.list)) == .focusSearch)
         #expect(command(35, "p", .command, at(.text)) == .togglePin && command(35, "p", .command, at(.search)) == .togglePin)

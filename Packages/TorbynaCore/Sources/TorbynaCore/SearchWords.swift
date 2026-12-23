@@ -5,6 +5,10 @@ enum SearchWords {
     /// A pasted text is found by its beginning. SQLite also limits the number of conditions.
     private static let limit = 20
 
+    /// Lowercase in Swift, because SQLite changes the case of Latin letters only.
+    /// One composed form, because file names often keep a letter and its accent as two characters.
+    static func form(_ text: String) -> String { text.lowercased().precomposedStringWithCanonicalMapping }
+
     static func words(_ query: String) -> [String] {
         let quotes: Set<Character> = ["\"", "“", "”", "„"]
         var words: [String] = [], rest = query[...]

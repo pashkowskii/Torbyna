@@ -48,17 +48,20 @@ enum BlurredText {
     }
 }
 
-/// The first line of an item. Passwords, tokens and keys in it are blurred.
+/// The first line of an item. Passwords, tokens and keys in it are blurred, found words are marked.
 struct ItemTitle: View {
     let model: PanelModel
     let item: ClipSummary
 
     var body: some View {
         let isMonospaced = ClipPresentation(item.type).isMonospaced
-        SecretLine(
+        MarkedText(
             text: item.title(model.l10n), secrets: model.settings.hidesSecrets && item.fileMatch == nil ? item.secrets : [],
+            // The text for an item without letters is not its own.
+            words: item.snippet.isEmpty && item.match == nil ? FoundWords() : model.foundWords,
             font: isMonospaced ? .monospacedSystemFont(ofSize: 12.5, weight: .regular) : .systemFont(ofSize: 13.5)
         )
+        .lineLimit(1)
         // The soft edge of a blurred part does not make the row higher.
         .frame(height: 17)
     }
@@ -70,34 +73,41 @@ struct FileMatch: View {
     let item: ClipSummary
 
     var body: some View {
-        SecretLine(text: item.fileMatch ?? "", secrets: model.settings.hidesSecrets ? item.secrets : [], font: .systemFont(ofSize: 12))
+        MarkedText(text: item.fileMatch ?? "", secrets: model.settings.hidesSecrets ? item.secrets : [], words: model.foundWords, font: .systemFont(ofSize: 12))
             .foregroundStyle(Theme.textSecondary)
+            .lineLimit(1)
             .frame(height: 15)
     }
 }
 
-/// One line of text with blurred parts.
-private struct SecretLine: View {
+/// A short text with blurred parts and marked words.
+struct MarkedText: View {
     let text: String
     let secrets: [NSRange]
+    let words: FoundWords
     let font: NSFont
     /// The longest blurred piece. The real length stays unknown.
     private static let limit = 16
 
     var body: some View {
+        let marks = words.ranges(in: text, outside: secrets)
         Group {
-            if secrets.isEmpty { Text(verbatim: text) } else { blurred(text as NSString).textRenderer(SecretRenderer()) }
+            if secrets.isEmpty, marks.isEmpty { Text(verbatim: text) } else { pieces(text as NSString, marks).textRenderer(MarkRenderer()) }
         }
         .font(Font(font))
-        .lineLimit(1)
-        .truncationMode(.tail)
     }
 
-    private func blurred(_ text: NSString) -> Text {
+    private func pieces(_ text: NSString, _ marks: [NSRange]) -> Text {
         var result = Text(verbatim: ""), place = 0
-        for range in secrets {
+        // A mark never touches a blurred part.
+        let parts = (secrets.map { ($0, true) } + marks.map { ($0, false) }).sorted { $0.0.location < $1.0.location }
+        for (number, (range, isSecret)) in parts.enumerated() {
             result = result + Text(verbatim: text.substring(with: NSRange(location: place, length: range.location - place)))
-                + Text(verbatim: BlurredText.letters(min(max(range.length, 6), Self.limit))).customAttribute(SecretMark())
+            if isSecret {
+                result = result + Text(verbatim: BlurredText.letters(min(max(range.length, 6), Self.limit))).customAttribute(SecretMark())
+            } else {
+                result = result + Text(verbatim: text.substring(with: range)).foregroundStyle(Theme.text).customAttribute(WordMark(number: number))
+            }
             place = NSMaxRange(range)
         }
         return result + Text(verbatim: text.substring(from: place))
@@ -106,16 +116,29 @@ private struct SecretLine: View {
 
 private struct SecretMark: TextAttribute {}
 
-/// Blurs the marked parts. They have made-up letters already, so the real ones are never drawn.
-private struct SecretRenderer: TextRenderer {
+private struct WordMark: TextAttribute {
+    let number: Int
+}
+
+/// Blurs the secret parts, which have made-up letters already, so the real ones are never drawn. Found words get a background.
+private struct MarkRenderer: TextRenderer {
     /// Room for the soft edge.
     var displayPadding: EdgeInsets { EdgeInsets(top: BlurredText.margin, leading: BlurredText.margin, bottom: BlurredText.margin, trailing: BlurredText.margin) }
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
-        for run in layout.joined() {
-            var part = context
-            if run[SecretMark.self] != nil { part.addFilter(.blur(radius: BlurredText.radius)) }
-            part.draw(run)
+        for line in layout {
+            // One word may consist of several runs.
+            var words: [Int: CGRect] = [:]
+            for run in line {
+                guard let word = run[WordMark.self] else { continue }
+                words[word.number] = run.typographicBounds.rect.union(words[word.number] ?? run.typographicBounds.rect)
+            }
+            for area in words.values { context.fill(Path(roundedRect: area.insetBy(dx: -0.5, dy: 0), cornerRadius: 3), with: .color(Theme.mark)) }
+            for run in line {
+                var part = context
+                if run[SecretMark.self] != nil { part.addFilter(.blur(radius: BlurredText.radius)) }
+                part.draw(run)
+            }
         }
     }
 }
@@ -124,7 +147,14 @@ extension ClipSummary {
     /// The title for VoiceOver, with the found line of a file.
     func spokenTitle(_ l10n: L10n, hidesSecrets: Bool) -> String {
         let line = fileMatch ?? title(l10n)
-        let spoken = !hidesSecrets ? line : secrets.reversed().reduce(into: NSMutableString(string: line)) { $0.replaceCharacters(in: $1, with: l10n("hidden")) } as String
+        let spoken = hidesSecrets ? line.hiding(secrets, as: l10n("hidden")) : line
         return fileMatch == nil ? spoken : title(l10n) + ", " + spoken
+    }
+}
+
+extension String {
+    /// - Parameter ranges: in order and without overlaps.
+    func hiding(_ ranges: [NSRange], as word: String) -> String {
+        ranges.reversed().reduce(into: NSMutableString(string: self)) { $0.replaceCharacters(in: $1, with: word) } as String
     }
 }

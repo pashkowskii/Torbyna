@@ -14,6 +14,9 @@ enum PanelCommand: Equatable {
     case moveType(Int), chooseType
     case primary, copy, primaryForShortcut(Int)
     case togglePin, openTags, edit, delete
+    case copyImageText, closeImage
+    /// A key that must not reach the search field under the enlarged image.
+    case nothing
     case escape, openSettings
 }
 
@@ -24,6 +27,8 @@ enum PanelKeyMap {
         case history(PanelFocus, hasQuery: Bool)
         /// The type picker is open. Its field takes all other keys.
         case picker
+        /// The image covers the whole panel.
+        case image
         /// Settings, first run, access denied.
         case other
     }
@@ -32,9 +37,11 @@ enum PanelKeyMap {
         let modifiers = modifiers.intersection([.command, .shift, .option, .control])
         let isReturn = keyCode == 36 || keyCode == 76
         if keyCode == 53, modifiers.isEmpty { return .escape }
-        if modifiers == .command, character == "," { return .openSettings }
+        if modifiers == .command, character == ",", place != .image { return .openSettings }
         guard place != .other else { return nil }
+        if place == .image { return imageCommand(keyCode, character, isReturn: isReturn, modifiers) }
         if modifiers == [.command, .control], character == "s" { return .toggleSidebar }
+        if modifiers == [.command, .shift], character == "c", place != .picker { return .copyImageText }
         if modifiers == .command, character == "f" { return .focusSearch }
         if modifiers == .command, character == "d" { return .toggleCalendar }
         guard case .history(let focus, let hasQuery) = place else { return pickerCommand(keyCode, isReturn: isReturn, modifiers) }
@@ -74,6 +81,14 @@ enum PanelKeyMap {
         }
     }
 
+    private static func imageCommand(_ keyCode: UInt16, _ character: String, isReturn: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
+        if isReturn, modifiers.isEmpty { return .primary }
+        if isReturn, modifiers == .command { return .copy }
+        if keyCode == 49, modifiers.isEmpty { return .closeImage }
+        // Quitting and hiding belong to the app, not to the panel.
+        return modifiers == .command && ["q", "h"].contains(character) ? nil : .nothing
+    }
+
     private static func pickerCommand(_ keyCode: UInt16, isReturn: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
         if keyCode == 48, modifiers == .shift { return .focusPrevious }
         guard modifiers.isEmpty else { return nil }
@@ -98,6 +113,9 @@ enum PanelKeyMap {
         case 1: "s"
         case 2: "d"
         case 3: "f"
+        case 4: "h"
+        case 8: "c"
+        case 12: "q"
         case 14: "e"
         case 17: "t"
         case 35: "p"

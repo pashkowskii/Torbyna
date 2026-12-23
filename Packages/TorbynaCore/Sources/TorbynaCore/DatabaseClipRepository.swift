@@ -793,9 +793,7 @@ public actor DatabaseClipRepository: ClipRepository {
         try readSync { try Bool.fetchOne($0, sql: "SELECT EXISTS (SELECT 1 FROM attachments WHERE hash = ?)", arguments: [hash])! }
     }
 
-    /// Lowercase in Swift, because SQLite changes the case of Latin letters only.
-    /// One composed form, because file names often keep a letter and its accent as two characters.
-    private static func searchForm(_ text: String) -> String { text.lowercased().precomposedStringWithCanonicalMapping }
+    private static func searchForm(_ text: String) -> String { SearchWords.form(text) }
 
     /// The rest of the query is the item to look for.
     private static let imageTextQuery = imageQuery("text")

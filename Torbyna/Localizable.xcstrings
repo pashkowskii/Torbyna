@@ -829,6 +829,16 @@
         }
       }
     },
+    "Enlarge" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Збільшити"
+          }
+        }
+      }
+    },
     "Expand Sidebar" : {
       "localizations" : {
         "uk" : {
@@ -915,6 +925,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "На 15 хвилин"
+          }
+        }
+      }
+    },
+    "Found in the file" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Знайдено у файлі"
           }
         }
       }

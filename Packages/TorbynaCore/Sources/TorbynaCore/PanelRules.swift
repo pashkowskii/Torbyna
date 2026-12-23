@@ -11,11 +11,12 @@ public enum PanelScreen: Hashable, Sendable {
 }
 
 public enum EscapeAction: Equatable, Sendable {
-    case back, closePicker, leaveText, closeCalendar, clearQuery, close
+    case back, closePicker, closeImage, leaveText, closeCalendar, clearQuery, close
 
-    public static func resolve(hasScreen: Bool, hasPicker: Bool = false, isEditing: Bool = false, hasCalendar: Bool = false, queryText: String) -> EscapeAction {
+    public static func resolve(hasScreen: Bool, hasPicker: Bool = false, hasImage: Bool = false, isEditing: Bool = false, hasCalendar: Bool = false, queryText: String) -> EscapeAction {
         if hasScreen { return .back }
         if hasPicker { return .closePicker }
+        if hasImage { return .closeImage }
         if isEditing { return .leaveText }
         if hasCalendar { return .closeCalendar }
         return queryText.isEmpty ? .close : .clearQuery

@@ -65,6 +65,7 @@ struct PanelRulesTests {
         #expect(EscapeAction.resolve(hasScreen: false, queryText: "deal") == .clearQuery)
         #expect(EscapeAction.resolve(hasScreen: true, isEditing: true, hasCalendar: true, queryText: "deal") == .back)
         #expect(EscapeAction.resolve(hasScreen: false, hasPicker: true, isEditing: true, hasCalendar: true, queryText: "deal") == .closePicker)
+        #expect(EscapeAction.resolve(hasScreen: false, hasImage: true, isEditing: true, hasCalendar: true, queryText: "deal") == .closeImage)
         #expect(EscapeAction.resolve(hasScreen: false, isEditing: true, hasCalendar: true, queryText: "deal") == .leaveText)
         #expect(EscapeAction.resolve(hasScreen: false, queryText: "") == .close)
     }

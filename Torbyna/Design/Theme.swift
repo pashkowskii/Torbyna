@@ -15,6 +15,7 @@ enum Theme {
     static let selection = Color("selection")
     static let accent = Color("accent")
     static let onAccent = Color("onAccent")
+    static let mark = Color("mark")
     static let warning = Color("warning")
     static let onWarning = Color("onWarning")
     static let danger = Color("danger")

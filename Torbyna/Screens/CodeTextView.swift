@@ -104,6 +104,15 @@ final class CodeTextView: NSTextView {
 
     // MARK: Secrets
 
+    /// What is blurred now.
+    var hiddenRanges: [NSRange] {
+        var ranges: [NSRange] = []
+        textStorage?.enumerateAttribute(.secret, in: NSRange(location: 0, length: textStorage?.length ?? 0)) { value, range, _ in
+            if value != nil { ranges.append(range) }
+        }
+        return ranges
+    }
+
     /// Blurs these parts and shows everything else.
     func hide(_ ranges: [NSRange]) {
         guard let textStorage else { return }
@@ -151,11 +160,101 @@ final class CodeTextView: NSTextView {
     override func accessibilitySelectedText() -> String? { accessibilityString(for: selectedRange()) }
     override func accessibilityRTF(for range: NSRange) -> Data? { nil }
 
+    // MARK: Found words
+
+    /// The places of found words in order. They are only drawn, like the lines.
+    private(set) var marks: [NSRange] = []
+    /// The place to scroll to as soon as the view has a size.
+    private var wantedPlace: NSRange?
+
+    /// - Parameter showsFirst: scroll to the first word. The cursor stays where it was.
+    func mark(_ ranges: [NSRange], showsFirst: Bool) {
+        if ranges != marks, let layoutManager, let textStorage {
+            // The colors of code are hard to read on a mark.
+            layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: textStorage.length))
+            let color = NSColor(named: "text") ?? .labelColor
+            for range in ranges.prefix(Self.coloredMarks) { layoutManager.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: range) }
+            marks = ranges
+            needsDisplay = true
+        }
+        wantedPlace = showsFirst ? ranges.first : nil
+        if wantedPlace != nil { needsLayout = true }
+    }
+
+    /// A short query in a long text may be found in a hundred thousand places.
+    private static let coloredMarks = 5_000
+
+    override func layout() {
+        super.layout()
+        guard let place = wantedPlace, let scroll = enclosingScrollView, scroll.contentSize.width > 0, scroll.contentSize.height > 0 else { return }
+        wantedPlace = nil
+        show(place, in: scroll)
+    }
+
+    /// A word that is visible at the beginning of the text does not move it.
+    private func show(_ place: NSRange, in scroll: NSScrollView) {
+        guard let layoutManager, let textContainer, let textStorage else { return }
+        // A long text gets its layout piece by piece. One more screen is needed to put the word higher than the bottom edge.
+        layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: min(NSMaxRange(place) + 5_000, textStorage.length)))
+        let used = layoutManager.usedRect(for: textContainer), inset = textContainerInset
+        setFrameSize(NSSize(
+            width: isHorizontallyResizable ? max(frame.width, used.maxX + 2 * inset.width) : frame.width, height: max(frame.height, used.maxY + 2 * inset.height)
+        ))
+        var area = layoutManager.boundingRect(forGlyphRange: layoutManager.glyphRange(forCharacterRange: place, actualCharacterRange: nil), in: textContainer)
+        area = area.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        let size = scroll.contentSize, margin: CGFloat = 14
+        func start(_ from: CGFloat, _ to: CGFloat, _ visible: CGFloat, _ whole: CGFloat) -> CGFloat {
+            to + margin <= visible ? 0 : max(0, min(from - visible / 3, max(whole, to + margin) - visible))
+        }
+        let point = NSPoint(x: start(area.minX, area.maxX, size.width, frame.width), y: start(area.minY, area.maxY, size.height, frame.height))
+        scroll.contentView.scroll(to: point)
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
+    /// The backgrounds of the marks in this area.
+    func markRects(in area: NSRect) -> [NSRect] {
+        guard !marks.isEmpty, let layoutManager, let textContainer, let font = typingAttributes[.font] as? NSFont else { return [] }
+        let origin = textContainerOrigin, area = area.offsetBy(dx: -origin.x, dy: -origin.y)
+        var rects: [NSRect] = []
+        layoutManager.enumerateLineFragments(forGlyphRange: layoutManager.glyphRange(forBoundingRect: area, in: textContainer)) { line, used, _, glyphs, _ in
+            // A line of code may be very long, so only its visible part is looked through.
+            let first = max(glyphs.location, layoutManager.glyphIndex(for: NSPoint(x: area.minX, y: line.midY), in: textContainer))
+            let last = min(NSMaxRange(glyphs) - 1, layoutManager.glyphIndex(for: NSPoint(x: area.maxX, y: line.midY), in: textContainer))
+            guard first <= last else { return }
+            let visible = layoutManager.characterRange(forGlyphRange: NSRange(location: first, length: last - first + 1), actualGlyphRange: nil)
+            let baseline = line.minY + layoutManager.location(forGlyphAt: glyphs.location).y
+            for mark in self.marks[self.firstMark(endingAfter: visible.location)...] {
+                guard mark.location < NSMaxRange(visible) else { break }
+                let part = NSIntersectionRange(layoutManager.glyphRange(forCharacterRange: mark, actualCharacterRange: nil), glyphs)
+                guard part.length > 0 else { continue }
+                let bounds = layoutManager.boundingRect(forGlyphRange: part, in: textContainer)
+                // The bounds of a line break reach to the edge of the container.
+                let width = min(bounds.maxX, used.maxX) - bounds.minX
+                guard width > 0 else { continue }
+                rects.append(NSRect(
+                    x: origin.x + bounds.minX - 0.5, y: origin.y + baseline - font.ascender - 1, width: width + 1, height: font.ascender - font.descender + 2
+                ))
+            }
+        }
+        return rects
+    }
+
+    private func firstMark(endingAfter place: Int) -> Int {
+        var low = 0, high = marks.count
+        while low < high {
+            let middle = (low + high) / 2
+            if NSMaxRange(marks[middle]) <= place { low = middle + 1 } else { high = middle }
+        }
+        return low
+    }
+
     // MARK: Guides
 
     override func draw(_ dirtyRect: NSRect) {
         (NSColor(named: "indentGuide") ?? .separatorColor).setFill()
         for rect in guideRects(in: dirtyRect) { rect.fill() }
+        (NSColor(named: "mark") ?? .findHighlightColor).setFill()
+        for rect in markRects(in: dirtyRect) { NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3).fill() }
         super.draw(dirtyRect)
     }
 

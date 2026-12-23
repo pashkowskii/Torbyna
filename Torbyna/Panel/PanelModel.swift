@@ -19,6 +19,8 @@ struct ShownItem: Equatable {
 final class PanelModel {
     private(set) var list = ClipList(items: [], historyIsEmpty: true)
     private(set) var query = ClipQuery()
+    /// The words that the shown list was found by. They change together with it.
+    private(set) var foundWords = FoundWords()
     private(set) var selection: UUID?
     /// Texts edited in the preview and not used yet, by item. They live only in memory, the items stay as they are.
     private(set) var drafts: [UUID: String] = [:]
@@ -36,6 +38,8 @@ final class PanelModel {
     private(set) var sources: [ClipSource] = []
     /// The type picker on top of the preview.
     private(set) var picker: TypePicker?
+    /// The image of the preview takes the whole panel.
+    private(set) var isImageEnlarged = false
     private(set) var isCalendarOpen = false
     /// The month that the calendar shows, as the start of its first day.
     private(set) var month = Date()
@@ -105,6 +109,7 @@ final class PanelModel {
 
     /// `nil` means that the database did not open.
     private(set) var repository: (any ClipRepository)?
+    @ObservationIgnored private var lastImage: (key: HiddenImage, images: (image: CGImage, hidden: CGImage))?
     @ObservationIgnored private let thumbnails = NSCache<NSString, CGImage>()
     @ObservationIgnored private var reloadNumber = 0
     @ObservationIgnored private var isLoadingMore = false
@@ -138,6 +143,7 @@ final class PanelModel {
     var keyPlace: PanelKeyMap.Place {
         guard screens.isEmpty else { return .other }
         if picker != nil { return .picker }
+        if isImageEnlarged { return .image }
         switch content {
         case .firstRun, .openFailed, .accessDenied: return .other
         case .emptyHistory, .noMatches, .list: return .history(focus, hasQuery: !query.text.isEmpty)
@@ -149,6 +155,7 @@ final class PanelModel {
     /// - Parameter isNarrow: the screen has no room for the whole panel, so the sidebar starts collapsed.
     func prepareForOpening(targetIsTerminal: Bool, isNarrow: Bool = false) async {
         AppIcons.forgetMissing()
+        lastImage = nil
         query = ClipQuery()
         selectedDays = nil
         screens = []
@@ -159,6 +166,7 @@ final class PanelModel {
         isConfirmingRemoval = false
         isAccessNoticeHidden = false
         isCalendarOpen = false
+        isImageEnlarged = false
         picker = nil
         focus = .search
         sectionCursor = nil
@@ -240,8 +248,9 @@ final class PanelModel {
         if focus == .text { focus = .list }
         if focusUnderOverlay == .text { focusUnderOverlay = .list }
         if focusUnderScreens == .text { focusUnderScreens = .list }
-        // The item of the picker is gone.
+        // The item of the picker or the enlarged image is gone.
         closePicker()
+        isImageEnlarged = false
         return true
     }
 
@@ -299,7 +308,7 @@ final class PanelModel {
     private func reload(_ reselection: Reselection) async {
         guard let repository else { return }
         reloadNumber += 1
-        let number = reloadNumber
+        let number = reloadNumber, text = query.text
         do {
             var limit = ClipList.pageSize
             if case .initial = reselection {
@@ -318,6 +327,8 @@ final class PanelModel {
             // A stale result never replaces a newer one.
             guard number == reloadNumber else { return }
             self.list = list
+            let words = FoundWords(text)
+            if foundWords != words { foundWords = words }
             // There is nothing to choose from any more.
             if list.historyIsEmpty { closeCalendar() }
         } catch {
@@ -486,6 +497,11 @@ final class PanelModel {
         case .openTags:
             await waitForPreview()
             if shown != nil { onOpenTags() }
+        case .copyImageText:
+            await waitForPreview()
+            if let item = shown?.item { await copyImageText(item) }
+        case .closeImage: closeImage()
+        case .nothing: break
         case .edit: if let id = selection { await startEditing(id) }
         case .delete: if let id = selection { await delete(id) }
         case .escape: await escape()
@@ -571,7 +587,11 @@ final class PanelModel {
         } catch {
             copyProblem = .copyFailed
         }
-        guard copyProblem == nil else { return false }
+        guard copyProblem == nil else {
+            // The banner is in the list.
+            isImageEnlarged = false
+            return false
+        }
         onChoose(action)
         return true
     }
@@ -721,6 +741,7 @@ final class PanelModel {
             refreshLoginState()
         }
         closePicker()
+        isImageEnlarged = false
         if screens.isEmpty { focusUnderScreens = focus }
         screens.append(screen)
     }
@@ -748,9 +769,10 @@ final class PanelModel {
             isConfirmingRemoval = false
             return
         }
-        switch EscapeAction.resolve(hasScreen: !screens.isEmpty, hasPicker: picker != nil, isEditing: focus == .text, hasCalendar: isCalendarOpen, queryText: query.text) {
+        switch EscapeAction.resolve(hasScreen: !screens.isEmpty, hasPicker: picker != nil, hasImage: isImageEnlarged, isEditing: focus == .text, hasCalendar: isCalendarOpen, queryText: query.text) {
         case .back: back()
         case .closePicker: closePicker()
+        case .closeImage: closeImage()
         case .leaveText: focus = .list
         case .closeCalendar: closeCalendar()
         case .clearQuery: await search("")
@@ -759,6 +781,17 @@ final class PanelModel {
     }
 
     // MARK: Images
+
+    /// Whether the passwords on the image are blurred.
+    var hidesImageParts: Bool { settings.hidesSecrets && !showsSecrets }
+
+    func enlargeImage() {
+        guard shown?.item.id == selection, shown?.item.type.kind == .image else { return }
+        closePicker()
+        isImageEnlarged = true
+    }
+
+    func closeImage() { isImageEnlarged = false }
 
     func thumbnail(_ id: UUID, hiding areas: [ImageArea] = []) async -> CGImage? {
         let key = "\(id) \(areas.hashValue)" as NSString
@@ -770,7 +803,11 @@ final class PanelModel {
 
     /// The image and the same image with the hidden parts.
     func previewImage(_ id: UUID, hiding areas: [ImageArea]) async -> (image: CGImage, hidden: CGImage)? {
+        let key = HiddenImage(id: id, areas: areas)
+        // Enlarging shows the image that the preview has just decoded.
+        if let lastImage, lastImage.key == key { return lastImage.images }
         guard let image = try? await history().thumbnail(id, maxPixelSize: 2000), let hidden = await Self.hide(areas, in: image) else { return nil }
+        lastImage = (key, (image, hidden))
         return (image, hidden)
     }
 

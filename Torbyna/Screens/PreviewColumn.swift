@@ -53,7 +53,8 @@ private struct ItemPreview: View {
                     .clipShape(.rect(cornerRadius: Self.radius))
                     .focusRing(model.focus == .text || model.focus == .preview, radius: Self.radius)
                 if let text = item.imageText { imageText(text, maxHeight: column.size.height / 3) }
-                if model.settings.hidesSecrets, shown.hasSecrets { secretNote }
+                if let match = foundLine { fileText(match) }
+                if model.settings.hidesSecrets, shown.hasSecrets || foundLine?.secrets.isEmpty == false { secretNote }
                 if model.drafts[item.id] != nil { editNote }
                 footer.frame(height: 32).padding(.vertical, 10)
             }
@@ -144,9 +145,44 @@ private struct ItemPreview: View {
     @ViewBuilder private var content: some View {
         switch item.content {
         case .text: TextPreview(model: model, shown: shown, secrets: secrets)
-        case .image(let info): ImagePreview(model: model, id: item.id, info: info, areas: item.hiddenAreas, isHidden: secrets != .shown)
-        case .files(let urls): FilesPreview(urls: urls)
+        case .image(let info):
+            ImagePreview(model: model, id: item.id, info: info, areas: item.hiddenAreas, isHidden: model.hidesImageParts, onTap: { model.enlargeImage() })
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .topTrailing) { enlargeButton }
+        case .files(let urls): FilesPreview(urls: urls, words: model.foundWords)
         }
+    }
+
+    private var enlargeButton: some View {
+        Button { model.enlargeImage() } label: {
+            Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 12, weight: .medium)).frame(width: 32, height: 28)
+        }
+        .buttonStyle(QuietButtonStyle(radius: 8))
+        .fieldBox(radius: 8, fill: Theme.popup)
+        .padding(8)
+        .help(Text("Enlarge"))
+        .accessibilityLabel(Text("Enlarge"))
+    }
+
+    /// The line of a file that the search found, the same as in the list.
+    private var foundLine: (text: String, secrets: [NSRange])? {
+        guard case .files = item.content, let row = model.list.items.first(where: { $0.id == item.id }), let line = row.fileMatch else { return nil }
+        return (line, row.secrets)
+    }
+
+    private func fileText(_ line: (text: String, secrets: [NSRange])) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Found in the file").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textSecondary).accessibilityAddTraits(.isHeader)
+            MarkedText(text: line.text, secrets: secrets == .shown ? [] : line.secrets, words: model.foundWords, font: .systemFont(ofSize: 14))
+                .lineLimit(5)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(Text(verbatim: secrets == .shown ? line.text : line.text.hiding(line.secrets, as: model.l10n("hidden"))))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .fieldBox(radius: Self.radius, fill: Theme.block)
+        .padding(.top, 10)
     }
 
     /// Takes as much as the text needs, but at most a third of the column.
@@ -159,16 +195,18 @@ private struct ItemPreview: View {
                     .buttonStyle(.plain)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Theme.accent)
+                KeyLabel(key: "⇧⌘C").accessibilityHidden(true)
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
+            .padding(.leading, 14)
+            .padding(.trailing, 10)
+            .padding(.top, 8)
             ExactTextView(
-                text: text, isMonospaced: false, label: model.l10n("Text in the image"), secrets: secrets, found: shown, topMargin: 6,
+                text: text, isMonospaced: false, label: model.l10n("Text in the image"), secrets: secrets, found: shown, words: model.foundWords, topMargin: 6,
                 isFocused: model.focus == .preview, onFocus: { model.focus = .preview }, onHeight: { imageTextHeight = $0 }
             )
             .id(item.id)
         }
-        .frame(height: min(maxHeight, 28 + max(imageTextHeight, 20)))
+        .frame(height: min(maxHeight, 34 + max(imageTextHeight, 20)))
         .fieldBox(radius: Self.radius, fill: Theme.block)
         .clipShape(.rect(cornerRadius: Self.radius))
         .padding(.top, 10)
@@ -237,11 +275,19 @@ private struct ItemPreview: View {
 
     private func hint(_ hint: (key: String, name: LocalizedStringKey)) -> some View {
         HStack(spacing: 6) {
-            Text(verbatim: hint.key).font(.system(size: 11.5, weight: .semibold)).padding(.horizontal, 6).frame(height: 20).fieldBox(radius: 6, fill: Theme.control)
+            KeyLabel(key: hint.key)
             Text(hint.name).font(Theme.meta).foregroundStyle(Theme.textSecondary)
         }
         .fixedSize()
         .accessibilityElement(children: .combine)
+    }
+}
+
+private struct KeyLabel: View {
+    let key: String
+
+    var body: some View {
+        Text(verbatim: key).font(.system(size: 11.5, weight: .semibold)).padding(.horizontal, 6).frame(height: 20).fieldBox(radius: 6, fill: Theme.control).fixedSize()
     }
 }
 
@@ -266,7 +312,7 @@ private struct TextPreview: View {
         // The colors of another item, type or text never fit. Until the new ones come, the letters keep theirs.
         ExactTextView(
             text: source.text, runs: colors?.source == source ? colors?.runs : nil, isMonospaced: ClipPresentation(item.type).isMonospaced,
-            growsIfFits: model.isSidebarCollapsed, label: model.l10n("Item content"), secrets: secrets, found: shown,
+            growsIfFits: model.isSidebarCollapsed, label: model.l10n("Item content"), secrets: secrets, found: shown, words: model.foundWords,
             style: CodeStyle(item.type), isFocused: model.focus == .text,
             onFocus: { model.focus = .text }, onEdit: { model.edit($0, of: item) }
         )
@@ -282,12 +328,13 @@ private struct TextPreview: View {
 }
 
 /// The small copy of the image comes first, then the full one in the same place.
-private struct ImagePreview: View {
+struct ImagePreview: View {
     let model: PanelModel
     let id: UUID
     let info: ImageInfo
     let areas: [ImageArea]
     let isHidden: Bool
+    var onTap: (() -> Void)?
     @State private var small: (id: HiddenImage, image: CGImage)?
     @State private var full: (id: HiddenImage, images: (image: CGImage, hidden: CGImage))?
     @State private var isMissing = false
@@ -298,11 +345,14 @@ private struct ImagePreview: View {
         let scale = min(1, 2000 / CGFloat(max(info.width, info.height, 1)))
         Group {
             if let image = full?.id == key ? (isHidden ? full?.images.hidden : full?.images.image) : small?.id == key ? small?.image : nil {
-                Image(decorative: image, scale: 1).resizable()
+                let picture = Image(decorative: image, scale: 1).resizable()
                     .aspectRatio(CGFloat(max(info.width, 1)) / CGFloat(max(info.height, 1)), contentMode: .fit)
                     .frame(maxWidth: CGFloat(info.width) * scale, maxHeight: CGFloat(info.height) * scale)
                     .clipShape(.rect(cornerRadius: 6))
-                    .padding(10)
+                Group {
+                    if let onTap { Button(action: onTap) { picture.contentShape(.rect) }.buttonStyle(.plain) } else { picture }
+                }
+                .padding(10)
             } else if isMissing {
                 Text("File unavailable").foregroundStyle(Theme.textSecondary)
             } else {
@@ -327,6 +377,7 @@ private struct ImagePreview: View {
 
 private struct FilesPreview: View {
     let urls: [URL]
+    let words: FoundWords
 
     var body: some View {
         ScrollView {
@@ -343,7 +394,7 @@ private struct FilesPreview: View {
         return HStack(spacing: 12) {
             ClipIcon(type: ClipType(.file), fileNames: [url.lastPathComponent])
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: url.lastPathComponent).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                MarkedText(text: url.lastPathComponent, secrets: [], words: words, font: .systemFont(ofSize: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                 Group {
                     if exists {
                         Text(verbatim: (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath)
@@ -373,6 +424,8 @@ struct ExactTextView: NSViewRepresentable {
     var secrets = Secrets.shown
     /// The places of passwords if they are already known for this text.
     var found: ShownItem?
+    /// The words of the search, marked in the text.
+    var words = FoundWords()
     /// How code of this type is usually written.
     var style = CodeStyle(.code(nil))
     var topMargin: CGFloat = 14
@@ -392,6 +445,9 @@ struct ExactTextView: NSViewRepresentable {
         /// `nil` after typing: new letters took the color of their neighbors, so the colors have to be put again.
         var runs: [SyntaxRun]? = []
         var secrets = Secrets.shown
+        var words = FoundWords()
+        /// The text or its blurred parts changed, so the words have to be found again.
+        var needsMarks = false
         /// The number of letters in the longest line of code.
         var longestLine = 0
         var height: CGFloat = 0
@@ -424,7 +480,7 @@ struct ExactTextView: NSViewRepresentable {
             var new = view.string
             new.makeContiguousUTF8()
             guard text?.isExactly(new) != true else { return }
-            (text, runs) = (new, nil)
+            (text, runs, needsMarks) = (new, nil, true)
             if isMonospaced, let view = view as? CodeTextView { view.guides = IndentGuides(new, usualStep: view.style.step) }
             onEdit?(new)
         }
@@ -482,10 +538,11 @@ struct ExactTextView: NSViewRepresentable {
             shown.longestLine = isMonospaced && text.utf16.count <= 100_000 ? Self.longestLine(text) : .max
             show(text, in: scroll, view, fontSize: fontSize(in: scroll, shown.longestLine))
             (shown.text, shown.isMonospaced, shown.runs, shown.secrets) = (text, isMonospaced, [], .shown)
+            (shown.words, shown.needsMarks) = (FoundWords(), true)
         }
         if shown.secrets != secrets {
             view.hide(secrets == .shown ? [] : knownSecrets ?? SecretFinder.ranges(in: view.string, isConcealed: secrets == .allHidden))
-            shown.secrets = secrets
+            (shown.secrets, shown.needsMarks) = (secrets, true)
         }
         if isMonospaced, let font = view.typingAttributes[.font] as? NSFont {
             let size = fontSize(in: scroll, shown.longestLine)
@@ -498,6 +555,11 @@ struct ExactTextView: NSViewRepresentable {
             Self.color(storage, with: runs)
             storage.endEditing()
             shown.runs = runs
+        }
+        if shown.words != words || shown.needsMarks {
+            // Typing and "Show All" do not move the text, a new text or query does.
+            view.mark(words.isEmpty ? [] : words.ranges(in: view.string, outside: view.hiddenRanges), showsFirst: shown.words != words)
+            (shown.words, shown.needsMarks) = (words, false)
         }
     }
 
