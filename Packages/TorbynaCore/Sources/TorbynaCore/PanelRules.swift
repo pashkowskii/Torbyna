@@ -2,7 +2,6 @@ import Foundation
 
 /// A screen on top of the list. An empty stack is the list itself.
 public enum PanelScreen: Hashable, Sendable {
-    case changeType(UUID)
     case settings
     /// The list of tags and collections.
     case organizer
@@ -12,10 +11,11 @@ public enum PanelScreen: Hashable, Sendable {
 }
 
 public enum EscapeAction: Equatable, Sendable {
-    case back, leaveText, closeCalendar, clearQuery, close
+    case back, closePicker, leaveText, closeCalendar, clearQuery, close
 
-    public static func resolve(hasScreen: Bool, isEditing: Bool = false, hasCalendar: Bool = false, queryText: String) -> EscapeAction {
+    public static func resolve(hasScreen: Bool, hasPicker: Bool = false, isEditing: Bool = false, hasCalendar: Bool = false, queryText: String) -> EscapeAction {
         if hasScreen { return .back }
+        if hasPicker { return .closePicker }
         if isEditing { return .leaveText }
         if hasCalendar { return .closeCalendar }
         return queryText.isEmpty ? .close : .clearQuery

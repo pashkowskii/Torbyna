@@ -178,11 +178,12 @@ struct OrganizerTests {
             #expect(try await counts.all == total(.all))
             #expect(try await counts.pinned == total(.pinned))
             for kind in ClipKind.allCases { #expect(try await counts.kinds[kind] ?? 0 == total(.kind(kind))) }
+            for language in ClipLanguage.allCases.map(Optional.some) + [nil] { #expect(try await counts.languages[language] ?? 0 == total(.language(language))) }
             for tag in [work, empty] { #expect(try await counts.tags[tag.id] ?? 0 == total(.tag(tag.id))) }
             for collection in collections { #expect(try await counts.collections[collection.id] ?? 0 == total(.collection(collection))) }
         }
         let counts = try await repository.sectionCounts(ClipQuery())
-        #expect(counts.all == 5 && counts.pinned == 1 && counts.tags == [work.id: 2] && counts.collections.count == 3)
+        #expect(counts.all == 5 && counts.pinned == 1 && counts.tags == [work.id: 2] && counts.collections.count == 3 && counts.languages.values.reduce(0, +) == 2)
     }
 
     @Test func countingFiveThousandItemsIsFast() async throws {

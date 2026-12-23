@@ -76,6 +76,28 @@ struct PanelKeyMapTests {
         #expect(command(2, "d", .command, .other) == nil)
     }
 
+    @Test func typePickerKeys() {
+        #expect(command(125, "", [.numericPad, .function], .picker) == .moveType(1) && command(126, "", [.numericPad, .function], .picker) == .moveType(-1))
+        #expect(command(36, "\r", [], .picker) == .chooseType && command(76, "\r", [], .picker) == .chooseType)
+        #expect(command(48, "\t", [], .picker) == .focusNext && command(48, "\t", .shift, .picker) == .focusPrevious)
+        #expect(command(53, "", [], .picker) == .escape && command(2, "d", .command, .picker) == .toggleCalendar && command(3, "f", .command, .picker) == .focusSearch)
+        // Letters and spaces belong to its field, and nothing happens to the item behind it.
+        #expect(command(49, " ", [], .picker) == nil && command(1, "s", [], .picker) == nil)
+        #expect(command(36, "\r", .command, .picker) == nil && command(51, "", .command, .picker) == nil && command(35, "p", .command, .picker) == nil)
+        #expect(command(18, "1", .command, .picker) == nil && command(17, "t", .command, .picker) == nil)
+    }
+
+    @Test func tagsOpenFromAnywhereInTheHistory() {
+        for focus in everywhere { #expect(command(17, "t", .command, at(focus)) == .openTags) }
+        #expect(command(17, "t", .command, .other) == nil)
+        // The Ukrainian layout has another letter on this key.
+        let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
+            characters: "е", charactersIgnoringModifiers: "е", isARepeat: false, keyCode: 17
+        )!
+        #expect(PanelKeyMap.command(for: event, place: at(.list)) == .openTags)
+    }
+
     @Test func commandShortcuts() {
         #expect(command(3, "f", .command, at(.list)) == .focusSearch)
         #expect(command(35, "p", .command, at(.text)) == .togglePin && command(35, "p", .command, at(.search)) == .togglePin)

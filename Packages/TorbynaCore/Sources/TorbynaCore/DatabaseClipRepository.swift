@@ -130,6 +130,7 @@ public actor DatabaseClipRepository: ClipRepository {
         return try await writer.read { db in
             var parts = [
                 "SELECT 'kind' AS part, kind AS name, COUNT(*) AS number FROM found GROUP BY kind",
+                "SELECT 'language', IFNULL(language, ''), COUNT(*) FROM found WHERE kind = 'code' GROUP BY language",
                 "SELECT 'pinned', '', COUNT(pinnedAt) FROM found",
                 "SELECT 'tag', tagID, COUNT(*) FROM clipboard_item_tags JOIN found ON found.id = itemID GROUP BY tagID",
             ]
@@ -152,6 +153,9 @@ public actor DatabaseClipRepository: ClipRepository {
                 case "kind":
                     counts.all += number
                     ClipKind(rawValue: name).map { counts.kinds[$0] = number }
+                case "language":
+                    // A language that this version does not know has no filter either.
+                    if name.isEmpty { counts.languages[nil] = number } else if let language = ClipLanguage(rawValue: name) { counts.languages[language] = number }
                 case "pinned": counts.pinned = number
                 case "tag": UUID(uuidString: name).map { counts.tags[$0] = number }
                 default: UUID(uuidString: name).map { counts.collections[$0] = number }

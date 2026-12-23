@@ -10,6 +10,7 @@ final class ActionMenu: NSMenu {
         key: String = "",
         modifiers: NSEvent.ModifierFlags = [],
         isOn: Bool = false,
+        count: Int = 0,
         isDestructive: Bool = false,
         image: NSImage? = nil,
         action: @escaping @MainActor () -> Void
@@ -18,6 +19,7 @@ final class ActionMenu: NSMenu {
         item.keyEquivalentModifierMask = modifiers
         item.state = isOn ? .on : .off
         item.image = image
+        if count > 0 { item.badge = NSMenuItemBadge(count: count) }
         if isDestructive, let color = NSColor(named: "danger") {
             item.attributedTitle = NSAttributedString(
                 string: title,

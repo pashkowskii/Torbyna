@@ -35,6 +35,15 @@ final class CodeTextView: NSTextView {
         }
     }
 
+    /// The calendar and the type picker lie over the text, and the pointer over them is not a text cursor.
+    override func mouseMoved(with event: NSEvent) { if isUncovered(event) { super.mouseMoved(with: event) } else { NSCursor.arrow.set() } }
+    override func cursorUpdate(with event: NSEvent) { if isUncovered(event) { super.cursorUpdate(with: event) } else { NSCursor.arrow.set() } }
+
+    private func isUncovered(_ event: NSEvent) -> Bool {
+        guard let content = window?.contentView, let container = content.superview else { return true }
+        return content.hitTest(container.convert(event.locationInWindow, from: nil))?.isDescendant(of: enclosingScrollView ?? self) == true
+    }
+
     // MARK: Brackets and new lines
 
     /// Marks a closing bracket that was added without the user. The mark moves with the letter and disappears with it.

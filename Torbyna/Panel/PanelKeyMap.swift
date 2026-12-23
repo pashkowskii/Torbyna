@@ -1,8 +1,8 @@
 import AppKit
 import TorbynaCore
 
-/// `preview` is the whole column, `text` is the cursor in its text.
-enum PanelFocus: Hashable { case search, sections, calendar, list, preview, text }
+/// `preview` is the whole column, `text` is the cursor in its text. `picker` is the search field of the type picker.
+enum PanelFocus: Hashable { case search, sections, calendar, list, preview, text, picker }
 
 enum PanelCommand: Equatable {
     case focusSearch, focusNext, focusPrevious
@@ -10,8 +10,10 @@ enum PanelCommand: Equatable {
     /// Space outside a text: the sidebar or the menu of "Other…".
     case space, toggleSidebar
     case toggleCalendar, moveDay(Int, extending: Bool), chooseDay
+    /// The arrows and Enter in the type picker.
+    case moveType(Int), chooseType
     case primary, copy, primaryForShortcut(Int)
-    case togglePin, edit, delete
+    case togglePin, openTags, edit, delete
     case escape, openSettings
 }
 
@@ -20,7 +22,9 @@ enum PanelKeyMap {
     enum Place: Equatable {
         /// The three columns.
         case history(PanelFocus, hasQuery: Bool)
-        /// Settings, type picker, first run, access denied.
+        /// The type picker is open. Its field takes all other keys.
+        case picker
+        /// Settings, first run, access denied.
         case other
     }
 
@@ -29,9 +33,12 @@ enum PanelKeyMap {
         let isReturn = keyCode == 36 || keyCode == 76
         if keyCode == 53, modifiers.isEmpty { return .escape }
         if modifiers == .command, character == "," { return .openSettings }
-        guard case .history(let focus, let hasQuery) = place else { return nil }
-
+        guard place != .other else { return nil }
         if modifiers == [.command, .control], character == "s" { return .toggleSidebar }
+        if modifiers == .command, character == "f" { return .focusSearch }
+        if modifiers == .command, character == "d" { return .toggleCalendar }
+        guard case .history(let focus, let hasQuery) = place else { return pickerCommand(keyCode, isReturn: isReturn, modifiers) }
+
         if modifiers == .command {
             if isReturn { return .copy }
             if keyCode == 51 { return focus == .list ? .delete : nil }
@@ -39,8 +46,7 @@ enum PanelKeyMap {
             return switch character {
             case "p": .togglePin
             case "e": .edit
-            case "f": .focusSearch
-            case "d": .toggleCalendar
+            case "t": .openTags
             default: nil
             }
         }
@@ -68,6 +74,18 @@ enum PanelKeyMap {
         }
     }
 
+    private static func pickerCommand(_ keyCode: UInt16, isReturn: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
+        if keyCode == 48, modifiers == .shift { return .focusPrevious }
+        guard modifiers.isEmpty else { return nil }
+        if isReturn { return .chooseType }
+        return switch keyCode {
+        case 48: .focusNext
+        case 125: .moveType(1)
+        case 126: .moveType(-1)
+        default: nil
+        }
+    }
+
     static func command(for event: NSEvent, place: Place) -> PanelCommand? {
         command(keyCode: event.keyCode, character: latinCharacter(of: event), modifiers: event.modifierFlags, place: place)
     }
@@ -81,6 +99,7 @@ enum PanelKeyMap {
         case 2: "d"
         case 3: "f"
         case 14: "e"
+        case 17: "t"
         case 35: "p"
         case 43: ","
         default: character

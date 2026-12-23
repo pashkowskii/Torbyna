@@ -9,6 +9,8 @@ struct DayMouseArea: NSViewRepresentable {
     /// The day and whether Shift was held.
     let onClick: (Date, Bool) -> Void
     let onDrag: (DaySelection) -> Void
+    /// The day under the button that is held down.
+    var onPress: (Date?) -> Void = { _ in }
 
     func makeNSView(context: Context) -> AreaView { AreaView() }
     func updateNSView(_ view: AreaView, context: Context) { view.area = self }
@@ -27,6 +29,7 @@ struct DayMouseArea: NSViewRepresentable {
         override func mouseDown(with event: NSEvent) {
             start = day(event)
             dragged = nil
+            area?.onPress(start)
             guard let start, event.modifierFlags.contains(.shift) else { return }
             area?.onClick(start, true)
             self.start = nil
@@ -37,6 +40,7 @@ struct DayMouseArea: NSViewRepresentable {
             let days = DaySelection(start, day)
             guard days != dragged else { return }
             dragged = days
+            area?.onPress(nil)
             area?.onDrag(days)
         }
 
@@ -45,6 +49,7 @@ struct DayMouseArea: NSViewRepresentable {
             if let start, dragged == nil { area?.onClick(start, false) }
             start = nil
             dragged = nil
+            area?.onPress(nil)
         }
 
         private func day(_ event: NSEvent) -> Date? { area?.day(convert(event.locationInWindow, from: nil)) }

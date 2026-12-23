@@ -18,13 +18,13 @@ struct HistoryView: View {
                 }
             } else {
                 list
-                    .frame(width: model.isSidebarCollapsed ? 290 : 304)
+                    .frame(width: listWidth)
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(Text("History"))
                 PreviewColumn(model: model)
-                    .overlay(alignment: .topLeading) { if model.isCalendarOpen { calendar } }
             }
         }
+        .overlay { overlays }
         .animation(reducesMotion ? nil : .easeInOut(duration: 0.22), value: model.isSidebarCollapsed)
         .onAppear {
             model.onOpenSectionMenu = { menu in
@@ -63,14 +63,38 @@ struct HistoryView: View {
         }
     }
 
-    private var calendar: some View {
-        CalendarView(model: model)
-            .frame(width: 377)
-            .background(Theme.popup, in: .rect(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line) }
-            .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
-            .padding(.top, 10)
+    // MARK: On top of the preview
+
+    private var listWidth: CGFloat { model.isSidebarCollapsed ? 290 : 304 }
+
+    private var overlays: some View {
+        GeometryReader { panel in
+            let preview = (model.isSidebarCollapsed ? SidebarView.collapsedWidth : SidebarView.width) + listWidth + 4
+            // On a narrow screen the preview may have no room, then the right edge stays in the panel.
+            let left = { (wanted: CGFloat, width: CGFloat) in min(wanted, panel.size.width - 12 - width) }
+            let calendarLeft = left(preview, CalendarView.width)
+            ZStack(alignment: .topLeading) {
+                Color.clear.allowsHitTesting(false)
+                if model.isCalendarOpen {
+                    CalendarView(model: model)
+                        // Over the list it leaves the search field free.
+                        .offset(x: calendarLeft, y: calendarLeft < preview ? 54 : 12)
+                        .transition(appearing)
+                }
+                if let picker = model.picker {
+                    ClickShield(isActive: { model.picker != nil }, onClick: { model.closePicker() }).transition(.identity).accessibilityHidden(true)
+                    TypePickerView(model: model, picker: picker, content: model.shown?.item.text ?? "")
+                        .frame(width: TypePickerView.size.width, height: min(TypePickerView.size.height, panel.size.height - 50))
+                        .offset(x: left(preview + 40, TypePickerView.size.width), y: 38)
+                        .transition(appearing)
+                }
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: model.isCalendarOpen)
+        .animation(.easeOut(duration: 0.15), value: model.picker == nil)
     }
+
+    private var appearing: AnyTransition { reducesMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)) }
 
     // MARK: Search
 
@@ -184,27 +208,32 @@ struct HistoryView: View {
 
     private func openLanguageMenu() {
         let menu = ActionMenu()
-        func add(_ title: String, _ filter: ClipFilter) {
-            menu.add(title, isOn: model.query.filter == filter) { Task { await model.apply(filter) } }
+        func add(_ title: String, _ filter: ClipFilter, count: Int, image: NSImage? = nil) {
+            menu.add(title, isOn: model.query.filter == filter, count: count, image: image) { Task { await model.apply(filter) } }
         }
-        add(model.l10n("All Code"), .kind(.code))
+        add(model.l10n("All Code"), .kind(.code), count: model.count(of: .kind(.code)))
         menu.addItem(.separator())
         // Languages first, then settings, data and documents.
         for isFormat in [false, true] {
             let languages = ClipPresentation.languages.filter { language in
                 language.isFormat == isFormat && (model.languages.contains(language) || model.query.filter == .language(language))
             }
-            for language in languages { add(ClipPresentation.name(of: language), .language(language)) }
+            for language in languages {
+                add(ClipPresentation.name(of: language), .language(language), count: model.count(of: language), image: ClipPresentation(.code(language)).menuImage)
+            }
             if !languages.isEmpty { menu.addItem(.separator()) }
         }
-        add(model.l10n("Language Not Detected"), .language(nil))
+        add(model.l10n("Language Not Detected"), .language(nil), count: model.count(of: nil))
         languageAnchor.open(menu)
     }
 
     private func openOtherMenu() {
         let menu = ActionMenu()
         for kind in PanelSection.otherKinds {
-            menu.add(SidebarView.name(of: kind, model.l10n), isOn: model.query.filter == .kind(kind)) { Task { await model.apply(.kind(kind)) } }
+            menu.add(
+                SidebarView.name(of: kind, model.l10n), isOn: model.query.filter == .kind(kind),
+                count: model.counts.kinds[kind] ?? 0, image: ClipPresentation(ClipType(kind)).menuImage
+            ) { Task { await model.apply(.kind(kind)) } }
         }
         otherAnchor.open(menu)
     }

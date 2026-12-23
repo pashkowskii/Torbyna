@@ -33,6 +33,13 @@ extension View {
             .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(Theme.line) }
     }
 
+    /// The calendar and the type picker on top of the preview.
+    func popup() -> some View {
+        // The shadow belongs to the background, otherwise every letter inside gets one too.
+        background { RoundedRectangle(cornerRadius: 12).fill(Theme.popup).shadow(color: .black.opacity(0.22), radius: 14, y: 6) }
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line).allowsHitTesting(false) }
+    }
+
     /// The ring of the keyboard focus, outside the element.
     func focusRing(_ isFocused: Bool, radius: CGFloat, opacity: Double = 1) -> some View {
         overlay {

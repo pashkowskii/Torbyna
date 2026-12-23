@@ -34,6 +34,8 @@ final class PanelModel {
     private(set) var collections: [ClipCollection] = []
     /// The apps offered as a condition of a collection.
     private(set) var sources: [ClipSource] = []
+    /// The type picker on top of the preview.
+    private(set) var picker: TypePicker?
     private(set) var isCalendarOpen = false
     /// The month that the calendar shows, as the start of its first day.
     private(set) var month = Date()
@@ -52,6 +54,10 @@ final class PanelModel {
     private(set) var loginChangeFailed = false
 
     var focus = PanelFocus.search
+    /// Where the focus was before the calendar or the type picker opened. Only one of them is open at a time.
+    @ObservationIgnored private var focusUnderOverlay = PanelFocus.search
+    /// The same for a screen that takes the whole panel.
+    @ObservationIgnored private var focusUnderScreens = PanelFocus.list
     /// Set while the focus is on "Other…" and another section is chosen.
     private(set) var sectionCursor: PanelSection?
     /// Only icons in the sidebar. The setting keeps the choice, except for a narrow screen.
@@ -80,6 +86,8 @@ final class PanelModel {
     /// The item is on the pasteboard.
     @ObservationIgnored var onChoose: (PrimaryAction) -> Void = { _ in }
     @ObservationIgnored var onOpenSectionMenu: (SectionMenu) -> Void = { _ in }
+    /// Open the tags of the item in the preview.
+    @ObservationIgnored var onOpenTags: () -> Void = {}
     /// Choose an app to exclude. Returns its bundle identifier.
     @ObservationIgnored var onChooseApplication: () -> String? = { nil }
     /// The Accessibility permission. The question appears only when the user turns automatic paste on.
@@ -128,10 +136,8 @@ final class PanelModel {
         .resolve(autoPaste: settings.autoPaste && canPaste, targetIsTerminal: targetIsTerminal)
     }
     var keyPlace: PanelKeyMap.Place {
-        switch screens.last {
-        case .changeType, .settings, .organizer, .tagEditor, .collectionEditor: return .other
-        case nil: break
-        }
+        guard screens.isEmpty else { return .other }
+        if picker != nil { return .picker }
         switch content {
         case .firstRun, .openFailed, .accessDenied: return .other
         case .emptyHistory, .noMatches, .list: return .history(focus, hasQuery: !query.text.isEmpty)
@@ -153,6 +159,7 @@ final class PanelModel {
         isConfirmingRemoval = false
         isAccessNoticeHidden = false
         isCalendarOpen = false
+        picker = nil
         focus = .search
         sectionCursor = nil
         self.targetIsTerminal = targetIsTerminal
@@ -231,6 +238,10 @@ final class PanelModel {
         showsSecrets = false
         // The cursor never gets into the text of another item by itself.
         if focus == .text { focus = .list }
+        if focusUnderOverlay == .text { focusUnderOverlay = .list }
+        if focusUnderScreens == .text { focusUnderScreens = .list }
+        // The item of the picker is gone.
+        closePicker()
         return true
     }
 
@@ -307,6 +318,8 @@ final class PanelModel {
             // A stale result never replaces a newer one.
             guard number == reloadNumber else { return }
             self.list = list
+            // There is nothing to choose from any more.
+            if list.historyIsEmpty { closeCalendar() }
         } catch {
             guard number == reloadNumber else { return }
             diskError = true
@@ -365,19 +378,24 @@ final class PanelModel {
     var canShowPreviousMonth: Bool { month > firstMonth }
     var canShowNextMonth: Bool { month < calendar.month(of: today) }
 
-    /// From the keyboard the calendar takes the focus, a click leaves it in the search field.
+    /// From the keyboard the calendar takes the focus, a click leaves it where it was. The calendar covers the text, so the focus never stays there.
     func toggleCalendar(focusing: Bool = false) async {
-        guard isCalendarOpen || !list.historyIsEmpty else { return }
-        isCalendarOpen.toggle()
-        guard isCalendarOpen else {
-            if focus == .calendar { focus = .search }
-            return
-        }
+        if isCalendarOpen { return closeCalendar() }
+        guard !list.historyIsEmpty else { return }
+        closePicker()
+        isCalendarOpen = true
+        focusUnderOverlay = focus
         dayCursor = selectedDays?.end ?? today
         month = calendar.month(of: dayCursor)
-        if focusing { focus = .calendar }
+        if focusing || focus == .text { focus = .calendar }
         firstMonth = calendar.month(of: (try? await history().firstCopyDate()) ?? today)
         await loadDays()
+    }
+
+    private func closeCalendar() {
+        guard isCalendarOpen else { return }
+        isCalendarOpen = false
+        if focus == .calendar { focus = focusUnderOverlay }
     }
 
     func showMonth(_ offset: Int) async {
@@ -440,9 +458,13 @@ final class PanelModel {
 
     func perform(_ command: PanelCommand) async {
         switch command {
-        case .focusSearch: focus = .search
-        case .focusNext: moveFocus(1)
-        case .focusPrevious: moveFocus(-1)
+        case .focusSearch:
+            closePicker()
+            focus = .search
+        case .focusNext: if picker == nil { moveFocus(1) } else { picker?.switchPart() }
+        case .focusPrevious: if picker == nil { moveFocus(-1) } else { picker?.switchPart() }
+        case .moveType(let offset): picker?.move(offset)
+        case .chooseType: await choosePicked()
         case .move(let offset):
             copyProblem = nil
             if offset > 0, selection == list.items.last?.id { await loadMore() }
@@ -461,6 +483,9 @@ final class PanelModel {
         case .primaryForShortcut(let number):
             if let id = SelectionRules.item(forShortcut: number, in: list.items) { await choose(id, primaryAction) }
         case .togglePin: if let id = selection { await togglePin(id) }
+        case .openTags:
+            await waitForPreview()
+            if shown != nil { onOpenTags() }
         case .edit: if let id = selection { await startEditing(id) }
         case .delete: if let id = selection { await delete(id) }
         case .escape: await escape()
@@ -514,7 +539,7 @@ final class PanelModel {
         await waitForPreview()
         guard shown?.item.id == id, shown?.item.text != nil else { return }
         // The calendar covers the text.
-        if isCalendarOpen { await toggleCalendar() }
+        closeCalendar()
         focus = .text
     }
 
@@ -568,9 +593,45 @@ final class PanelModel {
     }
 
     func setType(_ type: ClipType?, for id: UUID) async {
-        guard await change({ try await self.history().setManualType(type, id: id) }) else { return }
-        await reload(.keep)
-        showList()
+        let isSaved = await change { try await self.history().setManualType(type, id: id) }
+        // A banner in the list says that it was not saved.
+        closePicker()
+        if isSaved { await reload(.keep) }
+    }
+
+    // MARK: Type picker
+
+    func openPicker(_ id: UUID) async {
+        setSelection(id)
+        await waitForPreview()
+        guard picker == nil, let item = shown?.item, item.id == id, item.type.isChangeable else { return }
+        closeCalendar()
+        picker = TypePicker(itemID: id, current: item.type, l10n: l10n)
+        focusUnderOverlay = focus
+        focus = .picker
+    }
+
+    func closePicker() {
+        guard picker != nil else { return }
+        picker = nil
+        focus = focusUnderOverlay
+    }
+
+    func searchType(_ text: String) { picker?.search(text) }
+
+    func choosePicked() async {
+        guard let picker, let choice = picker.highlighted else { return }
+        await pick(choice)
+    }
+
+    /// The type that the item already has changes nothing.
+    func pick(_ choice: TypePicker.Choice) async {
+        guard let picker else { return }
+        switch choice {
+        case .type(picker.current): closePicker()
+        case .type(let type): await setType(type, for: picker.itemID)
+        case .automatic: await setType(nil, for: picker.itemID)
+        }
     }
 
     func clearHistory(includingKept: Bool) async {
@@ -652,10 +713,6 @@ final class PanelModel {
     func open(_ screen: PanelScreen) async {
         guard screens.last != screen else { return }
         switch screen {
-        case .changeType(let id):
-            setSelection(id)
-            await waitForPreview()
-            guard let item = shown?.item, item.id == id, item.type.isChangeable else { return }
         case .collectionEditor: sources = (try? await history().sources()) ?? []
         case .organizer, .tagEditor: break
         case .settings:
@@ -663,6 +720,8 @@ final class PanelModel {
             loginChangeFailed = false
             refreshLoginState()
         }
+        closePicker()
+        if screens.isEmpty { focusUnderScreens = focus }
         screens.append(screen)
     }
 
@@ -671,7 +730,8 @@ final class PanelModel {
         isConfirmingRemoval = false
         guard !screens.isEmpty else { return }
         screens.removeLast()
-        if screens.isEmpty { showList() }
+        // The calendar may have closed meanwhile.
+        if screens.isEmpty { focus = focusUnderScreens == .calendar && !isCalendarOpen ? .list : focusUnderScreens }
     }
 
     private func showList() {
@@ -688,10 +748,11 @@ final class PanelModel {
             isConfirmingRemoval = false
             return
         }
-        switch EscapeAction.resolve(hasScreen: !screens.isEmpty, isEditing: focus == .text, hasCalendar: isCalendarOpen, queryText: query.text) {
+        switch EscapeAction.resolve(hasScreen: !screens.isEmpty, hasPicker: picker != nil, isEditing: focus == .text, hasCalendar: isCalendarOpen, queryText: query.text) {
         case .back: back()
+        case .closePicker: closePicker()
         case .leaveText: focus = .list
-        case .closeCalendar: await toggleCalendar()
+        case .closeCalendar: closeCalendar()
         case .clearQuery: await search("")
         case .close: onClose()
         }

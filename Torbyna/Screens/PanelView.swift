@@ -8,7 +8,6 @@ struct PanelView: View {
     var body: some View {
         Group {
             switch model.screens.last {
-            case .changeType: if let item = model.shown?.item { ChangeTypeScreen(model: model, item: item) }
             case .settings: SettingsScreen(model: model)
             case .organizer: OrganizerScreen(model: model)
             case .tagEditor(let tag, let itemID): TagEditor(model: model, tag: tag, itemID: itemID).id(tag.id)

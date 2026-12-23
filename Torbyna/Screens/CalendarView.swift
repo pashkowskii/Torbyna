@@ -1,29 +1,37 @@
 import TorbynaCore
 import SwiftUI
 
-/// Quick choices and one month. The list below changes at once.
+/// Quick choices and one month on top of the preview. The list changes at once.
 struct CalendarView: View {
     let model: PanelModel
 
-    private static let rowHeight: CGFloat = 30
+    static let width: CGFloat = 377
+    private static let rowHeight: CGFloat = 33
+    private static let radius: CGFloat = 9
+
+    @State private var hovered: Date?
+    @State private var pressed: Date?
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            presets.frame(width: 136)
+            presets.frame(width: 122)
             VStack(spacing: 0) {
                 header
-                weekdays
+                weekdays.padding(.top, 6)
                 grid
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(12)
+        .frame(width: Self.width)
+        .popup()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Calendar"))
     }
 
     // MARK: Quick choices
 
     private var presets: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 1) {
             preset("All Time", isOn: model.selectedDays == nil) { await model.choose(nil) }
             ForEach(DayPreset.allCases, id: \.self) { option in
                 let days = option.selection(today: model.today, calendar: model.calendar)
@@ -45,14 +53,11 @@ struct CalendarView: View {
     private func preset(_ title: LocalizedStringKey, isOn: Bool, action: @escaping () async -> Void) -> some View {
         Button { Task { await action() } } label: {
             Text(title).font(.system(size: 13, weight: isOn ? .semibold : .regular))
-                .foregroundStyle(isOn ? Theme.accent : Theme.text)
                 .lineLimit(1)
                 .padding(.horizontal, 10)
-                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                .background(isOn ? Theme.selection : .clear, in: .rect(cornerRadius: 7))
-                .contentShape(.rect)
+                .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(QuietButtonStyle(fill: isOn ? Theme.selection : .clear))
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
@@ -71,9 +76,9 @@ struct CalendarView: View {
 
     private func arrow(_ symbol: String, _ label: LocalizedStringKey, isShown: Bool, offset: Int) -> some View {
         Button { Task { await model.showMonth(offset) } } label: {
-            Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).frame(width: 28, height: 26).contentShape(.rect)
+            Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).frame(width: 28, height: 26)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(QuietButtonStyle(radius: 7))
         .accessibilityLabel(Text(label))
         .opacity(isShown ? 1 : 0)
         .disabled(!isShown)
@@ -112,6 +117,8 @@ struct CalendarView: View {
                     Task { await model.chooseDay(day, extending: extending) }
                 } onDrag: { days in
                     Task { await model.choose(days) }
+                } onPress: {
+                    pressed = $0
                 }
                 .accessibilityHidden(true)
             }
@@ -128,7 +135,7 @@ struct CalendarView: View {
         let isInside = days?.contains(day) == true
         return VStack(spacing: 2) {
             Text(verbatim: model.calendar.component(.day, from: day).formatted(.number.locale(model.l10n.locale)))
-                .font(.system(size: 13, weight: day == model.today ? .bold : .regular))
+                .font(.system(size: 13, weight: day == model.today ? .bold : count > 0 ? .semibold : .regular))
                 .monospacedDigit()
             HStack(spacing: 2) {
                 ForEach(0..<Self.dots(count), id: \.self) { _ in Circle().frame(width: 3, height: 3) }
@@ -136,24 +143,31 @@ struct CalendarView: View {
             .foregroundStyle(isEdge ? Theme.onAccent : Theme.accent)
             .frame(height: 3)
         }
-        .foregroundStyle(isEdge ? Theme.onAccent : count > 0 ? Theme.text : Theme.textSecondary.opacity(0.55))
+        .foregroundStyle(isEdge ? Theme.onAccent : count > 0 ? Theme.text : Theme.textSecondary.opacity(0.6))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             if isInside, days?.isOneDay == false {
                 // The band joins the days between the edges.
                 Theme.selection
-                    .clipShape(.rect(topLeadingRadius: days?.first == day ? 7 : 0, bottomLeadingRadius: days?.first == day ? 7 : 0,
-                                     bottomTrailingRadius: days?.last == day ? 7 : 0, topTrailingRadius: days?.last == day ? 7 : 0))
+                    .clipShape(.rect(topLeadingRadius: days?.first == day ? Self.radius : 0, bottomLeadingRadius: days?.first == day ? Self.radius : 0,
+                                     bottomTrailingRadius: days?.last == day ? Self.radius : 0, topTrailingRadius: days?.last == day ? Self.radius : 0))
             }
-            if isEdge { RoundedRectangle(cornerRadius: 7).fill(Theme.accent) }
-            if day == model.today, !isEdge { RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.textSecondary) }
+            if isEdge {
+                RoundedRectangle(cornerRadius: Self.radius).fill(Theme.accent)
+            } else if count > 0, pressed == day {
+                RoundedRectangle(cornerRadius: Self.radius).fill(Theme.selection)
+            } else if count > 0, hovered == day {
+                RoundedRectangle(cornerRadius: Self.radius).fill(Theme.line)
+            }
+            if day == model.today, !isEdge { RoundedRectangle(cornerRadius: Self.radius).strokeBorder(Theme.textSecondary, lineWidth: 1.5) }
         }
         .overlay {
             if model.focus == .calendar, model.dayCursor == day {
-                RoundedRectangle(cornerRadius: 7).inset(by: isEdge ? 2 : 0).strokeBorder(isEdge ? Theme.onAccent : Theme.accent, lineWidth: 2)
+                RoundedRectangle(cornerRadius: Self.radius).inset(by: isEdge ? 2 : 0).strokeBorder(isEdge ? Theme.onAccent : Theme.accent, lineWidth: 2)
             }
         }
         .padding(.vertical, 1)
+        .onHover { if $0 { hovered = day } else if hovered == day { hovered = nil } }
         .help(Text(verbatim: model.l10n.itemCount(count)))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(model.l10n.date(day, now: model.now, calendar: model.calendar)), \(model.l10n.itemCount(count))"))

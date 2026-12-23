@@ -38,6 +38,8 @@ public struct SectionCounts: Equatable, Sendable {
     public var all = 0
     public var pinned = 0
     public var kinds: [ClipKind: Int] = [:]
+    /// The parts of `.code`. `nil` is code in an unknown language.
+    public var languages: [ClipLanguage?: Int] = [:]
     /// By `id`. Tags and collections without items are left out.
     public var tags: [UUID: Int] = [:]
     public var collections: [UUID: Int] = [:]

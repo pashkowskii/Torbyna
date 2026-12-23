@@ -208,6 +208,27 @@ struct ClipPresentation: Equatable {
     }
 }
 
+extension ClipPresentation {
+    /// The sign for a menu. A menu takes its own theme, so the color is found when the image is drawn.
+    @MainActor var menuImage: NSImage? {
+        let color = NSColor(named: colorName) ?? .labelColor
+        switch sign {
+        case .symbol(let name):
+            return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 12, weight: .medium).applying(.init(paletteColors: [color])))
+        case .monogram(let text):
+            return NSImage(size: NSSize(width: 24, height: 16), flipped: false) { frame in
+                let font = NSFont.systemFont(ofSize: text.count > 3 ? 8 : text.count > 2 ? 9 : 11, weight: .bold)
+                let string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+                let size = string.size()
+                string.draw(at: NSPoint(x: (frame.width - size.width) / 2, y: (frame.height - size.height) / 2))
+                return true
+            }
+        case .swatch: return NSImage(systemSymbolName: "paintpalette", accessibilityDescription: nil)
+        }
+    }
+}
+
 struct ClipIcon: View {
     let type: ClipType
     /// The item text. Needed only for the color swatch.
@@ -225,7 +246,7 @@ struct ClipIcon: View {
             .foregroundStyle(presentation.color)
             .frame(width: size, height: size)
             .background(isSelected ? Theme.signSelected : presentation.color.opacity(colorScheme == .dark ? 0.20 : 0.11))
-            .clipShape(.rect(cornerRadius: size < 30 ? 8 : 10))
+            .clipShape(.rect(cornerRadius: size < 26 ? 7 : size < 30 ? 8 : 10))
             .accessibilityHidden(true)
     }
 

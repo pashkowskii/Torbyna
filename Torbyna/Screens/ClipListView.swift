@@ -119,7 +119,7 @@ private struct ClipRow: View, @MainActor Equatable {
         .accessibilityActions {
             Button("Show Preview") { model.select(item.id) }
             if item.isEditable { Button("Edit") { Task { await model.startEditing(item.id) } } }
-            if item.type.isChangeable { Button("Change Type or Language…") { Task { await model.open(.changeType(item.id)) } } }
+            if item.type.isChangeable { Button("Change Type or Language…") { Task { await model.openPicker(item.id) } } }
             Button(item.isPinned ? "Unpin" : "Pin") { Task { await model.togglePin(item.id) } }
             Button("Delete") { Task { await model.delete(item.id) } }
         }
@@ -166,7 +166,7 @@ private struct ClipRow: View, @MainActor Equatable {
         let menu = ActionMenu().add(model.l10n("Copy"), key: "\r", modifiers: .command) { Task { await model.choose(id, .copy) } }
         if item.isEditable { menu.add(model.l10n("Edit"), key: "e", modifiers: .command) { Task { await model.startEditing(id) } } }
         if item.type.isChangeable {
-            menu.add(model.l10n("Change Type or Language…")) { Task { await model.open(.changeType(id)) } }
+            menu.add(model.l10n("Change Type or Language…")) { Task { await model.openPicker(id) } }
         }
         menu
             .add(model.l10n("Tags"), submenu: model.tagMenu(for: id, current: item.tags))

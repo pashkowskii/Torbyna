@@ -76,6 +76,9 @@ extension PanelModel {
         }
     }
 
+    /// The number of items for the current query and dates in the menu of languages.
+    func count(of language: ClipLanguage?) -> Int { counts.languages[language] ?? 0 }
+
     func choose(_ section: PanelSection) async {
         guard let filter = filter(of: section) else { return onOpenSectionMenu(.other) }
         await apply(filter)

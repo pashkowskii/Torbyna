@@ -58,6 +58,7 @@ private struct ItemPreview: View {
                 footer.frame(height: 32).padding(.vertical, 10)
             }
         }
+        .onAppear { model.onOpenTags = openTags }
     }
 
     // MARK: Header
@@ -80,7 +81,7 @@ private struct ItemPreview: View {
             Spacer(minLength: 4)
             HStack(spacing: 0) {
                 action(item.isPinned ? "Unpin" : "Pin", "pin", shortcut: "⌘P", isOn: item.isPinned) { await model.togglePin(item.id) }
-                action("Tags", "tag") { tagAnchor.open(model.tagMenu(for: item.id, current: item.tags)) }
+                action("Tags", "tag", shortcut: "⌘T") { openTags() }
                     .background(MenuAnchorView(anchor: tagAnchor))
                 action("Delete", "trash", shortcut: "⌘⌫", color: Theme.danger) { await model.delete(item.id) }
             }
@@ -89,10 +90,16 @@ private struct ItemPreview: View {
         }
     }
 
+    /// Takes the item from the model: ⌘T keeps this function from the first drawing.
+    private func openTags() {
+        guard let item = model.shown?.item else { return }
+        tagAnchor.open(model.tagMenu(for: item.id, current: item.tags))
+    }
+
     @ViewBuilder private var typeName: some View {
         let name = Text(verbatim: ClipPresentation(item.type, fileNames: fileNames).label(model.l10n)).font(.system(size: 14, weight: .semibold)).lineLimit(1)
         if item.type.isChangeable {
-            Button { Task { await model.open(.changeType(item.id)) } } label: {
+            Button { Task { await model.openPicker(item.id) } } label: {
                 HStack(spacing: 5) {
                     name
                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
