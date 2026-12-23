@@ -93,7 +93,7 @@ struct PreviewScreen: View {
 
     @ViewBuilder private func content(_ presentation: ClipPresentation) -> some View {
         switch item.content {
-        case .text(let text): ExactTextView(text: text, isMonospaced: presentation.isMonospaced, label: model.l10n("Item content"))
+        case .text(let text): TextPreview(id: item.id, text: text, type: item.type, isMonospaced: presentation.isMonospaced, label: model.l10n("Item content"))
         case .image: ImagePreview(model: model, id: item.id)
         case .files(let urls): FilesPreview(urls: urls)
         }
@@ -107,6 +107,31 @@ struct PreviewScreen: View {
         case .files: nil
         }
         return [item.sourceName, time, size].compactMap(\.self).joined(separator: " · ")
+    }
+}
+
+/// Shows the plain text at once. The colors come when they are found.
+private struct TextPreview: View {
+    struct Source: Equatable {
+        let id: UUID
+        let type: ClipType
+    }
+
+    let id: UUID
+    let text: String
+    let type: ClipType
+    let isMonospaced: Bool
+    let label: String
+    @State private var colors: (source: Source, runs: [SyntaxRun])?
+
+    var body: some View {
+        let source = Source(id: id, type: type)
+        // The colors of the previous item or type never fit another one.
+        ExactTextView(text: text, runs: colors?.source == source ? colors?.runs ?? [] : [], isMonospaced: isMonospaced, label: label)
+            .task(id: source) {
+                let runs = await SyntaxHighlighter.runs(of: text, type: type)
+                if !Task.isCancelled { colors = (source, runs) }
+            }
     }
 }
 
@@ -170,10 +195,20 @@ private struct FilesPreview: View {
 }
 
 /// The exact text with all whitespace. Code does not wrap, it scrolls sideways.
-private struct ExactTextView: NSViewRepresentable {
+struct ExactTextView: NSViewRepresentable {
     let text: String
+    var runs: [SyntaxRun] = []
     let isMonospaced: Bool
     let label: String
+
+    /// What the view shows now. An update without changes keeps the selection.
+    final class Coordinator {
+        var text: String?
+        var isMonospaced = false
+        var runs: [SyntaxRun] = []
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSTextView.scrollableTextView()
@@ -190,6 +225,29 @@ private struct ExactTextView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = scroll.documentView as? NSTextView else { return }
         view.setAccessibilityLabel(label)
+        let shown = context.coordinator
+        if shown.text != text || shown.isMonospaced != isMonospaced {
+            show(text, in: scroll, view)
+            (shown.text, shown.isMonospaced, shown.runs) = (text, isMonospaced, [])
+        }
+        if shown.runs != runs, let storage = view.textStorage {
+            storage.beginEditing()
+            Self.color(storage, with: runs)
+            storage.endEditing()
+            shown.runs = runs
+        }
+    }
+
+    static func color(_ storage: NSMutableAttributedString, with runs: [SyntaxRun]) {
+        let all = NSRange(location: 0, length: storage.length)
+        storage.addAttribute(.foregroundColor, value: NSColor(named: "text") ?? .labelColor, range: all)
+        let colors = SyntaxRun.Role.allCases.map { NSColor(named: $0.colorName) ?? .labelColor }
+        for run in runs where NSMaxRange(run.range) <= all.length {
+            storage.addAttribute(.foregroundColor, value: colors[run.role.rawValue], range: run.range)
+        }
+    }
+
+    private func show(_ text: String, in scroll: NSScrollView, _ view: NSTextView) {
         let font = isMonospaced ? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular) : .systemFont(ofSize: 14)
         let style = NSMutableParagraphStyle()
         style.lineSpacing = 3

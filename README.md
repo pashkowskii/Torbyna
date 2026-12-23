@@ -84,6 +84,7 @@ tccutil reset All dev.pavlo.Torbyna
 
 - [GRDB.swift](https://github.com/groue/GRDB.swift), MIT license, copied into `Packages/GRDB.swift`.
 - [SQLCipher](https://www.zetetic.net/sqlcipher/), copyright ZETETIC LLC, BSD-style license.
+- [highlight.js](https://highlightjs.org) 11.13.0, BSD-3-Clause license, unchanged files in `Torbyna/Highlighting/highlight.js`.
 
 ## Development
 

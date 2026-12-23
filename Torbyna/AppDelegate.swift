@@ -6,6 +6,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: AppController?
 
     static func main() {
+        // The short process that finds the colors of code. It has no interface and does not touch the history.
+        if CommandLine.arguments.contains(SyntaxHighlighter.argument) { SyntaxHighlighter.answerAndExit() }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
