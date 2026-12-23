@@ -198,33 +198,49 @@ private struct ItemPreview: View {
     /// The switch of the formatting and the note about passwords share a line if it is wide enough.
     @ViewBuilder private var notes: some View {
         let hasSecretNote = model.settings.hidesSecrets && (shown.hasSecrets || foundLine?.secrets.isEmpty == false)
+        let conversion = model.offeredConversion
         switch model.formatting {
-        case .none: if hasSecretNote { SecretNote(model: model) }
+        case .none:
+            if let conversion {
+                if hasSecretNote { withSecrets { conversionButton(conversion) } } else { conversionButton(conversion).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10) }
+            } else if hasSecretNote {
+                SecretNote(model: model)
+            }
         case .tooLarge:
             TooLargeNote()
             if hasSecretNote { SecretNote(model: model) }
         case .text:
-            if hasSecretNote {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 7) {
-                        formattingSwitch
-                        Spacer(minLength: 0)
-                        Image(systemName: model.showsSecrets ? "eye" : "lock.fill").font(.system(size: 11))
-                            .help(Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden"))
-                            .accessibilityLabel(Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden"))
-                        SecretButton(model: model)
-                    }
-                    .font(.system(size: 13)).padding(.trailing, 6).padding(.top, 10)
-                    VStack(alignment: .leading, spacing: 0) {
-                        formattingSwitch.padding(.top, 10)
-                        SecretNote(model: model)
-                    }
-                }
-            } else {
-                formattingSwitch.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
-            }
+            if hasSecretNote { withSecrets { formattingSwitch } } else { formattingSwitch.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10) }
             if model.showsFormatting { PicturesNote(model: model) }
         }
+        if model.formatting != .none, let conversion { conversionButton(conversion).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10) }
+    }
+
+    private func withSecrets(@ViewBuilder _ control: () -> some View) -> some View {
+        let control = control()
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 7) {
+                control
+                Spacer(minLength: 0)
+                Image(systemName: model.showsSecrets ? "eye" : "lock.fill").font(.system(size: 11))
+                    .help(Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden"))
+                    .accessibilityLabel(Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden"))
+                SecretButton(model: model)
+            }
+            .font(.system(size: 13)).padding(.trailing, 6).padding(.top, 10)
+            VStack(alignment: .leading, spacing: 0) {
+                control.padding(.top, 10)
+                SecretNote(model: model)
+            }
+        }
+    }
+
+    private func conversionButton(_ conversion: TextConversion) -> some View {
+        HStack(spacing: 8) {
+            Button(conversion.name) { Task { await model.perform(.convert) } }.buttonStyle(PanelButtonStyle(kind: .secondary, height: 28))
+            if model.isConvertingLong { ProgressView().controlSize(.small) } else { KeyLabel(key: "⌘J").accessibilityHidden(true) }
+        }
+        .fixedSize()
     }
 
     private var formattingSwitch: some View {
@@ -349,6 +365,16 @@ struct PicturesNote: View {
     }
 }
 
+private extension TextConversion {
+    var name: LocalizedStringKey {
+        switch self {
+        case .formatJSON: "Format JSON"
+        case .compactJSON: "In One Line"
+        case .decodeText, .decodeImage: "Decode Base64"
+        }
+    }
+}
+
 extension PanelModel {
     var picturesOfText: PicturesOfText {
         PicturesOfText(shown: shownPictures, isHidden: hidesImageParts, load: { [weak self] in await self?.picture($0, maxPixelSize: $1) }, onEnlarge: { [weak self] in self?.enlargePicture($0) })
@@ -428,13 +454,13 @@ private struct TextPreview: View {
     @State private var colors: (source: Source, runs: [SyntaxRun])?
 
     var body: some View {
-        let item = shown.item
-        let source = Source(id: item.id, type: item.type, text: model.drafts[item.id] ?? item.text ?? "")
+        let item = shown.item, type = model.shownType(of: item)
+        let source = Source(id: item.id, type: type, text: model.drafts[item.id] ?? item.text ?? "")
         // The colors of another item, type or text never fit. Until the new ones come, the letters keep theirs.
         ExactTextView(
-            text: source.text, runs: colors?.source == source ? colors?.runs : nil, isMonospaced: ClipPresentation(item.type).isMonospaced,
+            text: source.text, runs: colors?.source == source ? colors?.runs : nil, isMonospaced: ClipPresentation(type).isMonospaced,
             growsIfFits: model.isSidebarCollapsed, label: model.l10n("Item content"), secrets: secrets, known: shown.known, words: model.foundWords,
-            style: CodeStyle(item.type), isFocused: model.focus == .text,
+            style: CodeStyle(type), isFocused: model.focus == .text, isDraft: model.drafts[item.id] != nil,
             onFocus: { model.focus = .text }, onEdit: { model.edit($0, of: item) }
         )
         .id(item.id)
@@ -442,6 +468,7 @@ private struct TextPreview: View {
             // Each analysis starts a separate process.
             try? await Task.sleep(for: .milliseconds(colors?.source.id == item.id ? 300 : 200))
             guard !Task.isCancelled else { return }
+            await model.findConversion(in: source.text, of: source.id)
             let runs = await SyntaxHighlighter.runs(of: source.text, type: source.type)
             if !Task.isCancelled { colors = (source, runs) }
         }
@@ -532,6 +559,8 @@ struct ExactTextView: NSViewRepresentable {
     var topMargin: CGFloat = 14
     /// The panel wants the keyboard to be in the text.
     var isFocused = false
+    /// Another text that is still an edit of the same item can be taken back with ⌘Z.
+    var isDraft = false
     var onFocus: () -> Void = {}
     /// The height of the whole text with its margins.
     var onHeight: ((CGFloat) -> Void)?
@@ -568,6 +597,28 @@ struct ExactTextView: NSViewRepresentable {
         }
 
         private weak var view: NSTextView?
+
+        /// Makes the change from this text one step of undo.
+        /// - Parameter hidden: `nil` if everything was visible.
+        func remember(_ old: String, hidden: [NSRange]?) {
+            func register() { undoManager.registerUndo(withTarget: self) { target in MainActor.assumeIsolated { target.bringBack(old, hidden: hidden) } } }
+            if undoManager.isUndoing || undoManager.isRedoing { return register() }
+            // This does not happen inside a key press, so the typing before or after it would get into the same step.
+            while undoManager.groupingLevel > 0 { undoManager.endUndoGrouping() }
+            undoManager.groupsByEvent = false
+            undoManager.beginUndoGrouping()
+            register()
+            undoManager.endUndoGrouping()
+            undoManager.groupsByEvent = true
+        }
+
+        private func bringBack(_ old: String, hidden: [NSRange]?) {
+            guard let view = view as? CodeTextView, let storage = view.textStorage else { return }
+            remember(view.string, hidden: secrets == .shown ? nil : view.hiddenRanges)
+            storage.setAttributedString(NSAttributedString(string: old, attributes: view.typingAttributes))
+            if secrets != .shown { view.hide(hidden ?? SecretFinder.ranges(in: old, isConcealed: secrets == .allHidden)) }
+            view.setSelectedRange(NSRange(location: 0, length: 0))
+        }
 
         @objc private func undoOrRedo(_ notification: Notification) {
             if let view { take(view) }
@@ -622,10 +673,14 @@ struct ExactTextView: NSViewRepresentable {
         view.isCovered = !context.environment.isEnabled
         view.wantsFocus = isFocused
         if shown.text?.isExactly(text) != true || shown.isMonospaced != isMonospaced {
+            let old = shown.text, isNew = old?.isExactly(text) != true, hidden = shown.secrets == .shown ? nil : view.hiddenRanges
             shown.longestLine = isMonospaced && text.utf16.count <= 100_000 ? Self.longestLine(text) : .max
             show(text, in: scroll, view, fontSize: fontSize(in: scroll, shown.longestLine))
             (shown.text, shown.isMonospaced, shown.runs, shown.secrets) = (text, isMonospaced, [], .shown)
             (shown.words, shown.needsMarks) = (FoundWords(), true)
+            view.breakUndoCoalescing()
+            // Otherwise the steps of undo belong to the text that is gone.
+            if isNew { if isDraft, let old { shown.remember(old, hidden: hidden) } else { view.undoManager?.removeAllActions() } }
         }
         if shown.secrets != secrets {
             view.hide(secrets == .shown ? [] : knownSecrets ?? SecretFinder.ranges(in: view.string, isConcealed: secrets == .allHidden))
@@ -717,6 +772,10 @@ struct ExactTextView: NSViewRepresentable {
             view.textContainer?.size = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         }
         scroll.hasHorizontalScroller = isMonospaced
+        // Only the visible part of a huge text is laid out. Otherwise the panel is busy with it for minutes.
+        let isHuge = text.utf8.count > 1_000_000
+        view.layoutManager?.allowsNonContiguousLayout = isHuge
+        view.layoutManager?.backgroundLayoutEnabled = !isHuge
         let attributes = attributes(fontSize)
         let letters = NSMutableAttributedString(string: text, attributes: attributes)
         for range in codeRanges { letters.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: Self.codeSize, weight: .regular), range: range) }
@@ -724,8 +783,5 @@ struct ExactTextView: NSViewRepresentable {
         view.typingAttributes = attributes
         view.guides = isMonospaced ? IndentGuides(text, usualStep: style.step) : nil
         view.setSelectedRange(NSRange(location: 0, length: 0))
-        // The steps of undo belong to the text that is gone.
-        view.breakUndoCoalescing()
-        view.undoManager?.removeAllActions()
     }
 }

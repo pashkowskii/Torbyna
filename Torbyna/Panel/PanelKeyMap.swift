@@ -17,7 +17,7 @@ enum PanelCommand: Equatable {
     case moveType(Int), chooseType
     /// `primaryPlain` leaves the formatting out.
     case primary, primaryPlain, copy, primaryForShortcut(Int)
-    case togglePin, openTags, edit, delete, undoDeletion
+    case togglePin, openTags, edit, convert, delete, undoDeletion
     case copyImageText, closeImage
     /// A key that must not reach the search field under the enlarged image.
     case nothing
@@ -71,6 +71,7 @@ enum PanelKeyMap {
             case "p": .togglePin
             case "e": .edit
             case "t": .openTags
+            case "j": .convert
             default: nil
             }
         }
@@ -140,6 +141,7 @@ enum PanelKeyMap {
         case 14: "e"
         case 17: "t"
         case 35: "p"
+        case 38: "j"
         case 43: ","
         default: character
         }

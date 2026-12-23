@@ -21,7 +21,7 @@ The build is signed for development and is not notarized by Apple, so macOS bloc
 ## Use
 
 - A click on the icon opens the panel: sections, the list, the selected item. ↑ and ↓ choose, Enter copies, or pastes if automatic paste is on. Typing searches at once.
-- ⌘1–⌘9 take one of the first items, Space widens the preview, ⌘E edits a copy of the text, ⌘Z brings a deleted item back.
+- ⌘1–⌘9 take one of the first items, Space widens the preview, ⌘E edits a copy of the text, ⌘J formats JSON or decodes Base64, ⌘Z brings a deleted item back.
 - Several items can be chosen with ⇧ and ⌘ and pasted together in this order.
 - A text copied with formatting is pasted with it: styles, links, tables. ⇧Enter gives only the text. The preview shows it the way it was copied, and a switch under it shows the plain text. Its images are in their places, and a click enlarges them.
 - ⌃⌘V opens the panel from any app in the middle of the screen, and closes it. The settings change this shortcut or turn it off.

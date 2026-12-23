@@ -29,9 +29,9 @@ class CodeTextView: NSTextView {
     static let margin: CGFloat = 9
     private var partsWidth: CGFloat { parts.isEmpty ? 0 : (parts.last?.number ?? 0) > 99 ? 38 : 30 }
     /// The container is as narrow as with equal margins, but all the room is on the left.
+    /// The usual way goes through all the lines again after every new one, and a text of half a million lines never gets ready.
     override var textContainerOrigin: NSPoint {
-        let origin = super.textContainerOrigin
-        return parts.isEmpty ? origin : NSPoint(x: Self.margin + partsWidth, y: origin.y)
+        NSPoint(x: parts.isEmpty ? textContainerInset.width : Self.margin + partsWidth, y: textContainerInset.height)
     }
 
     func prepare(in scroll: NSScrollView, topMargin: CGFloat) {

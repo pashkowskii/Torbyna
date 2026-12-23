@@ -887,6 +887,16 @@
         }
       }
     },
+    "Decode Base64" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Декодувати Base64"
+          }
+        }
+      }
+    },
     "Delete" : {
       "localizations" : {
         "uk" : {
@@ -1167,6 +1177,16 @@
         }
       }
     },
+    "Format JSON" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Форматувати JSON"
+          }
+        }
+      }
+    },
     "Found in the file" : {
       "localizations" : {
         "uk" : {
@@ -1303,6 +1323,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зображення з інтернету"
+          }
+        }
+      }
+    },
+    "In One Line" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В один рядок"
           }
         }
       }

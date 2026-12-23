@@ -62,6 +62,11 @@ final class AppController {
             Task { await loadPictures([id], model.settings.loadsPictures && !item.isConcealed, false) }
         }
         model.onSaveEdited = save
+        model.onSaveImage = { capture in
+            guard let repository = history.repository, let id = try? await repository.add(capture, limits: model.settings.limits) else { return nil }
+            imageText.start(repository)
+            return id
+        }
         monitor = ClipboardMonitor(
             pasteboard: pasteboard,
             isRecording: { model.recording == .on },

@@ -41,7 +41,9 @@ enum ClipClassifier {
     // MARK: Values
 
     private static func isJSON(_ text: String) -> Bool {
-        guard ["{}", "[]"].contains("\(text.first!)\(text.last!)"), text.utf8.count <= jsonLimit else { return false }
+        guard ["{}", "[]"].contains("\(text.first!)\(text.last!)") else { return false }
+        // Foundation makes objects out of the whole text, this only looks through it.
+        if text.utf8.count > jsonLimit { return JSONText(text) != nil }
         return (try? JSONSerialization.jsonObject(with: Data(text.utf8))) != nil
     }
 

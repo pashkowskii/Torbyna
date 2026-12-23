@@ -78,7 +78,16 @@ final class PanelModel {
     /// The user moved to the selected row, the panel did not select it by itself.
     @ObservationIgnored private var isSelectionOwn = false
     /// Texts edited in the preview and not used yet, by item. They live only in memory, the items stay as they are.
-    private(set) var drafts: [UUID: String] = [:]
+    private(set) var drafts: [UUID: String] = [:] {
+        didSet { if !draftTypes.isEmpty { draftTypes = draftTypes.filter { drafts[$0.key] != nil } } }
+    }
+    /// How to show a draft that became something else than its item, for example JSON out of Base64.
+    private(set) var draftTypes: [UUID: ClipType] = [:]
+    /// What the text in the preview can be turned into. While typing it is found a moment later.
+    private var conversion: (id: UUID, kind: TextConversion?)?
+    @ObservationIgnored private var isConverting = false
+    /// A large text takes a few seconds.
+    private(set) var isConvertingLong = false
     /// What the preview shows. It follows the selection a moment later.
     private(set) var shown: ShownItem?
     /// The same for several chosen items. It has priority over `shown`.
@@ -163,6 +172,8 @@ final class PanelModel {
     @ObservationIgnored var onHistoryChange: () -> Void = {}
     /// Save a text that the user edited in the preview and put on the pasteboard. The pasteboard monitor does not see our own copies.
     @ObservationIgnored var onSaveEdited: (ClipCapture) -> Void = { _ in }
+    /// Save an image that was inside a text and return its item, `nil` if it could not be saved.
+    @ObservationIgnored var onSaveImage: (ClipCapture) async -> UUID? = { _ in nil }
     /// Put the content on the pasteboard.
     @ObservationIgnored var onWrite: (ClipCapture.Payload) -> PasteboardWriter.Outcome = { _ in .written }
     @ObservationIgnored var onWriteImages: ([Data]) -> PasteboardWriter.Outcome = { _ in .written }
@@ -548,21 +559,28 @@ final class PanelModel {
         // Code from an editor keeps the colors of its syntax. A page with code in it is a document.
         let formats = item.hasFormats && [.text, .code].contains(item.type.kind) ? try? await history().formats(id) : nil
         guard number == shownNumber else { return }
+        let isText = item.text != nil
         var secrets = shown?.secrets ?? []
         if shown?.item.id != id || shown?.item.isConcealed != item.isConcealed || shown?.text.isExactly(text) != true {
             // It is not checked on the main thread.
             let isConcealed = item.isConcealed, isImage = item.type.kind == .image || !item.filePictures.isEmpty
-            let check = Task.detached { SecretFinder.ranges(in: text, isConcealed: isConcealed, isRecognized: isImage) }
+            let check = Task.detached {
+                (secrets: SecretFinder.ranges(in: text, isConcealed: isConcealed, isRecognized: isImage), conversion: isText ? TextConversion.offered(for: text) : nil)
+            }
             if text.utf8.count > Self.longText {
                 // The panel opens without waiting, and meanwhile the preview does not show another item.
                 if shown?.item.id != id { (shown, shownGroup) = (nil, nil) }
                 longCheck = (number, Task {
-                    let secrets = await check.value
+                    let (secrets, found) = await check.value
+                    if number == shownNumber { conversion = (id, found) }
                     finishShow(await makeShown(item, text, secrets, await Self.formatting(formats, of: item, secrets)), number)
                 })
                 return
             }
-            secrets = await check.value
+            let found = await check.value
+            guard number == shownNumber else { return }
+            secrets = found.secrets
+            conversion = (id, found.conversion)
         }
         finishShow(await makeShown(item, text, secrets, await Self.formatting(formats, of: item, drafts[id] == nil ? secrets : nil)), number)
     }
@@ -852,6 +870,7 @@ final class PanelModel {
             if let item = shown?.item { await copyImageText(item) }
         case .closeImage: closeImage()
         case .nothing: break
+        case .convert: await convert()
         case .edit: if let id = current { await startEditing(id) }
         case .delete: await delete(chosenIDs)
         case .undoDeletion: await undoDeletion()
@@ -907,6 +926,72 @@ final class PanelModel {
     func resetEdit(of id: UUID) {
         drafts[id] = nil
         Task { await show() }
+    }
+
+    // MARK: JSON and Base64
+
+    /// What the button under the text offers. An image can only be saved as a new item, so there is none while nothing is saved.
+    var offeredConversion: TextConversion? {
+        guard let conversion, conversion.id == shown?.item.id, conversion.kind != .decodeImage || recording == .on else { return nil }
+        return conversion.kind
+    }
+
+    /// The type that the text in the preview is shown as.
+    func shownType(of item: ClipItem) -> ClipType { draftTypes[item.id] ?? item.type }
+
+    /// The text was typed or taken back, so something else may be possible with it.
+    func findConversion(in text: String, of id: UUID) async {
+        let found = await Task.detached { TextConversion.offered(for: text) }.value
+        if !Task.isCancelled, shown?.item.id == id { conversion = (id, found) }
+    }
+
+    /// The result is an edit, so the item stays as it is. An image becomes a new item.
+    func convert() async {
+        guard !isConverting else { return }
+        isConverting = true
+        let wait = Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { isConvertingLong = true }
+        }
+        defer {
+            wait.cancel()
+            (isConverting, isConvertingLong) = (false, false)
+        }
+        await waitForPreview()
+        guard shownGroup == nil, let shown, let original = shown.item.text else { return }
+        let item = shown.item, id = item.id, text = drafts[id] ?? original, savesImages = recording == .on
+        let work = await Task.detached { () -> (result: TextConversion.Result, secrets: [NSRange], next: TextConversion?)? in
+            guard let kind = TextConversion.offered(for: text), kind != .decodeImage || savesImages, let result = kind.result(of: text) else { return nil }
+            guard case .text(let new, _) = result else { return (result, [], nil) }
+            return (result, SecretFinder.ranges(in: new, isConcealed: item.isConcealed), TextConversion.offered(for: new))
+        }.value
+        // The user may have typed or gone to another item meanwhile.
+        guard let work, let now = self.shown, now.item.id == id, (drafts[id] ?? original).isExactly(text) else { return }
+        switch work.result {
+        case .text(let new, let isJSON):
+            drafts[id] = new.isExactly(original) ? nil : new
+            if isJSON, drafts[id] != nil { draftTypes[id] = ClipType(.json) }
+            conversion = (id, work.next)
+            // The places of passwords come together with the text, so nothing is visible even for a moment.
+            self.shown = ShownItem(item: now.item, text: new, secrets: work.secrets, formatting: now.formatting, pictures: now.pictures)
+        case .image(let data):
+            guard let new = await onSaveImage(ClipCapture(.image(data), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", isConcealed: item.isConcealed)) else {
+                diskError = true
+                return
+            }
+            await showSaved(new)
+        }
+    }
+
+    /// Selects a new item. The section or the search may not have it, then the whole history is shown.
+    private func showSaved(_ id: UUID) async {
+        await historyChanged()
+        if !list.items.contains(where: { $0.id == id }) {
+            (query, selectedDays) = (ClipQuery(), nil)
+            await reload(.keep)
+        }
+        guard list.items.contains(where: { $0.id == id }) else { return }
+        select(id)
     }
 
     /// Puts the cursor into the text of the item.

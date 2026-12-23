@@ -119,6 +119,8 @@ struct PanelKeyMapTests {
 
     @Test func tagsOpenFromAnywhereInTheHistory() {
         for focus in everywhere { #expect(command(17, "t", .command, at(focus)) == .openTags) }
+        for focus in everywhere { #expect(command(38, "j", .command, at(focus)) == .convert) }
+        #expect(command(38, "j", .command, .picker) == nil && command(38, "j", .command, .other) == nil && command(38, "j", [], at(.text)) == nil)
         #expect(command(17, "t", .command, .other) == nil)
         // The Ukrainian layout has another letter on this key.
         let event = NSEvent.keyEvent(
