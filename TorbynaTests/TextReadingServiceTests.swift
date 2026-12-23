@@ -61,11 +61,10 @@ struct TextReadingServiceTests {
         let id = try #require(await repository.add(ClipCapture(.image(image(20))), limits: .unlimited))
         let model = PanelModel(repository: repository, recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
-        await model.open(.preview(id))
-        #expect(model.openedItem?.imageText == nil)
+        #expect(model.shown?.item.imageText == nil)
         try await repository.saveImageText("made-up words\nsecond line", for: #require(await repository.nextUnreadImage()))
         await model.foundTextChanged()
-        let item = try #require(model.openedItem)
+        let item = try #require(model.shown?.item)
         #expect(item.imageText == "made-up words\nsecond line")
 
         var written: [ClipCapture.Payload] = [], chosen: [PrimaryAction] = []

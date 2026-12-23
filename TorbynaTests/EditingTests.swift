@@ -24,7 +24,6 @@ struct EditingTests {
         model.onSaveEdited = { output.saved.append($0) }
         model.onChoose = { output.chosen.append($0) }
         await model.prepareForOpening(targetIsTerminal: false)
-        await model.open(.preview(item.id))
         return (model, repository, item, output)
     }
 
@@ -85,12 +84,7 @@ struct EditingTests {
         let (model, _, item, output) = try await makeModel()
         model.edit("made up", of: item)
         await model.perform(.escape)
-        #expect(model.screens.isEmpty)
-        // The list shows the original and copies it.
-        await model.choose(item.id, .copy)
-        #expect(output.written == [.text(original)])
         await model.prepareForOpening(targetIsTerminal: false)
-        await model.open(.preview(item.id))
         #expect(model.drafts[item.id] == "made up")
         output.outcome = .failed
         await model.perform(.copy)
@@ -105,7 +99,7 @@ struct EditingTests {
     /// The real text view: typing, a new line, undo and reset.
     @Test func fieldTakesFocusAndEditsExactly() async throws {
         let (model, _, item, _) = try await makeModel()
-        let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 520, height: 580), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 880, height: 560), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let host = NSHostingView(rootView: PanelView(model: model))
@@ -116,7 +110,11 @@ struct EditingTests {
         func settle() async throws { try await Task.sleep(for: .milliseconds(150)) }
         try await settle()
         let field = try #require(find(host))
-        #expect(window.firstResponder === field && field.isEditable && field.string == original)
+        // The selection only shows the text, ⌘E puts the cursor into it.
+        #expect(window.firstResponder !== field && field.isEditable && field.string == original)
+        await model.perform(.edit)
+        try await settle()
+        #expect(window.firstResponder === field && find(host) === field)
 
         field.insertText("\"a\" -- (c) ", replacementRange: field.selectedRange())
         field.doCommand(by: #selector(NSResponder.insertLineBreak))
@@ -140,6 +138,37 @@ struct EditingTests {
         model.resetEdit(of: item.id)
         try await settle()
         #expect(field.string == original && field.undoManager?.canUndo == false)
+
+        await model.perform(.escape)
+        try await settle()
+        #expect(model.focus == .list && window.firstResponder !== field)
+        // A click into the text.
+        window.makeFirstResponder(field)
+        try await settle()
+        #expect(model.focus == .text && window.firstResponder === field)
+        // The text grows a little without losing anything.
+        model.toggleSidebar()
+        try await settle()
+        #expect((field.typingAttributes[.font] as? NSFont)?.pointSize == 13 && field.string == original && model.focus == .text)
+        model.focus = .search
+        try await settle()
+        #expect(window.firstResponder !== field)
+    }
+
+    /// Enter takes what the preview shows, ⌘1–⌘9 of another item its original.
+    @Test func changesOfAnotherItemAreNotTaken() async throws {
+        let (model, repository, item, output) = try await makeModel()
+        try await repository.add(ClipCapture(.text("another one")), limits: .unlimited)
+        await model.historyChanged()
+        let other = try #require(model.list.items.first { $0.id != item.id }?.id)
+        model.edit("made up", of: item)
+        model.select(other)
+        await model.perform(.primary)
+        await model.perform(.primaryForShortcut(1))
+        #expect(output.written == [.text("another one"), .text(original)] && model.drafts[item.id] == "made up" && output.saved.isEmpty)
+        // The last shortcut has selected the edited item, so now it is visible.
+        await model.perform(.primary)
+        #expect(output.written.last == .text("made up") && output.saved.count == 1)
     }
 
     /// The guides follow the text while typing and never get into it.

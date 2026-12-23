@@ -75,7 +75,7 @@ struct CalendarModelTests {
     @Test func keyboardControlsCalendar() async throws {
         let model = try await makeModel()
         await model.perform(.toggleCalendar)
-        #expect(model.keyPlace == .history(.calendar) && model.dayCursor == today)
+        #expect(model.keyPlace == .history(.calendar, hasQuery: false) && model.dayCursor == today)
         await model.perform(.moveDay(7, extending: false))
         #expect(model.dayCursor == today)
         await model.perform(.moveDay(-7, extending: false))
@@ -86,14 +86,14 @@ struct CalendarModelTests {
         #expect(model.dayCursor == calendar.month(of: day(42)))
 
         var seen: [PanelFocus] = []
-        for _ in 0..<4 { await model.perform(.focusNext); seen.append(model.focus) }
-        #expect(seen == [.list, .search, .filters, .calendar])
+        for _ in 0..<5 { await model.perform(.focusNext); seen.append(model.focus) }
+        #expect(seen == [.list, .preview, .search, .sections, .calendar])
 
         // Esc closes the calendar and keeps the dates. The next opening starts from everything.
         await model.perform(.escape)
         #expect(!model.isCalendarOpen && model.focus == .search && model.selectedDays != nil)
         await model.perform(.focusPrevious)
-        #expect(model.focus == .list)
+        #expect(model.focus == .preview)
         await model.prepareForOpening(targetIsTerminal: false)
         #expect(model.selectedDays == nil && model.query.dates == nil && model.list.items.count == 3)
     }

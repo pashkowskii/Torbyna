@@ -214,6 +214,8 @@ struct ClipIcon: View {
     var content = ""
     var size: CGFloat = 32
     var fileNames: [String] = []
+    /// In the selected row the sign has its own background, otherwise its contrast is too low.
+    var isSelected = false
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -222,19 +224,17 @@ struct ClipIcon: View {
         sign(presentation)
             .foregroundStyle(presentation.color)
             .frame(width: size, height: size)
-            .background(presentation.color.opacity(colorScheme == .dark ? 0.20 : 0.13))
-            // The opaque backing keeps the sign contrast on the selected row too.
-            .background(Theme.background)
-            .clipShape(.rect(cornerRadius: size / 4))
+            .background(isSelected ? Theme.signSelected : presentation.color.opacity(colorScheme == .dark ? 0.20 : 0.11))
+            .clipShape(.rect(cornerRadius: size < 30 ? 8 : 10))
             .accessibilityHidden(true)
     }
 
     @ViewBuilder private func sign(_ presentation: ClipPresentation) -> some View {
         switch presentation.sign {
         case .monogram(let text):
-            Text(verbatim: text).font(.system(size: [4: 9, 3: 11][text.count, default: 13] * size / 32, weight: .bold))
+            Text(verbatim: text).font(.system(size: (size < 30 ? [4: 8, 3: 9] : [4: 9, 3: 11])[text.count, default: size < 30 ? 11 : 13], weight: .bold))
         case .symbol(let name):
-            Image(systemName: name).font(.system(size: 15 * size / 32, weight: .medium))
+            Image(systemName: name).font(.system(size: size < 30 ? 13 : 15, weight: .medium))
         case .swatch:
             RoundedRectangle(cornerRadius: 5)
                 .fill(Color(hexCode: content) ?? Color(hexCode: "#8B5CF6")!)
@@ -244,32 +244,22 @@ struct ClipIcon: View {
     }
 }
 
-/// The icon of a saved item. An image shows its thumbnail.
-struct ItemIcon: View {
+/// The small picture on the right side of a row.
+struct RowThumbnail: View {
     let model: PanelModel
     let id: UUID
-    let type: ClipType
-    let content: String
-    var fileNames: [String] = []
-    /// The parts of an image to blur.
-    var hiddenAreas: [ImageArea] = []
+    /// The parts of the image to blur.
+    let hiddenAreas: [ImageArea]
     @State private var thumbnail: CGImage?
 
     var body: some View {
-        if type.kind == .image {
-            ZStack {
-                ClipIcon(type: type)
-                if let thumbnail {
-                    Image(decorative: thumbnail, scale: 2).resizable().scaledToFill()
-                        .frame(width: 32, height: 32)
-                        .clipShape(.rect(cornerRadius: 8))
-                        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line) }
-                }
-            }
+        Theme.line
+            .overlay { if let thumbnail { Image(decorative: thumbnail, scale: 2).resizable().scaledToFill() } }
+            .frame(width: 44, height: 28)
+            .clipShape(.rect(cornerRadius: 6))
+            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line) }
+            .accessibilityHidden(true)
             .task(id: HiddenImage(id: id, areas: hiddenAreas)) { thumbnail = await model.thumbnail(id, hiding: hiddenAreas) }
-        } else {
-            ClipIcon(type: type, content: content, fileNames: fileNames)
-        }
     }
 }
 

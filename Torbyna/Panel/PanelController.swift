@@ -6,7 +6,10 @@ import UniformTypeIdentifiers
 /// The panel under the menu bar icon: showing, closing, focus and local shortcuts.
 @MainActor
 final class PanelController: NSObject, NSPopoverDelegate {
-    private static let size = NSSize(width: 520, height: 580)
+    private static let size = NSSize(width: 880, height: 560)
+    private static let minimumWidth: CGFloat = 720
+    /// The distance to both edges of the screen.
+    private static let margins: CGFloat = 32
     /// Pasted lines may run as commands there, so these apps only get a copy.
     static let terminalBundleIDs: Set<String> = [
         "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty",
@@ -54,13 +57,14 @@ final class PanelController: NSObject, NSPopoverDelegate {
             pasteTarget = front.map { PasteTarget(pid: $0.processIdentifier, window: PasteTarget.focusedWindow(of: $0.processIdentifier)) }
         }
         let isTerminal = forcesTerminalTarget || Self.terminalBundleIDs.contains(previousApp?.bundleIdentifier ?? "")
-        await model.prepareForOpening(targetIsTerminal: isTerminal)
+        let visible = button.window?.screen?.visibleFrame.size ?? Self.size
+        let width = min(Self.size.width, max(Self.minimumWidth, visible.width - Self.margins))
+        await model.prepareForOpening(targetIsTerminal: isTerminal, isNarrow: width < Self.size.width)
         await setUp()
 
         applyTheme()
-        let visibleHeight = button.window?.screen?.visibleFrame.height ?? Self.size.height
         // 16 pt to the screen edge plus about 14 pt for the popover arrow.
-        popover.contentSize = NSSize(width: Self.size.width, height: min(Self.size.height, visibleHeight - 30))
+        popover.contentSize = NSSize(width: width, height: min(Self.size.height, visible.height - 30))
         let content = NSHostingController(rootView: PanelView(model: model))
         // The panel size is fixed and does not depend on the screen content.
         content.sizingOptions = []

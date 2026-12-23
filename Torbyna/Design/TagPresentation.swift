@@ -37,6 +37,9 @@ extension [ClipTag] {
         }
     }
 
+    /// The first tag and how many more there are.
+    var short: AttributedString { count > 1 ? Array(prefix(1)).line + AttributedString(" +\(count - 1)") : line }
+
     /// The first color that no tag has yet.
     var nextColor: TagColor { TagColor.allCases.first { color in !contains { $0.color == color } } ?? .blue }
 }

@@ -77,19 +77,28 @@ struct SecretsTests {
         #expect(hidden(field) == ["abcd-1234"])
     }
 
-    @Test func modelHidesAgainOnEveryOpening() async throws {
+    @Test func modelHidesAgainAfterAnotherSelection() async throws {
         let items = [text, "a note"].map { ClipItem(content: .text($0), type: ClipType(.text), lastCopiedAt: Date()) }
         let model = PanelModel(repository: try DatabaseClipRepository.temporary(items), recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
-        await model.open(.preview(items[0].id))
-        #expect(model.hasSecrets && !model.showsSecrets && model.settings.hidesSecrets)
+        func show(_ index: Int) async {
+            model.select(items[index].id)
+            await model.waitForPreview()
+        }
+        await show(0)
+        #expect(model.shown?.hasSecrets == true && !model.showsSecrets && model.settings.hidesSecrets)
         model.showsSecrets = true
-        model.back()
-        await model.open(.preview(items[1].id))
-        #expect(!model.hasSecrets)
-        model.back()
-        await model.open(.preview(items[0].id))
-        #expect(model.hasSecrets && !model.showsSecrets)
+        // A new copy in the background changes nothing, another selection hides again.
+        await model.historyChanged()
+        #expect(model.showsSecrets)
+        await show(1)
+        #expect(model.shown?.hasSecrets == false && !model.showsSecrets)
+        await show(0)
+        #expect(model.shown?.hasSecrets == true && !model.showsSecrets)
+        model.showsSecrets = true
+        await model.prepareForOpening(targetIsTerminal: false)
+        #expect(!model.showsSecrets)
+        await show(0)
         // The real text is pasted.
         var written: [ClipCapture.Payload] = []
         model.onWrite = { written.append($0); return .written }
@@ -161,12 +170,11 @@ struct SecretsTests {
         let id = try #require(await repository.add(ClipCapture(.image(data)), limits: .unlimited))
         let model = PanelModel(repository: repository, recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
-        await model.open(.preview(id))
-        #expect(!model.hasSecrets)
+        #expect(model.shown?.hasSecrets == false)
         let area = ImageArea(x: 0.24, y: 0.3, width: 0.36, height: 0.32)
         try await repository.saveImageText("made up", secretAreas: [area], for: #require(await repository.nextUnreadImage()))
         await model.foundTextChanged()
-        #expect(model.hasSecrets && model.openedItem?.hiddenAreas == [area] && model.list.items.first?.hiddenAreas == [area])
+        #expect(model.shown?.hasSecrets == true && model.shown?.item.hiddenAreas == [area] && model.list.items.first?.hiddenAreas == [area])
         let images = try #require(await model.previewImage(id, hiding: [area]))
         #expect(try bytes(images.image) != bytes(images.hidden))
         // The original is pasted.

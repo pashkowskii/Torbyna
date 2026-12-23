@@ -135,6 +135,68 @@
         }
       }
     },
+    "%lld files" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld file"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files"
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld файли"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld файлів"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld файл"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld файлу"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld hr" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld год"
+          }
+        }
+      }
+    },
     "%lld hr ago" : {
       "localizations" : {
         "uk" : {
@@ -197,6 +259,16 @@
         }
       }
     },
+    "%lld min" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld хв"
+          }
+        }
+      }
+    },
     "%lld min ago" : {
       "localizations" : {
         "uk" : {
@@ -227,22 +299,22 @@
         }
       }
     },
-    "All" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Усі"
-          }
-        }
-      }
-    },
     "All Code" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Увесь код"
+          }
+        }
+      }
+    },
+    "All History" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уся історія"
           }
         }
       }
@@ -437,6 +509,16 @@
         }
       }
     },
+    "Collapse Sidebar" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Згорнути бічну панель"
+          }
+        }
+      }
+    },
     "Collection" : {
       "localizations" : {
         "uk" : {
@@ -517,6 +599,16 @@
         }
       }
     },
+    "Copy Image ↵" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копіювати зображення ↵"
+          }
+        }
+      }
+    },
     "Copy Text" : {
       "localizations" : {
         "uk" : {
@@ -543,6 +635,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Копіювати ↵"
+          }
+        }
+      }
+    },
+    "Copy ⌘↵" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копіювати ⌘↵"
           }
         }
       }
@@ -667,12 +769,12 @@
         }
       }
     },
-    "Edit Tags and Collections…" : {
+    "Edit" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Змінити теги й колекції…"
+            "value" : "Редагувати"
           }
         }
       }
@@ -723,6 +825,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ключ шифрування недоступний"
+          }
+        }
+      }
+    },
+    "Expand Sidebar" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розгорнути бічну панель"
           }
         }
       }
@@ -857,6 +969,16 @@
         }
       }
     },
+    "History" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Історія"
+          }
+        }
+      }
+    },
     "History wasn’t saved" : {
       "localizations" : {
         "uk" : {
@@ -897,16 +1019,6 @@
         }
       }
     },
-    "Item actions" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Дії із записом"
-          }
-        }
-      }
-    },
     "Item content" : {
       "localizations" : {
         "uk" : {
@@ -936,9 +1048,6 @@
           }
         }
       }
-    },
-    "JSON" : {
-      "shouldTranslate" : false
     },
     "Keep regular items" : {
       "localizations" : {
@@ -1030,6 +1139,16 @@
         }
       }
     },
+    "Line" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рядок"
+          }
+        }
+      }
+    },
     "Link" : {
       "localizations" : {
         "uk" : {
@@ -1046,16 +1165,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Посилання"
-          }
-        }
-      }
-    },
-    "More" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ще"
           }
         }
       }
@@ -1240,6 +1349,16 @@
         }
       }
     },
+    "Other…" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Інші…"
+          }
+        }
+      }
+    },
     "PDF, Word and text files that you copied." : {
       "localizations" : {
         "uk" : {
@@ -1326,16 +1445,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Закріплені записи й записи з тегами не мають ліміту."
-          }
-        }
-      }
-    },
-    "Preview" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Перегляд"
           }
         }
       }
@@ -1450,12 +1559,12 @@
         }
       }
     },
-    "Reset Filter" : {
+    "Reset Filters" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Скинути фільтр"
+            "value" : "Скинути фільтри"
           }
         }
       }
@@ -1562,6 +1671,16 @@
         }
       }
     },
+    "Sections" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розділи"
+          }
+        }
+      }
+    },
     "Settings" : {
       "localizations" : {
         "uk" : {
@@ -1598,6 +1717,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Torbyna, запис призупинено"
+          }
+        }
+      }
+    },
+    "Space" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пробіл"
+          }
+        }
+      }
+    },
+    "Standard View" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Звичайний вигляд"
           }
         }
       }
@@ -1722,6 +1861,16 @@
         }
       }
     },
+    "The selected item will be shown here" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тут буде вміст вибраного запису"
+          }
+        }
+      }
+    },
     "The system clipboard won’t change." : {
       "localizations" : {
         "uk" : {
@@ -1768,6 +1917,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Така назва вже є."
+          }
+        }
+      }
+    },
+    "To List" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До списку"
           }
         }
       }
@@ -1842,6 +2001,16 @@
         }
       }
     },
+    "Types" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Типи"
+          }
+        }
+      }
+    },
     "Unlimited" : {
       "localizations" : {
         "uk" : {
@@ -1868,6 +2037,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "До ручного відновлення"
+          }
+        }
+      }
+    },
+    "Wider" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ширше"
           }
         }
       }
@@ -1958,46 +2137,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "до %lld"
-          }
-        }
-      }
-    },
-    "↑↓ Select" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "↑↓ Вибір"
-          }
-        }
-      }
-    },
-    "↵ Copy" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "↵ Копіювати"
-          }
-        }
-      }
-    },
-    "↵ Paste" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "↵ Вставити"
-          }
-        }
-      }
-    },
-    "⌘↵ Copy" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌘↵ Копіювати"
           }
         }
       }

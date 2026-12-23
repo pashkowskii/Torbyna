@@ -7,21 +7,40 @@ struct PanelKeyMapTests {
     private func command(_ code: UInt16, _ character: String = "", _ modifiers: NSEvent.ModifierFlags = [], _ place: PanelKeyMap.Place) -> PanelCommand? {
         PanelKeyMap.command(keyCode: code, character: character, modifiers: modifiers, place: place)
     }
+    private func at(_ focus: PanelFocus, hasQuery: Bool = false) -> PanelKeyMap.Place { .history(focus, hasQuery: hasQuery) }
+    private let everywhere: [PanelFocus] = [.search, .sections, .calendar, .list, .preview, .text]
 
-    @Test func spaceTypesInSearchAndPreviewsInList() {
-        #expect(command(49, " ", [], .history(.search)) == nil)
-        #expect(command(49, " ", [], .history(.list)) == .preview)
-        #expect(command(49, " ", [], .history(.filters)) == .activateFilter)
+    @Test func spaceTypesOnlyInFieldsWithText() {
+        #expect(command(49, " ", [], at(.search, hasQuery: true)) == nil && command(49, " ", [], at(.text)) == nil)
+        for focus in [PanelFocus.search, .sections, .list, .preview] { #expect(command(49, " ", [], at(focus)) == .space) }
+        for focus in [PanelFocus.sections, .list, .preview] { #expect(command(49, " ", [], at(focus, hasQuery: true)) == .space) }
+        #expect(command(49, " ", [], .other) == nil)
+    }
+
+    @Test func sidebarAndEditingWorkFromAnywhere() {
+        for focus in everywhere {
+            #expect(command(1, "s", [.command, .control], at(focus)) == .toggleSidebar)
+            #expect(command(14, "e", .command, at(focus)) == .edit)
+            #expect(command(36, "\r", .command, at(focus)) == .copy)
+        }
+        #expect(command(1, "s", [.command, .control], .other) == nil && command(14, "e", .command, .other) == nil)
+        #expect(command(1, "s", .command, at(.list)) == nil)
+    }
+
+    @Test func arrowsInSections() {
+        #expect(command(125, "", [.numericPad, .function], at(.sections)) == .moveSection(1))
+        #expect(command(126, "", [.numericPad, .function], at(.sections)) == .moveSection(-1))
+        #expect(command(124, "", [.numericPad, .function], at(.sections)) == .openSectionMenu)
+        #expect(command(124, "", [.numericPad, .function], at(.search)) == nil)
     }
 
     @Test func deleteWorksOnlyInList() {
-        #expect(command(51, "", .command, .history(.list)) == .delete)
-        #expect(command(51, "", .command, .history(.search)) == nil)
-        #expect(command(51, "", .command, .preview) == nil)
+        #expect(command(51, "", .command, at(.list)) == .delete)
+        for focus in everywhere where focus != .list { #expect(command(51, "", .command, at(focus)) == nil) }
     }
 
     @Test func enterVariants() {
-        for place in [PanelKeyMap.Place.history(.search), .history(.list), .preview] {
+        for place in [at(.search), at(.sections), at(.list), at(.preview), at(.text)] {
             #expect(command(36, "\r", [], place) == .primary)
             #expect(command(36, "\r", .command, place) == .copy)
         }
@@ -30,41 +49,42 @@ struct PanelKeyMapTests {
 
     /// The preview is a text field: everything that is not a panel shortcut belongs to it.
     @Test func previewLeavesEditingKeysToTheText() {
-        for modifiers in [NSEvent.ModifierFlags.shift, .option, .control] { #expect(command(36, "\r", modifiers, .preview) == nil) }
-        #expect(command(49, " ", [], .preview) == nil && command(48, "\t", [], .preview) == nil && command(51, "", [], .preview) == nil)
-        for code in [UInt16(123), 124, 125, 126] { #expect(command(code, "", [.numericPad, .function], .preview) == nil) }
-        for (code, letter) in [(UInt16(6), "z"), (0, "a"), (8, "c"), (9, "v"), (7, "x")] { #expect(command(code, letter, .command, .preview) == nil) }
-        #expect(command(53, "", [], .preview) == .escape && command(76, "", .numericPad, .preview) == .primary)
+        for modifiers in [NSEvent.ModifierFlags.shift, .option, .control] { #expect(command(36, "\r", modifiers, at(.text)) == nil) }
+        #expect(command(49, " ", [], at(.text)) == nil && command(48, "\t", [], at(.text)) == nil && command(51, "", [], at(.text)) == nil)
+        for code in [UInt16(123), 124, 125, 126] { #expect(command(code, "", [.numericPad, .function], at(.text)) == nil) }
+        #expect(command(48, "\t", .shift, at(.text)) == nil)
+        for (code, letter) in [(UInt16(6), "z"), (0, "a"), (8, "c"), (9, "v"), (7, "x")] { #expect(command(code, letter, .command, at(.text)) == nil) }
+        #expect(command(53, "", [], at(.text)) == .escape && command(76, "", .numericPad, at(.text)) == .primary)
     }
 
     @Test func arrowsMoveSelectionWhileSearchIsFocused() {
-        #expect(command(125, "", [.numericPad, .function], .history(.search)) == .move(1))
-        #expect(command(126, "", [.numericPad, .function], .history(.search)) == .move(-1))
-        #expect(command(123, "", [], .history(.search)) == nil)
-        #expect(command(124, "", [], .history(.filters)) == .moveFilter(1))
+        #expect(command(125, "", [.numericPad, .function], at(.search)) == .move(1))
+        #expect(command(126, "", [.numericPad, .function], at(.search)) == .move(-1))
+        #expect(command(123, "", [], at(.search)) == nil)
+        #expect(command(125, "", [], at(.preview)) == .move(1))
     }
 
     @Test func calendarKeys() {
-        let place = PanelKeyMap.Place.history(.calendar)
+        let place = at(.calendar)
         for (code, days) in [(UInt16(123), -1), (124, 1), (125, 7), (126, -7)] {
             #expect(command(code, "", [.numericPad, .function], place) == .moveDay(days, extending: false))
             #expect(command(code, "", .shift, place) == .moveDay(days, extending: true))
         }
         #expect(command(36, "\r", [], place) == .chooseDay && command(49, " ", [], place) == .chooseDay)
         #expect(command(36, "\r", .command, place) == .copy)
-        for focus in [PanelFocus.search, .list, .calendar] { #expect(command(2, "d", .command, .history(focus)) == .toggleCalendar) }
-        #expect(command(2, "d", .command, .preview) == nil && command(2, "d", .command, .other) == nil)
+        for focus in everywhere { #expect(command(2, "d", .command, at(focus)) == .toggleCalendar) }
+        #expect(command(2, "d", .command, .other) == nil)
     }
 
     @Test func commandShortcuts() {
-        #expect(command(3, "f", .command, .history(.list)) == .focusSearch)
-        #expect(command(35, "p", .command, .preview) == .togglePin)
+        #expect(command(3, "f", .command, at(.list)) == .focusSearch)
+        #expect(command(35, "p", .command, at(.text)) == .togglePin && command(35, "p", .command, at(.search)) == .togglePin)
         #expect(command(43, ",", .command, .other) == .openSettings)
-        #expect(command(18, "1", .command, .history(.search)) == .primaryForShortcut(1))
-        #expect(command(29, "0", .command, .history(.search)) == nil)
-        #expect(command(9, "v", [.command, .shift], .history(.search)) == nil)
+        #expect(command(18, "1", .command, at(.search)) == .primaryForShortcut(1))
+        #expect(command(29, "0", .command, at(.search)) == nil)
+        #expect(command(9, "v", [.command, .shift], at(.search)) == nil)
         #expect(command(53, "", [], .other) == .escape)
-        #expect(command(48, "\t", .shift, .history(.list)) == .focusPrevious)
+        #expect(command(48, "\t", .shift, at(.list)) == .focusPrevious)
         #expect(command(48, "\t", [], .other) == nil)
     }
 }

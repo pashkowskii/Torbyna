@@ -57,7 +57,7 @@ struct ItemTitle: View {
         let isMonospaced = ClipPresentation(item.type).isMonospaced
         SecretLine(
             text: item.title(model.l10n), secrets: model.settings.hidesSecrets && item.fileMatch == nil ? item.secrets : [],
-            font: isMonospaced ? .monospacedSystemFont(ofSize: 13, weight: .regular) : .systemFont(ofSize: 14)
+            font: isMonospaced ? .monospacedSystemFont(ofSize: 12.5, weight: .regular) : .systemFont(ofSize: 13.5)
         )
         // The soft edge of a blurred part does not make the row higher.
         .frame(height: 17)

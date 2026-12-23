@@ -14,6 +14,8 @@ struct PanelSettings: Equatable {
     var findsTextInFiles = true
     /// Blur passwords, tokens and keys on the screen.
     var hidesSecrets = true
+    /// The sidebar of the panel shows only icons.
+    var collapsesSidebar = false
     var limits = RetentionLimits(count: 500, days: 30)
     /// Empty at first: everything is saved until the user adds an app.
     var excludedApps = ExcludedApps()
@@ -27,7 +29,7 @@ extension PanelSettings {
             autoPaste: loadAutoPaste(from: defaults), findsTextInImages: defaults.object(forKey: imageTextKey) as? Bool ?? true,
             findsTextInFiles: defaults.object(forKey: fileTextKey) as? Bool ?? true,
             hidesSecrets: defaults.object(forKey: secretsKey) as? Bool ?? true,
-            limits: .load(from: defaults), excludedApps: .load(from: defaults),
+            collapsesSidebar: defaults.bool(forKey: sidebarKey), limits: .load(from: defaults), excludedApps: .load(from: defaults),
             theme: .load(from: defaults), language: .load(from: defaults)
         )
     }
@@ -37,12 +39,14 @@ extension PanelSettings {
         defaults.set(findsTextInImages, forKey: Self.imageTextKey)
         defaults.set(findsTextInFiles, forKey: Self.fileTextKey)
         defaults.set(hidesSecrets, forKey: Self.secretsKey)
+        defaults.set(collapsesSidebar, forKey: Self.sidebarKey)
         limits.save(to: defaults)
         excludedApps.save(to: defaults)
         theme.save(to: defaults)
         language.save(to: defaults)
     }
 
+    private static let sidebarKey = "collapsesSidebar"
     private static let secretsKey = "hidesSecrets"
     private static let fileTextKey = "findsTextInFiles"
     private static let imageTextKey = "findsTextInImages"

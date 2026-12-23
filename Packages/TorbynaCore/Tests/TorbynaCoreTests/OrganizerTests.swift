@@ -146,4 +146,53 @@ struct OrganizerTests {
             #expect(try await snippets(reopened, .collection(collection)) == ["text"])
         }
     }
+
+    /// Every number is the same as the number of rows in that section.
+    @Test func numbersOfSections() async throws {
+        let repository = try DatabaseClipRepository.temporary()
+        #expect(try await repository.sectionCounts(ClipQuery()) == SectionCounts())
+        let work = ClipTag(name: "Work", color: .blue), empty = ClipTag(name: "Empty", color: .red)
+        for tag in [work, empty] { try await repository.saveTag(tag) }
+        let collections = [
+            ClipCollection(name: "Go", type: .language(.go)), ClipCollection(name: "Tagged from GoLand", source: goland, tagID: work.id),
+            ClipCollection(name: "Code", type: .kind(.code)), ClipCollection(name: "Nothing", type: .kind(.uuid)),
+        ]
+        for collection in collections { try await repository.saveCollection(collection) }
+        let first = try await add("func deal() { return }", repository, source: goland)
+        _ = try await add("package main\n\nfunc угода() {}", repository, source: browser, daysAgo: 1)
+        let note = try await add("a deal note", repository, source: goland, daysAgo: 1)
+        _ = try await add("https://example.org/deal", repository, daysAgo: 2)
+        _ = try await repository.add(ClipCapture(.image(pngData()), date: noon), limits: .unlimited)
+        for id in [first, note] { try await repository.setTag(work.id, true, itemID: id) }
+        try await repository.setPinned(true, id: note, at: noon)
+        // A second copy of the same text on another day is still one item.
+        #expect(try await add("a deal note", repository, source: goland) == note)
+
+        let yesterday = noon.addingTimeInterval(-1.5 * 86_400)..<noon.addingTimeInterval(-43_200)
+        for query in [ClipQuery(), ClipQuery(text: "deal"), ClipQuery(text: "УГОДА"), ClipQuery(text: "de"), ClipQuery(dates: yesterday), ClipQuery(text: "deal", dates: yesterday), ClipQuery(text: "missing")] {
+            // The chosen section does not matter.
+            var asked = query
+            asked.filter = .kind(.json)
+            let counts = try await repository.sectionCounts(asked)
+            func total(_ filter: ClipFilter) async throws -> Int { try await repository.list(ClipQuery(text: query.text, filter: filter, dates: query.dates)).total }
+            #expect(try await counts.all == total(.all))
+            #expect(try await counts.pinned == total(.pinned))
+            for kind in ClipKind.allCases { #expect(try await counts.kinds[kind] ?? 0 == total(.kind(kind))) }
+            for tag in [work, empty] { #expect(try await counts.tags[tag.id] ?? 0 == total(.tag(tag.id))) }
+            for collection in collections { #expect(try await counts.collections[collection.id] ?? 0 == total(.collection(collection))) }
+        }
+        let counts = try await repository.sectionCounts(ClipQuery())
+        #expect(counts.all == 5 && counts.pinned == 1 && counts.tags == [work.id: 2] && counts.collections.count == 3)
+    }
+
+    @Test func countingFiveThousandItemsIsFast() async throws {
+        let repository = try DatabaseClipRepository.temporary((0..<5_000).map { makeItem("made-up item \($0)", minutesAgo: Double($0)) })
+        for index in 0..<30 { try await repository.saveCollection(ClipCollection(name: "\(index)", type: .kind(.code))) }
+        for text in ["", "item", "4"] {
+            // Other tests keep the processor busy, so one measurement may be mostly waiting.
+            var best = Duration.seconds(60)
+            for _ in 0..<3 { best = min(best, try await ContinuousClock().measure { _ = try await repository.sectionCounts(ClipQuery(text: text)) }) }
+            #expect(best < .milliseconds(200))
+        }
+    }
 }

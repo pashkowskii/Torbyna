@@ -3,22 +3,15 @@ import Foundation
 import Observation
 import TorbynaCore
 
-/// Stops of the filter bar that ← and → move between.
-enum FilterStop: CaseIterable, Hashable {
-    case all, pinned, text, code, codeMenu, json, url, more, organizer
+/// The selected item as the preview shows it.
+struct ShownItem: Equatable {
+    let item: ClipItem
+    /// The text that was checked for passwords: the edited one, the original or the text of an image.
+    let text: String
+    /// The places of passwords in `text`.
+    let secrets: [NSRange]
 
-    /// `nil` means the stop opens a menu.
-    var filter: ClipFilter? {
-        switch self {
-        case .all: .all
-        case .pinned: .pinned
-        case .text: .kind(.text)
-        case .code: .kind(.code)
-        case .json: .kind(.json)
-        case .url: .kind(.url)
-        case .codeMenu, .more, .organizer: nil
-        }
-    }
+    var hasSecrets: Bool { !secrets.isEmpty || !item.hiddenAreas.isEmpty }
 }
 
 /// Panel state. Reads and changes the history only through `ClipRepository`.
@@ -29,15 +22,14 @@ final class PanelModel {
     private(set) var selection: UUID?
     /// Texts edited in the preview and not used yet, by item. They live only in memory, the items stay as they are.
     private(set) var drafts: [UUID: String] = [:]
-    /// The opened preview has something to hide.
-    private(set) var hasSecrets = false
-    /// "Show All" in the preview. The next opening hides everything again.
+    /// What the preview shows. It follows the selection a moment later.
+    private(set) var shown: ShownItem?
+    /// "Show All" in the preview. Another selection hides everything again.
     var showsSecrets = false
     /// The languages and formats that the history has. The "Code" menu shows only them.
     private(set) var languages: Set<ClipLanguage> = []
     private(set) var screens: [PanelScreen] = []
-    /// The item open in the preview or the type picker.
-    private(set) var openedItem: ClipItem?
+    private(set) var counts = SectionCounts()
     private(set) var tags: [ClipTag] = []
     private(set) var collections: [ClipCollection] = []
     /// The apps offered as a condition of a collection.
@@ -60,7 +52,11 @@ final class PanelModel {
     private(set) var loginChangeFailed = false
 
     var focus = PanelFocus.search
-    var filterStop = FilterStop.all
+    /// Set while the focus is on "Other…" and another section is chosen.
+    private(set) var sectionCursor: PanelSection?
+    /// Only icons in the sidebar. The setting keeps the choice, except for a narrow screen.
+    private(set) var isSidebarCollapsed = false
+    @ObservationIgnored private var isNarrow = false
     var settings = PanelSettings()
     /// The history did not open, because its encryption key could not be read.
     var isKeyUnavailable = false
@@ -83,9 +79,7 @@ final class PanelModel {
     @ObservationIgnored var onWrite: (ClipCapture.Payload) -> PasteboardWriter.Outcome = { _ in .written }
     /// The item is on the pasteboard.
     @ObservationIgnored var onChoose: (PrimaryAction) -> Void = { _ in }
-    /// Open the menu under the "Code", "More" or tag stop.
-    @ObservationIgnored var onOpenFilterMenu: (FilterStop) -> Void = { _ in }
-
+    @ObservationIgnored var onOpenSectionMenu: (SectionMenu) -> Void = { _ in }
     /// Choose an app to exclude. Returns its bundle identifier.
     @ObservationIgnored var onChooseApplication: () -> String? = { nil }
     /// The Accessibility permission. The question appears only when the user turns automatic paste on.
@@ -107,6 +101,11 @@ final class PanelModel {
     @ObservationIgnored private var reloadNumber = 0
     @ObservationIgnored private var isLoadingMore = false
     @ObservationIgnored private var resumeTask: Task<Void, Never>?
+    @ObservationIgnored private var countsTask: Task<Void, Never>?
+    @ObservationIgnored private var shownNumber = 0
+    @ObservationIgnored private var showTask: Task<Void, Never>?
+    @ObservationIgnored private var isShowScheduled = false
+    @ObservationIgnored private var lastShow = ContinuousClock.now
     @ObservationIgnored let calendar: Calendar
 
     init(repository: (any ClipRepository)?, recording: RecordingState = .neverEnabled, calendar: Calendar = .current) {
@@ -130,30 +129,32 @@ final class PanelModel {
     }
     var keyPlace: PanelKeyMap.Place {
         switch screens.last {
-        case .preview: return .preview
         case .changeType, .settings, .organizer, .tagEditor, .collectionEditor: return .other
         case nil: break
         }
         switch content {
         case .firstRun, .openFailed, .accessDenied: return .other
-        case .emptyHistory, .noMatches, .list: return .history(focus)
+        case .emptyHistory, .noMatches, .list: return .history(focus, hasQuery: !query.text.isEmpty)
         }
     }
 
     // MARK: Opening
 
-    func prepareForOpening(targetIsTerminal: Bool) async {
+    /// - Parameter isNarrow: the screen has no room for the whole panel, so the sidebar starts collapsed.
+    func prepareForOpening(targetIsTerminal: Bool, isNarrow: Bool = false) async {
         AppIcons.forgetMissing()
         query = ClipQuery()
         selectedDays = nil
         screens = []
-        openedItem = nil
+        showsSecrets = false
+        self.isNarrow = isNarrow
+        isSidebarCollapsed = isNarrow || settings.collapsesSidebar
         isConfirmingClear = false
         isConfirmingRemoval = false
         isAccessNoticeHidden = false
         isCalendarOpen = false
         focus = .search
-        filterStop = .all
+        sectionCursor = nil
         self.targetIsTerminal = targetIsTerminal
         tick()
         await loadOrganizer()
@@ -178,10 +179,7 @@ final class PanelModel {
     func historyChanged() async { await reload(.keep) }
 
     /// The text of an image or a file was read. It may match the search or have a password to hide.
-    func foundTextChanged() async {
-        await reload(.keep)
-        if openedItem?.type.kind == .image { await refreshOpenedItem() }
-    }
+    func foundTextChanged() async { await reload(.keep) }
 
     func retry() async {
         diskError = false
@@ -210,15 +208,80 @@ final class PanelModel {
     }
 
     func apply(_ filter: ClipFilter) async {
+        sectionCursor = nil
         query.filter = filter
         await reload(.initial)
     }
 
     func select(_ id: UUID) {
         copyProblem = nil
-        selection = id
+        setSelection(id)
         focus = .list
     }
+
+    private func setSelection(_ id: UUID?) {
+        guard changeSelection(id) else { return }
+        scheduleShow()
+    }
+
+    /// Whether the selection is another one now.
+    private func changeSelection(_ id: UUID?) -> Bool {
+        guard id != selection else { return false }
+        selection = id
+        showsSecrets = false
+        // The cursor never gets into the text of another item by itself.
+        if focus == .text { focus = .list }
+        return true
+    }
+
+    // MARK: Preview of the selected item
+
+    /// While an arrow is held, items are loaded no more often than this.
+    private static let showInterval = Duration.milliseconds(50)
+
+    private func scheduleShow() {
+        // What is being loaded now belongs to the old selection.
+        shownNumber += 1
+        guard !isShowScheduled else { return }
+        isShowScheduled = true
+        showTask?.cancel()
+        let wait = lastShow.advanced(by: Self.showInterval) - .now
+        showTask = Task {
+            if wait > .zero { try? await Task.sleep(for: wait) }
+            isShowScheduled = false
+            await show()
+        }
+    }
+
+    /// Loads the selected item. The result for an item that is no longer selected is dropped.
+    private func show() async {
+        shownNumber += 1
+        lastShow = .now
+        let number = shownNumber
+        guard let id = selection, let item = try? await history().item(id) else {
+            if number == shownNumber { shown = nil }
+            return
+        }
+        guard number == shownNumber else { return }
+        let text = drafts[id] ?? item.text ?? item.imageText ?? ""
+        var secrets = shown?.secrets ?? []
+        if shown?.item.id != id || shown?.item.isConcealed != item.isConcealed || shown?.text.isExactly(text) != true {
+            // A long text takes a while, so it is not checked on the main thread.
+            let isConcealed = item.isConcealed
+            secrets = await Task.detached { SecretFinder.ranges(in: text, isConcealed: isConcealed) }.value
+        }
+        guard number == shownNumber else { return }
+        let new = ShownItem(item: item, text: text, secrets: secrets)
+        if shown != new { shown = new }
+    }
+
+    /// Waits until the preview shows the selected item.
+    func waitForPreview() async {
+        while isShowScheduled { await showTask?.value }
+        if shown?.item.id != selection { await show() }
+    }
+
+    func waitForCounts() async { await countsTask?.value }
 
     private enum Reselection { case initial, keep, exact(UUID?) }
 
@@ -254,11 +317,24 @@ final class PanelModel {
         case .keep: selection
         case .exact(let id): id
         }
-        selection = list.items.contains { $0.id == wanted }
-            ? wanted
-            : SelectionRules.initial(in: list.items, isSearching: !query.text.isEmpty)
+        _ = changeSelection(
+            list.items.contains { $0.id == wanted } ? wanted : SelectionRules.initial(in: list.items, isSearching: !query.text.isEmpty)
+        )
+        loadCounts()
+        await show()
         await loadLanguages()
         await loadDays()
+    }
+
+    /// The numbers come when they are ready, nothing waits for them.
+    private func loadCounts() {
+        countsTask?.cancel()
+        guard let repository else { return counts = SectionCounts() }
+        let query = query
+        countsTask = Task {
+            guard let new = try? await repository.sectionCounts(query), !Task.isCancelled else { return }
+            if new != counts { counts = new }
+        }
     }
 
     private func loadLanguages() async {
@@ -291,6 +367,7 @@ final class PanelModel {
 
     /// From the keyboard the calendar takes the focus, a click leaves it in the search field.
     func toggleCalendar(focusing: Bool = false) async {
+        guard isCalendarOpen || !list.historyIsEmpty else { return }
         isCalendarOpen.toggle()
         guard isCalendarOpen else {
             if focus == .calendar { focus = .search }
@@ -355,8 +432,7 @@ final class PanelModel {
 
     /// Takes off the filter and the dates. The text stays.
     func resetFilters() async {
-        filterStop = .all
-        query.filter = .all
+        resetFilter()
         await choose(nil)
     }
 
@@ -370,22 +446,22 @@ final class PanelModel {
         case .move(let offset):
             copyProblem = nil
             if offset > 0, selection == list.items.last?.id { await loadMore() }
-            selection = SelectionRules.moved(from: selection, by: offset, in: list.items)
-        case .moveFilter(let offset):
-            let stops = FilterStop.allCases
-            let index = stops.firstIndex(of: filterStop)! + offset
-            filterStop = stops[min(max(index, 0), stops.count - 1)]
-        case .activateFilter:
-            if let filter = filterStop.filter { await apply(filter) } else { onOpenFilterMenu(filterStop) }
+            setSelection(SelectionRules.moved(from: selection, by: offset, in: list.items))
+        case .moveSection(let offset): await moveSection(offset)
+        case .openSectionMenu:
+            if focusedSection == .other { onOpenSectionMenu(.other) } else if focusedSection == .kind(.code) { onOpenSectionMenu(.languages) }
+        case .space:
+            if focus == .sections, focusedSection == .other { onOpenSectionMenu(.other) } else { toggleSidebar() }
+        case .toggleSidebar: toggleSidebar()
         case .toggleCalendar: await toggleCalendar(focusing: true)
         case .moveDay(let offset, let extending): await moveDay(offset, extending: extending)
         case .chooseDay: await chooseDay(dayCursor)
-        case .primary: if let id = targetID { await choose(id, primaryAction) }
-        case .copy: if let id = targetID { await choose(id, .copy) }
+        case .primary: if let id = selection { await choose(id, primaryAction) }
+        case .copy: if let id = selection { await choose(id, .copy) }
         case .primaryForShortcut(let number):
             if let id = SelectionRules.item(forShortcut: number, in: list.items) { await choose(id, primaryAction) }
-        case .togglePin: if let id = targetID { await togglePin(id) }
-        case .preview: if let id = selection { await open(.preview(id)) }
+        case .togglePin: if let id = selection { await togglePin(id) }
+        case .edit: if let id = selection { await startEditing(id) }
         case .delete: if let id = selection { await delete(id) }
         case .escape: await escape()
         case .openSettings: await open(.settings)
@@ -393,20 +469,29 @@ final class PanelModel {
     }
 
     private func moveFocus(_ offset: Int) {
-        let stops: [PanelFocus] = isCalendarOpen ? [.search, .filters, .calendar, .list] : [.search, .filters, .list]
+        // An empty history has only the sections.
+        let stops: [PanelFocus] = list.historyIsEmpty ? [.sections] : isCalendarOpen ? [.search, .sections, .calendar, .list, .preview] : [.search, .sections, .list, .preview]
+        sectionCursor = nil
         focus = stops[((stops.firstIndex(of: focus) ?? 0) + offset + stops.count) % stops.count]
     }
 
-    /// The item that shortcuts act on: the previewed one or the one selected in the list.
-    private var targetID: UUID? {
-        if case .preview(let id) = screens.last { return id }
-        return selection
+    private func moveSection(_ offset: Int) async {
+        let stops = sectionStops
+        let index = (stops.firstIndex(of: focusedSection) ?? 0) + offset
+        guard stops.indices.contains(index) else { return }
+        // "Other…" has nothing to show until something is chosen in its menu.
+        if let filter = filter(of: stops[index]) { await apply(filter) } else { sectionCursor = stops[index] }
+    }
+
+    func toggleSidebar() {
+        isSidebarCollapsed.toggle()
+        if !isNarrow { settings.collapsesSidebar = isSidebarCollapsed }
     }
 
     /// The panel closes only after the content is really on the pasteboard.
     func choose(_ id: UUID, _ action: PrimaryAction) async {
-        // The list shows the original, so only the preview uses the edited text.
-        if screens.last == .preview(id), let item = openedItem, let draft = drafts[id] { return await chooseEdited(draft, of: item, action) }
+        // Changes of another item are not visible at this moment, so its original is taken.
+        if id == selection, let draft = drafts[id] { return await chooseEdited(draft, of: id, action) }
         if await write(id, action, { try await self.history().payload(id) }) { try? await history().markUsed(id, at: Date()) }
     }
 
@@ -418,11 +503,24 @@ final class PanelModel {
         drafts[item.id] = text.isExactly(original) ? nil : text
     }
 
-    func resetEdit(of id: UUID) { drafts[id] = nil }
+    func resetEdit(of id: UUID) {
+        drafts[id] = nil
+        Task { await show() }
+    }
+
+    /// Puts the cursor into the text of the item.
+    func startEditing(_ id: UUID) async {
+        setSelection(id)
+        await waitForPreview()
+        guard shown?.item.id == id, shown?.item.text != nil else { return }
+        // The calendar covers the text.
+        if isCalendarOpen { await toggleCalendar() }
+        focus = .text
+    }
 
     /// The old item does not change. The edited text becomes a new one, unless recording is paused.
-    private func chooseEdited(_ text: String, of item: ClipItem, _ action: PrimaryAction) async {
-        guard !text.isEmpty, await write(item.id, action, { .text(text) }) else { return }
+    private func chooseEdited(_ text: String, of id: UUID, _ action: PrimaryAction) async {
+        guard !text.isEmpty, let item = try? await history().item(id), await write(item.id, action, { .text(text) }) else { return }
         drafts[item.id] = nil
         guard recording == .on else { return }
         onSaveEdited(ClipCapture(.text(text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: ClipSourceHint(edited: item.type), isConcealed: item.isConcealed))
@@ -435,7 +533,7 @@ final class PanelModel {
     }
 
     private func write(_ id: UUID, _ action: PrimaryAction, _ payload: () async throws -> ClipCapture.Payload) async -> Bool {
-        selection = id
+        setSelection(id)
         copyProblem = nil
         do {
             switch onWrite(try await payload()) {
@@ -459,7 +557,6 @@ final class PanelModel {
             try await self.history().setPinned(!item.isPinned, id: id, at: Date())
         }
         await reload(.keep)
-        await refreshOpenedItem()
     }
 
     func delete(_ id: UUID) async {
@@ -482,7 +579,7 @@ final class PanelModel {
         drafts = [:]
         query = ClipQuery()
         selectedDays = nil
-        filterStop = .all
+        sectionCursor = nil
         await reload(.initial)
         showList()
     }
@@ -504,7 +601,7 @@ final class PanelModel {
 
     private func resetFilter() {
         query.filter = .all
-        filterStop = .all
+        sectionCursor = nil
     }
 
     func setTag(_ tagID: UUID, _ isOn: Bool, for id: UUID) async {
@@ -513,8 +610,7 @@ final class PanelModel {
         let wasSelected = selection == id
         await reload(.keep)
         // The item may no longer match the filter.
-        if wasSelected, selection != id, list.items.contains(where: { $0.id == next }) { selection = next }
-        await refreshOpenedItem()
+        if wasSelected, selection != id, list.items.contains(where: { $0.id == next }) { setSelection(next) }
     }
 
     /// Saves a new or a changed tag and puts it on the item if it was made for one.
@@ -535,7 +631,6 @@ final class PanelModel {
         guard await change(body) else { return }
         await loadOrganizer()
         await reload(.keep)
-        await refreshOpenedItem()
         back()
     }
 
@@ -557,14 +652,10 @@ final class PanelModel {
     func open(_ screen: PanelScreen) async {
         guard screens.last != screen else { return }
         switch screen {
-        case .preview(let id), .changeType(let id):
-            guard let item = try? await history().item(id) else { return }
-            if case .changeType = screen, !item.type.isChangeable { return }
-            if case .preview = screen {
-                hasSecrets = await checkSecrets(item)
-                showsSecrets = false
-            }
-            openedItem = item
+        case .changeType(let id):
+            setSelection(id)
+            await waitForPreview()
+            guard let item = shown?.item, item.id == id, item.type.isChangeable else { return }
         case .collectionEditor: sources = (try? await history().sources()) ?? []
         case .organizer, .tagEditor: break
         case .settings:
@@ -585,23 +676,7 @@ final class PanelModel {
 
     private func showList() {
         screens = []
-        openedItem = nil
         focus = .list
-    }
-
-    private func refreshOpenedItem() async {
-        guard let id = openedItem?.id else { return }
-        let item = try? await history().item(id)
-        // The text of an image may have been read while the preview is open.
-        if let item { hasSecrets = await checkSecrets(item) }
-        openedItem = item
-    }
-
-    /// A long text takes a while, so it is not checked on the main thread.
-    private func checkSecrets(_ item: ClipItem) async -> Bool {
-        guard item.hiddenAreas.isEmpty else { return true }
-        let texts = [item.text, drafts[item.id], item.imageText].compactMap(\.self), isConcealed = item.isConcealed
-        return await Task.detached { texts.contains { !SecretFinder.ranges(in: $0, isConcealed: isConcealed).isEmpty } }.value
     }
 
     private func escape() async {
@@ -613,8 +688,9 @@ final class PanelModel {
             isConfirmingRemoval = false
             return
         }
-        switch EscapeAction.resolve(hasScreen: !screens.isEmpty, hasCalendar: isCalendarOpen, queryText: query.text) {
+        switch EscapeAction.resolve(hasScreen: !screens.isEmpty, isEditing: focus == .text, hasCalendar: isCalendarOpen, queryText: query.text) {
         case .back: back()
+        case .leaveText: focus = .list
         case .closeCalendar: await toggleCalendar()
         case .clearQuery: await search("")
         case .close: onClose()

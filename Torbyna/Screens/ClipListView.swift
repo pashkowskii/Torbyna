@@ -13,23 +13,26 @@ struct ClipListView: View {
                         Text(verbatim: model.l10n.sectionTitle(section.title, now: model.now, calendar: model.calendar))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Theme.textSecondary)
-                            .padding(.leading, 8)
+                            .padding(.leading, 11)
                             .frame(height: 30, alignment: .center)
                             .accessibilityAddTraits(.isHeader)
                             .id(section.title)
                         ForEach(section.items) { item in
-                            ClipRow(model: model, item: item, number: numbers[item.id])
+                            RowState(model: model, item: item, number: numbers[item.id])
                                 .id(item.id)
                                 .onAppear { model.rowAppeared(item.id) }
                         }
                     }
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 14)
             }
-            .onChange(of: model.selection) { _, id in
-                scroll(to: id, proxy)
-            }
+            // With a mouse macOS would take a strip of the narrow column for the scroller.
+            .scrollIndicators(.never)
+            // The last visible row fades out instead of being cut.
+            .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 14) } }
+            // On its own, so that another selection does not build the whole list again.
+            .background { SelectionWatcher(model: model) { scroll(to: $0, proxy) } }
             .onAppear { scroll(to: model.selection, proxy) }
         }
     }
@@ -45,91 +48,139 @@ struct ClipListView: View {
     }
 }
 
-private struct ClipRow: View {
+private struct SelectionWatcher: View {
+    let model: PanelModel
+    let onChange: (UUID?) -> Void
+
+    var body: some View { Color.clear.onChange(of: model.selection) { _, id in onChange(id) } }
+}
+
+/// The part that every row looks at when the selection moves. A row is drawn again only if something changes for it.
+private struct RowState: View {
     let model: PanelModel
     let item: ClipSummary
     let number: Int?
-    @State private var anchor = MenuAnchor()
-
-    private var isSelected: Bool { model.selection == item.id }
 
     var body: some View {
-        HStack(spacing: 12) {
-            texts
-            if isSelected {
-                Button { model.select(item.id); anchor.open(menu()) } label: {
-                    Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .background(MenuAnchorView(anchor: anchor))
-                .accessibilityLabel(Text("Item actions"))
-            }
-            if let number {
-                Text(verbatim: "⌘\(number)").font(Theme.meta).foregroundStyle(Theme.textSecondary).accessibilityHidden(true)
-            }
-        }
-        .padding(.leading, 10)
-        .padding(.trailing, 8)
-        .frame(height: item.fileMatch == nil ? 52 : 70)
-        .background(isSelected ? Theme.selection : .clear, in: .rect(cornerRadius: 8))
-        .overlay(alignment: .leading) {
-            if isSelected { RoundedRectangle(cornerRadius: 1.5).fill(Theme.accent).frame(width: 3, height: 28) }
-        }
-        .contentShape(.rect)
-        .onTapGesture { model.select(item.id) }
-        .simultaneousGesture(TapGesture(count: 2).onEnded { Task { await model.choose(item.id, model.primaryAction) } })
-        .overlay { RightClickCatcher { model.select(item.id); return menu() } }
+        ClipRow(model: model, item: item, number: number, isSelected: model.selection == item.id, isEdited: model.drafts[item.id] != nil).equatable()
+    }
+}
+
+private struct ClipRow: View, @MainActor Equatable {
+    let model: PanelModel
+    let item: ClipSummary
+    let number: Int?
+    let isSelected: Bool
+    let isEdited: Bool
+    @State private var isHovered = false
+    @GestureState private var isPressed = false
+
+    static func == (a: ClipRow, b: ClipRow) -> Bool {
+        a.model === b.model && a.isSelected == b.isSelected && a.isEdited == b.isEdited && a.number == b.number && a.item == b.item
     }
 
-    private var texts: some View {
-        let presentation = ClipPresentation(item.type, fileNames: item.fileNames)
-        let time = model.l10n.time(.make(for: item, now: model.now, calendar: model.calendar))
-        return HStack(spacing: 12) {
-            ItemIcon(model: model, id: item.id, type: item.type, content: item.snippet, fileNames: item.fileNames, hiddenAreas: model.settings.hidesSecrets ? item.hiddenAreas : [])
+    private var typeName: String { ClipPresentation(item.type, fileNames: item.fileNames).label(model.l10n) }
+    private var time: ClipTimeLabel { .make(for: item, now: model.now, calendar: model.calendar) }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ClipIcon(type: item.type, content: item.snippet, size: 26, fileNames: item.fileNames, isSelected: isSelected)
             VStack(alignment: .leading, spacing: 3) {
                 ItemTitle(model: model, item: item)
                 if item.fileMatch != nil { FileMatch(model: model, item: item) }
-                // When space runs out the source is truncated, the type and the time stay complete.
-                HStack(spacing: 0) {
-                    if model.settings.hidesSecrets, item.hasSecrets {
-                        Image(systemName: "lock.fill").font(.system(size: 9)).foregroundStyle(Theme.textSecondary).padding(.trailing, 5)
-                    }
-                    Text(verbatim: presentation.label(model.l10n)).fontWeight(.medium).fixedSize()
-                    if let source = item.sourceName {
-                        Text(verbatim: " · ").foregroundStyle(Theme.textSecondary).fixedSize()
-                        AppIcon(bundleID: item.sourceBundleID)
-                        Text(verbatim: source).foregroundStyle(Theme.textSecondary).lineLimit(1)
-                    }
-                    Text(verbatim: " · \(time)").foregroundStyle(Theme.textSecondary).fixedSize()
-                    if !item.tags.isEmpty {
-                        Text(item.tags.line).foregroundStyle(Theme.textSecondary).lineLimit(1).padding(.leading, 8).layoutPriority(-1)
-                    }
-                }
-                .font(Theme.meta)
+                details
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if item.type.kind == .image { RowThumbnail(model: model, id: item.id, hiddenAreas: model.settings.hidesSecrets ? item.hiddenAreas : []) }
+            sign
         }
+        .padding(.leading, 11)
+        .padding(.trailing, 10)
+        .frame(height: item.fileMatch == nil ? 52 : 70)
+        .background(isPressed ? Theme.pressed : isSelected ? Theme.selection : isHovered ? Theme.line : .clear, in: .rect(cornerRadius: 8))
+        .overlay(alignment: .leading) {
+            if isSelected { RoundedRectangle(cornerRadius: 1.5).fill(Theme.accent).frame(width: 3).padding(.vertical, 13).padding(.leading, 3) }
+        }
+        .contentShape(.rect)
+        .focusRing(isSelected && model.focus == .list, radius: 8, opacity: 0.55)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.1), value: isHovered)
+        .onTapGesture { model.select(item.id) }
+        .simultaneousGesture(TapGesture(count: 2).onEnded { Task { await model.choose(item.id, model.primaryAction) } })
+        .simultaneousGesture(DragGesture(minimumDistance: 0).updating($isPressed) { value, state, _ in
+            state = abs(value.translation.width) + abs(value.translation.height) < 8
+        })
+        .overlay { RightClickCatcher { model.select(item.id); return menu() } }
+        .help(Text(item.tags.count > 1 ? item.tags.line : AttributedString()))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: ([presentation.label(model.l10n), item.spokenTitle(model.l10n, hidesSecrets: model.settings.hidesSecrets), item.sourceName, time].compactMap(\.self) + item.tags.map(\.name)).joined(separator: ", ")))
+        .accessibilityLabel(Text(verbatim: spoken))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { Task { await model.choose(item.id, model.primaryAction) } }
+        .accessibilityActions {
+            Button("Show Preview") { model.select(item.id) }
+            if item.isEditable { Button("Edit") { Task { await model.startEditing(item.id) } } }
+            if item.type.isChangeable { Button("Change Type or Language…") { Task { await model.open(.changeType(item.id)) } } }
+            Button(item.isPinned ? "Unpin" : "Pin") { Task { await model.togglePin(item.id) } }
+            Button("Delete") { Task { await model.delete(item.id) } }
+        }
+    }
+
+    /// When space runs out the tag goes first, then the name of the type. The time stays complete.
+    private var details: some View {
+        HStack(spacing: 0) {
+            if isEdited {
+                Image(systemName: "pencil").font(.system(size: 10, weight: .semibold)).padding(.trailing, 4)
+                Text("Edited").fontWeight(.semibold).foregroundStyle(Theme.text).fixedSize()
+                Text(verbatim: " · ").fixedSize()
+            }
+            if model.settings.hidesSecrets, item.hasSecrets { Image(systemName: "lock.fill").font(.system(size: 9)).padding(.trailing, 5) }
+            Text(verbatim: typeName).lineLimit(1).layoutPriority(1)
+            Text(verbatim: " · \(model.l10n.shortTime(time))").fixedSize()
+            if !item.tags.isEmpty { Text(item.tags.short).lineLimit(1).padding(.leading, 8) }
+        }
+        .font(Theme.meta)
+        .foregroundStyle(Theme.textSecondary)
+    }
+
+    /// The shortcut, or what Enter takes. It never moves the title.
+    private var sign: some View {
+        ZStack(alignment: .trailing) {
+            if isSelected {
+                Image(systemName: "return").font(.system(size: 10.5, weight: .bold)).foregroundStyle(Theme.onAccent)
+                    .frame(width: 22, height: 19).background(Theme.accent, in: .rect(cornerRadius: 6))
+            } else if let number {
+                Text(verbatim: "⌘\(number)").font(Theme.meta).foregroundStyle(Theme.textSecondary).fixedSize()
+            }
+        }
+        .frame(width: 24, alignment: .trailing)
+    }
+
+    private var spoken: String {
+        let title = item.spokenTitle(model.l10n, hidesSecrets: model.settings.hidesSecrets)
+        let parts: [String?] = [isEdited ? model.l10n("Edited") : nil, typeName, title, item.sourceName, model.l10n.time(time)]
+        return (parts.compactMap(\.self) + item.tags.map(\.name)).joined(separator: ", ")
     }
 
     private func menu() -> ActionMenu {
         let id = item.id
-        let menu = ActionMenu()
-            .add(model.l10n("Copy"), key: "\r", modifiers: .command) { Task { await model.choose(id, .copy) } }
-            .add(model.l10n("Show Preview"), key: " ") { Task { await model.open(.preview(id)) } }
+        let menu = ActionMenu().add(model.l10n("Copy"), key: "\r", modifiers: .command) { Task { await model.choose(id, .copy) } }
+        if item.isEditable { menu.add(model.l10n("Edit"), key: "e", modifiers: .command) { Task { await model.startEditing(id) } } }
         if item.type.isChangeable {
             menu.add(model.l10n("Change Type or Language…")) { Task { await model.open(.changeType(id)) } }
         }
-        return menu
+        menu
             .add(model.l10n("Tags"), submenu: model.tagMenu(for: id, current: item.tags))
             .add(item.isPinned ? model.l10n("Unpin") : model.l10n("Pin"), key: "p", modifiers: .command) {
                 Task { await model.togglePin(id) }
             }
-            .add(model.l10n("Delete"), key: "\u{8}", modifiers: .command, isDestructive: true) {
-                Task { await model.delete(id) }
-            }
+            .addItem(.separator())
+        return menu.add(model.l10n("Delete"), key: "\u{8}", modifiers: .command, isDestructive: true) {
+            Task { await model.delete(id) }
+        }
     }
+}
+
+private extension ClipSummary {
+    /// Images and files have no text of their own.
+    var isEditable: Bool { type.kind != .image && type.kind != .file }
 }

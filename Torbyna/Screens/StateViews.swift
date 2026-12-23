@@ -72,8 +72,8 @@ private struct MessageView<Buttons: View>: View {
             HStack(spacing: 8) { buttons }.padding(.top, 20)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 56)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .frame(maxWidth: 420, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.bottom, 28)
     }
 }
@@ -96,10 +96,10 @@ struct NoMatchesView: View {
     var body: some View {
         VStack(spacing: 14) {
             Text("No matches found").font(.system(size: 15, weight: .semibold))
-            HStack(spacing: 8) {
+            VStack(spacing: 8) {
                 if canClearQuery { Button("Clear Search") { run { await model.search("") } } }
                 if canResetFilter {
-                    Button("Reset Filter") { run { await model.resetFilters() } }
+                    Button("Reset Filters") { run { await model.resetFilters() } }
                 }
             }
             .buttonStyle(PanelButtonStyle(kind: .secondary, height: 30))

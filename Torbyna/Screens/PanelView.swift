@@ -8,8 +8,7 @@ struct PanelView: View {
     var body: some View {
         Group {
             switch model.screens.last {
-            case .preview: if let item = model.openedItem { PreviewScreen(model: model, item: item) }
-            case .changeType: if let item = model.openedItem { ChangeTypeScreen(model: model, item: item) }
+            case .changeType: if let item = model.shown?.item { ChangeTypeScreen(model: model, item: item) }
             case .settings: SettingsScreen(model: model)
             case .organizer: OrganizerScreen(model: model)
             case .tagEditor(let tag, let itemID): TagEditor(model: model, tag: tag, itemID: itemID).id(tag.id)
@@ -17,6 +16,8 @@ struct PanelView: View {
             case nil: MainScreen(model: model)
             }
         }
+        // The other screens still have their old width.
+        .frame(maxWidth: model.screens.isEmpty ? .infinity : 620)
         .environment(\.locale, model.l10n.locale)
         .font(Theme.body)
         .foregroundStyle(Theme.text)
@@ -29,36 +30,23 @@ struct MainScreen: View {
     let model: PanelModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            switch model.content {
-            case .firstRun: FirstRunView(model: model)
-            case .openFailed: OpenFailedView(model: model)
-            case .accessDenied: AccessDeniedView(model: model)
-            case .emptyHistory, .noMatches, .list: HistoryView(model: model)
-            }
+        switch model.content {
+        case .firstRun: message { FirstRunView(model: model) }
+        case .openFailed: message { OpenFailedView(model: model) }
+        case .accessDenied: message { AccessDeniedView(model: model) }
+        case .emptyHistory, .noMatches, .list: HistoryView(model: model)
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 20) {
-            Text(verbatim: "Torbyna").font(.system(size: 14, weight: .semibold))
-            Spacer()
-            if showsPause { PauseButton(model: model) }
+    /// The whole panel without the columns. The settings stay reachable.
+    private func message(@ViewBuilder _ content: () -> some View) -> some View {
+        content().overlay(alignment: .topTrailing) {
             Button { Task { await model.open(.settings) } } label: {
                 Label("Settings", systemImage: "slider.horizontal.3").labelStyle(HeaderLabelStyle())
             }
             .buttonStyle(.plain)
-        }
-        .padding(.leading, 16)
-        .padding(.trailing, 20)
-        .frame(height: 44)
-    }
-
-    private var showsPause: Bool {
-        switch model.content {
-        case .firstRun, .openFailed, .accessDenied: false
-        case .emptyHistory, .noMatches, .list: model.recording == .on
+            .padding(.trailing, 20)
+            .padding(.top, 10)
         }
     }
 }
@@ -71,26 +59,6 @@ private struct HeaderLabelStyle: LabelStyle {
         }
         .frame(height: 28)
         .contentShape(.rect)
-    }
-}
-
-private struct PauseButton: View {
-    let model: PanelModel
-    @State private var anchor = MenuAnchor()
-
-    var body: some View {
-        Button {
-            anchor.open(
-                ActionMenu()
-                    .add(model.l10n("For 15 Minutes")) { model.pause(.fifteenMinutes) }
-                    .add(model.l10n("For 1 Hour")) { model.pause(.oneHour) }
-                    .add(model.l10n("Until Resumed")) { model.pause(.untilResumed) }
-            )
-        } label: {
-            Label("Pause", systemImage: "pause.fill").labelStyle(HeaderLabelStyle())
-        }
-        .buttonStyle(.plain)
-        .background(MenuAnchorView(anchor: anchor))
     }
 }
 

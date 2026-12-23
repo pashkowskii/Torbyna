@@ -1,0 +1,570 @@
+import AppKit
+import TorbynaCore
+import SwiftUI
+
+/// The selected item: what it is, its content and what can be done with it.
+struct PreviewColumn: View {
+    let model: PanelModel
+
+    var body: some View {
+        Group {
+            if let shown = model.shown {
+                ItemPreview(model: model, shown: shown)
+            } else {
+                Group {
+                    if model.selection == nil { Text("The selected item will be shown here").foregroundStyle(Theme.textSecondary) } else { Color.clear }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .fieldBox(radius: ItemPreview.radius, fill: Theme.block)
+                .focusRing(model.focus == .preview, radius: ItemPreview.radius)
+                .padding(.top, 60)
+                .padding(.bottom, 52)
+            }
+        }
+        .padding(.leading, 4)
+        .padding(.trailing, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Item content"))
+    }
+}
+
+private struct ItemPreview: View {
+    let model: PanelModel
+    let shown: ShownItem
+    @State private var tagAnchor = MenuAnchor()
+    @State private var imageTextHeight: CGFloat = 0
+
+    static let radius: CGFloat = 10
+
+    private var item: ClipItem { shown.item }
+    private var fileNames: [String] {
+        if case .files(let urls) = item.content { urls.map(\.lastPathComponent) } else { [] }
+    }
+    private var secrets: ExactTextView.Secrets { !model.settings.hidesSecrets || model.showsSecrets ? .shown : item.isConcealed ? .allHidden : .hidden }
+
+    var body: some View {
+        GeometryReader { column in
+            VStack(spacing: 0) {
+                header.frame(height: 38).padding(.top, 10).padding(.bottom, 12)
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .fieldBox(radius: Self.radius, fill: Theme.block)
+                    .clipShape(.rect(cornerRadius: Self.radius))
+                    .focusRing(model.focus == .text || model.focus == .preview, radius: Self.radius)
+                if let text = item.imageText { imageText(text, maxHeight: column.size.height / 3) }
+                if model.settings.hidesSecrets, shown.hasSecrets { secretNote }
+                if model.drafts[item.id] != nil { editNote }
+                footer.frame(height: 32).padding(.vertical, 10)
+            }
+        }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            ClipIcon(type: item.type, content: item.text ?? "", fileNames: fileNames)
+            VStack(alignment: .leading, spacing: 2) {
+                typeName
+                HStack(spacing: 0) {
+                    if item.sourceName != nil { AppIcon(bundleID: item.sourceBundleID) }
+                    Text(verbatim: metadata.text).lineLimit(1).layoutPriority(1)
+                    if !item.tags.isEmpty { Text(item.tags.line).lineLimit(1).padding(.leading, 8) }
+                }
+                .font(Theme.meta)
+                .foregroundStyle(Theme.textSecondary)
+                .help(Text(verbatim: ([metadata.text, metadata.size].compactMap(\.self) + item.tags.map(\.name)).joined(separator: " · ")))
+                .accessibilityElement(children: .combine)
+            }
+            Spacer(minLength: 4)
+            HStack(spacing: 0) {
+                action(item.isPinned ? "Unpin" : "Pin", "pin", shortcut: "⌘P", isOn: item.isPinned) { await model.togglePin(item.id) }
+                action("Tags", "tag") { tagAnchor.open(model.tagMenu(for: item.id, current: item.tags)) }
+                    .background(MenuAnchorView(anchor: tagAnchor))
+                action("Delete", "trash", shortcut: "⌘⌫", color: Theme.danger) { await model.delete(item.id) }
+            }
+            .padding(2)
+            .fieldBox(radius: 9, fill: Theme.control)
+        }
+    }
+
+    @ViewBuilder private var typeName: some View {
+        let name = Text(verbatim: ClipPresentation(item.type, fileNames: fileNames).label(model.l10n)).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+        if item.type.isChangeable {
+            Button { Task { await model.open(.changeType(item.id)) } } label: {
+                HStack(spacing: 5) {
+                    name
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                }
+                .padding(.horizontal, 4)
+            }
+            .buttonStyle(QuietButtonStyle(radius: 5))
+            .padding(.leading, -4)
+            .help(Text("Change Type or Language…"))
+            .accessibilityHint(Text("Change Type or Language…"))
+        } else {
+            name.accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private func action(
+        _ name: LocalizedStringResource, _ symbol: String, shortcut: String? = nil, isOn: Bool = false, color: Color = Theme.text, run: @escaping () async -> Void
+    ) -> some View {
+        Button { Task { await run() } } label: {
+            Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(isOn ? Theme.accent : color).frame(width: 32, height: 28)
+        }
+        .buttonStyle(QuietButtonStyle(fill: isOn ? Theme.selection : .clear, radius: 7))
+        .help(Text(verbatim: [model.l10n(name), shortcut].compactMap(\.self).joined(separator: " ")))
+        .accessibilityLabel(Text(verbatim: model.l10n(name)))
+    }
+
+    /// `size` is what the header has no room for.
+    private var metadata: (text: String, size: String?) {
+        let time = model.l10n.time(.make(copiedAt: item.lastCopiedAt, isPinned: item.isPinned, now: model.now, calendar: model.calendar))
+        var bytes: String?
+        let size: String
+        switch item.content {
+        case .text(let text): size = model.l10n.byteCount((model.drafts[item.id] ?? text).utf8.count)
+        case .image(let info): (size, bytes) = ("\(info.width) × \(info.height)", model.l10n.byteCount(info.byteCount))
+        case .files(let urls): size = model.l10n.fileCount(urls.count)
+        }
+        return ([item.sourceName, time, size].compactMap(\.self).joined(separator: " · "), bytes)
+    }
+
+    // MARK: Content
+
+    @ViewBuilder private var content: some View {
+        switch item.content {
+        case .text: TextPreview(model: model, shown: shown, secrets: secrets)
+        case .image(let info): ImagePreview(model: model, id: item.id, info: info, areas: item.hiddenAreas, isHidden: secrets != .shown)
+        case .files(let urls): FilesPreview(urls: urls)
+        }
+    }
+
+    /// Takes as much as the text needs, but at most a third of the column.
+    private func imageText(_ text: String, maxHeight: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Text in the image").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textSecondary).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Copy Text") { Task { await model.copyImageText(item) } }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
+            ExactTextView(
+                text: text, isMonospaced: false, label: model.l10n("Text in the image"), secrets: secrets, found: shown, topMargin: 6,
+                isFocused: model.focus == .preview, onFocus: { model.focus = .preview }, onHeight: { imageTextHeight = $0 }
+            )
+            .id(item.id)
+        }
+        .frame(height: min(maxHeight, 28 + max(imageTextHeight, 20)))
+        .fieldBox(radius: Self.radius, fill: Theme.block)
+        .clipShape(.rect(cornerRadius: Self.radius))
+        .padding(.top, 10)
+    }
+
+    // MARK: Notes under the content
+
+    private var secretNote: some View {
+        HStack(spacing: 6) {
+            Image(systemName: model.showsSecrets ? "eye" : "lock.fill").font(.system(size: 11)).accessibilityHidden(true)
+            Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden").fontWeight(.medium).lineLimit(1)
+            Spacer(minLength: 8)
+            Button(model.showsSecrets ? "Hide" : "Show All") { model.showsSecrets.toggle() }
+                .buttonStyle(.plain).fontWeight(.medium).foregroundStyle(Theme.accent).fixedSize()
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 6)
+        .padding(.top, 10)
+    }
+
+    private var editNote: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "pencil").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
+            Text("Edited").fontWeight(.semibold)
+            Text(model.recording == .on ? "Will be a new item, this one stays" : "Not recording, so it won’t be saved")
+                .foregroundStyle(Theme.textSecondary).lineLimit(1)
+            Spacer(minLength: 8)
+            Button("Reset Changes") { model.resetEdit(of: item.id) }.buttonStyle(.plain).fontWeight(.medium).foregroundStyle(Theme.accent).fixedSize()
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 6)
+        .padding(.top, 10)
+    }
+
+    // MARK: What the keys do
+
+    private var footer: some View {
+        let isEmpty = model.drafts[item.id] == ""
+        return HStack(spacing: 8) {
+            // On a narrow panel the hints give way to the buttons.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) { ForEach(hints, id: \.key) { hint($0) } }
+                if let first = hints.first { hint(first) }
+                Color.clear.frame(width: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if model.primaryAction == .paste {
+                Button("Copy ⌘↵") { Task { await model.perform(.copy) } }.buttonStyle(PanelButtonStyle(kind: .secondary)).disabled(isEmpty).fixedSize()
+            }
+            Button { Task { await model.perform(.primary) } } label: {
+                Text(model.primaryAction == .paste ? "Paste ↵" : item.type.kind == .image ? "Copy Image ↵" : "Copy ↵")
+            }
+            .buttonStyle(PanelButtonStyle(kind: .primary))
+            .disabled(isEmpty)
+            .fixedSize()
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var hints: [(key: String, name: LocalizedStringKey)] {
+        if model.focus == .text { return [("Esc", "To List"), ("⇧↵", "Line")] }
+        let edit: [(key: String, name: LocalizedStringKey)] = item.text == nil ? [] : [("⌘E", "Edit")]
+        if model.primaryAction == .paste, !edit.isEmpty { return edit }
+        return edit + [(model.l10n("Space"), model.isSidebarCollapsed ? "Standard View" : "Wider")]
+    }
+
+    private func hint(_ hint: (key: String, name: LocalizedStringKey)) -> some View {
+        HStack(spacing: 6) {
+            Text(verbatim: hint.key).font(.system(size: 11.5, weight: .semibold)).padding(.horizontal, 6).frame(height: 20).fieldBox(radius: 6, fill: Theme.control)
+            Text(hint.name).font(Theme.meta).foregroundStyle(Theme.textSecondary)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Shows the plain text at once. The colors come when the selection or the typing rests for a moment.
+private struct TextPreview: View {
+    struct Source: Equatable {
+        let id: UUID
+        let type: ClipType
+        let text: String
+
+        static func == (a: Source, b: Source) -> Bool { a.id == b.id && a.type == b.type && a.text.isExactly(b.text) }
+    }
+
+    let model: PanelModel
+    let shown: ShownItem
+    let secrets: ExactTextView.Secrets
+    @State private var colors: (source: Source, runs: [SyntaxRun])?
+
+    var body: some View {
+        let item = shown.item
+        let source = Source(id: item.id, type: item.type, text: model.drafts[item.id] ?? item.text ?? "")
+        // The colors of another item, type or text never fit. Until the new ones come, the letters keep theirs.
+        ExactTextView(
+            text: source.text, runs: colors?.source == source ? colors?.runs : nil, isMonospaced: ClipPresentation(item.type).isMonospaced,
+            growsIfFits: model.isSidebarCollapsed, label: model.l10n("Item content"), secrets: secrets, found: shown,
+            prefersTabs: [.go, .gomod, .makefile].contains(item.type.language), isFocused: model.focus == .text,
+            onFocus: { model.focus = .text }, onEdit: { model.edit($0, of: item) }
+        )
+        .id(item.id)
+        .task(id: source) {
+            // Each analysis starts a separate process.
+            try? await Task.sleep(for: .milliseconds(colors?.source.id == item.id ? 300 : 200))
+            guard !Task.isCancelled else { return }
+            let runs = await SyntaxHighlighter.runs(of: source.text, type: source.type)
+            if !Task.isCancelled { colors = (source, runs) }
+        }
+    }
+}
+
+/// The small copy of the image comes first, then the full one in the same place.
+private struct ImagePreview: View {
+    let model: PanelModel
+    let id: UUID
+    let info: ImageInfo
+    let areas: [ImageArea]
+    let isHidden: Bool
+    @State private var small: (id: HiddenImage, image: CGImage)?
+    @State private var full: (id: HiddenImage, images: (image: CGImage, hidden: CGImage))?
+    @State private var isMissing = false
+
+    var body: some View {
+        let key = HiddenImage(id: id, areas: areas)
+        // The full copy is not larger than this either.
+        let scale = min(1, 2000 / CGFloat(max(info.width, info.height, 1)))
+        Group {
+            if let image = full?.id == key ? (isHidden ? full?.images.hidden : full?.images.image) : small?.id == key ? small?.image : nil {
+                Image(decorative: image, scale: 1).resizable()
+                    .aspectRatio(CGFloat(max(info.width, 1)) / CGFloat(max(info.height, 1)), contentMode: .fit)
+                    .frame(maxWidth: CGFloat(info.width) * scale, maxHeight: CGFloat(info.height) * scale)
+                    .clipShape(.rect(cornerRadius: 6))
+                    .padding(10)
+            } else if isMissing {
+                Text("File unavailable").foregroundStyle(Theme.textSecondary)
+            } else {
+                Color.clear
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text("Item content"))
+        .task(id: key) {
+            isMissing = false
+            if let image = await model.thumbnail(id, hiding: areas), !Task.isCancelled { small = (key, image) }
+            // A large image takes a while to decode, so the selection has to rest first.
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled else { return }
+            let images = await model.previewImage(id, hiding: areas)
+            guard !Task.isCancelled else { return }
+            full = images.map { (key, $0) }
+            isMissing = images == nil
+        }
+    }
+}
+
+private struct FilesPreview: View {
+    let urls: [URL]
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                ForEach(Array(urls.enumerated()), id: \.offset) { _, url in row(url) }
+            }
+            .padding(14)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func row(_ url: URL) -> some View {
+        let exists = FileManager.default.fileExists(atPath: url.path)
+        return HStack(spacing: 12) {
+            ClipIcon(type: ClipType(.file), fileNames: [url.lastPathComponent])
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: url.lastPathComponent).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                Group {
+                    if exists {
+                        Text(verbatim: (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath)
+                    } else {
+                        Text("File unavailable").foregroundStyle(Theme.danger)
+                    }
+                }
+                .font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1).truncationMode(.middle)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The exact text with all whitespace. Code does not wrap, it scrolls sideways.
+struct ExactTextView: NSViewRepresentable {
+    /// `allHidden` is for a copy that a password manager marked as confidential.
+    enum Secrets { case shown, hidden, allHidden }
+
+    let text: String
+    /// `nil` while the colors of this text are not known.
+    var runs: [SyntaxRun]?
+    let isMonospaced: Bool
+    /// Code gets a little larger if its longest line still fits.
+    var growsIfFits = false
+    let label: String
+    var secrets = Secrets.shown
+    /// The places of passwords if they are already known for this text.
+    var found: ShownItem?
+    /// How to indent a code that has no indentation yet.
+    var prefersTabs = false
+    var topMargin: CGFloat = 14
+    /// The panel wants the keyboard to be in the text.
+    var isFocused = false
+    var onFocus: () -> Void = {}
+    /// The height of the whole text with its margins.
+    var onHeight: ((CGFloat) -> Void)?
+    /// Makes the text editable.
+    var onEdit: ((String) -> Void)?
+
+    /// What the view shows now. An update without changes keeps the selection.
+    @MainActor
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var text: String?
+        var isMonospaced = false
+        /// `nil` after typing: new letters took the color of their neighbors, so the colors have to be put again.
+        var runs: [SyntaxRun]? = []
+        var secrets = Secrets.shown
+        /// The number of letters in the longest line of code.
+        var longestLine = 0
+        var height: CGFloat = 0
+        var onEdit: ((String) -> Void)?
+
+        private let undoManager = UndoManager()
+
+        /// Undo belongs to this text only, not to the whole window.
+        func undoManager(for view: NSTextView) -> UndoManager? { undoManager }
+
+        /// Undo and redo do not always report a change of the text, and an old draft would be pasted then.
+        func watchUndo(of view: NSTextView) {
+            for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+                NotificationCenter.default.addObserver(self, selector: #selector(undoOrRedo), name: name, object: undoManager)
+            }
+            self.view = view
+        }
+
+        private weak var view: NSTextView?
+
+        @objc private func undoOrRedo(_ notification: Notification) {
+            if let view { take(view) }
+        }
+
+        func textDidChange(_ notification: Notification) {
+            if let view = notification.object as? NSTextView { take(view) }
+        }
+
+        private func take(_ view: NSTextView) {
+            var new = view.string
+            new.makeContiguousUTF8()
+            guard text?.isExactly(new) != true else { return }
+            (text, runs) = (new, nil)
+            if isMonospaced { (view as? CodeTextView)?.guides = IndentGuides(new) }
+            onEdit?(new)
+        }
+
+        func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
+            // ⌃Return would insert a special separator that other apps do not take for a line break.
+            guard selector == #selector(NSResponder.insertLineBreak) else { return false }
+            view.insertNewlineIgnoringFieldEditor(nil)
+            return true
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = CodeTextView.scrollableTextView()
+        scroll.drawsBackground = false
+        scroll.autohidesScrollers = true
+        guard let view = scroll.documentView as? CodeTextView else { return scroll }
+        view.textContainer?.replaceLayoutManager(BlurLayoutManager())
+        view.isEditable = onEdit != nil
+        view.allowsUndo = onEdit != nil
+        view.delegate = context.coordinator
+        context.coordinator.watchUndo(of: view)
+        view.isRichText = false
+        // Nothing may change the text except the user.
+        view.isAutomaticQuoteSubstitutionEnabled = false
+        view.isAutomaticDashSubstitutionEnabled = false
+        view.isAutomaticTextReplacementEnabled = false
+        view.isAutomaticSpellingCorrectionEnabled = false
+        view.isAutomaticTextCompletionEnabled = false
+        view.isAutomaticLinkDetectionEnabled = false
+        view.isAutomaticDataDetectionEnabled = false
+        view.isContinuousSpellCheckingEnabled = false
+        view.smartInsertDeleteEnabled = false
+        view.inlinePredictionType = .no
+        view.writingToolsBehavior = .none
+        view.drawsBackground = false
+        view.textContainerInset = NSSize(width: 9, height: topMargin)
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let view = scroll.documentView as? CodeTextView else { return }
+        view.setAccessibilityLabel(label)
+        let shown = context.coordinator
+        shown.onEdit = onEdit
+        view.prefersTabs = prefersTabs
+        view.onFocus = onFocus
+        view.wantsFocus = isFocused
+        if shown.text?.isExactly(text) != true || shown.isMonospaced != isMonospaced {
+            shown.longestLine = isMonospaced && text.utf16.count <= 100_000 ? Self.longestLine(text) : .max
+            show(text, in: scroll, view, fontSize: fontSize(in: scroll, shown.longestLine))
+            (shown.text, shown.isMonospaced, shown.runs, shown.secrets) = (text, isMonospaced, [], .shown)
+        }
+        if shown.secrets != secrets {
+            view.hide(secrets == .shown ? [] : knownSecrets ?? SecretFinder.ranges(in: view.string, isConcealed: secrets == .allHidden))
+            shown.secrets = secrets
+        }
+        if isMonospaced, let font = view.typingAttributes[.font] as? NSFont {
+            let size = fontSize(in: scroll, shown.longestLine)
+            if font.pointSize != size, !view.hasMarkedText() { resize(view, to: size) }
+        }
+        if let onHeight { measure(view, shown, onHeight) }
+        // Unfinished input method composition has its own look.
+        if let runs, shown.runs != runs, !view.hasMarkedText(), let storage = view.textStorage {
+            storage.beginEditing()
+            Self.color(storage, with: runs)
+            storage.endEditing()
+            shown.runs = runs
+        }
+    }
+
+    /// The search for passwords may take a while in a long text, so it is done before the text is shown.
+    private var knownSecrets: [NSRange]? {
+        guard let found, found.text.isExactly(text), found.item.isConcealed == (secrets == .allHidden) else { return nil }
+        return found.secrets
+    }
+
+    private func measure(_ view: NSTextView, _ shown: Coordinator, _ onHeight: @escaping (CGFloat) -> Void) {
+        guard let manager = view.layoutManager, let container = view.textContainer else { return }
+        manager.ensureLayout(for: container)
+        let height = ceil(manager.usedRect(for: container).height) + 2 * topMargin
+        guard height != shown.height else { return }
+        shown.height = height
+        // Never changes the state in the middle of a SwiftUI update.
+        DispatchQueue.main.async { onHeight(height) }
+    }
+
+    // MARK: Fonts
+
+    static let codeSize: CGFloat = 12.5, largeCodeSize: CGFloat = 13
+
+    private static func longestLine(_ text: String) -> Int {
+        text.split(whereSeparator: \.isNewline).reduce(0) { longest, line in max(longest, line.reduce(0) { $0 + ($1 == "\t" ? 4 - $0 % 4 : 1) }) }
+    }
+
+    private func fontSize(in scroll: NSScrollView, _ longestLine: Int) -> CGFloat {
+        guard growsIfFits, longestLine != .max else { return Self.codeSize }
+        let letter = ("0" as NSString).size(withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: Self.largeCodeSize, weight: .regular)]).width
+        return CGFloat(longestLine) * letter + 28 <= scroll.contentSize.width ? Self.largeCodeSize : Self.codeSize
+    }
+
+    /// The text, its colors, the cursor and undo stay.
+    private func resize(_ view: CodeTextView, to size: CGFloat) {
+        let new = attributes(size)
+        guard let storage = view.textStorage, let font = new[.font], let style = new[.paragraphStyle] else { return }
+        storage.beginEditing()
+        storage.addAttributes([.font: font, .paragraphStyle: style], range: NSRange(location: 0, length: storage.length))
+        storage.endEditing()
+        view.typingAttributes.merge([.font: font, .paragraphStyle: style]) { $1 }
+        view.needsDisplay = true
+    }
+
+    private func attributes(_ codeSize: CGFloat) -> [NSAttributedString.Key: Any] {
+        let font = isMonospaced ? NSFont.monospacedSystemFont(ofSize: codeSize, weight: .regular) : .systemFont(ofSize: 14)
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = max(0, 20 - NSLayoutManager().defaultLineHeight(for: font))
+        style.tabStops = []
+        style.defaultTabInterval = 4 * ("0" as NSString).size(withAttributes: [.font: font]).width
+        return [.font: font, .paragraphStyle: style, .foregroundColor: NSColor(named: "text") ?? .labelColor]
+    }
+
+    static func color(_ storage: NSMutableAttributedString, with runs: [SyntaxRun]) {
+        let all = NSRange(location: 0, length: storage.length)
+        storage.addAttribute(.foregroundColor, value: NSColor(named: "text") ?? .labelColor, range: all)
+        let colors = SyntaxRun.Role.allCases.map { NSColor(named: $0.colorName) ?? .labelColor }
+        for run in runs where NSMaxRange(run.range) <= all.length {
+            storage.addAttribute(.foregroundColor, value: colors[run.role.rawValue], range: run.range)
+        }
+    }
+
+    private func show(_ text: String, in scroll: NSScrollView, _ view: CodeTextView, fontSize: CGFloat) {
+        view.isHorizontallyResizable = isMonospaced
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        view.textContainer?.widthTracksTextView = !isMonospaced
+        if isMonospaced {
+            view.textContainer?.size = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        }
+        scroll.hasHorizontalScroller = isMonospaced
+        let attributes = attributes(fontSize)
+        view.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: attributes))
+        view.typingAttributes = attributes
+        view.guides = isMonospaced ? IndentGuides(text) : nil
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        // The steps of undo belong to the text that is gone.
+        view.breakUndoCoalescing()
+        view.undoManager?.removeAllActions()
+    }
+}

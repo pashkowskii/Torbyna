@@ -33,7 +33,7 @@ public actor DatabaseClipRepository: ClipRepository {
     // MARK: Reading
 
     /// The filter and the text of the query. Every condition starts with AND.
-    private func conditions(_ query: ClipQuery) -> (sql: String, arguments: StatementArguments) {
+    nonisolated private func conditions(_ query: ClipQuery) -> (sql: String, arguments: StatementArguments) {
         var conditions: [String] = []
         var arguments: StatementArguments = []
         func add(_ condition: String, _ values: StatementArguments) {
@@ -73,19 +73,8 @@ public actor DatabaseClipRepository: ClipRepository {
 
     public func list(_ query: ClipQuery, after last: ClipSummary?, limit: Int) throws -> ClipList {
         let (filter, filterArguments) = conditions(query)
-        var arguments: StatementArguments = []
-        var items = "clipboard_items", copiedAt = "lastCopiedAt"
-        if let dates = query.dates {
-            // An item copied several times in this time is still one row.
-            items += """
-                 JOIN (
-                    SELECT itemID AS datedID, MAX(copiedAt) AS datedAt FROM clipboard_copies WHERE copiedAt >= ? AND copiedAt < ? GROUP BY itemID
-                ) ON datedID = clipboard_items.id
-                """
-            copiedAt = "datedAt"
-            arguments += [dates.lowerBound, dates.upperBound]
-        }
-        arguments += filterArguments
+        let (items, itemArguments) = Self.items(copiedIn: query.dates), copiedAt = query.dates == nil ? "lastCopiedAt" : "datedAt"
+        let arguments = itemArguments + filterArguments
         let words = query.text.isEmpty ? [] : SearchWords.words(Self.searchForm(query.text))
         // Read only while searching: the text may be long.
         let foundText = words.isEmpty ? "NULL" : """
@@ -121,6 +110,54 @@ public actor DatabaseClipRepository: ClipRepository {
             let total = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(items) WHERE \(group)\(filter)", arguments: arguments)!
             let isEmpty = try total == 0 && !Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM clipboard_items)")!
             return ClipList(items: rows, total: total, historyIsEmpty: isEmpty)
+        }
+    }
+
+    /// The items copied in this time, each one once with its latest copy in `datedAt`.
+    private static func items(copiedIn dates: Range<Date>?) -> (sql: String, arguments: StatementArguments) {
+        guard let dates else { return ("clipboard_items", []) }
+        return ("""
+            clipboard_items JOIN (
+                SELECT itemID AS datedID, MAX(copiedAt) AS datedAt FROM clipboard_copies WHERE copiedAt >= ? AND copiedAt < ? GROUP BY itemID
+            ) ON datedID = clipboard_items.id
+            """, [dates.lowerBound, dates.upperBound])
+    }
+
+    /// Reads outside the actor, so counting never delays the list.
+    nonisolated public func sectionCounts(_ query: ClipQuery) async throws -> SectionCounts {
+        let (items, itemArguments) = Self.items(copiedIn: query.dates)
+        let (found, foundArguments) = conditions(ClipQuery(text: query.text))
+        return try await writer.read { db in
+            var parts = [
+                "SELECT 'kind' AS part, kind AS name, COUNT(*) AS number FROM found GROUP BY kind",
+                "SELECT 'pinned', '', COUNT(pinnedAt) FROM found",
+                "SELECT 'tag', tagID, COUNT(*) FROM clipboard_item_tags JOIN found ON found.id = itemID GROUP BY tagID",
+            ]
+            var arguments = itemArguments + foundArguments
+            // SQLite takes up to 500 parts in one statement.
+            for collection in try Self.collections(db).prefix(400) {
+                let (condition, values) = self.conditions(ClipQuery(filter: .collection(collection)))
+                parts.append("SELECT 'collection', ?, COUNT(*) FROM found WHERE TRUE\(condition)")
+                arguments += [collection.id.uuidString] + values
+            }
+            var counts = SectionCounts()
+            // The search runs once for all sections.
+            for row in try Row.fetchAll(db, sql: """
+                WITH found AS MATERIALIZED (SELECT id, kind, language, sourceBundleID, pinnedAt FROM \(items) WHERE TRUE\(found))
+                \(parts.joined(separator: " UNION ALL "))
+                """, arguments: arguments) {
+                let name: String = row["name"], number: Int = row["number"]
+                guard number > 0 else { continue }
+                switch row["part"] as String {
+                case "kind":
+                    counts.all += number
+                    ClipKind(rawValue: name).map { counts.kinds[$0] = number }
+                case "pinned": counts.pinned = number
+                case "tag": UUID(uuidString: name).map { counts.tags[$0] = number }
+                default: UUID(uuidString: name).map { counts.collections[$0] = number }
+                }
+            }
+            return counts
         }
     }
 

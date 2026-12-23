@@ -4,8 +4,9 @@ import TorbynaCore
 /// A text view for code. The thin lines at the levels of indentation are only drawn behind the letters and are not a part of the text.
 /// Brackets and new lines follow the rules of `CodeEditing`.
 final class CodeTextView: NSTextView {
-    /// Takes the keyboard when it appears.
-    var takesFocus = false
+    /// The panel wants the keyboard to be here. A click brings it here too and tells the panel.
+    var wantsFocus = false { didSet { if wantsFocus != oldValue { scheduleFocus() } } }
+    var onFocus: () -> Void = {}
     /// `nil` for plain text.
     var guides: IndentGuides? { didSet { needsDisplay = true } }
     /// How to indent a code that has no indentation yet.
@@ -13,11 +14,24 @@ final class CodeTextView: NSTextView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        guard takesFocus else { return }
-        // Never changes focus in the middle of a SwiftUI update.
+        if wantsFocus { scheduleFocus() }
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted, !wantsFocus { DispatchQueue.main.async { [weak self] in self?.onFocus() } }
+        return accepted
+    }
+
+    /// Never changes focus in the middle of a SwiftUI update.
+    private func scheduleFocus() {
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            window?.makeFirstResponder(self)
+            guard let self, let window else { return }
+            if wantsFocus, window.firstResponder !== self {
+                window.makeFirstResponder(self)
+            } else if !wantsFocus, window.firstResponder === self {
+                window.makeFirstResponder(nil)
+            }
         }
     }
 

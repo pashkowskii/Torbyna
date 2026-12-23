@@ -33,6 +33,18 @@ public enum ClipRepositoryError: Error, Equatable {
     case invalidName
 }
 
+/// How many items every section has.
+public struct SectionCounts: Equatable, Sendable {
+    public var all = 0
+    public var pinned = 0
+    public var kinds: [ClipKind: Int] = [:]
+    /// By `id`. Tags and collections without items are left out.
+    public var tags: [UUID: Int] = [:]
+    public var collections: [UUID: Int] = [:]
+
+    public init() {}
+}
+
 /// The only way for the interface to reach the history. Database types and storage paths stay out of it.
 public protocol ClipRepository: Sendable {
     /// The first `limit` items after the given one, or from the beginning.
@@ -40,6 +52,8 @@ public protocol ClipRepository: Sendable {
     /// The number of items copied on each day of the given time, by the start of the day. Days without items are left out.
     /// Takes the text and the filter of the query into account, but not its dates.
     func dayCounts(_ query: ClipQuery, in dates: Range<Date>, calendar: Calendar) async throws -> [Date: Int]
+    /// Takes the text and the dates of the query into account, but not its filter.
+    func sectionCounts(_ query: ClipQuery) async throws -> SectionCounts
     /// The time of the earliest known copy.
     func firstCopyDate() async throws -> Date?
     func item(_ id: UUID) async throws -> ClipItem

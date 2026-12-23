@@ -27,6 +27,18 @@ struct L10n: Equatable {
         }
     }
 
+    /// Without "ago", for the rows of the list.
+    func shortTime(_ label: ClipTimeLabel) -> String {
+        switch label {
+        case .minutes(let count): self("\(count) min")
+        case .hours(let count): self("\(count) hr")
+        case .days(let count): self("\(count) days")
+        case .justNow, .clock: time(label)
+        }
+    }
+
+    func fileCount(_ count: Int) -> String { self("\(count) files") }
+
     func sectionTitle(_ title: ClipSection.Title, now: Date, calendar: Calendar) -> String {
         switch title {
         case .pinned: return self("Pinned")
@@ -44,6 +56,17 @@ struct L10n: Equatable {
         let today = calendar.startOfDay(for: now)
         if days.first == today { return "\(self("Today")), \(day)" }
         return days.first == calendar.day(today, offset: -1) ? "\(self("Yesterday")), \(day)" : day
+    }
+
+    /// "Yesterday" or "14.12 – 18.12", for a place without room for the full names.
+    func shortDays(_ days: DaySelection, now: Date, calendar: Calendar) -> String {
+        guard days.isOneDay else {
+            let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).day().month(.defaultDigits)
+            return "\(days.first.formatted(style)) – \(days.last.formatted(style))"
+        }
+        let today = calendar.startOfDay(for: now)
+        if days.first == today { return self("Today") }
+        return days.first == calendar.day(today, offset: -1) ? self("Yesterday") : date(days.first, now: now, calendar: calendar)
     }
 
     /// Without the year for the current one.

@@ -35,15 +35,14 @@ struct OrganizerModelTests {
         #expect(model.tagMenu(for: id, current: [tag]).items.first?.state == .on)
     }
 
-    @Test func newTagFromPreviewReturnsToPreview() async throws {
+    @Test func previewShowsNewTagAtOnce() async throws {
         let (model, _) = try await makeModel(["first"])
         let id = try #require(model.selection), tag = ClipTag(name: "Work", color: .red)
-        await model.open(.preview(id))
         await model.open(.tagEditor(tag, item: id))
         await model.save(tag, for: id)
-        #expect(model.screens == [.preview(id)] && model.openedItem?.tags == [tag])
+        #expect(model.screens.isEmpty && model.shown?.item.tags == [tag])
         await model.setTag(tag.id, false, for: id)
-        #expect(model.openedItem?.tags == [])
+        #expect(model.shown?.item.tags == [])
     }
 
     @Test func removingTagInItsFilterSelectsNext() async throws {
@@ -66,7 +65,9 @@ struct OrganizerModelTests {
         var collection = ClipCollection(name: "Mine", type: .kind(.url))
         await model.save(collection)
         await model.apply(.collection(collection))
-        model.filterStop = .organizer
+        #expect(model.section == .collection(collection.id))
+        await model.waitForCounts()
+        #expect(model.count(of: model.section) == 1)
         #expect(model.list.items.map(\.snippet) == ["https://example.org/1"])
 
         await model.open(.collectionEditor(collection))
@@ -79,7 +80,7 @@ struct OrganizerModelTests {
         await model.save(collection)
         #expect(model.list.items.isEmpty)
         await model.deleteTag(tag.id)
-        #expect(model.query.filter == .all && model.filterStop == .all && model.list.items.count == 2 && model.collections.isEmpty)
+        #expect(model.query.filter == .all && model.section == .all && model.list.items.count == 2 && model.collections.isEmpty)
     }
 
     @Test func escapeCancelsQuestionFirst() async throws {

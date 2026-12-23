@@ -54,15 +54,24 @@ struct PanelModelTests {
         #expect(model.focus == .list)
     }
 
-    @Test func escapeClosesPreviewThenClearsQueryThenClosesPanel() async {
+    @Test func escapeLeavesTextThenCalendarThenQueryThenPanel() async {
         let model = await makeModel()
         var closed = 0
         model.onClose = { closed += 1 }
         await model.search("func")
-        await model.perform(.preview)
-        #expect(model.screens.count == 1)
+        await model.perform(.toggleCalendar)
+        await model.perform(.edit)
+        // The calendar covers the text, so it closes.
+        #expect(model.focus == .text && !model.isCalendarOpen)
+        await model.toggleCalendar()
+        await model.perform(.openSettings)
         await model.perform(.escape)
-        #expect(model.screens.isEmpty && model.query.text == "func" && model.focus == .list)
+        #expect(model.screens.isEmpty && model.isCalendarOpen)
+        model.focus = .text
+        await model.perform(.escape)
+        #expect(model.focus == .list && model.isCalendarOpen && model.query.text == "func")
+        await model.perform(.escape)
+        #expect(!model.isCalendarOpen && model.query.text == "func")
         await model.perform(.escape)
         #expect(model.query.text.isEmpty && closed == 0)
         await model.perform(.escape)
@@ -127,13 +136,13 @@ struct PanelModelTests {
         #expect(model.recording == .paused(until: nil))
     }
 
-    @Test func tabCyclesThroughSearchFiltersAndList() async {
+    @Test func tabCyclesThroughTheColumns() async {
         let model = await makeModel()
         var seen: [PanelFocus] = []
-        for _ in 0..<3 { await model.perform(.focusNext); seen.append(model.focus) }
-        #expect(seen == [.filters, .list, .search])
+        for _ in 0..<4 { await model.perform(.focusNext); seen.append(model.focus) }
+        #expect(seen == [.sections, .list, .preview, .search])
         await model.perform(.focusPrevious)
-        #expect(model.focus == .list)
+        #expect(model.focus == .preview)
     }
 
     @Test func failedOpeningIsNotAnEmptyHistory() async {
