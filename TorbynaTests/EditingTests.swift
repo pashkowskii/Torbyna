@@ -1,0 +1,144 @@
+import AppKit
+import TorbynaCore
+import SwiftUI
+import Testing
+@testable import Torbyna
+
+@MainActor
+struct EditingTests {
+    private let original = "func total() int {\n\treturn 1\n}\n"
+
+    private final class Output {
+        var written: [ClipCapture.Payload] = []
+        var saved: [ClipCapture] = []
+        var chosen: [PrimaryAction] = []
+        var outcome = PasteboardWriter.Outcome.written
+    }
+
+    private func makeModel(_ recording: RecordingState = .on) async throws -> (PanelModel, DatabaseClipRepository, ClipItem, Output) {
+        let old = Date(timeIntervalSince1970: 1_700_000_000)
+        let item = ClipItem(content: .text(original), type: .code(.go), sourceName: "GoLand", lastCopiedAt: old, pinnedAt: old)
+        let repository = try DatabaseClipRepository.temporary([item]), output = Output()
+        let model = PanelModel(repository: repository, recording: recording)
+        model.onWrite = { output.written.append($0); return output.outcome }
+        model.onSaveEdited = { output.saved.append($0) }
+        model.onChoose = { output.chosen.append($0) }
+        await model.prepareForOpening(targetIsTerminal: false)
+        await model.open(.preview(item.id))
+        return (model, repository, item, output)
+    }
+
+    @Test func editedTextIsWrittenAndTheOldItemStays() async throws {
+        let (model, repository, item, output) = try await makeModel()
+        let before = try await repository.item(item.id)
+        let text = "\t  func total() int { return 2 } \r\n\n їжак 🙂\t"
+        model.edit(text, of: item)
+        await model.perform(.copy)
+        #expect(output.written == [.text(text)] && output.chosen == [.copy])
+        #expect(try await repository.item(item.id) == before)
+        let capture = try #require(output.saved.first)
+        #expect(output.saved.count == 1 && capture.payload == .text(text) && capture.sourceName == "Torbyna")
+        #expect(model.drafts.isEmpty)
+
+        let id = try #require(await repository.add(capture, limits: .unlimited))
+        let new = try await repository.item(id)
+        #expect(id != item.id && new.text == text && new.type == .code(.go) && !new.isPinned && new.tags.isEmpty)
+        // The same text once more raises the item, there is no second one.
+        #expect(try await repository.add(capture, limits: .unlimited) == id)
+    }
+
+    @Test func unchangedTextWorksAsBefore() async throws {
+        let (model, _, item, output) = try await makeModel()
+        model.edit(original + "x", of: item)
+        model.edit(original, of: item)
+        #expect(model.drafts.isEmpty)
+        await model.perform(.copy)
+        #expect(output.written == [.text(original)] && output.saved.isEmpty)
+    }
+
+    /// These two look the same and are equal for `==`, but their bytes differ.
+    @Test func compositionOfLettersIsAChange() async throws {
+        let item = ClipItem(content: .text("\u{457}"), type: ClipType(.text), lastCopiedAt: Date())
+        let model = PanelModel(repository: try DatabaseClipRepository.temporary([item]), recording: .on)
+        model.edit("\u{456}\u{308}", of: item)
+        #expect(model.drafts[item.id] != nil)
+    }
+
+    @Test func pauseWritesButDoesNotSave() async throws {
+        for state in [RecordingState.off, .paused(until: Date() + 600)] {
+            let (model, _, item, output) = try await makeModel(state)
+            model.edit("made up", of: item)
+            await model.perform(.copy)
+            #expect(output.written == [.text("made up")] && output.saved.isEmpty && model.drafts.isEmpty)
+        }
+    }
+
+    @Test func emptyTextIsNotWritten() async throws {
+        let (model, _, item, output) = try await makeModel()
+        model.edit("", of: item)
+        await model.perform(.primary)
+        await model.perform(.copy)
+        #expect(output.written.isEmpty && output.chosen.isEmpty && model.drafts[item.id] == "")
+    }
+
+    @Test func draftWaitsUntilItIsUsedOrReset() async throws {
+        let (model, _, item, output) = try await makeModel()
+        model.edit("made up", of: item)
+        await model.perform(.escape)
+        #expect(model.screens.isEmpty)
+        // The list shows the original and copies it.
+        await model.choose(item.id, .copy)
+        #expect(output.written == [.text(original)])
+        await model.prepareForOpening(targetIsTerminal: false)
+        await model.open(.preview(item.id))
+        #expect(model.drafts[item.id] == "made up")
+        output.outcome = .failed
+        await model.perform(.copy)
+        #expect(model.drafts[item.id] == "made up" && output.saved.isEmpty && model.copyProblem == .copyFailed)
+        model.resetEdit(of: item.id)
+        #expect(model.drafts.isEmpty)
+        model.edit("made up", of: item)
+        await model.delete(item.id)
+        #expect(model.drafts.isEmpty)
+    }
+
+    /// The real text view: typing, a new line, undo and reset.
+    @Test func fieldTakesFocusAndEditsExactly() async throws {
+        let (model, _, item, _) = try await makeModel()
+        let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 520, height: 580), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let host = NSHostingView(rootView: PanelView(model: model))
+        host.sizingOptions = []
+        window.contentView = host
+        window.orderFrontRegardless()
+        func find(_ view: NSView) -> NSTextView? { (view as? NSTextView).flatMap { $0.isFieldEditor ? nil : $0 } ?? view.subviews.lazy.compactMap(find).first }
+        func settle() async throws { try await Task.sleep(for: .milliseconds(150)) }
+        try await settle()
+        let field = try #require(find(host))
+        #expect(window.firstResponder === field && field.isEditable && field.string == original)
+
+        field.insertText("\"a\" -- (c) ", replacementRange: field.selectedRange())
+        field.doCommand(by: #selector(NSResponder.insertLineBreak))
+        try await settle()
+        #expect(model.drafts[item.id] == "\"a\" -- (c) \n" + original)
+        #expect(field.selectedRange().location == 12)
+
+        while field.undoManager?.canUndo == true { field.undoManager?.undo() }
+        try await settle()
+        #expect(field.string == original)
+        #expect(model.drafts[item.id] == nil)
+        while field.undoManager?.canRedo == true { field.undoManager?.redo() }
+        try await settle()
+        #expect(field.string.hasPrefix("\"a\"") && model.drafts[item.id] == field.string)
+        #expect(field.undoManager !== window.undoManager)
+        model.resetEdit(of: item.id)
+        try await settle()
+
+        field.insertText("x", replacementRange: NSRange(location: 0, length: 0))
+        try await settle()
+        model.resetEdit(of: item.id)
+        try await settle()
+        #expect(field.string == original && field.undoManager?.canUndo == false)
+    }
+}

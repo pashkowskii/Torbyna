@@ -51,6 +51,12 @@ public struct ClipSourceHint: Equatable, Sendable {
         (self.type, isExact) = (type, false)
     }
 
+    /// The type of the text before the user edited it. It helps only when the new text is unclear.
+    public init?(edited type: ClipType) {
+        guard type.language != nil else { return nil }
+        (self.type, isExact) = (type, false)
+    }
+
     public init?(fileName name: String) {
         guard let type = FileTypes.ofFile(name) else { return nil }
         (self.type, isExact) = (type, false)
@@ -127,5 +133,8 @@ public enum FileTypes {
 }
 
 extension String {
+    /// `==` ignores Unicode composition, but the user's text is exact to the byte.
+    public func isExactly(_ other: String) -> Bool { utf8.elementsEqual(other.utf8) }
+
     func matches(_ pattern: String) -> Bool { range(of: pattern, options: .regularExpression) != nil }
 }

@@ -27,19 +27,22 @@ final class AppController {
         self.history = history
         let imageText = ImageTextService(isEnabled: { model.settings.findsTextInImages }, onChange: { await model.imageTextChanged() })
         self.imageText = imageText
-        monitor = ClipboardMonitor(
-            pasteboard: pasteboard,
-            isRecording: { model.recording == .on },
-            isExcluded: { model.settings.excludedApps.ids.contains($0) },
-            windowTitle: PasteTarget.windowTitle,
-            onAccessChange: { model.accessDenied = $0 }
-        ) { capture in
+        let save: (ClipCapture) -> Void = { capture in
             Task {
                 if await !history.save(capture) { model.diskError = true }
                 await model.historyChanged()
                 if let repository = history.repository { imageText.start(repository) }
             }
         }
+        model.onSaveEdited = save
+        monitor = ClipboardMonitor(
+            pasteboard: pasteboard,
+            isRecording: { model.recording == .on },
+            isExcluded: { model.settings.excludedApps.ids.contains($0) },
+            windowTitle: PasteTarget.windowTitle,
+            onAccessChange: { model.accessDenied = $0 },
+            onCapture: save
+        )
         model.onImageTextSettingChange = {
             guard let repository = history.repository else { return }
             Task { await imageText.settingChanged(repository) }

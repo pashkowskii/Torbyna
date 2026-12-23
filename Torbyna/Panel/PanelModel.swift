@@ -27,6 +27,8 @@ final class PanelModel {
     private(set) var list = ClipList(items: [], historyIsEmpty: true)
     private(set) var query = ClipQuery()
     private(set) var selection: UUID?
+    /// Texts edited in the preview and not used yet, by item. They live only in memory, the items stay as they are.
+    private(set) var drafts: [UUID: String] = [:]
     /// The languages and formats that the history has. The "Code" menu shows only them.
     private(set) var languages: Set<ClipLanguage> = []
     private(set) var screens: [PanelScreen] = []
@@ -71,6 +73,8 @@ final class PanelModel {
 
     /// Close the panel and return focus to the previous app.
     @ObservationIgnored var onClose: () -> Void = {}
+    /// Save a text that the user edited in the preview and put on the pasteboard. The pasteboard monitor does not see our own copies.
+    @ObservationIgnored var onSaveEdited: (ClipCapture) -> Void = { _ in }
     /// Put the content on the pasteboard.
     @ObservationIgnored var onWrite: (ClipCapture.Payload) -> PasteboardWriter.Outcome = { _ in .written }
     /// The item is on the pasteboard.
@@ -160,6 +164,7 @@ final class PanelModel {
 
     func replaceRepository(_ repository: (any ClipRepository)?) async {
         self.repository = repository
+        drafts = [:]
         await loadOrganizer()
         await reload(.initial)
     }
@@ -395,31 +400,52 @@ final class PanelModel {
 
     /// The panel closes only after the content is really on the pasteboard.
     func choose(_ id: UUID, _ action: PrimaryAction) async {
-        await write(id, action) { try await self.history().payload(id) }
+        // The list shows the original, so only the preview uses the edited text.
+        if screens.last == .preview(id), let item = openedItem, let draft = drafts[id] { return await chooseEdited(draft, of: item, action) }
+        if await write(id, action, { try await self.history().payload(id) }) { try? await history().markUsed(id, at: Date()) }
+    }
+
+    // MARK: Editing in the preview
+
+    /// Going back to the original by hand or by undo means that nothing is edited.
+    func edit(_ text: String, of item: ClipItem) {
+        guard let original = item.text else { return }
+        drafts[item.id] = text.isExactly(original) ? nil : text
+    }
+
+    func resetEdit(of id: UUID) { drafts[id] = nil }
+
+    /// The old item does not change. The edited text becomes a new one, unless recording is paused.
+    private func chooseEdited(_ text: String, of item: ClipItem, _ action: PrimaryAction) async {
+        guard !text.isEmpty, await write(item.id, action, { .text(text) }) else { return }
+        drafts[item.id] = nil
+        guard recording == .on else { return }
+        onSaveEdited(ClipCapture(.text(text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: ClipSourceHint(edited: item.type)))
     }
 
     /// Copies the text found in the image instead of the image.
     func copyImageText(_ item: ClipItem) async {
         guard let text = item.imageText else { return }
-        await write(item.id, .copy) { .text(text) }
+        if await write(item.id, .copy, { .text(text) }) { try? await history().markUsed(item.id, at: Date()) }
     }
 
-    private func write(_ id: UUID, _ action: PrimaryAction, _ payload: () async throws -> ClipCapture.Payload) async {
+    private func write(_ id: UUID, _ action: PrimaryAction, _ payload: () async throws -> ClipCapture.Payload) async -> Bool {
         selection = id
         copyProblem = nil
         do {
             switch onWrite(try await payload()) {
             case .written: break
-            case .fileUnavailable: return copyProblem = .fileUnavailable
-            case .failed: return copyProblem = .copyFailed
+            case .fileUnavailable: copyProblem = .fileUnavailable
+            case .failed: copyProblem = .copyFailed
             }
         } catch ClipRepositoryError.imageUnavailable {
-            return copyProblem = .fileUnavailable
+            copyProblem = .fileUnavailable
         } catch {
-            return copyProblem = .copyFailed
+            copyProblem = .copyFailed
         }
+        guard copyProblem == nil else { return false }
         onChoose(action)
-        try? await history().markUsed(id, at: Date())
+        return true
     }
 
     func togglePin(_ id: UUID) async {
@@ -434,6 +460,7 @@ final class PanelModel {
     func delete(_ id: UUID) async {
         let next = id == selection ? SelectionRules.afterRemoving(id, from: list.items) : selection
         guard await change({ try await self.history().delete(id) }) else { return }
+        drafts[id] = nil
         await reload(.exact(next))
         showList()
     }
@@ -447,6 +474,7 @@ final class PanelModel {
     func clearHistory(includingKept: Bool) async {
         isConfirmingClear = false
         guard await change({ try await self.history().clear(includingKept: includingKept) }) else { return }
+        drafts = [:]
         query = ClipQuery()
         selectedDays = nil
         filterStop = .all

@@ -28,6 +28,15 @@ struct PanelKeyMapTests {
         #expect(command(36, "\r", [], .other) == nil)
     }
 
+    /// The preview is a text field: everything that is not a panel shortcut belongs to it.
+    @Test func previewLeavesEditingKeysToTheText() {
+        for modifiers in [NSEvent.ModifierFlags.shift, .option, .control] { #expect(command(36, "\r", modifiers, .preview) == nil) }
+        #expect(command(49, " ", [], .preview) == nil && command(48, "\t", [], .preview) == nil && command(51, "", [], .preview) == nil)
+        for code in [UInt16(123), 124, 125, 126] { #expect(command(code, "", [.numericPad, .function], .preview) == nil) }
+        for (code, letter) in [(UInt16(6), "z"), (0, "a"), (8, "c"), (9, "v"), (7, "x")] { #expect(command(code, letter, .command, .preview) == nil) }
+        #expect(command(53, "", [], .preview) == .escape && command(76, "", .numericPad, .preview) == .primary)
+    }
+
     @Test func arrowsMoveSelectionWhileSearchIsFocused() {
         #expect(command(125, "", [.numericPad, .function], .history(.search)) == .move(1))
         #expect(command(126, "", [.numericPad, .function], .history(.search)) == .move(-1))

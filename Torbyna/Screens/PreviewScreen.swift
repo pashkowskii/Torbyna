@@ -47,11 +47,14 @@ struct PreviewScreen: View {
                 .fieldBox(radius: 9)
                 .clipShape(.rect(cornerRadius: 9))
             if let text = item.imageText { imageText(text) }
+            if isEdited { editNote }
             HStack(spacing: 8) {
                 Button { Task { await model.choose(item.id, model.primaryAction) } } label: {
                     Text(model.primaryAction == .paste ? "Paste ↵" : "Copy ↵")
                 }
                 .buttonStyle(PanelButtonStyle(kind: .primary))
+                .disabled(model.drafts[item.id] == "")
+                .opacity(model.drafts[item.id] == "" ? 0.45 : 1)
                 Button { Task { await model.togglePin(item.id) } } label: {
                     Text(item.isPinned ? "Unpin" : "Pin")
                 }
@@ -76,6 +79,21 @@ struct PreviewScreen: View {
         .padding(.bottom, 5)
     }
 
+    private var isEdited: Bool { model.drafts[item.id] != nil }
+
+    private var editNote: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "pencil").font(.system(size: 12, weight: .semibold)).accessibilityHidden(true)
+            Text("Edited").fontWeight(.semibold)
+            Text(model.recording == .on ? "Will be a new item, this one stays" : "Not recording, so it won’t be saved")
+                .foregroundStyle(Theme.textSecondary).lineLimit(1)
+            Spacer(minLength: 8)
+            Button("Reset Changes") { model.resetEdit(of: item.id) }.buttonStyle(.plain).foregroundStyle(Theme.accent).fixedSize()
+        }
+        .font(.system(size: 13))
+        .padding(.top, 10)
+    }
+
     private func imageText(_ text: String) -> some View {
         VStack(spacing: 6) {
             HStack {
@@ -96,7 +114,11 @@ struct PreviewScreen: View {
 
     @ViewBuilder private func content(_ presentation: ClipPresentation) -> some View {
         switch item.content {
-        case .text(let text): TextPreview(id: item.id, text: text, type: item.type, isMonospaced: presentation.isMonospaced, label: model.l10n("Item content"))
+        case .text(let text):
+            TextPreview(
+                id: item.id, text: model.drafts[item.id] ?? text, type: item.type, isMonospaced: presentation.isMonospaced,
+                label: model.l10n("Item content"), onEdit: { model.edit($0, of: item) }
+            )
         case .image: ImagePreview(model: model, id: item.id)
         case .files(let urls): FilesPreview(urls: urls)
         }
@@ -105,7 +127,7 @@ struct PreviewScreen: View {
     private var metadata: String {
         let time = model.l10n.time(.make(for: ClipSummary(item), now: model.now, calendar: model.calendar))
         let size: String? = switch item.content {
-        case .text(let text): model.l10n.byteCount(text.utf8.count)
+        case .text(let text): model.l10n.byteCount((model.drafts[item.id] ?? text).utf8.count)
         case .image(let info): "\(info.width) × \(info.height) · \(model.l10n.byteCount(info.byteCount))"
         case .files: nil
         }
@@ -113,11 +135,14 @@ struct PreviewScreen: View {
     }
 }
 
-/// Shows the plain text at once. The colors come when they are found.
+/// Shows the plain text at once. The colors come when they are found, while typing after a short rest.
 private struct TextPreview: View {
     struct Source: Equatable {
         let id: UUID
         let type: ClipType
+        let text: String
+
+        static func == (a: Source, b: Source) -> Bool { a.id == b.id && a.type == b.type && a.text.isExactly(b.text) }
     }
 
     let id: UUID
@@ -125,13 +150,17 @@ private struct TextPreview: View {
     let type: ClipType
     let isMonospaced: Bool
     let label: String
+    let onEdit: (String) -> Void
     @State private var colors: (source: Source, runs: [SyntaxRun])?
 
     var body: some View {
-        let source = Source(id: id, type: type)
-        // The colors of the previous item or type never fit another one.
-        ExactTextView(text: text, runs: colors?.source == source ? colors?.runs ?? [] : [], isMonospaced: isMonospaced, label: label)
+        let source = Source(id: id, type: type, text: text)
+        // The colors of another item, type or text never fit. Until the new ones come, the letters keep theirs.
+        ExactTextView(text: text, runs: colors?.source == source ? colors?.runs : nil, isMonospaced: isMonospaced, label: label, onEdit: onEdit)
+            .id(id)
             .task(id: source) {
+                if colors?.source.id == id { try? await Task.sleep(for: .milliseconds(300)) }
+                guard !Task.isCancelled else { return }
                 let runs = await SyntaxHighlighter.runs(of: text, type: type)
                 if !Task.isCancelled { colors = (source, runs) }
             }
@@ -200,26 +229,85 @@ private struct FilesPreview: View {
 /// The exact text with all whitespace. Code does not wrap, it scrolls sideways.
 struct ExactTextView: NSViewRepresentable {
     let text: String
-    var runs: [SyntaxRun] = []
+    /// `nil` while the colors of this text are not known.
+    var runs: [SyntaxRun]?
     let isMonospaced: Bool
     let label: String
+    /// Makes the text editable and puts the cursor into it.
+    var onEdit: ((String) -> Void)?
 
     /// What the view shows now. An update without changes keeps the selection.
-    final class Coordinator {
+    @MainActor
+    final class Coordinator: NSObject, NSTextViewDelegate {
         var text: String?
         var isMonospaced = false
-        var runs: [SyntaxRun] = []
+        /// `nil` after typing: new letters took the color of their neighbors, so the colors have to be put again.
+        var runs: [SyntaxRun]? = []
+        var onEdit: ((String) -> Void)?
+
+        private let undoManager = UndoManager()
+
+        /// Undo belongs to this text only, not to the whole window.
+        func undoManager(for view: NSTextView) -> UndoManager? { undoManager }
+
+        /// Undo and redo do not always report a change of the text, and an old draft would be pasted then.
+        func watchUndo(of view: NSTextView) {
+            for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+                NotificationCenter.default.addObserver(self, selector: #selector(undoOrRedo), name: name, object: undoManager)
+            }
+            self.view = view
+        }
+
+        private weak var view: NSTextView?
+
+        @objc private func undoOrRedo(_ notification: Notification) {
+            if let view { take(view) }
+        }
+
+        func textDidChange(_ notification: Notification) {
+            if let view = notification.object as? NSTextView { take(view) }
+        }
+
+        private func take(_ view: NSTextView) {
+            var new = view.string
+            new.makeContiguousUTF8()
+            guard text?.isExactly(new) != true else { return }
+            (text, runs) = (new, nil)
+            onEdit?(new)
+        }
+
+        func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
+            // ⌃Return would insert a special separator that other apps do not take for a line break.
+            guard selector == #selector(NSResponder.insertLineBreak) else { return false }
+            view.insertNewlineIgnoringFieldEditor(nil)
+            return true
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = onEdit == nil ? NSTextView.scrollableTextView() : EditorView.scrollableTextView()
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
         guard let view = scroll.documentView as? NSTextView else { return scroll }
-        view.isEditable = false
+        view.isEditable = onEdit != nil
+        view.allowsUndo = onEdit != nil
+        view.delegate = context.coordinator
+        context.coordinator.watchUndo(of: view)
         view.isRichText = false
+        // Nothing may change the text except the user.
+        view.isAutomaticQuoteSubstitutionEnabled = false
+        view.isAutomaticDashSubstitutionEnabled = false
+        view.isAutomaticTextReplacementEnabled = false
+        view.isAutomaticSpellingCorrectionEnabled = false
+        view.isAutomaticTextCompletionEnabled = false
+        view.isAutomaticLinkDetectionEnabled = false
+        view.isAutomaticDataDetectionEnabled = false
+        view.isContinuousSpellCheckingEnabled = false
+        view.smartInsertDeleteEnabled = false
+        view.inlinePredictionType = .no
+        view.writingToolsBehavior = .none
         view.drawsBackground = false
         view.textContainerInset = NSSize(width: 9, height: 12)
         return scroll
@@ -229,11 +317,13 @@ struct ExactTextView: NSViewRepresentable {
         guard let view = scroll.documentView as? NSTextView else { return }
         view.setAccessibilityLabel(label)
         let shown = context.coordinator
-        if shown.text != text || shown.isMonospaced != isMonospaced {
+        shown.onEdit = onEdit
+        if shown.text?.isExactly(text) != true || shown.isMonospaced != isMonospaced {
             show(text, in: scroll, view)
             (shown.text, shown.isMonospaced, shown.runs) = (text, isMonospaced, [])
         }
-        if shown.runs != runs, let storage = view.textStorage {
+        // Unfinished input method composition has its own look.
+        if let runs, shown.runs != runs, !view.hasMarkedText(), let storage = view.textStorage {
             storage.beginEditing()
             Self.color(storage, with: runs)
             storage.endEditing()
@@ -264,8 +354,24 @@ struct ExactTextView: NSViewRepresentable {
             view.textContainer?.size = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         }
         scroll.hasHorizontalScroller = isMonospaced
-        view.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: [
-            .font: font, .paragraphStyle: style, .foregroundColor: NSColor(named: "text") ?? .labelColor,
-        ]))
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: style, .foregroundColor: NSColor(named: "text") ?? .labelColor]
+        view.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: attributes))
+        view.typingAttributes = attributes
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        // The steps of undo belong to the text that is gone.
+        view.breakUndoCoalescing()
+        view.undoManager?.removeAllActions()
+    }
+
+    /// Takes the keyboard when the preview opens.
+    private final class EditorView: NSTextView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // Never changes focus in the middle of a SwiftUI update.
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                window?.makeFirstResponder(self)
+            }
+        }
     }
 }

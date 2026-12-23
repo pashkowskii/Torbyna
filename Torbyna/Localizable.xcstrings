@@ -677,6 +677,16 @@
         }
       }
     },
+    "Edited" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Змінено"
+          }
+        }
+      }
+    },
     "Edit…" : {
       "localizations" : {
         "uk" : {
@@ -1120,6 +1130,16 @@
         }
       }
     },
+    "Not recording, so it won’t be saved" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запис не ведеться, в історію не потрапить"
+          }
+        }
+      }
+    },
     "Nothing Found" : {
       "localizations" : {
         "uk" : {
@@ -1346,6 +1366,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Потрібен дозвіл «Доступність». У Terminal лише копіює."
+          }
+        }
+      }
+    },
+    "Reset Changes" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скинути зміни"
           }
         }
       }
@@ -1758,6 +1788,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "До ручного відновлення"
+          }
+        }
+      }
+    },
+    "Will be a new item, this one stays" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стане новим записом, цей лишиться"
           }
         }
       }
