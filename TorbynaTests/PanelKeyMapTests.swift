@@ -39,6 +39,15 @@ struct PanelKeyMapTests {
         for focus in everywhere where focus != .list { #expect(command(51, "", .command, at(focus)) == nil) }
     }
 
+    @Test func undoBringsTheItemBackExceptInATextOrAPicker() {
+        for focus in everywhere {
+            #expect(command(6, "z", .command, .history(focus, hasQuery: true, canUndoDeletion: true)) == (focus == .text ? nil : .undoDeletion))
+            #expect(command(6, "z", .command, at(focus)) == nil)
+            #expect(command(6, "z", [.command, .shift], .history(focus, hasQuery: false, canUndoDeletion: true)) == nil)
+        }
+        for place in [PanelKeyMap.Place.picker, .settings, .editor, .question, .other] { #expect(command(6, "z", .command, place) != .undoDeletion) }
+    }
+
     @Test func enterVariants() {
         for place in [at(.search), at(.sections), at(.list), at(.preview), at(.text)] {
             #expect(command(36, "\r", [], place) == .primary)

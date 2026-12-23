@@ -1,0 +1,188 @@
+import AppKit
+import TorbynaCore
+import SwiftUI
+import Testing
+@testable import Torbyna
+
+/// Deleting with "Undo", and the menu of the icon.
+@MainActor
+struct DeletionModelTests {
+    private func makeRepository(_ texts: [String] = ["one", "two", "three"]) throws -> DatabaseClipRepository {
+        try .temporary(texts.enumerated().map { ClipItem(content: .text($1), type: ClipType(.text), lastCopiedAt: Date() - Double($0 * 60 + 60)) })
+    }
+
+    private func makeModel(_ repository: any ClipRepository) async -> PanelModel {
+        let model = PanelModel(repository: repository, recording: .on)
+        await model.prepareForOpening(targetIsTerminal: false)
+        return model
+    }
+
+    private func texts(_ model: PanelModel) -> [String] { model.list.items.map(\.snippet) }
+    private func selected(_ model: PanelModel) -> String? { model.list.items.first { $0.id == model.selection }?.snippet }
+
+    @Test func undoReturnsTheItemItsPlaceAndItsEdit() async throws {
+        let model = await makeModel(try makeRepository())
+        await model.perform(.move(1))
+        await model.waitForPreview()
+        let item = try #require(model.shown?.item)
+        model.edit("two, edited", of: item)
+        await model.perform(.delete)
+        await model.waitForCounts()
+        #expect(texts(model) == ["one", "three"] && selected(model) == "three" && model.deletedItem == item.id && model.counts.all == 2)
+        await model.perform(.undoDeletion)
+        await model.waitForCounts()
+        #expect(texts(model) == ["one", "two", "three"] && selected(model) == "two" && model.deletedItem == nil && model.counts.all == 3)
+        #expect(model.drafts[item.id] == "two, edited")
+        // There is nothing more to undo.
+        await model.undoDeletion()
+        #expect(texts(model).count == 3)
+    }
+
+    @Test func timeRunsOut() async throws {
+        let repository = try makeRepository(), model = await makeModel(repository)
+        model.undoTime = .milliseconds(60)
+        let id = try #require(model.selection)
+        await model.delete(id)
+        for _ in 0..<100 where model.deletedItem != nil { try await Task.sleep(for: .milliseconds(20)) }
+        try await Task.sleep(for: .milliseconds(60))
+        await #expect(throws: ClipRepositoryError.itemNotFound) { try await repository.item(id) }
+        await model.undoDeletion()
+        #expect(texts(model) == ["two", "three"] && !model.diskError)
+    }
+
+    @Test func onlyTheLastOfTwoDeletionsCanBeUndone() async throws {
+        let repository = try makeRepository(), model = await makeModel(repository)
+        model.undoTime = .milliseconds(300)
+        let first = try #require(model.selection)
+        await model.perform(.delete)
+        try await Task.sleep(for: .milliseconds(200))
+        await model.perform(.delete)
+        // The time of the second one starts again.
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.deletedItem != nil)
+        await model.perform(.undoDeletion)
+        #expect(texts(model) == ["two", "three"] && selected(model) == "two")
+        await #expect(throws: ClipRepositoryError.itemNotFound) { try await repository.item(first) }
+    }
+
+    @Test func copyingTheSameTextKeepsTheItem() async throws {
+        let repository = try makeRepository(), model = await makeModel(repository)
+        let id = try #require(model.list.items.last?.id)
+        await model.delete(id)
+        try await repository.add(ClipCapture(.text("other")), limits: .unlimited)
+        await model.historyChanged()
+        #expect(model.deletedItem == id)
+        try await repository.add(ClipCapture(.text("three"), date: Date() + 1), limits: .unlimited)
+        await model.historyChanged()
+        #expect(model.deletedItem == nil && texts(model) == ["three", "other", "one", "two"])
+        await model.finishDeletion()
+        #expect(try await repository.item(id).text == "three")
+    }
+
+    @Test func closingThePanelFinishesTheDeletion() async throws {
+        let repository = try makeRepository(), model = await makeModel(repository), id = try #require(model.selection)
+        await model.perform(.delete)
+        await model.finishDeletion()
+        await model.prepareForOpening(targetIsTerminal: false)
+        #expect(model.deletedItem == nil && texts(model) == ["two", "three"])
+        await #expect(throws: ClipRepositoryError.itemNotFound) { try await repository.item(id) }
+    }
+
+    @Test func restoredItemOutsideTheSearchChangesNothing() async throws {
+        let model = await makeModel(try makeRepository())
+        await model.perform(.delete)
+        await model.search("three")
+        await model.perform(.undoDeletion)
+        #expect(texts(model) == ["three"] && selected(model) == "three")
+        await model.search("")
+        #expect(texts(model) == ["one", "two", "three"])
+    }
+
+    @Test func lastItemCanBeBroughtBackToo() async throws {
+        let model = await makeModel(try makeRepository(["one"]))
+        await model.perform(.delete)
+        #expect(model.content == .emptyHistory && model.keyPlace == .history(.list, hasQuery: false, canUndoDeletion: true))
+        await model.perform(.undoDeletion)
+        #expect(model.content == .list && selected(model) == "one")
+    }
+
+    @Test func fullDiskBringsTheItemBack() async throws {
+        let repository = SlowRepository(try makeRepository()), model = await makeModel(repository)
+        await repository.failToDelete(true)
+        await model.perform(.delete)
+        #expect(texts(model) == ["two", "three"] && !model.diskError)
+        await model.finishDeletion()
+        #expect(texts(model) == ["one", "two", "three"] && model.banners == [.diskError] && model.deletedItem == nil)
+        await repository.failToDelete(false)
+        await model.retry()
+        #expect(texts(model) == ["one", "two", "three"] && model.banners.isEmpty)
+    }
+
+    @Test func clearingLeavesNothingToUndo() async throws {
+        let repository = try makeRepository(), model = await makeModel(repository)
+        try await repository.setPinned(true, id: try #require(model.selection), at: Date())
+        await model.perform(.delete)
+        await model.clearHistory(includingKept: false)
+        await model.undoDeletion()
+        #expect(model.deletedItem == nil && model.content == .emptyHistory)
+    }
+
+    @Test func quittingFinishesTheDeletion() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)")
+        let suite = "TorbynaTests-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: suite))
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name(suite)), keys = MemoryKeyStore()
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            pasteboard.releaseGlobally()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let app = AppController(folder: folder, defaults: defaults, keys: keys, pasteboard: pasteboard)
+        await app.start(showsMenuBar: false)
+        app.model.onSaveEdited(ClipCapture(.text("made up")))
+        for _ in 0..<100 where app.model.list.items.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        await app.model.delete(try #require(app.model.selection))
+        app.prepareToQuit()
+        let next = AppController(folder: folder, defaults: defaults, keys: keys, pasteboard: pasteboard)
+        await next.start(showsMenuBar: false)
+        #expect(next.model.list.historyIsEmpty && next.model.repository != nil)
+    }
+
+    // MARK: Menu of the icon
+
+    private func titles(_ menu: NSMenu) -> [String] { menu.items.map { $0.isSeparatorItem ? "-" : $0.title } }
+
+    private func press(_ title: String, in menu: NSMenu) throws {
+        let index = menu.indexOfItem(withTitle: title)
+        try #require(index >= 0)
+        menu.performActionForItem(at: index)
+    }
+
+    @Test func iconMenuFollowsTheRecording() async throws {
+        let model = PanelModel(repository: try makeRepository(), recording: .on)
+        model.settings.language = .english
+        var events: [String] = []
+        func menu() -> ActionMenu { StatusMenu.make(for: model, openSettings: { events.append("settings") }, quit: { events.append("quit") }) }
+
+        #expect(titles(menu()) == ["Pause Recording", "Settings…", "-", "Quit Torbyna"])
+        let periods = try #require(menu().items[0].submenu)
+        #expect(titles(periods) == ["For 15 Minutes", "For 1 Hour", "Until Resumed"])
+        try press("For 1 Hour", in: periods)
+        guard case .paused(let until?) = model.recording else { Issue.record("Not paused"); return }
+        #expect(abs(until.timeIntervalSinceNow - 3600) < 5)
+        #expect(titles(menu())[0] == "Resume Recording")
+        try press("Resume Recording", in: menu())
+        #expect(model.recording == .on)
+        for state in [RecordingState.off, .neverEnabled] {
+            model.showRecording(state)
+            #expect(titles(menu())[0] == "Turn On History")
+            try press("Turn On History", in: menu())
+            #expect(model.recording == .on)
+        }
+        try press("Settings…", in: menu())
+        try press("Quit Torbyna", in: menu())
+        #expect(events == ["settings", "quit"])
+        #expect(menu().items.map(\.keyEquivalent) == ["", ",", "", "q"])
+        model.settings.language = .ukrainian
+        #expect(titles(menu()) == ["Призупинити запис", "Налаштування…", "-", "Завершити Torbyna"])
+    }
+}

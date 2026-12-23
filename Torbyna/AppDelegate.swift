@@ -26,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await controller.start() }
     }
 
+    func applicationWillTerminate(_ notification: Notification) { controller?.prepareToQuit() }
+
     /// The menu is never visible, but without it ⌘A, ⌘C, ⌘V and ⌘Z do not work in the search field and the preview.
     private static func editMenu() -> NSMenu {
         let edit = NSMenu()

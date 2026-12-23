@@ -92,7 +92,10 @@ struct EditingTests {
         model.resetEdit(of: item.id)
         #expect(model.drafts.isEmpty)
         model.edit("made up", of: item)
+        // "Undo" would bring it back too.
         await model.delete(item.id)
+        #expect(model.drafts[item.id] == "made up")
+        await model.finishDeletion()
         #expect(model.drafts.isEmpty)
     }
 

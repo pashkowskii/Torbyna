@@ -103,6 +103,7 @@ final class PanelController: NSObject, NSPopoverDelegate {
         keyMonitor = nil
         clock?.cancel()
         onVisibilityChange(false)
+        Task { await model.finishDeletion() }
     }
 
     // MARK: Keyboard

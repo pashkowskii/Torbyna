@@ -84,6 +84,14 @@ public protocol ClipRepository: Sendable {
     /// `nil` removes the manual correction and detects the type again.
     func setManualType(_ type: ClipType?, id: UUID) async throws
     func delete(_ id: UUID) async throws
+    /// Hides the item from the lists, the search and the numbers until the deletion is finished or undone.
+    /// Only one item can wait, the one before it is really deleted. Copying the same content again brings the item back.
+    func deleteLater(_ id: UUID) async throws
+    /// The item hidden by `deleteLater`.
+    func waitingDeletion() async -> UUID?
+    func undoDeletion() async
+    /// Deletes the waiting item. After an error it is in the history again.
+    func finishDeletion() async throws
     /// Pinned and tagged items are kept unless they are included. Tags and collections always stay.
     func clear(includingKept: Bool) async throws
 

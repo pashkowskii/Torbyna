@@ -1059,6 +1059,16 @@
         }
       }
     },
+    "Item deleted" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запис видалено"
+          }
+        }
+      }
+    },
     "Its items stay in the history, but the history limits apply to them again. Collections with this tag are deleted." : {
       "localizations" : {
         "uk" : {
@@ -1449,6 +1459,16 @@
         }
       }
     },
+    "Pause Recording" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Призупинити запис"
+          }
+        }
+      }
+    },
     "Pin" : {
       "localizations" : {
         "uk" : {
@@ -1619,6 +1639,16 @@
         }
       }
     },
+    "Resume Recording" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відновити запис"
+          }
+        }
+      }
+    },
     "Resumes in %lld minutes. Older items are still available." : {
       "localizations" : {
         "en" : {
@@ -1737,6 +1767,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Налаштування"
+          }
+        }
+      }
+    },
+    "Settings…" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Налаштування…"
           }
         }
       }
@@ -2067,6 +2107,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Типи"
+          }
+        }
+      }
+    },
+    "Undo ⌘Z" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скасувати ⌘Z"
           }
         }
       }

@@ -184,14 +184,16 @@ struct ColumnsTests {
     }
 }
 
-/// The history with slow items. Counts how many of them were loaded.
-private actor SlowRepository: ClipRepository {
+/// The history with slow items or a full disk. Counts how many items were loaded.
+actor SlowRepository: ClipRepository {
     private let base: DatabaseClipRepository
     private var delays: [UUID: Duration] = [:]
     private(set) var loads = 0
+    private var failsToDelete = false
 
     init(_ base: DatabaseClipRepository) { self.base = base }
 
+    func failToDelete(_ fails: Bool) { failsToDelete = fails }
     func delay(_ id: UUID, _ duration: Duration) { delays[id] = duration }
 
     func item(_ id: UUID) async throws -> ClipItem {
@@ -215,6 +217,16 @@ private actor SlowRepository: ClipRepository {
     func setPinned(_ pinned: Bool, id: UUID, at date: Date) async throws { try await base.setPinned(pinned, id: id, at: date) }
     func setManualType(_ type: ClipType?, id: UUID) async throws { try await base.setManualType(type, id: id) }
     func delete(_ id: UUID) async throws { try await base.delete(id) }
+    func deleteLater(_ id: UUID) async throws { try await base.deleteLater(id) }
+    func waitingDeletion() async -> UUID? { await base.waitingDeletion() }
+    func undoDeletion() async { await base.undoDeletion() }
+    func finishDeletion() async throws {
+        if failsToDelete {
+            await base.undoDeletion()
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+        try await base.finishDeletion()
+    }
     func clear(includingKept: Bool) async throws { try await base.clear(includingKept: includingKept) }
     func tags() async throws -> [ClipTag] { try await base.tags() }
     func saveTag(_ tag: ClipTag) async throws { try await base.saveTag(tag) }

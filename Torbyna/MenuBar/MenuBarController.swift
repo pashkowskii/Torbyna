@@ -49,24 +49,25 @@ final class MenuBarController: NSObject {
     @objc private func clicked() {
         guard let button = statusItem.button else { return }
         hint.hide()
-        #if DEBUG
-        if NSApp.currentEvent?.type == .rightMouseDown {
-            panel.close(returningFocus: false)
-            openDebugMenu()
-            return
-        }
-        #endif
+        let event = NSApp.currentEvent
+        guard event?.type != .rightMouseDown, event?.modifierFlags.contains(.control) != true else { return openMenu() }
         panel.toggle(from: button)
     }
 
-    #if DEBUG
     /// The status item shows the menu itself, so the system places it below the menu bar without clipping the top.
-    func openDebugMenu() {
-        statusItem.menu = DebugMenu.make(for: self)
+    private func openMenu() {
+        panel.close(returningFocus: true)
+        let menu = StatusMenu.make(for: model, openSettings: { [weak self] in
+            self?.open { self?.model.openSettings() }
+        }, quit: { NSApp.terminate(nil) })
+        #if DEBUG
+        menu.addItem(.separator())
+        menu.add("Debug", submenu: DebugMenu.make(for: self))
+        #endif
+        statusItem.menu = menu
         statusItem.button?.performClick(nil)
         statusItem.menu = nil
     }
-    #endif
 
     /// The icon, theme and language update even while the panel is closed.
     private func observeModel() {

@@ -14,7 +14,7 @@ enum PanelCommand: Equatable {
     /// The arrows and Enter in the type picker.
     case moveType(Int), chooseType
     case primary, copy, primaryForShortcut(Int)
-    case togglePin, openTags, edit, delete
+    case togglePin, openTags, edit, delete, undoDeletion
     case copyImageText, closeImage
     /// A key that must not reach the search field under the enlarged image.
     case nothing
@@ -25,7 +25,7 @@ enum PanelCommand: Equatable {
 enum PanelKeyMap {
     enum Place: Equatable {
         /// The three columns.
-        case history(PanelFocus, hasQuery: Bool)
+        case history(PanelFocus, hasQuery: Bool, canUndoDeletion: Bool = false)
         /// The type picker is open. Its field takes all other keys.
         case picker
         /// The image covers the whole panel.
@@ -56,13 +56,15 @@ enum PanelKeyMap {
         if modifiers == [.command, .shift], character == "c", place != .picker { return .copyImageText }
         if modifiers == .command, character == "f" { return .focusSearch }
         if modifiers == .command, character == "d" { return .toggleCalendar }
-        guard case .history(let focus, let hasQuery) = place else { return pickerCommand(keyCode, isReturn: isReturn, modifiers) }
+        guard case .history(let focus, let hasQuery, let canUndoDeletion) = place else { return pickerCommand(keyCode, isReturn: isReturn, modifiers) }
 
         if modifiers == .command {
             if isReturn { return .copy }
             if keyCode == 51 { return focus == .list ? .delete : nil }
             if let number = Int(character), (1...9).contains(number) { return .primaryForShortcut(number) }
             return switch character {
+            // In a text it takes back typing.
+            case "z" where canUndoDeletion && focus != .text: .undoDeletion
             case "p": .togglePin
             case "e": .edit
             case "t": .openTags
@@ -126,6 +128,7 @@ enum PanelKeyMap {
         case 2: "d"
         case 3: "f"
         case 4: "h"
+        case 6: "z"
         case 8: "c"
         case 12: "q"
         case 14: "e"

@@ -6,7 +6,7 @@ struct FirstRunView: View {
 
     var body: some View {
         MessageView(
-            icon: nil, iconColor: Theme.accent, titleSize: 22,
+            icon: nil, iconColor: Theme.accent, titleSize: 24,
             title: "Save newly copied text on this Mac?",
             details: "The history stays on this computer only. What is already on the clipboard is not read. You can pause recording at any time."
         ) {

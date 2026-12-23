@@ -92,6 +92,19 @@ final class AppController {
         }
     }
 
+    /// A deleted item that can still be brought back must not return after the next launch.
+    /// Waits here, because `terminateLater` hangs when the quitting starts from a task. The history does not need the main thread.
+    func prepareToQuit() {
+        guard model.deletedItem != nil, let repository = model.repository else { return }
+        let isDone = DispatchSemaphore(value: 0)
+        Task.detached {
+            try? await repository.finishDeletion()
+            isDone.signal()
+        }
+        // If the disk does not answer, the item stays.
+        _ = isDone.wait(timeout: .now() + 2)
+    }
+
     /// A pause that ended during sleep must not last until the next timer.
     func didWake() {
         model.tick()

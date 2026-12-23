@@ -55,6 +55,8 @@ final class PanelModel {
     private(set) var firstMonth = Date()
     /// The day that the arrows move from.
     private(set) var dayCursor = Date()
+    /// The deleted item that can still be brought back.
+    private(set) var deletedItem: UUID?
     private(set) var recording: RecordingState
     private(set) var now = Date()
     private(set) var targetIsTerminal = false
@@ -116,6 +118,9 @@ final class PanelModel {
     @ObservationIgnored private var reloadNumber = 0
     @ObservationIgnored private var isLoadingMore = false
     @ObservationIgnored private var resumeTask: Task<Void, Never>?
+    @ObservationIgnored private var deletionTask: Task<Void, Never>?
+    /// How long a deleted item can be brought back.
+    @ObservationIgnored var undoTime = Duration.seconds(5)
     @ObservationIgnored private var countsTask: Task<Void, Never>?
     @ObservationIgnored private var tagCountsTask: Task<Void, Never>?
     @ObservationIgnored private var shownNumber = 0
@@ -153,7 +158,7 @@ final class PanelModel {
         if isImageEnlarged { return .image }
         switch content {
         case .firstRun, .openFailed, .accessDenied: return .other
-        case .emptyHistory, .noMatches, .list: return .history(focus, hasQuery: !query.text.isEmpty)
+        case .emptyHistory, .noMatches, .list: return .history(focus, hasQuery: !query.text.isEmpty, canUndoDeletion: deletedItem != nil)
         }
     }
 
@@ -161,6 +166,7 @@ final class PanelModel {
 
     /// - Parameter isNarrow: the screen has no room for the whole panel, so the sidebar starts collapsed.
     func prepareForOpening(targetIsTerminal: Bool, isNarrow: Bool = false) async {
+        await finishDeletion()
         AppIcons.forgetMissing()
         lastImage = nil
         query = ClipQuery()
@@ -192,6 +198,7 @@ final class PanelModel {
     }
 
     func replaceRepository(_ repository: (any ClipRepository)?) async {
+        await finishDeletion()
         self.repository = repository
         drafts = [:]
         await loadOrganizer()
@@ -199,7 +206,11 @@ final class PanelModel {
     }
 
     /// A copy was saved in the background. The selection stays where it was.
-    func historyChanged() async { await reload(.keep) }
+    func historyChanged() async {
+        // The same content was copied again, so the item stays and there is nothing to undo.
+        if let deletedItem, await repository?.waitingDeletion() == nil, self.deletedItem == deletedItem { forgetDeletion() }
+        await reload(.keep)
+    }
 
     /// The text of an image or a file was read. It may match the search or have a password to hide.
     func foundTextChanged() async { await reload(.keep) }
@@ -314,7 +325,7 @@ final class PanelModel {
         await tagCountsTask?.value
     }
 
-    private enum Reselection { case initial, keep, exact(UUID?) }
+    private enum Reselection { case initial, keep, exact(UUID?), restored(UUID) }
 
     private func reload(_ reselection: Reselection) async {
         guard let repository else { return }
@@ -326,7 +337,7 @@ final class PanelModel {
                 copyProblem = nil
             } else {
                 // Everything already loaded, and the selected row even if a new copy moved it down.
-                limit = max(limit, list.items.count, (list.items.firstIndex { $0.id == selection } ?? 0) + 2)
+                limit = max(limit, list.items.count + 1, (list.items.firstIndex { $0.id == selection } ?? 0) + 2)
             }
             var list = try await repository.list(query, after: nil, limit: limit)
             // The first selection is the newest regular item, so it must be loaded even after many pinned ones.
@@ -351,6 +362,8 @@ final class PanelModel {
         case .initial: nil
         case .keep: selection
         case .exact(let id): id
+        // It may not match the search or the section any more.
+        case .restored(let id): list.items.contains { $0.id == id } ? id : selection
         }
         _ = changeSelection(
             list.items.contains { $0.id == wanted } ? wanted : SelectionRules.initial(in: list.items, isSearching: !query.text.isEmpty)
@@ -526,6 +539,7 @@ final class PanelModel {
         case .nothing: break
         case .edit: if let id = selection { await startEditing(id) }
         case .delete: if let id = selection { await delete(id) }
+        case .undoDeletion: await undoDeletion()
         case .escape: await escape()
         case .openSettings: openSettings()
         case .moveSettings(let offset): if let settingsSection { showSettings(settingsSection.moved(by: offset)) }
@@ -627,12 +641,43 @@ final class PanelModel {
         await reload(.keep)
     }
 
+    // MARK: Deleting
+
+    /// The item disappears at once, but for some time it can be brought back.
     func delete(_ id: UUID) async {
-        let next = id == selection ? SelectionRules.afterRemoving(id, from: list.items) : selection
-        guard await change({ try await self.history().delete(id) }) else { return }
-        drafts[id] = nil
+        let next = id == selection ? SelectionRules.afterRemoving(id, from: list.items) : selection, previous = deletedItem
+        // Its timer must not finish the new deletion.
+        forgetDeletion()
+        // This also finishes the deletion before it. If that fails, nothing new is deleted.
+        guard await change({ try await self.history().deleteLater(id) }) else { return await reload(.keep) }
+        if let previous { drafts[previous] = nil }
+        deletedItem = id
+        deletionTask = Task { [weak self, undoTime] in
+            try? await Task.sleep(for: undoTime)
+            if !Task.isCancelled { await self?.finishDeletion() }
+        }
         await reload(.exact(next))
         showList()
+    }
+
+    func undoDeletion() async {
+        guard let id = deletedItem else { return }
+        forgetDeletion()
+        await repository?.undoDeletion()
+        await reload(.restored(id))
+    }
+
+    /// When the time is over, the panel closes or the app quits.
+    func finishDeletion() async {
+        guard let id = deletedItem else { return }
+        forgetDeletion()
+        if await change({ try await self.history().finishDeletion() }) { drafts[id] = nil } else { await reload(.keep) }
+    }
+
+    private func forgetDeletion() {
+        deletionTask?.cancel()
+        deletionTask = nil
+        deletedItem = nil
     }
 
     func setType(_ type: ClipType?, for id: UUID) async {
@@ -679,7 +724,8 @@ final class PanelModel {
 
     func clearHistory(includingKept: Bool) async {
         cancelQuestion()
-        guard await change({ try await self.history().clear(includingKept: includingKept) }) else { return }
+        forgetDeletion()
+        guard await change({ try await self.history().clear(includingKept: includingKept) }) else { return await reload(.keep) }
         drafts = [:]
         query = ClipQuery()
         selectedDays = nil

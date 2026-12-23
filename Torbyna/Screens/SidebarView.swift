@@ -46,9 +46,9 @@ struct SidebarView: View {
                     title("Types")
                     ForEach(PanelSection.kinds, id: \.self) { row(.kind($0)) }
                     row(.other).background(MenuAnchorView(anchor: otherAnchor))
-                    title("Tags", add: "New Tag…") { await model.open(.tag(model.newTag(), item: nil)) }
+                    title("Tags", isEmpty: model.tags.isEmpty, add: "New Tag…") { await model.open(.tag(model.newTag(), item: nil)) }
                     ForEach(model.tags) { row(.tag($0.id)) }
-                    title("Collections", add: "New Collection…") { await model.open(.collection(ClipCollection(name: ""))) }
+                    title("Collections", isEmpty: model.collections.isEmpty, add: "New Collection…") { await model.open(.collection(ClipCollection(name: ""))) }
                     ForEach(model.collections) { row(.collection($0.id)) }
                 }
                 .padding(.leading, isCollapsed ? Self.collapsedInset : Self.inset)
@@ -104,9 +104,10 @@ struct SidebarView: View {
         .id(section)
     }
 
-    @ViewBuilder private func title(_ name: LocalizedStringKey, add: LocalizedStringKey? = nil, action: @escaping () async -> Void = {}) -> some View {
+    /// The collapsed sidebar has only a line there, and none above nothing.
+    @ViewBuilder private func title(_ name: LocalizedStringKey, isEmpty: Bool = false, add: LocalizedStringKey? = nil, action: @escaping () async -> Void = {}) -> some View {
         ZStack(alignment: .leading) {
-            Theme.line.frame(width: 22, height: 1).padding(.leading, 6).opacity(isCollapsed ? 1 : 0)
+            Theme.line.frame(width: 22, height: 1).padding(.leading, 6).opacity(isCollapsed && !isEmpty ? 1 : 0)
             HStack(spacing: 0) {
                 Text(name).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textSecondary).accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -126,7 +127,7 @@ struct SidebarView: View {
             .disabled(isCollapsed)
             .accessibilityHidden(isCollapsed)
         }
-        .frame(width: isCollapsed ? 34 : Self.rowWidth, height: isCollapsed ? 13 : 26, alignment: .leading)
+        .frame(width: isCollapsed ? 34 : Self.rowWidth, height: isCollapsed ? (isEmpty ? 0 : 13) : 26, alignment: .leading)
         .clipped()
     }
 
@@ -231,12 +232,7 @@ struct SidebarView: View {
     @ViewBuilder private var pauseButton: some View {
         if model.recording == .on {
             Button {
-                pauseAnchor.open(
-                    ActionMenu()
-                        .add(model.l10n("For 15 Minutes")) { model.pause(.fifteenMinutes) }
-                        .add(model.l10n("For 1 Hour")) { model.pause(.oneHour) }
-                        .add(model.l10n("Until Resumed")) { model.pause(.untilResumed) }
-                )
+                pauseAnchor.open(StatusMenu.pauseMenu(for: model))
             } label: { bottomIcon("pause.fill") }
                 .buttonStyle(QuietButtonStyle())
                 .background(MenuAnchorView(anchor: pauseAnchor))

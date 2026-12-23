@@ -20,6 +20,7 @@ enum Theme {
     static let warning = Color("warning")
     static let onWarning = Color("onWarning")
     static let danger = Color("danger")
+    static let toast = Color("toast")
 
     static let pressed = accent.opacity(0.26)
 

@@ -80,8 +80,8 @@ private struct HintView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 36)
-        .background(Theme.background, in: .rect(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line) }
+        .background(Theme.background, in: .capsule)
+        .overlay { Capsule().strokeBorder(Theme.line) }
         .fixedSize()
     }
 }

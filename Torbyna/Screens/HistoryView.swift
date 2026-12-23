@@ -4,6 +4,8 @@ import SwiftUI
 /// The three columns: sections, the list and the preview of the selected item.
 struct HistoryView: View {
     let model: PanelModel
+    /// The number of items under the list.
+    private static let countHeight: CGFloat = 34
     @State private var languageAnchor = MenuAnchor()
     @State private var otherAnchor = MenuAnchor()
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
@@ -23,6 +25,13 @@ struct HistoryView: View {
                     .accessibilityLabel(Text("History"))
                 PreviewColumn(model: model)
             }
+        }
+        // An empty history has no list, but its last item can be brought back too.
+        .overlay(alignment: .bottomLeading) {
+            DeletedToast(model: model)
+                .frame(width: listWidth - 24)
+                .padding(.leading, (model.isSidebarCollapsed ? SidebarView.collapsedWidth : SidebarView.width) + 12)
+                .padding(.bottom, Self.countHeight + 6)
         }
         .overlay { overlays }
         .overlay {
@@ -62,7 +71,7 @@ struct HistoryView: View {
             Text(verbatim: model.l10n.itemCount(model.list.total))
                 .font(Theme.meta)
                 .foregroundStyle(Theme.textSecondary)
-                .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: Self.countHeight, alignment: .leading)
                 .padding(.leading, 21)
         }
     }

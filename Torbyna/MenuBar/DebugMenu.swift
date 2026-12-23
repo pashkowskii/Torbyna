@@ -2,7 +2,7 @@
 import AppKit
 import TorbynaCore
 
-/// Right click on the icon in a Debug build. Switches between the states of the panel.
+/// A submenu of the icon menu in a Debug build. Switches between the states of the panel.
 @MainActor
 enum DebugMenu {
     /// Set by `AppController`.
@@ -53,8 +53,6 @@ enum DebugMenu {
         menu.addItem(.separator())
         menu.add("Automatic paste on", isOn: model.settings.autoPaste) { model.setAutoPaste(!model.settings.autoPaste) }
         menu.add("Target is Terminal", isOn: controller.panel.forcesTerminalTarget) { controller.panel.forcesTerminalTarget.toggle() }
-        menu.addItem(.separator())
-        menu.add("Quit Torbyna") { NSApp.terminate(nil) }
         return menu
     }
 }

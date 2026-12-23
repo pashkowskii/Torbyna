@@ -29,6 +29,8 @@ struct ClipListView: View {
             }
             // With a mouse macOS would take a strip of the narrow column for the scroller.
             .scrollIndicators(.never)
+            // The last rows can be scrolled out from under "Item deleted".
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: model.deletedItem == nil ? 0 : DeletedToast.height + 12) }
             // The last visible row fades out instead of being cut.
             .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 14) } }
             // On its own, so that another selection does not build the whole list again.
