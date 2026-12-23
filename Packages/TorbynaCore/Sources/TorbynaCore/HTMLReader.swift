@@ -41,6 +41,17 @@ struct HTMLReader {
         /// How many paragraphs there were before it
         let start: Int
         var hasGap = false
+        /// A cell of a table in another table. Its row is one line.
+        let isInnerCell: Bool
+        /// Pages also make blocks of other tags, for example the lines of code in Jira.
+        let isBlock: Bool
+
+        init(name: String, attributes: [String: String], css: HTMLStyle, context: Context, start: Int, isInTableOfCell: Bool) {
+            (self.name, self.attributes, self.css, self.context, self.start) = (name, attributes, css, context, start)
+            isInnerCell = isInTableOfCell && (name == "td" || name == "th")
+            let display = css["display"]
+            isBlock = !isInnerCell && (blocks.contains(name) ? name != "div" || display != "inline" : display.map(blockDisplays.contains) ?? false)
+        }
     }
 
     private struct List {
@@ -76,6 +87,7 @@ struct HTMLReader {
         "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "dl", "dt", "dd", "blockquote", "pre", "table", "caption", "thead", "tbody", "tfoot", "tr", "td", "th",
         "section", "article", "header", "footer", "main", "aside", "nav", "figure", "figcaption", "address", "form", "fieldset", "center", "details", "summary", "body", "html", "menu"
     ]
+    private static let blockDisplays: Set<String> = ["block", "flex", "grid", "flow-root", "table", "list-item"]
     private static let inTables: Set<String> = ["thead", "tbody", "tfoot", "tr", "td", "th"]
     private static let empty: Set<String> = ["br", "img", "hr", "input", "meta", "link", "col", "wbr", "area", "base", "embed", "source", "track", "param", "colgroup"]
 
@@ -207,11 +219,15 @@ struct HTMLReader {
         }
         guard stack.count < Self.depth else { skipped += 1; return }
         let css = sheet.style(of: name, attributes)
-        var element = Element(name: name, attributes: attributes, css: css, context: context, start: done.count)
+        var element = Element(name: name, attributes: attributes, css: css, context: context, start: done.count, isInTableOfCell: innerTables > 0)
         element.context = Self.inside(element, context)
-        if Self.blocks.contains(name) {
+        if element.isInnerCell, current != nil, !element.context.isHidden {
+            append("   ", context)
+            endsWithSpace = true
+        }
+        if element.isBlock {
             finish()
-            element.hasGap = Self.hasGap(name, css, isInList: !lists.isEmpty)
+            element.hasGap = Self.hasGap(name, css, isInList: !lists.isEmpty) || (element.context.kind == .code && context.kind != .code)
             if element.hasGap, !element.context.isHidden { addGap(from: 0) }
         }
         stack.append(element)
@@ -238,7 +254,7 @@ struct HTMLReader {
         if skipped > 0 { if !Self.empty.contains(name) { skipped -= 1 }; return }
         let borders: Set<String> = name == "table" ? [] : Self.inTables.contains(name) || name == "caption" ? ["table"] : ["td", "th", "table"]
         guard let index = stack.lastIndex(where: { $0.name == name || borders.contains($0.name) }), stack[index].name == name else { return }
-        if Self.blocks.contains(name) || index == stack.count - 1 {
+        if stack[index].isBlock || index == stack.count - 1 {
             while stack.count > index { pop() }
         } else if stack.count - index <= 16 {
             // `<b><i></b></i>`: the inner tags go on without the outer one.
@@ -251,7 +267,7 @@ struct HTMLReader {
 
     private mutating func pop() {
         guard let element = stack.popLast() else { return }
-        guard Self.blocks.contains(element.name) else { return }
+        guard element.isBlock else { return }
         finish()
         switch element.name {
         case "ul", "ol", "menu": _ = lists.popLast()
@@ -292,7 +308,7 @@ struct HTMLReader {
     // MARK: Styles
 
     private static func inside(_ element: Element, _ outer: Context) -> Context {
-        let name = element.name, css = element.css.withFont, attributes = element.attributes, isBlock = blocks.contains(name)
+        let name = element.name, css = element.css.withFont, attributes = element.attributes, isBlock = element.isBlock
         var context = outer
         switch name {
         case "b", "strong": context.style.isBold = true
@@ -324,13 +340,16 @@ struct HTMLReader {
             if line.hasPrefix("none") { (context.style.isUnderlined, context.style.isStruck) = (false, false) }
         }
         if let align = css["vertical-align"], !isBlock { context.style.baseline = align == "super" ? 1 : align == "sub" ? -1 : align == "baseline" ? 0 : context.style.baseline }
-        if let color = css["color"], !["inherit", "currentcolor"].contains(color) { context.style.color = HTMLStyle.color(color) }
-        if !isBlock, let back = css["background-color"] ?? css["background"], !["inherit", "initial"].contains(back), let color = HTMLStyle.color(back, isBack: true) { context.style.highlight = color }
+        if let color = css["color"], color != "currentcolor" { context.style.color = HTMLStyle.color(color) }
+        if !isBlock, let back = css["background-color"] ?? css["background"], let color = HTMLStyle.color(back, isBack: true) { context.style.highlight = color }
         if let size = css["font-size"] { context.size = HTMLStyle.length(size) ?? context.size }
         if let space = css["white-space"] ?? css["white-space-collapse"] { context.keepsSpaces = space.hasPrefix("pre") || space.hasPrefix("break-spaces") }
-        if let family = css["font-family"]?.split(separator: ",").first, ["mono", "menlo", "monaco", "consolas", "courier"].contains(where: family.contains), context.kind != .code {
-            if isBlock, context.keepsSpaces { context.kind = .code } else if !isBlock || name == "p" { context.style.isCode = true }
+        if let families = css["font-family"], let family = families.split(separator: ",").first, context.kind != .code,
+           families.contains("monospace") || ["mono", "menlo", "monaco", "consolas", "courier"].contains(where: family.contains) {
+            if isBlock, context.keepsSpaces { (context.kind, context.style.isCode) = (.code, false) } else if !isBlock || name == "p" { context.style.isCode = true }
         }
+        // Code has its own background here.
+        if context.style.isCode || context.kind == .code, context.style.highlight?.isGray == true { context.style.highlight = nil }
         // Everything is bold in a heading.
         if case .heading = context.kind { context.style.isBold = false }
         switch css["text-align"] ?? (isBlock ? attributes["align"]?.lowercased() : nil) {

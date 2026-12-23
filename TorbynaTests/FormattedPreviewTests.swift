@@ -80,6 +80,9 @@ struct FormattedPreviewTests {
     @Test func codeKeepsItsOwnColors() async throws {
         let code = ClipItem(content: .text("let a = 1"), type: .code(nil), lastCopiedAt: now)
         #expect(try await makeModel(code, "<pre><b>let</b> a = 1</pre>").formatting == .none)
+        // A page about code is a document, although its text looks like code.
+        guard case .text = try await makeModel(code, "<h1>How to begin</h1><p>Write this in a new file:</p><pre>let a = 1</pre>").formatting else { Issue.record("not formatted"); return }
+        #expect(try await makeModel(code, "<pre>" + String(repeating: "let a = 1\n", count: 7_000) + "</pre>").formatting == .none)
         let text = ClipItem(content: .text("plain"), type: ClipType(.text), lastCopiedAt: now)
         #expect(try await makeModel(text, "<span>plain</span>").formatting == .none)
         #expect(try await makeModel(text, "<table>" + String(repeating: "<tr><td>a<td>b", count: 2_000) + "</table>").formatting == .tooLarge)

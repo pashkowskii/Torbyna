@@ -61,6 +61,34 @@ struct FormattedTextTests {
         #expect(first.cell?.fill == .init(1, 1, 0) && first.alignment == .right)
     }
 
+    /// The code of Jira and Confluence is made of `span` tags, and its styles are full of `unset`.
+    @Test func atlassian() throws {
+        #expect(try lines(#"""
+        <h2 style="color: rgb(23, 43, 77);">Steps</h2><p style="color: rgb(41, 42, 46);">Run <span style="font-family: ui-monospace, Menlo; background-color: rgba(5, 21, 36, 0.06); white-space: pre-wrap;">make</span></p><div style="display: block; white-space: pre-wrap;"><div style="display: flex;"><button aria-label="Copy"></button></div><span style="display: flex; font: 0.875em / 1.5 ui-monospace, Menlo; white-space: pre;"><code style="color: unset; display: unset; white-space: pre-wrap;"><span style="display: flex;"><span>query("</span><span style="white-space-collapse: unset; color: rgb(33, 110, 78);">
+        </span></span><span style="display: flex; color: rgb(33, 110, 78);">    SELECT
+        </span><span style="display: flex;">
+        </span><span style="display: flex;">)</span></code></span></div><p>After</p>
+        """#.replacingOccurrences(of: "\n        ", with: "\n")) == ["h2 Steps", "Run [c:make]", "code query(\"", "code [*:    SELECT]", "code ", "code )", "After"])
+    }
+
+    @Test func tableInACellKeepsItsRows() throws {
+        #expect(try lines("<table><tr><th>versions</th><td><table><tr><th>one</th><th>two</th></tr><tr><td>1</td><td>2</td></tr></table></td></tr></table>") == ["t0.0.0! versions", "t0.0.1 one   two", "t0.0.1 1   2"])
+    }
+
+    /// A dark page gives its code a gray background.
+    @Test func backgroundOfCodeIsNotAMark() throws {
+        #expect(try lines("<p><code style='background-color: rgba(101, 108, 118, 0.2)'>a</code> <code style='background-color: #ffff00'>b</code> <span style='color: #42526e'>c</span> <span style='color: #000080'>d</span></p>") == ["[c:a] [c=:b] c [*:d]"])
+    }
+
+    @Test func documentsAndCodeFromEditors() throws {
+        func isDocument(_ html: String) throws -> Bool? { if case .formatted(let text) = try read(html, text: "") { text.isDocument } else { nil } }
+        #expect(try isDocument("<h1>Install</h1><p>Use the package manager of your system</p><pre>brew install tool</pre>") == true)
+        #expect(try isDocument("<p>Call <code>open()</code> before anything else in the program</p>") == true)
+        #expect(try isDocument("<div style='font-family: Fira Code, Menlo, monospace; white-space: pre'><div><span style='color: #0000ff'>let</span> value = makeSomethingVeryLong()</div></div>") == false)
+        #expect(try isDocument("<pre style='font-family: JetBrains Mono, monospace'><span style='color: #cf8e6d'>func</span> makeSomethingVeryLong() {}</pre>") == false)
+        #expect(try isDocument("<div>let value = makeSomething<b>VeryLong</b>()</div>") == false)
+    }
+
     /// Notes and TextEdit
     @Test func applePrograms() throws {
         #expect(try lines(#"""
@@ -121,7 +149,7 @@ struct FormattedTextTests {
         #expect(try lines("x < y && z <3 &unknown; &#x1F600;&#150;&#0;") == ["x < y && z <3 &unknown; 😀–"])
         #expect(try lines("</td></p></table>text<td>cell</td><li>item") == ["text", "cell", "l1 • item"])
         #expect(try lines("<table><tr><td>x<p>y</table> tail") == ["t0.0.0 x", "t0.0.0 y", "tail"])
-        #expect(try lines("<table><tr><td>a<table><tr><td>b<td>c</table>d<td>e</table>") == ["t0.0.0 a", "t0.0.0 b", "t0.0.0 c", "t0.0.0 d", "t0.0.1 e"])
+        #expect(try lines("<table><tr><td>a<table><tr><td>b<td>c</table>d<td>e</table>") == ["t0.0.0 a", "t0.0.0 b   c", "t0.0.0 d", "t0.0.1 e"])
         #expect(try lines("a <!-- open <b>b</b>") == ["a"])
         #expect(try lines("a <a href=\"open>b</a>") == ["a"])
         for html in ["", "<", "<>", "</", "<a", "<a =", "<a b", "<a b=", "&", "&#;", "<!", "<p/>", "<b/ / x>", "\0", "<style>", "<ul></li></ul><li>"] { _ = try lines(html) }

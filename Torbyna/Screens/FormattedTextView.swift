@@ -51,6 +51,31 @@ final class FormattedTextView: CodeTextView {
             hide(new.hidden)
         }
         if old != new { markWords(showsFirst: old?.words != new.words || old?.text != new.text) }
+        if old?.text != new.text { staysAtStart = wantedPlace == nil }
+    }
+
+    /// The text gets its height piece by piece, and that may move its beginning out of sight before anyone scrolls.
+    private var staysAtStart = false
+
+    override func scrollWheel(with event: NSEvent) {
+        staysAtStart = false
+        super.scrollWheel(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        staysAtStart = false
+        super.keyDown(with: event)
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        keepStart()
+    }
+
+    private func keepStart() {
+        guard staysAtStart, wantedPlace == nil, let scroll = enclosingScrollView, scroll.contentView.bounds.minY > 0, scroll.contentView.bounds.minY <= textContainerInset.height else { return }
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
     }
 
     private func markWords(showsFirst: Bool) {
@@ -103,6 +128,7 @@ final class FormattedTextView: CodeTextView {
             }
         }
         super.layout()
+        keepStart()
     }
 
     // MARK: Copying

@@ -3,12 +3,21 @@ import Foundation
 /// The few CSS properties that change how a text looks. Everything else is skipped.
 struct HTMLStyle {
     private(set) var values: [Substring: Substring] = [:]
+    /// Browsers write hundreds of properties into every tag.
+    private static let used: Set<String> = [
+        "font", "font-weight", "font-style", "font-size", "font-family", "text-decoration", "text-decoration-line", "vertical-align", "color", "background", "background-color",
+        "white-space", "white-space-collapse", "text-align", "display", "visibility", "opacity", "margin", "margin-bottom", "list-style-type", "width", "height", "mso-hide", "mso-list"
+    ]
 
     init(_ css: Substring = "") {
         for part in css.split(separator: ";") {
             guard let colon = part.firstIndex(of: ":") else { continue }
-            let name = Self.trimmed(part[..<colon]).lowercased(), value = Self.trimmed(part[part.index(after: colon)...])
-            values[Substring(name)] = value.hasSuffix("!important") ? Self.trimmed(value.dropLast(10)) : value
+            let name = Self.trimmed(part[..<colon]).lowercased()
+            guard Self.used.contains(name) else { continue }
+            let value = Self.trimmed(part[part.index(after: colon)...])
+            let pure = value.hasSuffix("!important") ? Self.trimmed(value.dropLast(10)) : value
+            // Browsers write these a lot. The text keeps what it has from the tags around it.
+            if !["inherit", "unset", "revert", "revert-layer"].contains(pure) { values[Substring(name)] = pure }
         }
     }
 
@@ -23,9 +32,9 @@ struct HTMLStyle {
         for part in font.split(separator: " ") {
             if hasSize {
                 family.append(part)
-            } else if let size = part.split(separator: "/").first, Self.length(String(size)) != nil, !size.allSatisfy(\.isNumber) {
+            } else if let size = part.split(separator: "/").first, size.first?.isNumber == true || size.first == ".", !size.allSatisfy(\.isNumber) {
                 hasSize = true
-                result.values["font-size"] = size
+                if Self.length(String(size)) != nil { result.values["font-size"] = size }
             } else if part == "italic" || part == "oblique" {
                 result.values["font-style"] = part
             } else if part.hasPrefix("bold") || Int(part) != nil {
@@ -116,6 +125,8 @@ struct HTMLStyle {
 /// Rules like `td`, `.xl65` and `p.p1`, which office programs write instead of styles in tags.
 struct HTMLStyleSheet {
     private var rules: [String: HTMLStyle] = [:]
+    /// The same styles are repeated in thousands of tags.
+    private var known: [String: HTMLStyle] = [:]
     private static let limit = 5_000
 
     mutating func add(_ css: String) {
@@ -135,13 +146,17 @@ struct HTMLStyleSheet {
     }
 
     /// The style in the tag itself is the strongest one.
-    func style(of name: String, _ attributes: [String: String]) -> HTMLStyle {
+    mutating func style(of name: String, _ attributes: [String: String]) -> HTMLStyle {
         var result = rules.isEmpty ? HTMLStyle() : rules[name] ?? HTMLStyle()
         if !rules.isEmpty, let classes = attributes["class"]?.lowercased().split(whereSeparator: \.isWhitespace).prefix(10) {
             for one in classes { if let style = rules["." + one] { result.add(style) } }
             for one in classes { if let style = rules[name + "." + one] { result.add(style) } }
         }
-        if let own = attributes["style"] { result.add(HTMLStyle(Substring(own))) }
+        if let own = attributes["style"] {
+            let style = known[own] ?? HTMLStyle(Substring(own))
+            known[own] = style
+            result.add(style)
+        }
         return result
     }
 }

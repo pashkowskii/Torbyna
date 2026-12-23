@@ -10,7 +10,7 @@ public struct FormattedText: Equatable, Sendable {
         public init(_ red: Double, _ green: Double, _ blue: Double) { (self.red, self.green, self.blue) = (red, green, blue) }
 
         /// Black, white and grays. The panel has its own ones, which fit both themes.
-        var isGray: Bool { isGray(0.16) }
+        var isGray: Bool { isGray(0.16) || (max(red, green, blue) < 0.45 && isGray(0.25)) }
         /// Marks and cells often have very pale colors.
         var isGrayBack: Bool { isGray(0.05) }
 
@@ -92,6 +92,20 @@ public struct FormattedText: Equatable, Sendable {
             plain += text + (isSameRow ? "\t" : "\n")
         }
         (self.string, self.plainString) = (string, plain)
+    }
+
+    /// A page or a letter with code in it, not a piece of code from an editor: it has words outside the code and something that only a document has.
+    public var isDocument: Bool {
+        var words = 0, hasParts = false
+        for paragraph in paragraphs {
+            if paragraph.kind == .code { hasParts = true; continue }
+            if paragraph.kind != .body || paragraph.marker != nil || paragraph.quote > 0 || paragraph.cell != nil { hasParts = true }
+            for run in paragraph.runs {
+                if run.style.isCode || run.style.link != nil { hasParts = true }
+                if !run.style.isCode { words += run.text.unicodeScalars.lazy.filter(\.properties.isAlphabetic).count }
+            }
+        }
+        return hasParts && words >= 20
     }
 
     /// Passwords are looked for in the cells of a row together, and the ones known from the plain text are hidden here too.

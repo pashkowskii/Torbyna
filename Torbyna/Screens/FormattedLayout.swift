@@ -32,6 +32,8 @@ struct FormattedLayout {
             let table = Table(indices.map { (paragraphs[$0].cell!, contents[$0]) }, width: width)
             tables[number] = table
             self.width = max(self.width, table.width)
+            // Pictures fit their column.
+            for index in indices where paragraphs[index].runs.contains(where: { $0.picture != nil }) { contents[index] = letters(paragraphs[index], width: table.width(of: paragraphs[index].cell!)) }
         }
         var block: (kind: Block, isCode: Bool)?, quote: Block?
         for (index, paragraph) in paragraphs.enumerated() {
@@ -102,7 +104,7 @@ struct FormattedLayout {
         return isItalic ? NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.italic)), size: font.pointSize) ?? font : font
     }
 
-    private func letters(_ paragraph: FormattedText.Paragraph) -> NSMutableAttributedString {
+    private func letters(_ paragraph: FormattedText.Paragraph, width: CGFloat? = nil) -> NSMutableAttributedString {
         let result = NSMutableAttributedString()
         var size: CGFloat = 14, isBold = paragraph.cell?.isHeader == true
         if case .heading(let level) = paragraph.kind { (size, isBold) = ([19, 17, 15.5][min(level, 3) - 1], true) }
@@ -112,7 +114,7 @@ struct FormattedLayout {
         for run in paragraph.runs {
             let style = run.style
             if let picture = run.picture {
-                result.append(self.picture(picture))
+                result.append(self.picture(picture, width: width ?? visibleWidth - 4))
                 continue
             }
             var attributes: [NSAttributedString.Key: Any] = [
@@ -139,13 +141,13 @@ struct FormattedLayout {
 
     // MARK: Pictures
 
-    private func picture(_ picture: FormattedText.Picture) -> NSAttributedString {
+    private func picture(_ picture: FormattedText.Picture, width: CGFloat) -> NSAttributedString {
         let name = [picture.name ?? l10n("Image"), picture.host].compactMap(\.self).joined(separator: " · ")
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
         let label = NSAttributedString(string: name, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: secondary, .paragraphStyle: style])
         let sign = NSImage(systemSymbolName: "photo", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 13, weight: .regular).applying(.init(paletteColors: [secondary])))
-        let size = NSSize(width: min(ceil(label.size().width) + 42, visibleWidth - 4), height: 28), color = secondary
+        let size = NSSize(width: min(ceil(label.size().width) + 42, max(width, 34)), height: 28), color = secondary
         let image = NSImage(size: size, flipped: true) { area in
             let outline = NSBezierPath(roundedRect: area.insetBy(dx: 0.5, dy: 1.5), xRadius: 7, yRadius: 7)
             outline.setLineDash([3, 2.5], count: 2, phase: 0)
@@ -197,6 +199,11 @@ struct FormattedLayout {
             table.setContentWidth(columns.reduce(0, +), type: .absoluteValueType)
         }
 
+        /// The place for the text of a cell
+        func width(of cell: FormattedText.Cell) -> CGFloat {
+            columns[cell.column..<min(cell.column + cell.columns, columns.count)].reduce(0, +) - 2 * padding.width - (cell.column == 0 ? 2 : 1) * border
+        }
+
         private static func longestWord(_ text: NSAttributedString) -> CGFloat {
             let string = text.string as NSString
             var longest = NSRange(), place = 0
@@ -213,8 +220,7 @@ struct FormattedLayout {
         func block(_ cell: FormattedText.Cell, _ line: NSColor) -> NSTextTableBlock {
             if let block = blocks[[cell.row, cell.column]] { return block }
             let block = NSTextTableBlock(table: table, startingRow: cell.row, rowSpan: cell.rows, startingColumn: cell.column, columnSpan: cell.columns)
-            let width = columns[cell.column..<min(cell.column + cell.columns, columns.count)].reduce(0, +)
-            block.setContentWidth(width - 2 * padding.width - (cell.column == 0 ? 2 : 1) * border, type: .absoluteValueType)
+            block.setContentWidth(width(of: cell), type: .absoluteValueType)
             // Every line is drawn once.
             block.setWidth(border, type: .absoluteValueType, for: .border, edge: .maxX)
             block.setWidth(border, type: .absoluteValueType, for: .border, edge: .maxY)

@@ -334,8 +334,8 @@ final class PanelModel {
         }
         guard number == shownNumber else { return }
         let text = drafts[id] ?? item.text ?? item.imageText ?? ""
-        // Code keeps the colors of its syntax.
-        let formats = item.hasFormats && item.type.kind == .text ? try? await history().formats(id) : nil
+        // Code from an editor keeps the colors of its syntax. A page with code in it is a document.
+        let formats = item.hasFormats && [.text, .code].contains(item.type.kind) ? try? await history().formats(id) : nil
         guard number == shownNumber else { return }
         var secrets = shown?.secrets ?? []
         if shown?.item.id != id || shown?.item.isConcealed != item.isConcealed || shown?.text.isExactly(text) != true {
@@ -359,11 +359,12 @@ final class PanelModel {
     /// - Parameter known: the places of passwords in the original text, `nil` if they are not known.
     private static func formatting(_ formats: ClipFormats?, of item: ClipItem, _ known: [NSRange]?) async -> ShownItem.Formatting {
         guard let formats, let text = item.text else { return .none }
-        let isConcealed = item.isConcealed
+        let isConcealed = item.isConcealed, isCode = item.type.kind == .code
         return await Task.detached {
             switch FormattedText.read(formats, text: text) {
             case .plain: .none
-            case .tooLarge: .tooLarge
+            case .formatted(let formatted) where isCode && !formatted.isDocument: .none
+            case .tooLarge: isCode ? .none : .tooLarge
             case .formatted(let formatted):
                 .text(formatted, secrets: formatted.secrets(knownIn: text, at: known ?? SecretFinder.ranges(in: text, isConcealed: isConcealed), isConcealed: isConcealed))
             }
