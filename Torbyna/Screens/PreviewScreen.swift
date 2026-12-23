@@ -25,7 +25,10 @@ struct PreviewScreen: View {
                 ItemIcon(model: model, id: item.id, type: item.type, content: item.text ?? "", fileNames: fileNames)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: presentation.label(model.l10n)).font(.system(size: 14, weight: .semibold)).fixedSize()
-                    Text(verbatim: metadata).font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                    HStack(spacing: 0) {
+                        if item.sourceName != nil { AppIcon(bundleID: item.sourceBundleID) }
+                        Text(verbatim: metadata).font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                    }
                     if !item.tags.isEmpty { Text(item.tags.line).font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1) }
                 }
                 Spacer(minLength: 12)

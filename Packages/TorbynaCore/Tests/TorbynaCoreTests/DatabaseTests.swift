@@ -20,6 +20,9 @@ struct TextHistoryTests {
         #expect(first == again)
         #expect(try await repository.snippets() == ["A", "B"])
         #expect(try await repository.item(again).sourceName == "Slack")
+        // The list knows the app too, to show its icon.
+        try await repository.add(ClipCapture(.text("with an app"), sourceBundleID: "dev.example.app", sourceName: "App", date: noon + 60), limits: .unlimited)
+        #expect(try await repository.list(ClipQuery()).items.first?.sourceBundleID == "dev.example.app")
         #expect(try await repository.snippets("slack") == ["A"])
         #expect(try await repository.snippets("mail").isEmpty)
     }

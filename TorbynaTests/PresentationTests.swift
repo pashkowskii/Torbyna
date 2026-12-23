@@ -143,6 +143,16 @@ struct PresentationTests {
         #expect(ClipType.options(matching: "посил", L10n(.ukrainian)) == [ClipType(.url)])
     }
 
+    @Test func sourceAppHasIconOnlyIfInstalled() throws {
+        let finder = try #require(AppIcons.icon(of: "com.apple.finder"))
+        #expect(finder.isValid && finder.size == NSSize(width: 16, height: 16))
+        // Loaded once.
+        #expect(AppIcons.icon(of: "com.apple.finder") === finder)
+        #expect(AppIcons.icon(of: "dev.example.missing") == nil && AppIcons.icon(of: nil) == nil)
+        AppIcons.forgetMissing()
+        #expect(AppIcons.icon(of: "dev.example.missing") == nil && AppIcons.icon(of: "com.apple.finder") === finder)
+    }
+
     @Test func appHasItsOwnIcons() {
         #expect(NSImage(named: "AppIcon") != nil)
         for name in ["MenuBar", "MenuBarPaused"] {

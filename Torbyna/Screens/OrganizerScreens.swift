@@ -150,7 +150,7 @@ struct CollectionEditor: View {
                     ChoiceButton(label: "Type", options: [nil] + ClipCollection.TypeRule.allOptions, title: { $0?.label(model.l10n) ?? model.l10n("Any type") }, selection: $draft.type)
                 }
                 condition("App") {
-                    ChoiceButton(label: "App", options: [nil] + sources, title: { $0?.name ?? model.l10n("Any app") }, selection: $draft.source)
+                    ChoiceButton(label: "App", options: [nil] + sources, title: { $0?.name ?? model.l10n("Any app") }, image: { AppIcons.icon(of: $0?.bundleID) }, selection: $draft.source)
                 }
                 condition("Tag") {
                     ChoiceButton(label: "Tag", options: [nil] + model.tags.map(\.id), title: tagName, selection: $draft.tagID)

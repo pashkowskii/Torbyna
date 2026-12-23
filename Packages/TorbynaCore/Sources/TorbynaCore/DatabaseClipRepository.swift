@@ -102,7 +102,7 @@ public actor DatabaseClipRepository: ClipRepository {
                     arguments += [last.sortKey, last.sortKey, last.id.uuidString]
                 }
                 return try Row.fetchAll(db, sql: """
-                    SELECT id, snippet, kind, language, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(imageText) AS imageText, \(Self.tagIDs) AS tagIDs FROM \(items)
+                    SELECT id, snippet, kind, language, sourceBundleID, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(imageText) AS imageText, \(Self.tagIDs) AS tagIDs FROM \(items)
                     WHERE \(group)\(filter)\(start) ORDER BY \(key) DESC, id LIMIT ?
                     """, arguments: arguments + [limit]).map { Self.summary($0, search: search, tags: tags) }
             }
@@ -627,7 +627,7 @@ public actor DatabaseClipRepository: ClipRepository {
         let lines = (row["imageText"] as String?)?.components(separatedBy: "\n") ?? []
         return ClipSummary(
             id: UUID(uuidString: row["id"])!, snippet: row["snippet"], type: type(row),
-            sourceName: row["sourceName"], lastCopiedAt: row["shownAt"], pinnedAt: row["pinnedAt"],
+            sourceBundleID: row["sourceBundleID"], sourceName: row["sourceName"], lastCopiedAt: row["shownAt"], pinnedAt: row["pinnedAt"],
             tags: self.tags(of: row, among: tags), match: lines.first { searchForm($0).contains(search) }, sortKey: row["sortKey"]
         )
     }

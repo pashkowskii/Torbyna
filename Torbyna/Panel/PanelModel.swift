@@ -134,6 +134,7 @@ final class PanelModel {
     // MARK: Opening
 
     func prepareForOpening(targetIsTerminal: Bool) async {
+        AppIcons.forgetMissing()
         query = ClipQuery()
         selectedDays = nil
         screens = []

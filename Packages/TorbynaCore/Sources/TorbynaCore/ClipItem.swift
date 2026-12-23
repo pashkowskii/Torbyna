@@ -69,6 +69,7 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
     /// The first line of a text, the size of an image or the names of files. Empty for whitespace only.
     public let snippet: String
     public let type: ClipType
+    public let sourceBundleID: String?
     public let sourceName: String?
     public let lastCopiedAt: Date
     public let pinnedAt: Date?
@@ -83,10 +84,11 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
     /// The names of copied files.
     public var fileNames: [String] { type.kind == .file ? snippet.components(separatedBy: ", ") : [] }
 
-    init(id: UUID, snippet: String, type: ClipType, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?, tags: [ClipTag] = [], match: String? = nil, sortKey: String? = nil) {
+    init(id: UUID, snippet: String, type: ClipType, sourceBundleID: String? = nil, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?, tags: [ClipTag] = [], match: String? = nil, sortKey: String? = nil) {
         self.id = id
         self.snippet = snippet
         self.type = type
+        self.sourceBundleID = sourceBundleID
         self.sourceName = sourceName
         self.lastCopiedAt = lastCopiedAt
         self.pinnedAt = pinnedAt
@@ -98,7 +100,7 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
     public init(_ item: ClipItem) {
         self.init(
             id: item.id, snippet: Self.snippet(of: item.content), type: item.type,
-            sourceName: item.sourceName, lastCopiedAt: item.lastCopiedAt, pinnedAt: item.pinnedAt, tags: item.tags
+            sourceBundleID: item.sourceBundleID, sourceName: item.sourceName, lastCopiedAt: item.lastCopiedAt, pinnedAt: item.pinnedAt, tags: item.tags
         )
     }
 

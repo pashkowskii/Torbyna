@@ -95,7 +95,9 @@ private struct ClipRow: View {
                 HStack(spacing: 0) {
                     Text(verbatim: presentation.label(model.l10n)).fontWeight(.medium).fixedSize()
                     if let source = item.sourceName {
-                        Text(verbatim: " · \(source)").foregroundStyle(Theme.textSecondary).lineLimit(1)
+                        Text(verbatim: " · ").foregroundStyle(Theme.textSecondary).fixedSize()
+                        AppIcon(bundleID: item.sourceBundleID)
+                        Text(verbatim: source).foregroundStyle(Theme.textSecondary).lineLimit(1)
                     }
                     Text(verbatim: " · \(time)").foregroundStyle(Theme.textSecondary).fixedSize()
                     if !item.tags.isEmpty {
