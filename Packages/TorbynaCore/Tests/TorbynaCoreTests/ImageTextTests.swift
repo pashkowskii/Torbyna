@@ -25,7 +25,8 @@ private func screenshot(_ lines: [String], dark: Bool = false) -> Data {
     return rep.representation(using: .png, properties: [:])!
 }
 
-struct ImageTextTests {
+/// One by one, as in the app: every recognition waits for threads that many of them at once would take from each other.
+@Suite(.serialized) struct ImageTextTests {
     private func add(_ data: Data, to repository: DatabaseClipRepository, source: String? = nil) async throws -> UUID {
         try #require(await repository.add(ClipCapture(.image(data), sourceName: source, date: noon), limits: .unlimited))
     }
@@ -145,6 +146,55 @@ struct ImageTextTests {
     }
 
     /// Recognition may put spaces into a password. The rest of it must not stay visible.
+    /// Small letters, and a wavy line of a spell checker under the name: recognition loses the sign, a letter or the whole name.
+    @Test(arguments: [false, true]) func smallTextOfAnEditor(isLight: Bool) throws {
+        let size = CGSize(width: 640, height: 210), rows = ["SERVER_PORT=8080", "LOG_LEVEL=info", "password=tul7ip3gfh4daisy5h2gf9k", "# Checks of garden.v2 calls", "CHECKS_OFF=true"]
+        let context = CGContext(
+            data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        defer { NSGraphicsContext.current = nil }
+        (isLight ? NSColor.white : NSColor(white: 0.12, alpha: 1)).setFill()
+        NSRect(origin: .zero, size: size).fill()
+        let font = NSFont(name: "Menlo", size: 10.8)!, color = isLight ? NSColor(red: 0.6, green: 0.35, blue: 0.2, alpha: 1) : NSColor(red: 0.8, green: 0.5, blue: 0.35, alpha: 1)
+        for (index, row) in rows.enumerated() {
+            (row as NSString).draw(at: NSPoint(x: 60, y: 170 - index * 30), withAttributes: [.font: font, .foregroundColor: color])
+            ("\(index + 1)" as NSString).draw(at: NSPoint(x: 12, y: 170 - index * 30), withAttributes: [.font: font, .foregroundColor: NSColor.gray])
+        }
+        let wave = NSBezierPath()
+        wave.move(to: NSPoint(x: 60, y: 110))
+        for step in 1...26 { wave.line(to: NSPoint(x: 60 + step * 2, y: 110 + step % 2 * 2)) }
+        NSColor.orange.setStroke()
+        wave.stroke()
+        let png = NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
+
+        let found = try TextRecognizer.recognize(png)
+        let secrets = SecretFinder.ranges(in: found.text, isRecognized: true)
+        #expect(secrets.count == 1 && (found.text as NSString).substring(with: secrets[0]).contains("daisy"))
+        let area = try #require(found.secretAreas.first)
+        // The third row, from the value to its end.
+        #expect(found.secretAreas.count == 1 && area.y > 0.38 && area.y + area.height < 0.52)
+        #expect(area.x > 60 / 640 && area.x < 121 / 640 && area.x + area.width > 260 / 640)
+    }
+
+    @Test(arguments: [
+        ("password tul7ip3gfh4daisy", "tul7ip3gfh4daisy"), ("8 password -tul7ip3gfh4daisy", "tul7ip3gfh4daisy"), ("DB_PASSWORD-Qw7!meadow", "Qw7!meadow"),
+        ("Rassword=meadow", "meadow"), ("passwond=meadow", "meadow"), ("API_TOKEN 8daisy42meadow", "8daisy42meadow"),
+        ("tul7ip3gfh4daisy5h2gf9k", "tul7ip3gfh4daisy5h2gf9k"), ("8 =tul7ip3gfh4daisy5h2gf9k", "tul7ip3gfh4daisy5h2gf9k"),
+    ]) func misreadLineIsHidden(line: String, value: String) {
+        let text = "SERVER_PORT=8080\n1\n2\n3\n4\n5\n\(line)\nCHECKS_OFF=true"
+        #expect(SecretFinder.ranges(in: text, isRecognized: true).map { (text as NSString).substring(with: $0) } == [value])
+    }
+
+    @Test(arguments: [
+        "Password reset", "password rules v2", "Token checks for garden.v2 calls", "password must have 8 letters", "Reset password2", "Forgot password?",
+        "3f2504e0-4f89-11d3-9a0c-0305e82c3301", "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b", "GardenServiceFactoryBuilder2", "2026-12-23T12:30:00", "+380441234567890123", "src/garden/v2/tulip.swift",
+    ]) func usualLinesOfAnImageStayVisible(line: String) {
+        let text = "Garden\n1\n2\n3\n4\n5\n\(line)\nThe end"
+        #expect(SecretFinder.ranges(in: text, isRecognized: true).isEmpty)
+    }
+
     @Test func brokenPasswordIsHiddenWhole() {
         func hidden(_ text: String, isRecognized: Bool = true) -> [String] {
             SecretFinder.ranges(in: text, isRecognized: isRecognized).map { (text as NSString).substring(with: $0) }

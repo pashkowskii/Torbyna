@@ -1,41 +1,97 @@
 import CoreText
 import Foundation
+import ImageIO
 import Vision
 
 /// Finds text in a picture with Apple Vision. Works on this Mac without the network.
 public enum TextRecognizer {
     /// Increase it when recognition or `SecretFinder` gets better: all images are read again.
-    static let version = 3
+    static let version = 4
 
     private struct Line {
         let text: VNRecognizedText
         let box: CGRect
         /// Between this line and the next one.
         var end = "\n"
+        /// The places of passwords in this line.
+        var areas: [CGRect] = []
     }
+
+    /// Up to this size the letters may be small, so the picture is also read enlarged. It is a whole screen that is not Retina.
+    private static let smallImage = 2_600_000
 
     /// Lines from top to bottom. An empty text means that the picture has none.
     public static func recognize(_ image: Data) throws -> RecognizedText {
+        var lines = marked(joined(try read(VNImageRequestHandler(data: image))))
+        if let enlarged = enlarged(image) {
+            lines = marked(corrected(lines, by: marked(joined(try read(VNImageRequestHandler(cgImage: enlarged))))))
+        }
+        let text = String(lines.map { $0.text.string + $0.end }.joined().dropLast())
+        return RecognizedText(text: text, secretAreas: lines.flatMap(\.areas).map(ImageArea.init(fromBottom:)))
+    }
+
+    private static func read(_ handler: VNImageRequestHandler) throws -> [Line] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["uk-UA", "en-US"]
         request.automaticallyDetectsLanguage = true
         request.usesLanguageCorrection = true
-        try VNImageRequestHandler(data: image).perform([request])
-        let lines = joined((request.results ?? []).compactMap { line in line.topCandidates(1).first.map { Line(text: $0, box: line.boundingBox) } })
-        let text = String(lines.map { $0.text.string + $0.end }.joined().dropLast()), secrets = SecretFinder.ranges(in: text, isRecognized: true)
-        var areas: [ImageArea] = [], start = 0
-        for line in lines {
+        try handler.perform([request])
+        return (request.results ?? []).compactMap { line in line.topCandidates(1).first.map { Line(text: $0, box: line.boundingBox) } }
+    }
+
+    private static func enlarged(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 20_000,
+              ] as CFDictionary), image.width * image.height <= smallImage,
+              let context = CGContext(
+                  data: nil, width: image.width * 2, height: image.height * 2, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: context.width, height: context.height))
+        return context.makeImage()
+    }
+
+    /// Finds the passwords in all lines together.
+    private static func marked(_ lines: [Line]) -> [Line] {
+        let secrets = SecretFinder.ranges(in: lines.map { $0.text.string + $0.end }.joined(), isRecognized: true)
+        var start = 0
+        return lines.map { line in
+            var line = line
             let string = line.text.string, all = NSRange(location: start, length: string.utf16.count)
-            for secret in secrets {
+            line.areas = secrets.compactMap { secret in
                 let part = NSIntersectionRange(secret, all)
-                guard part.length > 0, let range = Range(NSRange(location: part.location - start, length: part.length), in: string) else { continue }
+                guard part.length > 0, let range = Range(NSRange(location: part.location - start, length: part.length), in: string) else { return nil }
                 // Without an exact place the whole line is hidden.
-                areas.append(ImageArea(fromBottom: place(of: range, in: line.text) ?? line.box))
+                return place(of: range, in: line.text) ?? line.box
             }
             start = NSMaxRange(all) + 1
+            return line
         }
-        return RecognizedText(text: text, secretAreas: areas)
+    }
+
+    /// The two readings make different mistakes. A line with a password that only the second one noticed takes the place of the same line of the first.
+    private static func corrected(_ lines: [Line], by others: [Line]) -> [Line] {
+        var result = lines
+        for (index, other) in others.enumerated() where !other.areas.isEmpty {
+            guard !other.areas.allSatisfy({ area in lines.contains { $0.areas.contains { covers($0, area) } } }) else { continue }
+            var new = [other]
+            // The name in front of the value, see `joined`.
+            if index > 0, others[index - 1].areas.isEmpty, SecretFinder.separator(after: others[index - 1].text.string) != nil { new.insert(others[index - 1], at: 0) }
+            let same = result.indices.filter { place in new.contains { covers($0.box, result[place].box) } }
+            // Lines of the first reading that are longer than the new ones stay, so that nothing gets lost.
+            result.insert(contentsOf: new, at: same.first ?? result.endIndex)
+            for place in same.reversed() { result.remove(at: place + new.count) }
+        }
+        return result
+    }
+
+    /// Whether most of the second box is inside the first one.
+    static func covers(_ box: CGRect, _ other: CGRect) -> Bool {
+        let common = box.intersection(other)
+        return !common.isNull && common.width * common.height > 0.6 * other.width * other.height
     }
 
     /// Vision reads a form column by column: all the names first and then all the values.

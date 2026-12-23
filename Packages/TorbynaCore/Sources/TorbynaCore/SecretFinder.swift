@@ -16,7 +16,7 @@ public enum SecretFinder {
                 if let range = match?.range(at: group), range.length > 0, let range = trimmed(range, string) { found.append(range) }
             }
         }
-        named.enumerateMatches(in: text, range: all) { match, _, _ in
+        (isRecognized ? misreadNamed : named).enumerateMatches(in: text, range: all) { match, _, _ in
             if let match, let range = (isRecognized ? brokenValue(match, string) : nil) ?? namedValue(match, string, isRecognized) { found.append(range) }
         }
         labeled.enumerateMatches(in: text, range: all) { match, _, _ in
@@ -26,6 +26,7 @@ public enum SecretFinder {
             if let range = match?.range, let hidden = card(range, string) { found.append(hidden) }
         }
         found += lonelyWords(string)
+        if isRecognized { found += misreadLines(string) }
         return merged(found)
     }
 
@@ -68,10 +69,49 @@ public enum SecretFinder {
     private static let name = #"(password|passwd|passphrase|passcode|pwd|(?<![a-z])pass|secret|token|пароль|(?:api|access|secret|private|auth|signing|encryption|master|license)[ _-]?key)"#
         + #"(?:[_-]?(?:base|value|confirmation|\d{1,2}))?"#
 
-    private static let named = rule(
+    private static let named = rule(namedPattern(name)), misreadNamed = rule(namedPattern(misreadName))
+
+    private static func namedPattern(_ name: String) -> String {
         "(?i)" + name + #"["'`\]]{0,2}(?:[ \t]?:[ \t]?[\w.?]+(?=[ \t]{0,8}=))?([ \t]{0,8}(?::=|=>|[:=]{1,3}|!==?)[ \t]{0,8})"#
             + #"(?:"([^"\n]+)|'([^'\n]+)|`([^`\n]+)|([^\s"'`,;]+))"#
-    )
+    }
+
+    /// Small letters or a wavy underline in an editor may change one letter: "Rassword". It is still the same name.
+    private static let misreadName: String = {
+        let word = Array("password")
+        let forms = word.indices.map { String(word[..<$0]) + #"\w?"# + String(word[($0 + 1)...]) }
+        return name.replacingOccurrences(of: "(password|", with: "(password|" + forms.joined(separator: "|") + "|t0ken|")
+    }()
+
+    /// `password=value` that lost its sign: "password value" or "password -value". The value ends the line.
+    private static let unsigned = rule(#"(?i)^\W{0,3}(?:\d{1,5}[ \t]+)?(?:export[ \t]+)?[\w.-]*?"# + misreadName + #"["'`]?[ \t]*[-–—~_.,:;=]?[ \t]*(?<=\W|_)(\S{6,256})$"#)
+
+    /// The mistakes of recognition that leave no "name = value" in the line. The value has a digit and a letter.
+    private static func misreadLines(_ text: NSString) -> [NSRange] {
+        var found: [NSRange] = [], place = 0
+        while place < text.length {
+            let whole = text.lineRange(for: NSRange(location: place, length: 0))
+            place = NSMaxRange(whole)
+            guard let line = trimmed(whole, text), line.length <= 400 else { continue }
+            let string = text.substring(with: line)
+            if let value = unsigned.firstMatch(in: string, range: NSRange(location: 0, length: line.length))?.range(at: 2), value.location != NSNotFound,
+               isBareSecret((string as NSString).substring(with: value), separator: "", rest: "") {
+                found.append(NSRange(location: line.location + value.location, length: value.length))
+            } else if let word = string.range(of: #"^(\d{1,5}[ \t]+)?[=:-]?[ \t]*(?=\S+$)"#, options: .regularExpression), isRandom(String(string[word.upperBound...])) {
+                // The name is lost completely and only the value is left.
+                let start = string[..<word.upperBound].utf16.count
+                found.append(NSRange(location: line.location + start, length: line.length - start))
+            }
+        }
+        return found
+    }
+
+    /// Letters and digits without any order. Hashes and UUID are not secret.
+    private static func isRandom(_ word: String) -> Bool {
+        guard (16...256).contains(word.count), word.matches(#"^[\p{L}\d_+/-]+={0,2}$"#), word.matches("[A-Za-z]"), !word.matches(#"^[0-9a-fA-F-]+$|/.*/"#) else { return false }
+        let digits = word.map(\.isNumber), changes = zip(digits, digits.dropFirst()).filter { $0 != $1 }.count
+        return Double(changes) >= 0.25 * Double(word.count)
+    }
 
     /// A name on a line of its own and the value on the next one: a form on a screenshot or copied from a page.
     /// The value is one word with a digit and a letter.
