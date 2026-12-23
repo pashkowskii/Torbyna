@@ -101,8 +101,8 @@ struct PanelRulesTests {
     }
 
     @Test func typeOptionsAreCompleteAndUnique() {
-        #expect(ClipType.allOptions.count == 17)
-        #expect(Set(ClipType.allOptions).count == 17)
+        #expect(ClipType.allOptions.count == ClipLanguage.allCases.count + 8)
+        #expect(Set(ClipType.allOptions).count == ClipType.allOptions.count)
         #expect(Set(ClipType.allOptions.map(\.kind)) == Set(ClipKind.allCases).subtracting([.image, .file]))
         #expect(Set(ClipType.allOptions.compactMap(\.language)) == Set(ClipLanguage.allCases))
     }

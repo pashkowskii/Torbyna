@@ -29,7 +29,7 @@ The certificate is valid for one year. After it is renewed, macOS may ask for th
 | Permission | What it is for | Without it |
 |---|---|---|
 | Clipboard access | Recording new copies. macOS does not always ask for it | New copies are not recorded, the saved history works |
-| Accessibility | Automatic paste only, off by default | Enter copies, you press ⌘V yourself |
+| Accessibility | Automatic paste, off by default. If allowed, the title of the window you copy from also helps to detect the language. The title is not saved | Enter copies, you press ⌘V yourself. The language is detected by the text and by editors made from VS Code |
 | Login items | Launch at login, off by default | You start the app yourself |
 
 All of them can be changed in System Settings.

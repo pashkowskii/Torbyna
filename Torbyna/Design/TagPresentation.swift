@@ -59,7 +59,7 @@ extension PanelModel {
 extension ClipCollection.TypeRule {
     /// All options in the order of the panel filters.
     static let allOptions: [ClipCollection.TypeRule] =
-        [.kind(.text), .kind(.code)] + ClipLanguage.allCases.map { .language($0) } + [.language(nil)]
+        [.kind(.text), .kind(.code)] + ClipPresentation.languages.map { .language($0) } + [.language(nil)]
         + [ClipKind.json, .url, .image, .file, .command, .email, .uuid, .color].map { .kind($0) }
 
     func label(_ l10n: L10n) -> String {

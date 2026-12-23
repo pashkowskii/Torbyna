@@ -27,6 +27,8 @@ final class PanelModel {
     private(set) var list = ClipList(items: [], historyIsEmpty: true)
     private(set) var query = ClipQuery()
     private(set) var selection: UUID?
+    /// The languages and formats that the history has. The "Code" menu shows only them.
+    private(set) var languages: Set<ClipLanguage> = []
     private(set) var screens: [PanelScreen] = []
     /// The item open in the preview or the type picker.
     private(set) var openedItem: ClipItem?
@@ -244,7 +246,14 @@ final class PanelModel {
         selection = list.items.contains { $0.id == wanted }
             ? wanted
             : SelectionRules.initial(in: list.items, isSearching: !query.text.isEmpty)
+        await loadLanguages()
         await loadDays()
+    }
+
+    private func loadLanguages() async {
+        // Typing in the search field does not change what the history has.
+        guard query.text.isEmpty, let repository else { return }
+        languages = (try? await repository.languages()) ?? languages
     }
 
     /// Loads the next page. A result that no longer matches the list is dropped.

@@ -9,6 +9,7 @@ final class ClipboardMonitor {
     private let isRecording: () -> Bool
     private let isExcluded: (String) -> Bool
     private let activeApp: () -> SourceApp
+    private let windowTitle: (pid_t) -> String?
     private let access: () -> NSPasteboard.AccessBehavior
     private let onAccessChange: (Bool) -> Void
     private let onCapture: (ClipCapture) -> Void
@@ -20,10 +21,11 @@ final class ClipboardMonitor {
     struct SourceApp {
         var bundleID: String?
         var name: String?
+        var pid: pid_t?
 
         @MainActor static func current() -> SourceApp {
             let app = NSWorkspace.shared.frontmostApplication
-            return SourceApp(bundleID: app?.bundleIdentifier, name: app?.localizedName)
+            return SourceApp(bundleID: app?.bundleIdentifier, name: app?.localizedName, pid: app?.processIdentifier)
         }
     }
 
@@ -33,6 +35,7 @@ final class ClipboardMonitor {
         isRecording: @escaping () -> Bool,
         isExcluded: @escaping (String) -> Bool = { _ in false },
         activeApp: @escaping () -> SourceApp = { .current() },
+        windowTitle: @escaping (pid_t) -> String? = { _ in nil },
         access: (() -> NSPasteboard.AccessBehavior)? = nil,
         onAccessChange: @escaping (Bool) -> Void = { _ in },
         onCapture: @escaping (ClipCapture) -> Void
@@ -41,6 +44,7 @@ final class ClipboardMonitor {
         self.isRecording = isRecording
         self.isExcluded = isExcluded
         self.activeApp = activeApp
+        self.windowTitle = windowTitle
         self.access = access ?? { pasteboard.accessBehavior }
         self.onAccessChange = onAccessChange
         self.onCapture = onCapture
@@ -83,9 +87,19 @@ final class ClipboardMonitor {
         // The user may copy and switch to another app between two checks, so the previous app counts too.
         guard !apps.compactMap(\.bundleID).contains(where: isExcluded) else { return }
         let payload = PasteboardReader.read(pasteboard)
+        var hint: ClipSourceHint?
+        if case .text = payload { hint = self.hint(from: apps) }
         checkAccess()
         // A new copy arrived while reading. The next check takes it whole.
         guard pasteboard.changeCount == count, let payload else { return }
-        onCapture(ClipCapture(payload, sourceBundleID: app.bundleID, sourceName: app.name))
+        onCapture(ClipCapture(payload, sourceBundleID: app.bundleID, sourceName: app.name, hint: hint))
+    }
+
+    /// What the editor or the window says about the type of the text. Only the type is kept, not the title.
+    private func hint(from apps: [SourceApp]) -> ClipSourceHint? {
+        if let language = PasteboardReader.editorLanguage(pasteboard) { return ClipSourceHint(editorLanguage: language) }
+        // After a switch between apps it is not known whose window the text comes from.
+        guard let pid = apps[1].pid, apps[0].pid == pid else { return nil }
+        return windowTitle(pid).flatMap(ClipSourceHint.init(windowTitle:))
     }
 }

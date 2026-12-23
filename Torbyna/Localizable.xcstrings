@@ -747,6 +747,16 @@
         }
       }
     },
+    "Find a type" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Знайти тип"
+          }
+        }
+      }
+    },
     "Find text in images" : {
       "localizations" : {
         "uk" : {
@@ -1106,6 +1116,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Дозволу ще немає, тому Enter лише копіює."
+          }
+        }
+      }
+    },
+    "Nothing Found" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нічого не знайдено"
           }
         }
       }

@@ -197,7 +197,7 @@ public actor DatabaseClipRepository: ClipRepository {
         switch capture.payload {
         case .text(let text):
             guard !text.isEmpty else { return nil }
-            prepared = Prepared(content: .text(text), type: ClipClassifier.classify(text), hash: AttachmentStorage.hash(Data(text.utf8)))
+            prepared = Prepared(content: .text(text), type: ClipClassifier.classify(text, hint: capture.hint), hash: AttachmentStorage.hash(Data(text.utf8)))
         case .files(let urls):
             guard !urls.isEmpty else { return nil }
             let paths = urls.map(\.standardizedFileURL.path).joined(separator: "\0")
@@ -231,7 +231,13 @@ public actor DatabaseClipRepository: ClipRepository {
 
     private static func save(_ prepared: Prepared, _ capture: ClipCapture, _ db: Database) throws -> UUID {
         if let id = try duplicate(of: prepared, db) {
-            // The type, pin and statistics stay, including a manual correction.
+            // The pin, the statistics and a manual correction stay. The type changes only if the source tells it.
+            if capture.hint != nil {
+                try db.execute(
+                    sql: "UPDATE clipboard_items SET kind = ?, language = ? WHERE id = ? AND isManual = 0 AND content IS NOT NULL",
+                    arguments: [prepared.type.kind.rawValue, prepared.type.language?.rawValue, id.uuidString]
+                )
+            }
             var imageText: String?
             if case .image = prepared.content {
                 // The copy may have brought back a lost original, so a failed analysis gets another try.
@@ -331,6 +337,54 @@ public actor DatabaseClipRepository: ClipRepository {
         guard let text = item.text, type?.isChangeable != false else { return }
         let new = type ?? ClipClassifier.classify(text)
         try update(id, "kind = ?, language = ?, isManual = ?, updatedAt = ?", [new.kind.rawValue, new.language?.rawValue, type != nil, Date()])
+    }
+
+    public func detectTypesAgain() async throws -> Bool {
+        guard try readSync({ try Int.fetchOne($0, sql: "PRAGMA user_version") ?? 0 }) < ClipClassifier.version else { return false }
+        var last: Int64 = 0
+        var hasChanges = false
+        while let page = try detectPage(after: last) {
+            last = page.last
+            hasChanges = hasChanges || page.hasChanges
+            // Copies and searches go in between.
+            await Task.yield()
+        }
+        try writeSync { try $0.execute(sql: "PRAGMA user_version = \(ClipClassifier.version)") }
+        return hasChanges
+    }
+
+    private func detectPage(after last: Int64) throws -> (last: Int64, hasChanges: Bool)? {
+        let rows = try readSync { db in
+            try Row.fetchAll(db, sql: """
+                SELECT rowID, content, kind, language FROM clipboard_items
+                WHERE rowID > ? AND isManual = 0 AND content IS NOT NULL ORDER BY rowID LIMIT 20
+                """, arguments: [last])
+        }
+        guard let end = rows.last else { return nil }
+        let changes: [(Int64, ClipType)] = rows.compactMap { row in
+            let old = (kind: row["kind"] as String, language: row["language"] as String?)
+            let type = ClipClassifier.classify(row["content"])
+            // An editor may have named this language, so an unclear text does not take it away.
+            if old.language != nil, type.language == nil, [.text, .code].contains(type.kind) { return nil }
+            return old == (type.kind.rawValue, type.language?.rawValue) ? nil : (row["rowID"], type)
+        }
+        if !changes.isEmpty {
+            try writeSync { db in
+                for (rowID, type) in changes {
+                    try db.execute(
+                        sql: "UPDATE clipboard_items SET kind = ?, language = ? WHERE rowID = ?",
+                        arguments: [type.kind.rawValue, type.language?.rawValue, rowID]
+                    )
+                }
+            }
+        }
+        return (end["rowID"], !changes.isEmpty)
+    }
+
+    public func languages() throws -> Set<ClipLanguage> {
+        try readSync { db in
+            Set(try String.fetchAll(db, sql: "SELECT DISTINCT language FROM clipboard_items WHERE language IS NOT NULL").compactMap(ClipLanguage.init))
+        }
     }
 
     public func delete(_ id: UUID) throws {

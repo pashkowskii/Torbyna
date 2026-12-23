@@ -14,7 +14,8 @@ let package = Package(
         .target(name: "TorbynaCore", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
         .testTarget(
             name: "TorbynaCoreTests",
-            dependencies: ["TorbynaCore", .product(name: "GRDB", package: "GRDB.swift")]
+            dependencies: ["TorbynaCore", .product(name: "GRDB", package: "GRDB.swift")],
+            resources: [.copy("Samples")]
         )
     ]
 )

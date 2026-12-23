@@ -18,6 +18,15 @@ struct PasteTarget {
               let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
         return unsafeDowncast(value, to: AXUIElement.self)
     }
+
+    /// The title of the window, usually with the name of the open file. `nil` without the permission.
+    @MainActor static func windowTitle(of pid: pid_t) -> String? {
+        guard let window = focusedWindow(of: pid) else { return nil }
+        AXUIElementSetMessagingTimeout(window, 0.2)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &value) == .success else { return nil }
+        return value as? String
+    }
 }
 
 /// Presses ⌘V in the previous window, and only there. Never presses Enter.

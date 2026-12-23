@@ -270,8 +270,14 @@ private struct FilterBar: View {
         }
         add(model.l10n("All Code"), .kind(.code))
         menu.addItem(.separator())
-        for language in ClipLanguage.allCases { add(ClipPresentation.name(of: language), .language(language)) }
-        menu.addItem(.separator())
+        // Languages first, then settings, data and documents.
+        for isFormat in [false, true] {
+            let languages = ClipPresentation.languages.filter { language in
+                language.isFormat == isFormat && (model.languages.contains(language) || model.query.filter == .language(language))
+            }
+            for language in languages { add(ClipPresentation.name(of: language), .language(language)) }
+            if !languages.isEmpty { menu.addItem(.separator()) }
+        }
         add(model.l10n("Language Not Detected"), .language(nil))
         codeAnchor.open(menu)
     }

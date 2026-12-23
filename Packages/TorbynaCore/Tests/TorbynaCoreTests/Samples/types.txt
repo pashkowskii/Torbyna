@@ -1,0 +1,759 @@
+=== go
+func (s *Service) Find(ctx context.Context, id int64) (*Deal, error) {
+	return s.repo.Find(ctx, id)
+}
+=== go
+for i, item := range items {
+	total += item.Price
+}
+=== go
+deals, err := repo.List(ctx)
+if err != nil {
+	return nil, fmt.Errorf("list deals: %w", err)
+}
+=== ruby
+class DealsController < ApplicationController
+  def index
+    @deals = Deal.where(status: :open)
+  end
+end
+=== ruby
+deals.each do |deal|
+  puts deal.name
+end
+=== ruby
+it "returns the total" do
+  expect(order.total).to eq(100)
+end
+=== typescript
+export interface Deal {
+  id: number;
+  name?: string;
+}
+=== typescript
+const load = async (id: string): Promise<Deal> => {
+  return api.get<Deal>(`/deals/${id}`);
+};
+=== tsx
+export const Badge = ({ label }: { label: string }) => {
+  return <span className="badge">{label}</span>;
+};
+=== tsx
+const [open, setOpen] = useState<boolean>(false);
+return (
+  <Button onClick={() => setOpen(true)}>Open</Button>
+);
+=== jsx
+function App() {
+  const [count, setCount] = useState(0);
+  return <button onClick={() => setCount(count + 1)}>{count}</button>;
+}
+=== jsx
+return (
+  <div className="list">
+    {items.map((item) => <Row key={item.id} {...item} />)}
+  </div>
+);
+=== javascript
+const express = require('express');
+const app = express();
+app.listen(3000);
+=== javascript
+document.querySelector('#save').addEventListener('click', () => {
+  console.log('saved');
+});
+=== javascript
+export default {
+  plugins: [],
+};
+=== sql
+SELECT d.id, c.name FROM deals d JOIN clients c ON c.id = d.client_id WHERE d.status = 'open';
+=== sql
+CREATE TABLE deals (
+  id BIGINT PRIMARY KEY,
+  name TEXT NOT NULL
+);
+=== sql
+ALTER TABLE deals ADD COLUMN closed_at timestamptz;
+=== python
+def total(items):
+    return sum(item.price for item in items)
+=== python
+from dataclasses import dataclass
+
+@dataclass
+class Deal:
+    id: int
+    name: str = ""
+=== python
+with open("deals.csv") as f:
+    for line in f:
+        print(line.strip())
+=== swift
+struct DealView: View {
+    let deal: Deal
+    var body: some View { Text(deal.name) }
+}
+=== swift
+guard let url = URL(string: path) else { return nil }
+let (data, _) = try await URLSession.shared.data(from: url)
+=== swift
+enum State {
+    case idle
+    case loading(progress: Double)
+}
+=== bash
+for file in *.log; do
+  gzip "$file"
+done
+=== bash
+if [ -z "$TOKEN" ]; then
+  echo "TOKEN is empty" >&2
+  exit 1
+fi
+=== bash
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+=== zsh
+autoload -Uz compinit && compinit
+setopt HIST_IGNORE_DUPS
+=== java
+public class DealService {
+    private final DealRepository repository;
+
+    public DealService(DealRepository repository) {
+        this.repository = repository;
+    }
+}
+=== java
+List<String> names = new ArrayList<>();
+for (Deal deal : deals) {
+    names.add(deal.getName());
+}
+System.out.println(names);
+=== java
+@Override
+public String toString() {
+    return name;
+}
+=== kotlin
+data class Deal(val id: Long, val name: String?)
+=== kotlin
+fun main() {
+    val names = deals.map { it.name }
+    println(names)
+}
+=== kotlin
+override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+}
+=== c
+#include <stdio.h>
+
+int main(void) {
+    printf("hello\n");
+    return 0;
+}
+=== c
+struct node *next = malloc(sizeof(struct node));
+if (next == NULL) {
+    return -1;
+}
+=== c
+static int compare(const void *a, const void *b) {
+    return *(const int *)a - *(const int *)b;
+}
+=== cpp
+#include <vector>
+#include <iostream>
+
+int main() {
+    std::vector<int> values{1, 2, 3};
+    std::cout << values.size() << std::endl;
+}
+=== cpp
+template <typename T>
+T clamp(T value, T low, T high) {
+    return value < low ? low : value > high ? high : value;
+}
+=== cpp
+auto it = std::find_if(deals.begin(), deals.end(), [](const Deal& d) { return d.open; });
+=== csharp
+using System;
+using System.Linq;
+
+namespace Shop
+{
+    public class Deal
+    {
+        public int Id { get; set; }
+    }
+}
+=== csharp
+var open = deals.Where(d => d.IsOpen).Select(d => d.Name).ToList();
+Console.WriteLine(open.Count);
+=== csharp
+public async Task<IActionResult> Get(int id)
+{
+    return Ok(await _service.FindAsync(id));
+}
+=== objectivec
+@interface Deal : NSObject
+@property (nonatomic, strong) NSString *name;
+@end
+=== objectivec
+NSArray *items = [[NSArray alloc] initWithObjects:@"a", @"b", nil];
+NSLog(@"%@", items);
+=== objectivec
+- (void)viewDidLoad {
+    [super viewDidLoad];
+}
+=== rust
+fn main() {
+    let mut total = 0;
+    println!("{}", total);
+}
+=== rust
+impl Deal {
+    pub fn new(name: &str) -> Self {
+        Self { name: name.to_string() }
+    }
+}
+=== rust
+match result {
+    Ok(value) => value,
+    Err(e) => return Err(e.into()),
+}
+=== php
+<?php
+namespace App\Models;
+
+class Deal extends Model
+{
+    protected $fillable = ['name'];
+}
+=== php
+$deals = array_filter($deals, function ($deal) {
+    return $deal->isOpen();
+});
+=== php
+public function index(Request $request)
+{
+    return view('deals.index', ['deals' => $this->deals]);
+}
+=== dart
+class DealPage extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Text('Deals');
+  }
+}
+=== dart
+import 'package:flutter/material.dart';
+
+void main() => runApp(const MyApp());
+=== dart
+final deals = await repository.load();
+setState(() => _deals = deals);
+=== scala
+case class Deal(id: Long, name: String)
+
+object Main extends App {
+  println("hello")
+}
+=== scala
+def total(items: List[Item]): Int = {
+  items.map(_.price).sum
+}
+=== lua
+local function total(items)
+  local sum = 0
+  for _, item in ipairs(items) do
+    sum = sum + item.price
+  end
+  return sum
+end
+=== lua
+if player.health <= 0 then
+  player:respawn()
+end
+=== lua
+local M = {}
+function M.setup(opts)
+  opts = opts or {}
+end
+return M
+=== perl
+use strict;
+use warnings;
+my %count;
+foreach my $word (@words) {
+    $count{$word}++;
+}
+=== perl
+my ($name, $id) = @_;
+$name =~ s/\s+$//;
+=== r
+library(ggplot2)
+data <- read.csv("deals.csv")
+ggplot(data, aes(x = month, y = total)) + geom_line()
+=== r
+total <- function(x) {
+  sum(x, na.rm = TRUE)
+}
+=== elixir
+defmodule Shop.Deal do
+  def open?(%{status: status}) do
+    status == :open
+  end
+end
+=== elixir
+deals
+|> Enum.filter(&(&1.open))
+|> Enum.map(fn deal -> deal.name end)
+=== erlang
+-module(deals).
+-export([total/1]).
+
+total(Items) ->
+    lists:sum(Items).
+=== haskell
+total :: [Int] -> Int
+total [] = 0
+total (x:xs) = x + total xs
+=== haskell
+module Main where
+
+import qualified Data.Map as Map
+
+main :: IO ()
+main = putStrLn "hello"
+=== clojure
+(defn total [items]
+  (reduce + (map :price items)))
+=== clojure
+(ns shop.core
+  (:require [clojure.string :as str]))
+=== groovy
+pipeline {
+    agent any
+    stages {
+        stage('Build') {
+            steps { sh 'make build' }
+        }
+    }
+}
+=== groovy
+plugins {
+    id 'java'
+}
+
+dependencies {
+    implementation 'com.example:shop:1.0'
+    testImplementation 'junit:junit:4.13'
+}
+=== powershell
+Get-ChildItem -Path . -Recurse | Where-Object { $_.Length -gt 1MB }
+=== powershell
+param(
+    [string]$Name
+)
+Write-Host "Hello $Name"
+=== julia
+function total(items)
+    s = 0.0
+    for x in items
+        s += x
+    end
+    return s
+end
+println(total([1, 2]))
+=== zig
+const std = @import("std");
+
+pub fn main() !void {
+    std.debug.print("hello\n", .{});
+}
+=== html
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Deals</title></head>
+<body></body>
+</html>
+=== html
+<div class="card">
+  <a href="/deals">Deals</a>
+</div>
+=== html
+<ul>
+  <li>One</li>
+  <li>Two</li>
+</ul>
+=== css
+.card {
+  display: flex;
+  padding: 8px 12px;
+}
+=== css
+@media (max-width: 600px) {
+  .menu { display: none; }
+}
+=== css
+:root {
+  --accent: #0a5ad4;
+}
+=== scss
+$accent: #0a5ad4;
+
+.card {
+  color: $accent;
+  &:hover { color: darken($accent, 10%); }
+}
+=== scss
+.menu {
+  @include flex(center);
+  .item { margin: 0; }
+}
+=== vue
+<template>
+  <button @click="save">{{ label }}</button>
+</template>
+
+<script setup>
+const props = defineProps(['label'])
+</script>
+=== svelte
+<script>
+  let count = 0;
+</script>
+
+<button on:click={() => count += 1}>{count}</button>
+
+{#if count > 3}
+  <p>Many</p>
+{/if}
+=== erb
+<% @deals.each do |deal| %>
+  <li><%= deal.name %></li>
+<% end %>
+=== graphql
+query Deals($first: Int!) {
+  deals(first: $first) {
+    id
+    name
+  }
+}
+=== graphql
+type Deal {
+  id: ID!
+  name: String
+  tags: [String!]!
+}
+=== yaml
+server:
+  host: localhost
+  port: 8080
+=== yaml
+- name: first
+  value: 1
+- name: second
+  value: 2
+=== yaml
+development:
+  adapter: postgresql
+  pool: 5
+  database: shop_development
+=== yaml
+openapi: 3.0.0
+info:
+  title: Deals
+=== dockercompose
+services:
+  web:
+    image: nginx:1.27
+    ports:
+      - "8080:80"
+=== dockercompose
+version: "3.9"
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: example
+volumes:
+  data:
+=== dockercompose
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+=== kubernetes
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+spec:
+  replicas: 2
+=== kubernetes
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop
+=== githubactions
+name: CI
+on:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make test
+=== githubactions
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+=== dockerfile
+FROM golang:1.24 AS build
+WORKDIR /app
+COPY . .
+RUN go build -o shop
+=== dockerfile
+RUN apt-get update && apt-get install -y curl
+ENV PORT=8080
+EXPOSE 8080
+CMD ["./shop"]
+=== dockerfile
+FROM node:22-alpine
+=== toml
+[package]
+name = "shop"
+version = "0.1.0"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+=== toml
+[[servers]]
+host = "localhost"
+ports = [8080, 8081]
+=== ini
+[database]
+host=localhost
+port=5432
+=== ini
+[mysqld]
+; comment
+max_connections = 200
+bind-address = 127.0.0.1
+=== env
+DB_HOST=localhost
+DB_PORT=5432
+DB_PASSWORD=example
+=== env
+# Local settings
+APP_ENV=development
+API_URL=http://localhost:8080
+=== xml
+<?xml version="1.0" encoding="UTF-8"?>
+<note><to>Reader</to></note>
+=== xml
+<dependency>
+  <groupId>com.example</groupId>
+  <artifactId>shop</artifactId>
+  <version>1.0</version>
+</dependency>
+=== nginx
+server {
+    listen 80;
+    server_name example.org;
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+    }
+}
+=== nginx
+location /static/ {
+    root /var/www;
+    expires 30d;
+}
+=== terraform
+resource "aws_s3_bucket" "logs" {
+  bucket = "shop-logs"
+}
+=== terraform
+variable "region" {
+  type    = string
+  default = "eu-central-1"
+}
+=== terraform
+provider "aws" {
+  region = var.region
+}
+=== makefile
+.PHONY: build test
+
+build:
+	go build ./...
+
+test: build
+	go test ./...
+=== makefile
+clean:
+	rm -rf $(BUILD_DIR)
+=== csv
+id,name,total
+1,First,100
+2,Second,250
+=== csv
+"id";"name"
+"1";"First"
+"2";"Second"
+=== protobuf
+syntax = "proto3";
+
+message Deal {
+  int64 id = 1;
+  repeated string tags = 2;
+}
+=== protobuf
+service Deals {
+  rpc Get(GetRequest) returns (Deal);
+}
+=== gomod
+module example.org/shop
+
+go 1.24
+
+require github.com/example/lib v1.2.3
+=== gomod
+require (
+	github.com/example/lib v1.2.3
+	golang.org/x/text v0.21.0 // indirect
+)
+=== gemfile
+source "https://rubygems.org"
+
+gem "rails", "~> 8.0"
+gem "pg"
+=== gemfile
+gem "puma", ">= 6.0"
+gem "bootsnap", require: false
+=== ignorefile
+node_modules/
+*.log
+.DS_Store
+dist/
+=== ignorefile
+# Build
+/build
+!.gitkeep
+*.xcuserstate
+=== cmake
+cmake_minimum_required(VERSION 3.20)
+project(shop CXX)
+add_executable(shop main.cpp)
+=== batch
+@echo off
+set NAME=shop
+if exist %NAME% (
+  del %NAME%
+)
+=== markdown
+# Shop
+
+Install it:
+
+```bash
+make install
+```
+=== markdown
+## Steps
+
+- [ ] Build **everything**
+- [x] Read the [guide](https://example.org)
+=== markdown
+| Name | Total |
+|---|---|
+| First | 100 |
+=== diff
+diff --git a/main.go b/main.go
+index 83db48f..bf269f4 100644
+--- a/main.go
++++ b/main.go
+@@ -1,3 +1,3 @@
+-old
++new
+=== diff
+@@ -10,2 +10,3 @@ func main() {
+ 	a := 1
++	b := 2
+=== log
+2026-12-23 08:16:05 INFO  Server started on port 8080
+2026-12-23 08:16:07 ERROR Connection refused
+=== log
+time="2026-12-23T08:16:05Z" level=info msg="listening" port=8080
+time="2026-12-23T08:16:09Z" level=warning msg="slow query"
+=== log
+panic: runtime error: index out of range [3] with length 3
+
+goroutine 1 [running]:
+main.main()
+	/app/main.go:12 +0x1d
+=== latex
+\documentclass{article}
+\begin{document}
+Hello, \textbf{world}.
+\end{document}
+=== text
+Please check the report before Friday: it must be ready.
+=== text
+Agenda:
+- budget
+- plans for next year
+- questions
+=== text
+Name: Olena
+City: Lviv
+=== text
+Привіт! Подивись, будь ласка, на новий макет.
+Чекаю на відповідь.
+=== text
+From: the office
+To: everyone
+Subject: Friday lunch
+=== text
+milk, eggs, bread
+apples, pears
+cheese
+=== text
+We should import more goods from Italy; the class of 2020 will return.
+=== text
+1. Open settings
+2. Choose the language
+3. Press Save
+=== text
+Total = 100
+=== text
+Meeting at 10:30
+Lunch at 13:00
+=== text
+Hello, (see the note) - it's fine; thanks!
+=== text
+RUN FASTER THAN EVER
+FROM NOW ON
+=== text
+DEAR ALL,
+PLEASE READ THIS NOTE.
+=== code
+const x = 42;
+=== code
+if (a === b && c) { return d; }
+=== code
+return total;
+}
+=== command
+docker compose up -d
+=== command
+kubectl get pods -n shop

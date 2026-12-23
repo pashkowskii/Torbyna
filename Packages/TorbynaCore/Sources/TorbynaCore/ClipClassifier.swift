@@ -5,7 +5,10 @@ enum ClipClassifier {
     private static let jsonLimit = 5 << 20
     private static let codeLimit = 16 << 10
 
-    static func classify(_ original: String) -> ClipType {
+    /// Raise it when the rules change, so that saved items are detected again.
+    static let version = 2
+
+    static func classify(_ original: String, hint: ClipSourceHint? = nil) -> ClipType {
         let text = original.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return ClipType(.text) }
         if isJSON(text) { return ClipType(.json) }
@@ -13,8 +16,26 @@ enum ClipClassifier {
         // The beginning is enough to recognize a language, even in a huge file.
         let start = text.utf8.count > codeLimit ? String(decoding: text.utf8.prefix(codeLimit), as: UTF8.self) : text
         if let type = explicitLanguage(start) { return type }
-        if isCommand(text) { return ClipType(.command) }
-        return code(start) ?? ClipType(.text)
+        // The indent of the first line matters for YAML and Makefile.
+        let indent = original.prefix { $0.isWhitespace }.reversed().prefix { !$0.isNewline }.reversed()
+        let sample = LanguageRules.Sample(String(indent) + start)
+        guard let hint else { return isCommand(text) ? ClipType(.command) : isCommandList(sample) ? .code(.bash) : LanguageRules.detect(sample) }
+        if !hint.isExact, isCommand(text) { return ClipType(.command) }
+        return combine(LanguageRules.detect(sample), with: hint, sample)
+    }
+
+    /// The editor knows the language of the text. The file in the window only helps when the text itself does not say otherwise.
+    private static func combine(_ found: ClipType, with hint: ClipSourceHint, _ sample: LanguageRules.Sample) -> ClipType {
+        guard let expected = hint.type.language else { return found.kind == .text || found == .code(nil) ? hint.type : found }
+        if let language = found.language {
+            // "docker-compose.yml" is known more exactly from its content than from the word YAML.
+            if language.family == expected.family { return expected == .yaml || expected == .html ? found : hint.type }
+            return hint.isExact ? hint.type : found
+        }
+        if found == .code(nil) { return hint.type }
+        // A paragraph of a document or a comment is just text.
+        let isDocument = [.markdown, .log, .latex].contains(expected)
+        return !isDocument && (hint.isExact || sample.looksLikeCode) ? hint.type : found
     }
 
     // MARK: Values
@@ -35,23 +56,18 @@ enum ClipClassifier {
 
     // MARK: Explicit language
 
-    private static let tags: [String: ClipLanguage] = [
-        "go": .go, "golang": .go, "ruby": .ruby, "rb": .ruby, "typescript": .typescript, "ts": .typescript, "tsx": .typescript,
-        "javascript": .javascript, "js": .javascript, "jsx": .javascript, "node": .javascript, "sql": .sql,
-        "python": .python, "py": .python, "python3": .python, "swift": .swift, "bash": .bash, "sh": .bash, "shell": .bash, "zsh": .zsh,
-    ]
-
     /// A Markdown code block with a language tag or a script header.
     private static func explicitLanguage(_ text: String) -> ClipType? {
         let firstLine = String(text.prefix { !$0.isNewline })
-        if firstLine.hasPrefix("```") {
+        // A document that only begins with a code block is Markdown.
+        if firstLine.hasPrefix("```"), !text.matches(#"\n```\s*\n\s*\S"#) {
             let tag = firstLine.dropFirst(3).trimmingCharacters(in: .whitespaces).lowercased()
-            return tag.isEmpty || tag == "text" ? nil : .code(tags[tag])
+            return tag.isEmpty || tag == "text" ? nil : FileTypes.named(tag) ?? .code(nil)
         }
         if firstLine.hasPrefix("#!") {
             // Both "#!/bin/bash -e" and "#!/usr/bin/env python3".
             let words = firstLine.dropFirst(2).split(whereSeparator: { $0 == " " || $0 == "/" }).map(String.init)
-            return .code(words.lazy.compactMap { tags[$0] }.first)
+            return words.lazy.compactMap(FileTypes.named).first ?? .code(nil)
         }
         return nil
     }
@@ -87,6 +103,13 @@ enum ClipClassifier {
         "make", "cd", "mkdir", "go", "aws", "gcloud", "openssl", "ping", "dig", "code",
     ]
 
+    /// Several commands one under another make a script.
+    private static func isCommandList(_ sample: LanguageRules.Sample) -> Bool {
+        let text = sample.text.replacingOccurrences(of: "\\\\\\n", with: " ", options: .regularExpression)
+        let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.hasPrefix("#") }
+        return lines.count >= 2 && lines.count <= 100 && lines.allSatisfy(isCommand)
+    }
+
     private static func isCommand(_ text: String) -> Bool {
         // A backslash at the end of a line continues the same command.
         guard text.utf8.count <= 4096 else { return false }
@@ -108,83 +131,4 @@ enum ClipClassifier {
         guard tools.contains(name) else { return false }
         return arguments.contains { $0.matches(#"^(-{1,2}\w|[~.$/"'|>]|&&|\w+=)|\w/|\w\.\w|^\w+@\w|^:?\d+$"#) }
     }
-
-    // MARK: Languages by constructs
-
-    private struct Clue {
-        let pattern: String
-        let weight: Int
-        init(_ weight: Int, _ pattern: String) { (self.weight, self.pattern) = (weight, pattern) }
-    }
-
-    /// 3 is enough on its own and does not exist in the other languages, 1 only supports other clues.
-    private static let clues: [ClipLanguage: [Clue]] = [
-        .go: [
-            Clue(3, #"(?m)^package \w+\s*$"#), Clue(3, #"\bfmt\.\w+\("#), Clue(3, #"\bif err != nil\b"#),
-            Clue(3, #"(?m)^type \w+ (struct|interface) ?\{"#), Clue(3, #"\bfunc \(\w+ \*?\w+\) \w+\("#), Clue(3, #"\bgo func\("#),
-            Clue(3, #"\bfunc \w+\(\w+(, \w+)* [*\[\]\w.]+[^:]*\) ?[^:>]*\{"#), Clue(2, #"\b\w+(, \w+)* := \S"#),
-            Clue(1, #"\bdefer \w"#), Clue(1, #"\bfunc \w+\("#),
-        ],
-        .swift: [
-            Clue(3, #"(?m)^import (SwiftUI|UIKit|AppKit|Foundation|Combine|Observation)\s*$"#), Clue(3, #"\b(guard|if) let \w+"#),
-            Clue(3, #"\bguard .+ else \{"#), Clue(3, #"\bsome View\b"#), Clue(3, #"\bfunc \w+(<.+>)?\(.*\)( async)?( throws)? -> "#),
-            Clue(3, #"\bfunc \w+\((_ )?\w+( \w+)?: "#), Clue(3, #"@(MainActor|State|Published|Observable|main|objc|Test)\b"#),
-            Clue(2, #"\bextension \w+(: [\w, ]+)? \{"#), Clue(1, #"\b(let|var) \w+: \[?[A-Z]\w*"#), Clue(1, #"\bfunc \w+\("#),
-        ],
-        .ruby: [
-            Clue(3, #"(?m)^\s*class [A-Z]\w*(::\w+)* < [A-Z][\w:]*"#), Clue(3, #"(?m)^\s*require(_relative)? ['"]"#),
-            Clue(3, #"\battr_(accessor|reader|writer) :"#), Clue(3, #"(?m)^\s*(has_many|has_one|belongs_to|validates|scope) :"#),
-            Clue(3, #"\bdo \|\w+(, \w+)*\|"#), Clue(2, #"(?m)^\s*def [\w.]+[?!]?(\(.*\))?\s*$"#), Clue(2, #"(?m)^\s*module [A-Z]\w*\s*$"#),
-            Clue(1, #"(?m)^\s*end\s*$"#), Clue(1, #"(?m)^\s*puts "#),
-        ],
-        .python: [
-            Clue(3, #"(?m)^\s*(async )?def \w+\(.*\)( -> .+)?:\s*(#.*)?$"#), Clue(3, #"(?m)^from [\w.]+ import \S"#),
-            Clue(3, #"(?m)^\s*class \w+(\(.*\))?:\s*$"#), Clue(3, #"\b__(name|init|main|str|repr)__\b"#),
-            Clue(2, #"(?m)^import \w+ as \w+\s*$"#), Clue(1, #"(?m)^import \w+\s*$"#),
-            Clue(1, #"(?m)^\s*(if|for|while|elif|else|try|except|with)\b.*:\s*$"#), Clue(1, #"\bself\.\w+"#), Clue(1, #"\bprint\("#),
-        ],
-        .typescript: [
-            Clue(3, #"\binterface \w+(<.+>)?( extends [\w, ]+)? \{[^}]*\w\??: "#), Clue(3, #"(?m)^\s*(export )?type \w+(<.+>)? = "#),
-            Clue(3, #"\w\??: (string|number|boolean|any|unknown|void|never)(\[\])?\s*([;,)=|{}]|$)"#), Clue(3, #"\bimport type\b"#),
-            Clue(2, #"\bas const\b"#), Clue(2, #"\b(private|public|readonly) \w+\??: "#), Clue(1, #"\b(let|const|var) \w+: \w"#),
-        ],
-        // Most JavaScript is also valid TypeScript, so only the CommonJS forms are certain.
-        .javascript: [
-            Clue(3, #"\bmodule\.exports\b"#), Clue(3, #"= require\(['"]"#), Clue(3, #"(?m)^\s*['"]use strict['"]"#),
-        ],
-        .zsh: [Clue(3, #"(?m)^\s*(setopt|unsetopt|zstyle|bindkey|compinit|autoload -U)\b"#), Clue(3, #"\bZSH(_\w+)?="#)],
-        .bash: [Clue(3, #"(?m)^\s*(shopt|mapfile|readarray)\b"#), Clue(3, #"\bBASH_(SOURCE|REMATCH|VERSION)\b"#)],
-    ]
-
-    /// Clearly code, but the language is not certain.
-    private static let genericClues = [
-        Clue(2, #"\b(const|let|var) \w+ ?= ?\S"#), Clue(2, #"\bfunction\b ?\w*\(.*\) ?\{"#), Clue(2, #"=> ?[\w({\[]"#),
-        Clue(2, #"(?m)^\s*(import|export) .+ from ['"]"#), Clue(2, #"\bconsole\.\w+\("#), Clue(2, #"(?m)^\s*(fi|done|esac)\s*$"#),
-        Clue(2, #"\bif \[{1,2} .+ \]{1,2}"#), Clue(2, #"(?m)^\s*#(include|define|ifdef) "#),
-        Clue(2, #"\b(public|private|protected|static) (static |final )?(class|void|int|String|func|fn|var|let)\b"#),
-        Clue(2, #"(?s)^<(!DOCTYPE|\?xml|\w+)[^>]*>.*</?\w+/?>\s*$"#), Clue(2, #"(?m)^[.#]?[\w-]+( [.#]?[\w-]+)* \{\s*[\w-]+: ?[^;}]+;"#),
-        Clue(1, #"(?m);\s*$"#), Clue(1, #"(?m)\{\s*$"#), Clue(1, #"(?m)^\s*\}[;,)]?\s*$"#), Clue(1, #" (===?|!==?|&&|\|\|) "#),
-        Clue(1, #"\b(class|struct|enum|func|fn|def) \w+"#), Clue(1, #"\b\w+\([^)\n]{0,200}\)\s*[;{]"#), Clue(1, #"(?m)^\s*return\b.*;?$"#),
-    ]
-
-    private static func code(_ text: String) -> ClipType? {
-        if isSQL(text) { return .code(.sql) }
-        func score(_ clues: [Clue]) -> Int { clues.reduce(0) { $0 + (text.matches($1.pattern) ? $1.weight : 0) } }
-        let scores = clues.mapValues(score).sorted { $0.value > $1.value }
-        // Two languages with equal scores mean that the text fits both.
-        if scores[0].value >= 3, scores[0].value > scores[1].value { return .code(scores[0].key) }
-        return max(scores[0].value, score(genericClues)) >= 2 ? .code(nil) : nil
-    }
-
-    private static func isSQL(_ text: String) -> Bool {
-        let body = text.replacingOccurrences(of: #"^(\s*--[^\n]*\n)+\s*"#, with: "", options: .regularExpression)
-        let statement = #"^(select\b.+?\bfrom\s+\S|insert\s+into\s+\S|update\s+\S+\s+set\s+\S|delete\s+from\s+\S|create\s+(or\s+replace\s+)?(unique\s+)?(table|index|view|database|schema)\s+\S|alter\s+table\s+\S|drop\s+(table|index|view)\s+\S|with\s+\w+\s+as\s*\()"#
-        guard body.matches("(?is)" + statement) else { return false }
-        // "Select an item from the list" is a sentence. SQL has capital keywords, a semicolon or operators.
-        return body.matches(#"^[A-Z]{4,}\s"#) || body.hasSuffix(";") || body.matches(#"(?i)[*=]|\b(where|join|limit|order by|group by)\b"#)
-    }
-}
-
-private extension String {
-    func matches(_ pattern: String) -> Bool { range(of: pattern, options: .regularExpression) != nil }
 }

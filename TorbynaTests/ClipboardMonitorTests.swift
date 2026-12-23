@@ -153,6 +153,60 @@ final class ClipboardMonitorTests {
         #expect(PasteboardReader.read(pasteboard) == .files(urls))
     }
 
+    /// The block that Chromium writes: the size, the number of pairs, then names and values.
+    private func webData(_ pairs: [(String, String)]) -> Data {
+        var body = Data()
+        func add(_ number: Int) { withUnsafeBytes(of: UInt32(number).littleEndian) { body.append(contentsOf: $0) } }
+        add(pairs.count)
+        for text in pairs.flatMap({ [$0.0, $0.1] }) {
+            add(text.utf16.count)
+            for unit in text.utf16 { withUnsafeBytes(of: unit.littleEndian) { body.append(contentsOf: $0) } }
+            if text.utf16.count % 2 == 1 { body.append(contentsOf: [0, 0]) }
+        }
+        return withUnsafeBytes(of: UInt32(body.count).littleEndian) { Data($0) } + body
+    }
+
+    @Test func editorTellsLanguage() {
+        let type = NSPasteboard.PasteboardType("org.chromium.web-custom-data")
+        let data = webData([("abc", "x"), ("vscode-editor-data", #"{"version":1,"mode":"dockercompose"}"#)])
+        copy("web:")
+        #expect(PasteboardReader.editorLanguage(pasteboard) == nil)
+        pasteboard.addTypes([type], owner: nil)
+        pasteboard.setData(data, forType: type)
+        #expect(PasteboardReader.editorLanguage(pasteboard) == "dockercompose")
+        // Damaged data is never a crash.
+        for count in 0..<data.count { #expect(PasteboardReader.webValue("vscode-editor-data", in: data.prefix(count)) == nil) }
+        #expect(PasteboardReader.webValue("a", in: Data(repeating: 0xFF, count: 64)) == nil)
+    }
+
+    @Test func windowTitleGivesOnlyType() {
+        var active = ClipboardMonitor.SourceApp(bundleID: "com.example.editor", name: "Editor", pid: 1)
+        var titles = 0
+        var hints: [ClipSourceHint?] = []
+        let monitor = ClipboardMonitor(
+            pasteboard: pasteboard, isRecording: { self.isRecording }, isExcluded: { $0 == "com.example.secrets" },
+            activeApp: { active }, windowTitle: { _ in titles += 1; return "shop – main.go" }
+        ) { hints.append($0.hint) }
+        copy("a")
+        monitor.poll()
+        #expect(hints == [ClipSourceHint(fileName: "main.go")] && titles == 1)
+        // Right after a switch the window may be a wrong one.
+        active = .init(bundleID: "com.example.other", name: "Other", pid: 2)
+        copy("b")
+        monitor.poll()
+        #expect(hints.count == 2 && hints[1] == nil && titles == 1)
+        // Neither a paused copy nor an excluded app asks for the title.
+        isRecording = false
+        copy("c")
+        monitor.poll()
+        isRecording = true
+        active = .init(bundleID: "com.example.secrets", name: "Secrets", pid: 3)
+        monitor.poll()
+        copy("d")
+        monitor.poll()
+        #expect(hints.count == 2 && titles == 1)
+    }
+
     /// The path of a copy through the real parts: pasteboard, pause, database, restart.
     @Test func pauseSurvivesRestartAndHidesCopies() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)")

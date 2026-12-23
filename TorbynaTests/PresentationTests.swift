@@ -125,6 +125,24 @@ struct PresentationTests {
         }
     }
 
+    @Test func copiedFileShowsItsType() {
+        let l10n = L10n(.english)
+        func label(_ names: String...) -> String { ClipPresentation(ClipType(.file), fileNames: names).label(l10n) }
+        #expect(label("main.go") == "File · Go" && label("a.yml", "b.yaml") == "File · YAML" && label("a.json") == "File · JSON")
+        #expect(label("Report.pdf") == "File · PDF" && label("a.go", "b.rb") == "File" && label("folder") == "File" && label() == "File")
+        #expect(ClipPresentation(ClipType(.file), fileNames: ["main.go"]).sign == .monogram("GO"))
+    }
+
+    @Test func typeSearchFindsNamesAndExtensions() {
+        let l10n = L10n(.english)
+        func found(_ search: String) -> [ClipType] { ClipType.options(matching: search, l10n) }
+        #expect(Set(found(" ")) == Set(ClipType.allOptions) && found("").count == ClipType.allOptions.count)
+        #expect(found("yml") == [.code(.yaml)] && found("rs").first == .code(.rust) && found("C").first == .code(.c))
+        #expect(found("docker") == [.code(.dockerfile), .code(.dockercompose)])
+        #expect(found("qqq").isEmpty)
+        #expect(ClipType.options(matching: "посил", L10n(.ukrainian)) == [ClipType(.url)])
+    }
+
     @Test func appHasItsOwnIcons() {
         #expect(NSImage(named: "AppIcon") != nil)
         for name in ["MenuBar", "MenuBarPaused"] {

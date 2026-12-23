@@ -1,8 +1,3 @@
-/// Language of `code` items. The raw values are stored in the `language` column, so they must not change.
-public enum ClipLanguage: String, CaseIterable, Sendable {
-    case go, ruby, typescript, javascript, sql, python, swift, bash, zsh
-}
-
 /// Item type together with the language. Only code has a language.
 public struct ClipType: Hashable, Sendable {
     public let kind: ClipKind

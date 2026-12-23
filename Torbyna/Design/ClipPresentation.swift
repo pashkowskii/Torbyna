@@ -13,9 +13,20 @@ struct ClipPresentation: Equatable {
     let type: ClipType
     let sign: Sign
     let colorName: String
+    /// What the name of a copied file says, for example "Go" or "PDF".
+    private let fileType: String?
 
-    init(_ type: ClipType) {
+    init(_ type: ClipType, fileNames: [String] = []) {
         self.type = type
+        if type.kind == .file, let file = Self.fileType(fileNames) {
+            fileType = file.name
+            if let known = file.type {
+                (sign, colorName) = (Self(known).sign, Self(known).colorName)
+                return
+            }
+        } else {
+            fileType = nil
+        }
         (sign, colorName) = switch type.kind {
         case .text: (.monogram("Aa"), "typeText")
         case .json: (.symbol("curlybraces"), "typeJSON")
@@ -31,12 +42,65 @@ struct ClipPresentation: Equatable {
             case .go: (.monogram("GO"), "typeGo")
             case .ruby: (.monogram("RB"), "typeRuby")
             case .typescript: (.monogram("TS"), "typeTypeScript")
+            case .tsx: (.monogram("TSX"), "typeTypeScript")
             case .javascript: (.monogram("JS"), "typeJavaScript")
+            case .jsx: (.monogram("JSX"), "typeJavaScript")
             case .sql: (.symbol("cylinder.split.1x2"), "typeSQL")
             case .python: (.monogram("PY"), "typePython")
             case .swift: (.monogram("SW"), "typeSwift")
             case .bash: (.monogram("SH"), "typeBash")
             case .zsh: (.monogram("ZSH"), "typeZsh")
+            case .java: (.monogram("JV"), "typeJSON")
+            case .kotlin: (.monogram("KT"), "typeUUID")
+            case .c: (.monogram("C"), "typeTypeScript")
+            case .cpp: (.monogram("C++"), "typeURL")
+            case .csharp: (.monogram("C#"), "typeCode")
+            case .objectivec: (.monogram("OC"), "typeBash")
+            case .rust: (.monogram("RS"), "typeJSON")
+            case .php: (.monogram("PHP"), "typeSQL")
+            case .dart: (.monogram("DA"), "typeGo")
+            case .scala: (.monogram("SC"), "typeRuby")
+            case .lua: (.monogram("LUA"), "typeTypeScript")
+            case .perl: (.monogram("PL"), "typeEmail")
+            case .r: (.monogram("R"), "typeURL")
+            case .elixir: (.monogram("EX"), "typeCode")
+            case .erlang: (.monogram("ERL"), "typeRuby")
+            case .haskell: (.monogram("HS"), "typeZsh")
+            case .clojure: (.monogram("CLJ"), "typePython")
+            case .groovy: (.monogram("GV"), "typeImage")
+            case .powershell: (.monogram("PS"), "typeEmail")
+            case .batch: (.monogram("BAT"), "typeBash")
+            case .julia: (.monogram("JL"), "typeUUID")
+            case .zig: (.monogram("ZIG"), "typeJavaScript")
+            case .html: (.monogram("HTML"), "typeSwift")
+            case .css: (.monogram("CSS"), "typeURL")
+            case .scss: (.monogram("SCSS"), "typeUUID")
+            case .vue: (.monogram("VUE"), "typeCommand")
+            case .svelte: (.monogram("SV"), "typeSwift")
+            case .erb: (.monogram("ERB"), "typeRuby")
+            case .graphql: (.monogram("GQL"), "typeUUID")
+            case .yaml: (.monogram("YAML"), "typeRuby")
+            case .dockercompose: (.symbol("square.stack.3d.up"), "typeTypeScript")
+            case .kubernetes: (.monogram("K8S"), "typeTypeScript")
+            case .githubactions: (.symbol("play.circle"), "typeText")
+            case .dockerfile: (.symbol("shippingbox"), "typeURL")
+            case .toml: (.monogram("TOML"), "typeJSON")
+            case .ini: (.symbol("gearshape"), "typeBash")
+            case .env: (.symbol("key"), "typeJavaScript")
+            case .xml: (.monogram("XML"), "typeJSON")
+            case .nginx: (.monogram("NGX"), "typeCommand")
+            case .terraform: (.monogram("TF"), "typeCode")
+            case .makefile: (.symbol("hammer"), "typeFile")
+            case .cmake: (.monogram("CM"), "typeCommand")
+            case .csv: (.symbol("tablecells"), "typeCommand")
+            case .protobuf: (.monogram("PB"), "typeImage")
+            case .gomod: (.monogram("MOD"), "typeGo")
+            case .gemfile: (.monogram("GEM"), "typeRuby")
+            case .ignorefile: (.symbol("eye.slash"), "typeFile")
+            case .markdown: (.monogram("MD"), "typeText")
+            case .latex: (.monogram("TEX"), "typeImage")
+            case .diff: (.symbol("plus.forwardslash.minus"), "typePython")
+            case .log: (.symbol("text.alignleft"), "typeFile")
             case nil: (.symbol("chevron.left.forwardslash.chevron.right"), "typeCode")
             }
         }
@@ -52,25 +116,94 @@ struct ClipPresentation: Equatable {
         case .uuid: "UUID"
         case .color: l10n("Color")
         case .image: l10n("Image")
-        case .file: l10n("File")
-        case .code: type.language.map { "\(l10n("Code")) · \(Self.name(of: $0))" } ?? l10n("Code")
+        case .file: fileType.map { "\(l10n("File")) · \($0)" } ?? l10n("File")
+        case .code:
+            type.language.map { $0.isFormat ? Self.name(of: $0) : "\(l10n("Code")) · \(Self.name(of: $0))" } ?? l10n("Code")
         }
     }
 
     var isMonospaced: Bool { ![.text, .url, .email, .image, .file].contains(type.kind) }
     var color: Color { Color(colorName) }
 
+    /// All languages, then all formats, by name.
+    static let languages = ClipLanguage.allCases.sorted {
+        $0.isFormat == $1.isFormat ? name(of: $0).localizedStandardCompare(name(of: $1)) == .orderedAscending : !$0.isFormat
+    }
+
+    /// Several files have a type only if it is the same for all of them.
+    private static func fileType(_ names: [String]) -> (name: String, type: ClipType?)? {
+        let types = Set(names.map { FileTypes.ofFile($0) })
+        if types.count == 1, let type = types.first ?? nil { return (type.language.map(name(of:)) ?? "JSON", type) }
+        let endings = Set(names.map { ($0 as NSString).pathExtension.uppercased() })
+        guard endings.count == 1, let ending = endings.first, (1...5).contains(ending.count), ending.allSatisfy({ $0.isASCII && $0.isLetter || $0.isNumber })
+        else { return nil }
+        return (ending, nil)
+    }
+
     static func name(of language: ClipLanguage) -> String {
         switch language {
         case .go: "Go"
         case .ruby: "Ruby"
         case .typescript: "TypeScript"
+        case .tsx: "TSX"
         case .javascript: "JavaScript"
+        case .jsx: "JSX"
         case .sql: "SQL"
         case .python: "Python"
         case .swift: "Swift"
         case .bash: "Bash"
         case .zsh: "Zsh"
+        case .java: "Java"
+        case .kotlin: "Kotlin"
+        case .c: "C"
+        case .cpp: "C++"
+        case .csharp: "C#"
+        case .objectivec: "Objective-C"
+        case .rust: "Rust"
+        case .php: "PHP"
+        case .dart: "Dart"
+        case .scala: "Scala"
+        case .lua: "Lua"
+        case .perl: "Perl"
+        case .r: "R"
+        case .elixir: "Elixir"
+        case .erlang: "Erlang"
+        case .haskell: "Haskell"
+        case .clojure: "Clojure"
+        case .groovy: "Groovy"
+        case .powershell: "PowerShell"
+        case .batch: "Batch"
+        case .julia: "Julia"
+        case .zig: "Zig"
+        case .html: "HTML"
+        case .css: "CSS"
+        case .scss: "SCSS"
+        case .vue: "Vue"
+        case .svelte: "Svelte"
+        case .erb: "ERB"
+        case .graphql: "GraphQL"
+        case .yaml: "YAML"
+        case .dockercompose: "Docker Compose"
+        case .kubernetes: "Kubernetes"
+        case .githubactions: "GitHub Actions"
+        case .dockerfile: "Dockerfile"
+        case .toml: "TOML"
+        case .ini: "INI"
+        case .env: ".env"
+        case .xml: "XML"
+        case .nginx: "Nginx"
+        case .terraform: "Terraform"
+        case .makefile: "Makefile"
+        case .cmake: "CMake"
+        case .csv: "CSV"
+        case .protobuf: "Protobuf"
+        case .gomod: "go.mod"
+        case .gemfile: "Gemfile"
+        case .ignorefile: ".gitignore"
+        case .markdown: "Markdown"
+        case .latex: "LaTeX"
+        case .diff: "Diff"
+        case .log: "Log"
         }
     }
 }
@@ -80,11 +213,12 @@ struct ClipIcon: View {
     /// The item text. Needed only for the color swatch.
     var content = ""
     var size: CGFloat = 32
+    var fileNames: [String] = []
 
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let presentation = ClipPresentation(type)
+        let presentation = ClipPresentation(type, fileNames: fileNames)
         sign(presentation)
             .foregroundStyle(presentation.color)
             .frame(width: size, height: size)
@@ -98,7 +232,7 @@ struct ClipIcon: View {
     @ViewBuilder private func sign(_ presentation: ClipPresentation) -> some View {
         switch presentation.sign {
         case .monogram(let text):
-            Text(verbatim: text).font(.system(size: (text.count > 2 ? 11 : 13) * size / 32, weight: .bold))
+            Text(verbatim: text).font(.system(size: [4: 9, 3: 11][text.count, default: 13] * size / 32, weight: .bold))
         case .symbol(let name):
             Image(systemName: name).font(.system(size: 15 * size / 32, weight: .medium))
         case .swatch:
@@ -116,6 +250,7 @@ struct ItemIcon: View {
     let id: UUID
     let type: ClipType
     let content: String
+    var fileNames: [String] = []
     @State private var thumbnail: CGImage?
 
     var body: some View {
@@ -131,7 +266,7 @@ struct ItemIcon: View {
             }
             .task(id: id) { thumbnail = await model.thumbnail(id) }
         } else {
-            ClipIcon(type: type, content: content)
+            ClipIcon(type: type, content: content, fileNames: fileNames)
         }
     }
 }

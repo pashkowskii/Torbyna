@@ -80,6 +80,9 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
 
     public var isPinned: Bool { pinnedAt != nil }
 
+    /// The names of copied files.
+    public var fileNames: [String] { type.kind == .file ? snippet.components(separatedBy: ", ") : [] }
+
     init(id: UUID, snippet: String, type: ClipType, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?, tags: [ClipTag] = [], match: String? = nil, sortKey: String? = nil) {
         self.id = id
         self.snippet = snippet

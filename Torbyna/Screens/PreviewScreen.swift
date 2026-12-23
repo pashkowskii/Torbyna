@@ -7,8 +7,12 @@ struct PreviewScreen: View {
     let item: ClipItem
     @State private var tagAnchor = MenuAnchor()
 
+    private var fileNames: [String] {
+        if case .files(let urls) = item.content { urls.map(\.lastPathComponent) } else { [] }
+    }
+
     var body: some View {
-        let presentation = ClipPresentation(item.type)
+        let presentation = ClipPresentation(item.type, fileNames: fileNames)
         VStack(spacing: 0) {
             ScreenHeader(title: "Preview") { model.back() }
             details(presentation)
@@ -18,7 +22,7 @@ struct PreviewScreen: View {
     private func details(_ presentation: ClipPresentation) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                ItemIcon(model: model, id: item.id, type: item.type, content: item.text ?? "")
+                ItemIcon(model: model, id: item.id, type: item.type, content: item.text ?? "", fileNames: fileNames)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: presentation.label(model.l10n)).font(.system(size: 14, weight: .semibold)).fixedSize()
                     Text(verbatim: metadata).font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1)

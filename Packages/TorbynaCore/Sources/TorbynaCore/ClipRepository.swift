@@ -53,6 +53,12 @@ public protocol ClipRepository: Sendable {
     func add(_ capture: ClipCapture, limits: RetentionLimits) async throws -> UUID?
     func enforce(_ limits: RetentionLimits, at date: Date) async throws
 
+    /// Detects the types of saved texts once after the rules have changed. Manual corrections stay.
+    /// Returns whether anything changed.
+    func detectTypesAgain() async throws -> Bool
+    /// The languages and formats that the history has.
+    func languages() async throws -> Set<ClipLanguage>
+
     /// Counts a deliberate selection. The place in the list does not change.
     func markUsed(_ id: UUID, at date: Date) async throws
     func setPinned(_ pinned: Bool, id: UUID, at date: Date) async throws

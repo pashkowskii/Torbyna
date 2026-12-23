@@ -12,12 +12,15 @@ public struct ClipCapture: Sendable {
     /// The active app at the moment of copying. It may differ from the real source.
     public let sourceBundleID: String?
     public let sourceName: String?
+    /// What the source says about the type of the text. It is not saved.
+    public let hint: ClipSourceHint?
     public let date: Date
 
-    public init(_ payload: Payload, sourceBundleID: String? = nil, sourceName: String? = nil, date: Date = Date()) {
+    public init(_ payload: Payload, sourceBundleID: String? = nil, sourceName: String? = nil, hint: ClipSourceHint? = nil, date: Date = Date()) {
         self.payload = payload
         self.sourceBundleID = sourceBundleID
         self.sourceName = sourceName
+        self.hint = hint
         self.date = date
     }
 }

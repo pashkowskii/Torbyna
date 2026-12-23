@@ -1,0 +1,340 @@
+=== go
+type Repository interface {
+	Save(ctx context.Context, order *Order) error
+}
+=== go
+select {
+case msg := <-messages:
+	handle(msg)
+case <-ctx.Done():
+	return
+}
+=== ruby
+def full_name
+  "#{first_name} #{last_name}"
+end
+=== ruby
+users = User.includes(:orders).where(active: true).order(:name)
+=== typescript
+function pick<T, K extends keyof T>(value: T, key: K): T[K] {
+  return value[key];
+}
+=== typescript
+import { Injectable } from '@angular/core';
+
+@Injectable({ providedIn: 'root' })
+export class OrderService {
+  constructor(private http: HttpClient) {}
+}
+=== tsx
+interface Props { title: string }
+
+export function Header({ title }: Props) {
+  return <h1 className="title">{title}</h1>;
+}
+=== jsx
+export default function Page() {
+  return (
+    <main>
+      <Header title="Orders" />
+    </main>
+  );
+}
+=== javascript
+fetch('/api/orders')
+  .then((response) => response.json())
+  .then((data) => console.log(data));
+=== sql
+insert into orders (id, total) values (1, 250);
+=== sql
+select count(*) from orders group by status
+=== python
+class Order:
+    def __init__(self, total):
+        self.total = total
+=== python
+orders = [o for o in orders if o.total > 100]
+print(len(orders))
+=== swift
+@Test func total() async throws {
+    #expect(order.total == 100)
+}
+=== swift
+let names = orders.map { $0.name }.sorted()
+if let first = names.first { print(first) }
+=== bash
+export PATH="$HOME/bin:$PATH"
+alias ll='ls -la'
+=== bash
+while read -r line; do
+  echo "${line%%,*}"
+done < orders.csv
+=== java
+import java.util.List;
+
+public interface OrderRepository {
+    List<Order> findAll();
+}
+=== java
+try {
+    service.save(order);
+} catch (IOException e) {
+    throw new RuntimeException(e);
+}
+=== kotlin
+private val orders = mutableListOf<Order>()
+
+fun add(order: Order) {
+    orders.add(order)
+}
+=== kotlin
+when (state) {
+    is State.Loading -> showProgress()
+    else -> hideProgress()
+}
+=== c
+typedef struct {
+    char name[64];
+    size_t length;
+} buffer_t;
+=== cpp
+class Order {
+public:
+    explicit Order(int id) : id_(id) {}
+    virtual ~Order() = default;
+private:
+    int id_;
+};
+=== csharp
+[HttpGet("{id}")]
+public ActionResult<Order> Get(int id) => _orders[id];
+=== objectivec
+if ([self.delegate respondsToSelector:@selector(orderDidChange:)]) {
+    [self.delegate orderDidChange:self];
+}
+=== rust
+#[derive(Debug, Clone)]
+pub struct Order {
+    id: u64,
+    tags: Vec<String>,
+}
+=== rust
+let names: Vec<_> = orders.iter().map(|o| o.name.clone()).collect();
+=== php
+foreach ($orders as $order) {
+    echo $order['name'] . PHP_EOL;
+}
+=== dart
+@override
+void initState() {
+  super.initState();
+  _load();
+}
+=== scala
+trait Repository[F[_]] {
+  def find(id: Long): F[Option[Order]]
+}
+=== lua
+for i = 1, 10 do
+  print("line " .. i)
+end
+=== perl
+open(my $fh, '<', $file) or die "Cannot open $file: $!";
+while (my $line = <$fh>) {
+    chomp $line;
+}
+=== r
+orders %>%
+  filter(total > 100) %>%
+  summarise(mean = mean(total))
+=== elixir
+case Repo.insert(changeset) do
+  {:ok, order} -> order
+  {:error, changeset} -> changeset
+end
+=== haskell
+data Order = Order { orderId :: Int, name :: String } deriving (Show, Eq)
+=== clojure
+(let [orders (load-orders)]
+  (doseq [o orders]
+    (println (:name o))))
+=== groovy
+def names = orders.collect { it.name }
+println "Total: ${names.size()}"
+=== powershell
+$orders = Import-Csv -Path orders.csv
+foreach ($order in $orders) { Write-Output $order.Name }
+=== html
+<form action="/orders" method="post">
+  <input type="text" name="title">
+  <button type="submit">Save</button>
+</form>
+=== css
+a:hover,
+a:focus {
+  text-decoration: underline;
+}
+=== scss
+@use 'colors';
+
+.order {
+  &__title { color: colors.$accent; }
+}
+=== vue
+<script setup lang="ts">
+import { ref } from 'vue'
+const open = ref(false)
+</script>
+
+<template>
+  <OrderList v-if="open" />
+</template>
+=== graphql
+mutation AddOrder($input: OrderInput!) {
+  addOrder(input: $input) { id }
+}
+=== yaml
+logging:
+  level: info
+  outputs:
+    - stdout
+    - file
+=== yaml
+# Defaults
+timeout: 30
+retries: 3
+hosts:
+  - a.example.org
+=== dockercompose
+services:
+  app:
+    build: .
+    depends_on:
+      - db
+  db:
+    image: mysql:8
+=== kubernetes
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: settings
+data:
+  LEVEL: info
+=== githubactions
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - run: swift build
+=== dockerfile
+FROM python:3.13-slim
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+ENTRYPOINT ["python", "main.py"]
+=== toml
+[tool.poetry]
+name = "orders"
+authors = ["Someone <someone@example.org>"]
+=== ini
+[Unit]
+Description=Orders
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/orders
+=== env
+SECRET_KEY=example
+DEBUG=true
+=== xml
+<resources>
+    <string name="app_name">Orders</string>
+</resources>
+=== nginx
+upstream backend {
+    server 10.0.0.1:8080;
+    server 10.0.0.2:8080;
+}
+=== terraform
+module "network" {
+  source = "./network"
+  cidr   = "10.0.0.0/16"
+}
+=== makefile
+VERSION ?= dev
+
+release: clean build
+	@echo $(VERSION)
+=== csv
+date,order,total
+2026-12-01,17,99.50
+2026-12-02,18,10.00
+=== protobuf
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_OPEN = 1;
+}
+=== gomod
+go 1.25
+
+require golang.org/x/sync v0.12.0
+=== gemfile
+group :development, :test do
+  gem "rspec-rails"
+end
+=== ignorefile
+.idea/
+.env
+/vendor
+coverage/
+=== markdown
+### Usage
+
+Run `make build`, then open **Orders**.
+
+1. First
+2. Second
+=== diff
+--- orders.txt
++++ orders.txt
+@@ -1 +1 @@
+-one
++two
+=== log
+[2026-12-23 09:00:01] production.INFO: Order created
+[2026-12-23 09:00:02] production.ERROR: Payment failed
+=== log
+Dec 23 09:00:01 host orders[123]: started
+Dec 23 09:00:05 host orders[123]: stopped
+=== text
+Shopping: milk, bread, cheese. Do not forget the receipt!
+=== text
+Dear team,
+
+The release is planned for Monday; please finish your tasks (all of them).
+
+Thanks
+=== text
+Phone: 555-0100
+Address: 1 Example Street
+Hours: 9-18
+=== text
+If you select a plan from the list, let me know.
+=== text
+Список покупок:
+- хліб
+- молоко
+=== text
+Name, Surname, City
+=== text
+import the files and return to the office (then call me)
+=== text
+#idea #work
+Think about the new logo
+=== text
+Q: Is it open?
+A: Yes, until 18:00.
+=== command
+npm run build -- --watch
+=== command
+git log --oneline | head -5

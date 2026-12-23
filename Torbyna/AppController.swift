@@ -31,6 +31,7 @@ final class AppController {
             pasteboard: pasteboard,
             isRecording: { model.recording == .on },
             isExcluded: { model.settings.excludedApps.ids.contains($0) },
+            windowTitle: PasteTarget.windowTitle,
             onAccessChange: { model.accessDenied = $0 }
         ) { capture in
             Task {
@@ -92,7 +93,10 @@ final class AppController {
         guard isOpen else { return await model.replaceRepository(nil) }
         if await !history.applyLimits() { model.diskError = true }
         await model.replaceRepository(history.repository)
-        if let repository = history.repository { imageText.start(repository) }
+        guard let repository = history.repository else { return }
+        imageText.start(repository)
+        // After an update the saved texts get the types of the new rules.
+        Task { if (try? await repository.detectTypesAgain()) == true { await model.historyChanged() } }
     }
 
     private func retry() async {

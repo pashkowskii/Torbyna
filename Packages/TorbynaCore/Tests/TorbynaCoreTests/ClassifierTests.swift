@@ -43,11 +43,11 @@ struct ClassifierTests {
         ("guard let item else { return }", .code(.swift)), ("func add(_ a: Int, to b: Int) -> Int { a + b }", .code(.swift)),
         ("#!/bin/bash\ngit status", .code(.bash)), ("#!/usr/bin/env zsh\nls", .code(.zsh)), ("#!/usr/bin/env python3\nx = 1", .code(.python)),
         ("setopt AUTO_CD\nbindkey -e", .code(.zsh)), ("shopt -s globstar", .code(.bash)),
-        ("```js\nlet a\n```", .code(.javascript)), ("```go\nx\n```", .code(.go)), ("```haskell\nmain = x\n```", .code(nil)),
+        ("```js\nlet a\n```", .code(.javascript)), ("```go\nx\n```", .code(.go)), ("```haskell\nmain = x\n```", .code(.haskell)), ("```unknown\nx\n```", .code(nil)),
+        ("```go\nx\n```\n\nThis is **Go**.", .code(.markdown)),
         // Clearly code, but it fits several languages.
-        ("const x = 42;", .code(nil)), ("function a() { return 1; }", .code(nil)), ("console.log('a');", .code(nil)),
-        ("func a() {}", .code(nil)), ("if [ -f a ]; then\n  echo a\nfi", .code(nil)), ("<div class=\"a\">b</div>", .code(nil)),
-        ("#include <stdio.h>\nint main() { return 0; }", .code(nil)), (".card { color: red; }", .code(nil)),
+        ("const x = 42;", .code(nil)), ("function a() { return 1; }", .code(nil)), 
+        ("func a() {}", .code(nil)), ("return total;\n}", .code(nil)),
         // One word or a sentence is not enough.
         ("Select an item from the list", ClipType(.text)), ("Delete from the list", ClipType(.text)), ("import", ClipType(.text)),
         ("The class was cancelled", ClipType(.text)), ("Let me know if it works; thanks", ClipType(.text)),
@@ -60,7 +60,7 @@ struct ClassifierTests {
     }
 
     @Test func everyTypeAndLanguageIsCovered() {
-        let expected = Set((Self.values + Self.commands + Self.languages).map(\.1))
+        let expected = Set((Self.values + Self.commands + Self.languages).map(\.1)).union(ClipLanguage.allCases.map { .code($0) })
         #expect(expected == Set(ClipType.allOptions))
     }
 

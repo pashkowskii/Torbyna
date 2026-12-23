@@ -82,10 +82,10 @@ private struct ClipRow: View {
     }
 
     private var texts: some View {
-        let presentation = ClipPresentation(item.type)
+        let presentation = ClipPresentation(item.type, fileNames: item.fileNames)
         let time = model.l10n.time(.make(for: item, now: model.now, calendar: model.calendar))
         return HStack(spacing: 12) {
-            ItemIcon(model: model, id: item.id, type: item.type, content: item.snippet)
+            ItemIcon(model: model, id: item.id, type: item.type, content: item.snippet, fileNames: item.fileNames)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: item.title(model.l10n))
                     .font(presentation.isMonospaced ? Theme.code : Theme.body)
