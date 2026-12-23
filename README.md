@@ -22,6 +22,7 @@ The build is signed for development and is not notarized by Apple, so macOS bloc
 
 - A click on the icon opens the panel: sections, the list, the selected item. ↑ and ↓ choose, Enter copies, or pastes if automatic paste is on. Typing searches at once.
 - ⌘1–⌘9 take one of the first items, Space widens the preview, ⌘E edits a copy of the text, ⌘Z brings a deleted item back.
+- ⌃⌘V opens the panel from any app in the middle of the screen, and closes it. The settings change this shortcut or turn it off.
 - A right click on the icon pauses recording, opens the settings or quits the app.
 - The interface follows the language, the theme and the accessibility settings of the system: "Reduce Transparency", "Increase Contrast", "Reduce Motion". On macOS 26 the panel is glass, on macOS 15 it has solid colors.
 

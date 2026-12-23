@@ -122,6 +122,18 @@ private struct GeneralSettings: View {
                 }
             }
         }
+        SettingsGroup("Opening") {
+            VStack(spacing: 0) {
+                SettingsRow("Open from the keyboard", shortcutDetails) {
+                    HStack(spacing: 12) {
+                        if model.settings.opensByShortcut { ShortcutButton(model: model) }
+                        Toggle("Open from the keyboard", isOn: Binding(get: { model.settings.opensByShortcut }, set: { model.setOpensByShortcut($0) }))
+                            .labelsHidden().toggleStyle(.switch).tint(Theme.toggleOn)
+                    }
+                }
+                if let problem = model.shortcutProblem { notice(shortcutText(problem)) }
+            }
+        }
         SettingsGroup("Pasting") {
             VStack(spacing: 0) {
                 SettingsRow(
@@ -141,16 +153,30 @@ private struct GeneralSettings: View {
         }
     }
 
-    private func notice(_ text: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+    private var shortcutDetails: LocalizedStringKey {
+        if model.isRecordingShortcut { return "Esc keeps the previous shortcut." }
+        return model.settings.opensByShortcut ? "Works in any app. Press it again to close the panel." : "The panel opens only from the icon."
+    }
+
+    private func shortcutText(_ problem: Shortcut.Problem) -> LocalizedStringKey {
+        switch problem {
+        case .needsModifiers: "Hold at least two of ⌃ ⌥ ⇧ ⌘, one of them ⌃ or ⌘."
+        case .taken(let shortcut): "macOS already uses \(shortcut.title(model.l10n)). Choose another shortcut."
+        case .usedInPanel(let shortcut): "\(shortcut.title(model.l10n)) already works inside the panel. Choose another shortcut."
+        }
+    }
+
+    private func notice(_ text: LocalizedStringKey, action: (() -> Void)? = nil) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 13)).accessibilityHidden(true)
             Text(text).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-            Button("Open System Settings", action: action).buttonStyle(PanelButtonStyle(kind: .warning, height: 28)).fixedSize()
+            if let action { Button("Open System Settings", action: action).buttonStyle(PanelButtonStyle(kind: .warning, height: 28)).fixedSize() }
         }
         .foregroundStyle(Theme.onWarning)
         .padding(.leading, 12)
         .padding(.trailing, 8)
         .padding(.vertical, 7)
+        .frame(minHeight: 36)
         .background(Theme.warning, in: .rect(cornerRadius: 9))
         .padding([.horizontal, .bottom], 8)
     }
@@ -343,6 +369,29 @@ private struct SettingsRow<Control: View>: View {
 extension SettingsRow where Control == AnyView {
     init(_ title: LocalizedStringKey, _ details: LocalizedStringKey? = nil, isOn: Binding<Bool>) {
         self.init(title, details) { AnyView(Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).tint(Theme.toggleOn)) }
+    }
+}
+
+/// Shows the shortcut and waits for a new one after a click. The keys come from `PanelController`.
+private struct ShortcutButton: View {
+    let model: PanelModel
+
+    var body: some View {
+        let isRecording = model.isRecordingShortcut
+        Button { if isRecording { model.stopRecordingShortcut() } else { model.startRecordingShortcut() } } label: {
+            Group {
+                if isRecording { Text("Press the keys…").foregroundStyle(Theme.accent) } else { Text(verbatim: model.settings.shortcut.title(model.l10n)) }
+            }
+            .font(.system(size: 13))
+            .padding(.horizontal, 12)
+            .frame(height: 28)
+        }
+        .buttonStyle(QuietButtonStyle(radius: .capsule(height: 28)))
+        .fieldBox(radius: .capsule(height: 28))
+        .focusRing(isRecording, radius: .capsule(height: 28))
+        .fixedSize()
+        .accessibilityLabel(Text("Shortcut"))
+        .accessibilityValue(isRecording ? Text("Press the keys…") : Text(verbatim: model.settings.shortcut.title(model.l10n)))
     }
 }
 

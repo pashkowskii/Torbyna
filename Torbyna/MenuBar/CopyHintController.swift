@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A hint under the icon for 2 seconds. It takes no focus and catches no clicks.
+/// A hint for 2 seconds, under the icon or in the middle of the screen. It takes no focus and catches no clicks.
 @MainActor
 final class CopyHintController {
     private final class HintPanel: NSPanel {
@@ -14,15 +14,23 @@ final class CopyHintController {
 
     func show(under button: NSStatusBarButton, l10n: L10n, appearance: NSAppearance?) {
         guard let window = button.window, let screen = window.screen else { return }
+        let icon = window.convertToScreen(button.convert(button.bounds, to: nil))
+        let bounds = screen.visibleFrame.insetBy(dx: 8, dy: 0)
+        show(l10n, appearance) { size in
+            NSPoint(x: min(max(icon.midX - size.width / 2, bounds.minX), bounds.maxX - size.width), y: icon.minY - 10 - size.height)
+        }
+    }
+
+    func show(on screen: NSScreen, l10n: L10n, appearance: NSAppearance?) {
+        show(l10n, appearance) { CenterPanel.frame($0, in: screen.visibleFrame).origin }
+    }
+
+    private func show(_ l10n: L10n, _ appearance: NSAppearance?, at origin: (NSSize) -> NSPoint) {
         hide()
         let content = NSHostingView(rootView: HintView().environment(\.locale, l10n.locale))
         let size = content.fittingSize
-        let icon = window.convertToScreen(button.convert(button.bounds, to: nil))
-        let bounds = screen.visibleFrame.insetBy(dx: 8, dy: 0)
-        let x = min(max(icon.midX - size.width / 2, bounds.minX), bounds.maxX - size.width)
-
         let panel = HintPanel(
-            contentRect: NSRect(x: x, y: icon.minY - 10 - size.height, width: size.width, height: size.height),
+            contentRect: NSRect(origin: origin(size), size: size),
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
         )
         panel.contentView = content

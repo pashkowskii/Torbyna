@@ -18,6 +18,7 @@ final class PasteControllerTests {
     private var active: pid_t? = 900_001
     private var current: AXUIElement?
     private var modifiers = false
+    private var ownsKeyboard = false
     private var presses = 0
     private var onCheck: () -> Void = {}
 
@@ -29,6 +30,7 @@ final class PasteControllerTests {
             isAllowed: { self.onCheck(); return self.isAllowed },
             activeApp: { self.active },
             focusedWindow: { _ in self.current },
+            ownsKeyboard: { self.ownsKeyboard },
             holdsOtherModifiers: { self.modifiers },
             pressPaste: { self.presses += 1; return true }
         )
@@ -47,6 +49,17 @@ final class PasteControllerTests {
         #expect(await paste(window: window))
         #expect(presses == 1)
         #expect(pasteboard.string(forType: .string) == "made-up")
+    }
+
+    /// The panel in the middle of the screen leaves the other app active, but keeps the keyboard until it is gone.
+    @Test func waitsUntilPanelGivesKeyboardBack() async {
+        ownsKeyboard = true
+        #expect(await !paste(window: window))
+        #expect(presses == 0)
+        var checks = 0
+        onCheck = { checks += 1; if checks == 3 { self.ownsKeyboard = false } }
+        #expect(await paste(makeController(timeout: .seconds(30)), window: window))
+        #expect(presses == 1)
     }
 
     @Test func waitsForFocusToReturn() async {

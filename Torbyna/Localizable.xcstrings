@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ already works inside the panel. Choose another shortcut." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ уже працює в самій панелі. Виберіть інше скорочення."
+          }
+        }
+      }
+    },
     "%@ KB" : {
       "localizations" : {
         "uk" : {
@@ -839,6 +849,16 @@
         }
       }
     },
+    "Esc keeps the previous shortcut." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esc лишає попереднє скорочення."
+          }
+        }
+      }
+    },
     "Expand Sidebar" : {
       "localizations" : {
         "uk" : {
@@ -1015,6 +1035,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Історію не збережено"
+          }
+        }
+      }
+    },
+    "Hold at least two of ⌃ ⌥ ⇧ ⌘, one of them ⌃ or ⌘." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрібні щонайменше дві клавіші з ⌃ ⌥ ⇧ ⌘, одна з них ⌃ або ⌘."
           }
         }
       }
@@ -1199,6 +1229,16 @@
         }
       }
     },
+    "macOS already uses %@. Choose another shortcut." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS уже використовує %@. Виберіть інше скорочення."
+          }
+        }
+      }
+    },
     "Name" : {
       "localizations" : {
         "uk" : {
@@ -1359,12 +1399,32 @@
         }
       }
     },
+    "Open from the keyboard" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкривати з клавіатури"
+          }
+        }
+      }
+    },
     "Open System Settings" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Відкрити Системні параметри"
+          }
+        }
+      }
+    },
+    "Opening" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкриття"
           }
         }
       }
@@ -1495,6 +1555,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Закріплені записи й записи з тегами не мають ліміту."
+          }
+        }
+      }
+    },
+    "Press the keys…" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Натисніть клавіші…"
           }
         }
       }
@@ -1781,6 +1851,16 @@
         }
       }
     },
+    "Shortcut" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скорочення"
+          }
+        }
+      }
+    },
     "Show All" : {
       "localizations" : {
         "uk" : {
@@ -1937,6 +2017,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Історія лежить лише на цьому комп’ютері. Те, що вже є в буфері, не читаємо. Запис можна призупинити будь-коли."
+          }
+        }
+      }
+    },
+    "The panel opens only from the icon." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Панель відкривається лише з іконки."
           }
         }
       }
@@ -2167,6 +2257,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Новий запис, цей лишиться"
+          }
+        }
+      }
+    },
+    "Works in any app. Press it again to close the panel." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Працює в будь-якій програмі. Повторне натискання закриває панель."
           }
         }
       }

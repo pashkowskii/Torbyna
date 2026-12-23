@@ -77,6 +77,13 @@ final class PanelModel {
     private(set) var isSidebarCollapsed = false
     @ObservationIgnored private var isNarrow = false
     var settings = PanelSettings()
+    /// The settings wait for the keys of a new shortcut.
+    private(set) var isRecordingShortcut = false
+    private(set) var shortcutProblem: Shortcut.Problem?
+    /// macOS did not give the chosen shortcut.
+    @ObservationIgnored private var isShortcutRefused = false
+    /// Whether macOS itself uses the shortcut.
+    @ObservationIgnored var isShortcutTaken: (Shortcut) -> Bool = SystemShortcuts.contains
     /// The history did not open, because its encryption key could not be read.
     var isKeyUnavailable = false
     /// macOS does not allow reading the pasteboard.
@@ -89,6 +96,8 @@ final class PanelModel {
 
     /// Close the panel and return focus to the previous app.
     @ObservationIgnored var onClose: () -> Void = {}
+    /// A new copy is in the list.
+    @ObservationIgnored var onHistoryChange: () -> Void = {}
     /// Save a text that the user edited in the preview and put on the pasteboard. The pasteboard monitor does not see our own copies.
     @ObservationIgnored var onSaveEdited: (ClipCapture) -> Void = { _ in }
     /// Put the content on the pasteboard.
@@ -176,6 +185,7 @@ final class PanelModel {
         query = ClipQuery()
         selectedDays = nil
         settingsSection = nil
+        stopRecordingShortcut()
         editor = nil
         question = nil
         tagCounts = nil
@@ -214,6 +224,7 @@ final class PanelModel {
         // The same content was copied again, so the item stays and there is nothing to undo.
         if let deletedItem, await repository?.waitingDeletion() == nil, self.deletedItem == deletedItem { forgetDeletion() }
         await reload(.keep)
+        onHistoryChange()
     }
 
     /// The text of an image or a file was read. It may match the search or have a password to hide.
@@ -824,16 +835,19 @@ final class PanelModel {
         canPaste = isPasteAllowed()
         loginChangeFailed = false
         refreshLoginState()
+        checkShortcut()
         takeFocus()
         settingsSection = .general
     }
 
     func showSettings(_ section: SettingsSection) {
+        stopRecordingShortcut()
         settingsSection = section
         loadTagCounts()
     }
 
     func closeSettings() {
+        stopRecordingShortcut()
         settingsSection = nil
         returnFocus()
     }
@@ -946,6 +960,42 @@ final class PanelModel {
         settings.autoPaste = isOn
         canPaste = isPasteAllowed()
         if isOn, !canPaste { onRequestPastePermission() }
+    }
+
+    func setOpensByShortcut(_ isOn: Bool) {
+        stopRecordingShortcut()
+        isShortcutRefused = false
+        settings.opensByShortcut = isOn
+        checkShortcut()
+    }
+
+    /// System Settings may have changed since the shortcut was chosen.
+    private func checkShortcut() {
+        let isTaken = settings.opensByShortcut && (isShortcutRefused || isShortcutTaken(settings.shortcut))
+        shortcutProblem = isTaken ? .taken(settings.shortcut) : nil
+    }
+
+    func startRecordingShortcut() {
+        shortcutProblem = nil
+        isRecordingShortcut = true
+    }
+
+    func stopRecordingShortcut() { isRecordingShortcut = false }
+
+    /// The keys pressed while the settings wait. A shortcut that cannot work is explained and the previous one stays.
+    func recordShortcut(_ shortcut: Shortcut) {
+        guard isRecordingShortcut else { return }
+        isRecordingShortcut = false
+        if shortcut == Shortcut(keyCode: 53, modifiers: []) { return }
+        shortcutProblem = shortcut.problem(isTaken: isShortcutTaken)
+        guard shortcutProblem == nil else { return }
+        isShortcutRefused = false
+        settings.shortcut = shortcut
+    }
+
+    func shortcutFailed() {
+        isShortcutRefused = true
+        checkShortcut()
     }
 
     func setFindsTextInImages(_ isOn: Bool) {

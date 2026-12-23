@@ -19,6 +19,17 @@ struct PasteTarget {
         return unsafeDowncast(value, to: AXUIElement.self)
     }
 
+    /// The app that gets the keys. `nil` if macOS does not tell it.
+    @MainActor static func keyboardApp() -> pid_t? {
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.2)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        var pid: pid_t = 0
+        return AXUIElementGetPid(unsafeDowncast(value, to: AXUIElement.self), &pid) == .success ? pid : nil
+    }
+
     /// The title of the window, usually with the name of the open file. `nil` without the permission.
     @MainActor static func windowTitle(of pid: pid_t) -> String? {
         guard let window = focusedWindow(of: pid) else { return nil }
@@ -37,6 +48,8 @@ final class PasteController {
         var isAllowed: @MainActor () -> Bool = PastePermission.isGranted
         var activeApp: @MainActor () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
         var focusedWindow: @MainActor (pid_t) -> AXUIElement? = PasteTarget.focusedWindow
+        /// The panel in the middle of the screen takes the keyboard without making its app active, so the active app alone says nothing.
+        var ownsKeyboard: @MainActor () -> Bool = { NSApp.keyWindow != nil || PasteTarget.keyboardApp() == ProcessInfo.processInfo.processIdentifier }
         var holdsOtherModifiers: @MainActor () -> Bool = {
             !CGEventSource.flagsState(.combinedSessionState).isDisjoint(with: [.maskShift, .maskAlternate, .maskControl])
         }
@@ -66,7 +79,7 @@ final class PasteController {
             guard system.isAllowed(), pasteboard.changeCount == contentCount else { return false }
             let active = system.activeApp()
             if active == target.pid {
-                if isSameWindow(target), !system.holdsOtherModifiers() { return system.pressPaste() }
+                if isSameWindow(target), !system.ownsKeyboard(), !system.holdsOtherModifiers() { return system.pressPaste() }
             } else if let active, active != ProcessInfo.processInfo.processIdentifier {
                 // The user has already gone to a third app.
                 return false
@@ -98,20 +111,8 @@ final class PasteController {
     /// The key that gives "v" together with ⌘. It differs in layouts such as Dvorak.
     static func keyCodeForPaste(in layout: TISInputSource? = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue()) -> CGKeyCode {
         let standard = CGKeyCode(kVK_ANSI_V)
-        guard let layout, let pointer = TISGetInputSourceProperty(layout, kTISPropertyUnicodeKeyLayoutData) else { return standard }
-        let data = Unmanaged<CFData>.fromOpaque(pointer).takeUnretainedValue() as Data
-        func character(_ key: UInt16) -> String {
-            data.withUnsafeBytes { bytes in
-                guard let keyboard = bytes.bindMemory(to: UCKeyboardLayout.self).baseAddress else { return "" }
-                var deadKeys: UInt32 = 0, length = 0
-                var buffer = [UniChar](repeating: 0, count: 4)
-                let status = UCKeyTranslate(
-                    keyboard, key, UInt16(kUCKeyActionDown), UInt32(cmdKey >> 8) & 0xFF, UInt32(LMGetKbdType()),
-                    OptionBits(kUCKeyTranslateNoDeadKeysBit), &deadKeys, buffer.count, &length, &buffer
-                )
-                return status == noErr ? String(utf16CodeUnits: buffer, count: length) : ""
-            }
-        }
+        guard let layout else { return standard }
+        func character(_ key: UInt16) -> String { KeyboardLayout.character(key, modifiers: cmdKey, in: layout) }
         if character(standard) == "v" { return standard }
         return (0..<UInt16(50)).first { character($0) == "v" } ?? standard
     }

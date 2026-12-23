@@ -3,9 +3,9 @@ import TorbynaCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The panel under the menu bar icon: showing, closing, focus and local shortcuts.
+/// The panel under the menu bar icon or in the middle of the screen: showing, closing, focus and local shortcuts.
 @MainActor
-final class PanelController: NSObject, NSPopoverDelegate {
+final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     private static let size = NSSize(width: 880, height: 560)
     private static let minimumWidth: CGFloat = 720
     /// The distance to both edges of the screen.
@@ -24,6 +24,16 @@ final class PanelController: NSObject, NSPopoverDelegate {
     var forcesTerminalTarget = false
 
     private let popover = NSPopover()
+    /// The panel opened from the keyboard. Only one of the two is open at a time.
+    private var center: CenterPanel?
+    /// The next window for the keyboard. Building it takes longer than the rest of the opening, so it is made in advance.
+    private var spare: CenterPanel?
+    private var spareTask: Task<Void, Never>?
+    private var clickMonitor: Any?
+    private var isOpening = false
+    private var isChoosingApplication = false
+    /// The screen where the panel was opened from the keyboard. `nil` if it was opened under the icon.
+    private(set) var centerScreen: NSScreen?
     private var keyMonitor: Any?
     private var clock: Task<Void, Never>?
     private var previousApp: NSRunningApplication?
@@ -40,6 +50,8 @@ final class PanelController: NSObject, NSPopoverDelegate {
         popover.hasFullSizeContent = true
         popover.delegate = self
         model.onClose = { [weak self] in self?.close(returningFocus: true) }
+        // The spare window would build the changed rows only when it opens.
+        model.onHistoryChange = { [weak self] in if self?.spare != nil { self?.prepareSpare() } }
         model.onChooseApplication = { [weak self] in self?.chooseApplication() }
     }
 
@@ -49,10 +61,11 @@ final class PanelController: NSObject, NSPopoverDelegate {
         NSSize(width: min(size.width, max(minimumWidth, visible.width - margins)), height: min(size.height, visible.height - 30))
     }
 
-    var isShown: Bool { popover.isShown }
+    var isShown: Bool { popover.isShown || center != nil }
+    private var window: NSWindow? { center ?? popover.contentViewController?.view.window }
 
     func toggle(from button: NSStatusBarButton) {
-        if popover.isShown { return close(returningFocus: true) }
+        if isShown { return close(returningFocus: true) }
         // This very click has already closed the panel as a click outside it.
         if let closingClick, closingClick == NSApp.currentEvent?.timestamp {
             self.closingClick = nil
@@ -62,17 +75,13 @@ final class PanelController: NSObject, NSPopoverDelegate {
     }
 
     func show(from button: NSStatusBarButton, afterPreparing setUp: () async -> Void = {}) async {
-        guard !popover.isShown else { return }
-        // Activation makes Torbyna itself the active app, so remember the previous one now.
-        let front = NSWorkspace.shared.frontmostApplication
-        if front != .current {
-            previousApp = front
-            pasteTarget = front.map { PasteTarget(pid: $0.processIdentifier, window: PasteTarget.focusedWindow(of: $0.processIdentifier)) }
-        }
-        let isTerminal = forcesTerminalTarget || Self.terminalBundleIDs.contains(previousApp?.bundleIdentifier ?? "")
-        let visible = button.window?.screen?.visibleFrame.size ?? Self.size
-        let size = Self.size(on: visible)
-        await model.prepareForOpening(targetIsTerminal: isTerminal, isNarrow: size.width < Self.size.width)
+        guard !isShown, !isOpening else { return }
+        isOpening = true
+        defer { isOpening = false }
+        rememberPreviousApp()
+        dropSpare()
+        centerScreen = nil
+        let size = await prepare(on: button.window?.screen)
         await setUp()
 
         applyTheme()
@@ -94,7 +103,113 @@ final class PanelController: NSObject, NSPopoverDelegate {
         onVisibilityChange(true)
     }
 
+    // MARK: In the middle of the screen
+
+    func toggleInCenter() {
+        guard !isOpening, !isChoosingApplication else { return }
+        if isShown { return close(returningFocus: true) }
+        Task { await showInCenter() }
+    }
+
+    func showInCenter() async {
+        guard !isShown, !isOpening else { return }
+        isOpening = true
+        defer { isOpening = false }
+        rememberPreviousApp()
+        guard let screen = ActiveScreen.current(for: previousApp?.processIdentifier) else { return }
+        centerScreen = screen
+        let size = await prepare(on: screen)
+
+        let panel = spare ?? CenterPanel(size: size, content: PanelView(model: model))
+        dropSpare(closing: false)
+        panel.place(size, on: screen)
+        panel.delegate = self
+        center = panel
+        applyTheme()
+        let animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        panel.alphaValue = animates ? 0 : 1
+        panel.makeKeyAndOrderFront(nil)
+        if animates { appear(panel) }
+        startKeyMonitor()
+        startClock()
+        // Clicks in other apps. Those in the panel itself do not come here.
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            MainActor.assumeIsolated {
+                self?.closingClick = event.timestamp
+                self?.close(returningFocus: false)
+            }
+        }
+    }
+
+    /// Only one panel is alive at a time, so the spare one is made after the other is closed.
+    func prepareSpare(after delay: Duration = .milliseconds(500)) {
+        spareTask?.cancel()
+        spareTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, !Task.isCancelled, !isShown, !isOpening, model.settings.opensByShortcut else { return }
+            spare?.close()
+            let panel = CenterPanel(size: Self.size, content: PanelView(model: model))
+            // Another theme at the opening would draw everything again.
+            panel.appearance = model.settings.theme.appearance
+            panel.layOut()
+            spare = panel
+        }
+    }
+
+    private func dropSpare(closing: Bool = true) {
+        spareTask?.cancel()
+        if closing { spare?.close() }
+        spare = nil
+    }
+
+    private func appear(_ panel: NSPanel) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.1
+            panel.animator().alphaValue = 1
+        }
+    }
+
+    private func closeCenter() {
+        guard let panel = center else { return }
+        center = nil
+        panel.delegate = nil
+        panel.orderOut(nil)
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        clickMonitor = nil
+        didClose()
+        // SwiftUI may still handle the event that closed the panel.
+        DispatchQueue.main.async { panel.close() }
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        guard notification.object as? NSWindow === center, !isChoosingApplication else { return }
+        close(returningFocus: false)
+    }
+
+    // MARK: Both windows
+
+    /// Activation may make Torbyna itself the active app, so the previous one is remembered first.
+    private func rememberPreviousApp() {
+        let front = NSWorkspace.shared.frontmostApplication
+        guard front != .current else { return }
+        previousApp = front
+        pasteTarget = front.map { PasteTarget(pid: $0.processIdentifier, window: PasteTarget.focusedWindow(of: $0.processIdentifier)) }
+    }
+
+    private func prepare(on screen: NSScreen?) async -> NSSize {
+        let isTerminal = forcesTerminalTarget || Self.terminalBundleIDs.contains(previousApp?.bundleIdentifier ?? "")
+        let size = Self.size(on: screen?.visibleFrame.size ?? Self.size)
+        await model.prepareForOpening(targetIsTerminal: isTerminal, isNarrow: size.width < Self.size.width)
+        return size
+    }
+
     func close(returningFocus: Bool) {
+        if center != nil {
+            closeCenter()
+            // Usually the previous app stayed active and gets the keyboard back by itself.
+            if returningFocus, NSApp.isActive { returnFocus() }
+            return
+        }
         guard popover.isShown else { return }
         popover.performClose(nil)
         if returningFocus { returnFocus() }
@@ -102,6 +217,16 @@ final class PanelController: NSObject, NSPopoverDelegate {
 
     func applyTheme() {
         popover.appearance = model.settings.theme.appearance
+        center?.appearance = model.settings.theme.appearance
+    }
+
+    private func didClose() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+        clock?.cancel()
+        model.stopRecordingShortcut()
+        prepareSpare()
+        Task { await model.finishDeletion() }
     }
 
     func returnFocus() {
@@ -115,11 +240,13 @@ final class PanelController: NSObject, NSPopoverDelegate {
     func popoverWillClose(_ notification: Notification) {
         closingClick = NSApp.currentEvent?.type == .leftMouseDown ? NSApp.currentEvent?.timestamp : nil
         if isClickOnIcon(NSApp.currentEvent) { returnFocus() }
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
-        clock?.cancel()
         onVisibilityChange(false)
-        Task { await model.finishDeletion() }
+        didClose()
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        // The next opening makes a new one. The old one would follow the model together with the spare window.
+        if !popover.isShown { popover.contentViewController = nil }
     }
 
     /// A click on the icon closes the panel as a click outside it, and the button does not report it.
@@ -141,7 +268,11 @@ final class PanelController: NSObject, NSPopoverDelegate {
     }
 
     private func handle(_ event: NSEvent) -> Bool {
-        guard let window = popover.contentViewController?.view.window, event.window === window else { return false }
+        guard let window, event.window === window else { return false }
+        if model.isRecordingShortcut {
+            model.recordShortcut(Shortcut(keyCode: event.keyCode, modifiers: event.modifierFlags))
+            return true
+        }
         // Unfinished input method composition belongs to the field.
         if (window.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
         guard let command = PanelKeyMap.command(for: event, place: model.keyPlace) else { return false }
@@ -172,9 +303,13 @@ final class PanelController: NSObject, NSPopoverDelegate {
 
     private func chooseApplication() -> String? {
         popover.behavior = .applicationDefined
+        isChoosingApplication = true
+        // The panel from the keyboard leaves another app active, and the list of apps would open behind its windows.
+        if center != nil { NSApp.activate(ignoringOtherApps: true) }
         defer {
             popover.behavior = .transient
-            popover.contentViewController?.view.window?.makeKey()
+            isChoosingApplication = false
+            window?.makeKey()
         }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.applicationBundle]

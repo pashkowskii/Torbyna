@@ -21,6 +21,9 @@ struct PanelSettings: Equatable {
     var excludedApps = ExcludedApps()
     var theme = AppTheme.system
     var language = AppLanguage.system
+    /// The panel opens from any app by `shortcut`.
+    var opensByShortcut = true
+    var shortcut = Shortcut.initial
 }
 
 extension PanelSettings {
@@ -30,7 +33,8 @@ extension PanelSettings {
             findsTextInFiles: defaults.object(forKey: fileTextKey) as? Bool ?? true,
             hidesSecrets: defaults.object(forKey: secretsKey) as? Bool ?? true,
             collapsesSidebar: defaults.bool(forKey: sidebarKey), limits: .load(from: defaults), excludedApps: .load(from: defaults),
-            theme: .load(from: defaults), language: .load(from: defaults)
+            theme: .load(from: defaults), language: .load(from: defaults),
+            opensByShortcut: defaults.object(forKey: shortcutKey) as? Bool ?? true, shortcut: .load(from: defaults)
         )
     }
 
@@ -44,8 +48,11 @@ extension PanelSettings {
         excludedApps.save(to: defaults)
         theme.save(to: defaults)
         language.save(to: defaults)
+        defaults.set(opensByShortcut, forKey: Self.shortcutKey)
+        shortcut.save(to: defaults)
     }
 
+    private static let shortcutKey = "opensByShortcut"
     private static let sidebarKey = "collapsesSidebar"
     private static let secretsKey = "hidesSecrets"
     private static let fileTextKey = "findsTextInFiles"

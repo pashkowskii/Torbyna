@@ -8,6 +8,7 @@ final class MenuBarController: NSObject {
     let panel: PanelController
     private let hint = CopyHintController()
     private let paster: PasteController
+    private let shortcut = GlobalShortcut()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
     init(model: PanelModel, paster: PasteController) {
@@ -23,7 +24,13 @@ final class MenuBarController: NSObject {
             DispatchQueue.main.async { self?.statusItem.button?.highlight(isVisible) }
         }
         model.onChoose = { [weak self] action in self?.finishChoice(action) }
+        shortcut.onPress = { [weak self] in
+            self?.hint.hide()
+            self?.panel.toggleInCenter()
+        }
         observeModel()
+        // The start of the app has more urgent work.
+        panel.prepareSpare(after: .seconds(2))
     }
 
     func open(afterPreparing setUp: @escaping () async -> Void = {}) {
@@ -32,8 +39,11 @@ final class MenuBarController: NSObject {
     }
 
     func showHint() {
+        let l10n = model.l10n, appearance = model.settings.theme.appearance
+        // Over a full-screen app the icon is not visible, so the hint is where the panel was.
+        if let screen = panel.centerScreen { return hint.show(on: screen, l10n: l10n, appearance: appearance) }
         guard let button = statusItem.button else { return }
-        hint.show(under: button, l10n: model.l10n, appearance: model.settings.theme.appearance)
+        hint.show(under: button, l10n: l10n, appearance: appearance)
     }
 
     /// The content is already on the pasteboard. If it cannot be pasted safely, the hint tells to press ⌘V.
@@ -84,9 +94,18 @@ final class MenuBarController: NSObject {
             updateIcon(isPaused: model.recording.isPaused)
             if model.settings != .load() { model.settings.save() }
             panel.applyTheme()
+            applyShortcut()
         } onChange: { [weak self] in
             Task { @MainActor in self?.observeModel() }
         }
+    }
+
+    /// While the settings wait for new keys, the old ones must reach them.
+    private func applyShortcut() {
+        let isOn = model.settings.opensByShortcut && !model.isRecordingShortcut
+        guard !shortcut.set(isOn ? model.settings.shortcut : nil) else { return }
+        // Not inside the observation that called this.
+        Task { model.shortcutFailed() }
     }
 
     private func updateIcon(isPaused: Bool) {
