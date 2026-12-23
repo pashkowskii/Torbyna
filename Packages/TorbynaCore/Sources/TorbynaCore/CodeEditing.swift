@@ -10,42 +10,86 @@ public struct CodeEdit: Equatable, Sendable {
     public var closer: Int?
 }
 
-/// What brackets and new lines do in code. All places are UTF-16 offsets.
+/// What brackets, quotes, new lines and Tab do in code. All places are UTF-16 offsets.
 public enum CodeEditing {
     private static let pairs: [unichar: unichar] = [40: 41, 91: 93, 123: 125] // () [] {}
-    private static let space: unichar = 32, tab: unichar = 9
+    private static let space: unichar = 32, tab: unichar = 9, backslash: unichar = 92
 
     /// `nil` means that the key types itself.
-    /// - Parameter isAdded: whether the closing bracket at this place was added without the user.
-    public static func typing(_ typed: String, in text: NSString, selection: NSRange, isAdded: (Int) -> Bool) -> CodeEdit? {
+    /// - Parameter isAdded: whether the closing bracket or quote at this place was added without the user.
+    public static func typing(_ typed: String, in text: NSString, selection: NSRange, style: CodeStyle, isAdded: (Int) -> Bool) -> CodeEdit? {
         guard typed.utf16.count == 1, let key = typed.utf16.first else { return nil }
         let end = NSMaxRange(selection)
-        if let close = pairs[key] {
+        let isQuote = style.quotes.contains(key)
+        // Typing the closing sign by habit steps over the added one.
+        if selection.length == 0, isQuote || pairs.values.contains(key), end < text.length, text.character(at: end) == key, isAdded(end) {
+            return CodeEdit(range: selection, text: "", selection: NSRange(location: end + 1, length: 0))
+        }
+        if let close = pairs[key] ?? (isQuote ? key : nil) {
             let closing = String(utf16CodeUnits: [close], count: 1)
             if selection.length > 0 {
                 let inside = NSRange(location: selection.location + 1, length: selection.length)
                 return CodeEdit(range: selection, text: typed + text.substring(with: selection) + closing, selection: inside)
             }
-            // Before a word the bracket is most likely added to what is already there.
-            guard end == text.length || isBoundary(text.character(at: end)) else { return nil }
+            // Before a word the sign is most likely added to what is already there.
+            guard end == text.length || isBoundary(text.character(at: end)), !isQuote || beginsString(key, in: text, at: end, style) else { return nil }
             return CodeEdit(range: selection, text: typed + closing, selection: NSRange(location: end + 1, length: 0), closer: end + 1)
         }
-        // Typing the closing bracket by habit steps over the added one.
-        guard selection.length == 0, pairs.values.contains(key), end < text.length, text.character(at: end) == key, isAdded(end) else { return nil }
-        return CodeEdit(range: selection, text: "", selection: NSRange(location: end + 1, length: 0))
+        return nil
     }
 
-    /// Backspace between an opening bracket and the closing one that was just added removes both.
+    /// A quote may also end a string that was opened before, or be an apostrophe.
+    private static func beginsString(_ quote: unichar, in text: NSString, at place: Int, _ style: CodeStyle) -> Bool {
+        let start = text.lineRange(for: NSRange(location: place, length: 0)).location
+        var open: unichar?, index = start
+        while index < place {
+            let unit = text.character(at: index)
+            if unit == backslash {
+                index += 1
+            } else if let quote = open {
+                if unit == quote { open = nil }
+            } else if style.quotes.contains(unit), !followsWord(text, index, from: start) {
+                open = unit
+            }
+            index += 1
+        }
+        // After an escaping backslash the index has already passed the place.
+        guard open == nil, index == place else { return false }
+        return !followsWord(text, place, from: start) && (place == start || text.character(at: place - 1) != quote)
+    }
+
+    /// Whether a word stands right before the place, except for a prefix of a string like `f"…"` in Python.
+    private static func followsWord(_ text: NSString, _ place: Int, from start: Int) -> Bool {
+        var first = place
+        while first > start, place - first < 3, isWord(text.character(at: first - 1)) { first -= 1 }
+        guard first < place else { return false }
+        return !stringPrefixes.contains(text.substring(with: NSRange(location: first, length: place - first)).lowercased())
+    }
+
+    private static let stringPrefixes: Set<String> = ["b", "e", "f", "l", "n", "r", "s", "u", "br", "fr", "rb", "rf", "u8"]
+
+    /// Tab adds a level in the way of the text: a tab or spaces up to the next level.
+    public static func tab(in text: NSString, selection: NSRange, guides: IndentGuides, style: CodeStyle) -> CodeEdit {
+        var new = "\t"
+        if !(guides.usesTabs ?? style.usesTabs) {
+            let start = text.lineRange(for: NSRange(location: selection.location, length: 0)).location
+            let column = text.substring(with: NSRange(location: start, length: selection.location - start)).count
+            new = String(repeating: " ", count: guides.step - column % guides.step)
+        }
+        return CodeEdit(range: selection, text: new, selection: NSRange(location: selection.location + new.utf16.count, length: 0))
+    }
+
+    /// Backspace between an opening sign and the closing one that was just added removes both.
     public static func deleting(in text: NSString, selection: NSRange, isAdded: (Int) -> Bool) -> CodeEdit? {
         let place = selection.location
         guard selection.length == 0, place > 0, place < text.length, isAdded(place),
-              pairs[text.character(at: place - 1)] == text.character(at: place) else { return nil }
+              closing(text.character(at: place - 1)) == text.character(at: place) else { return nil }
         return CodeEdit(range: NSRange(location: place - 1, length: 2), text: "", selection: NSRange(location: place - 1, length: 0))
     }
 
     /// A new line keeps the indentation. After an opening bracket it is a level deeper, and the closing one goes to a line of its own.
-    /// - Parameter prefersTabs: for a text without any indentation yet.
-    public static func newLine(in text: NSString, selection: NSRange, guides: IndentGuides, prefersTabs: Bool) -> CodeEdit {
+    /// - Parameter style: for a text without any indentation yet.
+    public static func newLine(in text: NSString, selection: NSRange, guides: IndentGuides, style: CodeStyle) -> CodeEdit {
         var lineStart = 0, contentsEnd = 0
         text.getLineStart(&lineStart, end: nil, contentsEnd: nil, for: NSRange(location: selection.location, length: 0))
         text.getLineStart(nil, end: nil, contentsEnd: &contentsEnd, for: NSRange(location: NSMaxRange(selection), length: 0))
@@ -58,7 +102,7 @@ public enum CodeEditing {
         while after < contentsEnd, isBlank(text.character(at: after)) { after += 1 }
         let close = before > lineStart ? pairs[text.character(at: before - 1)] : nil
 
-        let usesTabs = indentation.isEmpty ? guides.usesTabs ?? prefersTabs : indentation.contains("\t")
+        let usesTabs = indentation.isEmpty ? guides.usesTabs ?? style.usesTabs : indentation.contains("\t")
         let deeper = indentation + (usesTabs ? "\t" : String(repeating: " ", count: guides.step))
         // The spaces before the rest of the line would shift its indentation.
         let end = hasCodeBefore && after < contentsEnd ? after : NSMaxRange(selection)
@@ -103,6 +147,12 @@ public enum CodeEditing {
     private static func columns(_ indentation: String) -> Int {
         indentation.utf16.reduce(0) { $1 == tab ? $0 + IndentGuides.tabWidth - $0 % IndentGuides.tabWidth : $0 + 1 }
     }
+
+    private static func closing(_ unit: unichar) -> unichar? {
+        pairs[unit] ?? ([CodeStyle.double, CodeStyle.single, CodeStyle.backtick].contains(unit) ? unit : nil)
+    }
+
+    private static func isWord(_ unit: unichar) -> Bool { unit == 95 || UnicodeScalar(unit).map(CharacterSet.alphanumerics.contains) ?? true }
 
     private static func isBlank(_ unit: unichar) -> Bool { unit == space || unit == tab }
 

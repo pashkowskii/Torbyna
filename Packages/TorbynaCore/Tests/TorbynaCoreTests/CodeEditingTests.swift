@@ -19,14 +19,19 @@ struct CodeEditingTests {
         return new as String
     }
 
-    private func type(_ key: String, _ marked: String, isAdded: Bool = true) -> String? {
+    private func type(_ key: String, _ marked: String, _ type: ClipType = .code(.typescript), isAdded: Bool = true) -> String? {
         let (text, selection) = parse(marked)
-        return result(text, CodeEditing.typing(key, in: text, selection: selection) { _ in isAdded })
+        return result(text, CodeEditing.typing(key, in: text, selection: selection, style: CodeStyle(type)) { _ in isAdded })
     }
 
-    private func newLine(_ marked: String, prefersTabs: Bool = false) -> String? {
-        let (text, selection) = parse(marked)
-        return result(text, CodeEditing.newLine(in: text, selection: selection, guides: IndentGuides(text as String), prefersTabs: prefersTabs))
+    private func newLine(_ marked: String, _ type: ClipType = .code(.python)) -> String? {
+        let (text, selection) = parse(marked), style = CodeStyle(type)
+        return result(text, CodeEditing.newLine(in: text, selection: selection, guides: IndentGuides(text as String, usualStep: style.step), style: style))
+    }
+
+    private func tab(_ marked: String, _ type: ClipType = .code(.typescript)) -> String? {
+        let (text, selection) = parse(marked), style = CodeStyle(type)
+        return result(text, CodeEditing.tab(in: text, selection: selection, guides: IndentGuides(text as String, usualStep: style.step), style: style))
     }
 
     @Test func openingBracketAddsTheClosingOne() {
@@ -51,12 +56,54 @@ struct CodeEditingTests {
             let (text, selection) = parse(marked)
             return result(text, CodeEditing.deleting(in: text, selection: selection) { _ in isAdded })
         }
+        #expect(delete("a = \"|\"") == "a = |" && delete("'|'") == "|" && delete("\"|\"", false) == nil && delete("\"|'") == nil)
         #expect(delete("a(|)b") == "a|b" && delete("a(|)", false) == nil && delete("(a|)") == nil && delete("|)") == nil && delete("(|]") == nil && delete("(|") == nil)
+    }
+
+    @Test func openingQuoteAddsTheClosingOne() {
+        for quote in ["\"", "'", "`"] {
+            #expect(type(quote, "a = |") == "a = \(quote)|\(quote)" && type(quote, "f(|)") == "f(\(quote)|\(quote))")
+            #expect(type(quote, "a = \(quote)b|\(quote)") == "a = \(quote)b\(quote)|")
+            #expect(type(quote, "a |b c| d") == "a \(quote)|b c|\(quote) d")
+            // Before a word, and at the end of a string that was opened before.
+            #expect(type(quote, "|word") == nil && type(quote, "a = \(quote)b c |") == nil && type(quote, "a = \(quote)|", isAdded: false) == nil)
+            #expect(type(quote, "\(quote)\(quote)|") == nil)
+        }
+        #expect(type("\"", "a = \"b\", |") == "a = \"b\", \"|\"" && type("\"", "\"a\n|") == "\"a\n\"|\"")
+        // Inside another string and after an escaping backslash.
+        #expect(type("'", "a = \"it |\"") == nil && type("\"", "a = \"b \\|") == nil && type("\"", "\\|") == nil)
+        #expect(type("\"", "a = \"\\\"b\" + |") == "a = \"\\\"b\" + \"|\"")
+    }
+
+    @Test func apostropheIsNotAQuote() {
+        #expect(type("'", "// don|") == nil && type("'", "// п|") == nil && type("'", "x1|") == nil && type("\"", "word|") == nil)
+        // It does not open a string for what follows it either.
+        #expect(type("\"", "// don't |") == "// don't \"|\"")
+        #expect(type("\"", "x = f|", .code(.python)) == "x = f\"|\"" && type("'", "rb|", .code(.python)) == "rb'|'" && type("\"", "xf|", .code(.python)) == nil)
+        #expect(type("'", "a: &|", .code(.rust)) == nil && type("\"", "a = |", .code(.rust)) == "a = \"|\"")
+        #expect(type("'", "|", ClipType(.json)) == nil && type("`", "|", ClipType(.json)) == nil && type("\"", "{|}", ClipType(.json)) == "{\"|\"}")
+        #expect(type("`", "|", .code(.powershell)) == nil && type("'", "echo |", ClipType(.command)) == "echo '|'")
+    }
+
+    @Test func tabAddsALevel() {
+        #expect(tab("|") == "  |" && tab("|", .code(.python)) == "    |" && tab("|", .code(.go)) == "\t|" && tab("a|") == "a |" && tab("ab|") == "ab  |")
+        // The text says more than its language.
+        #expect(tab("a {\n    b\n}\n|") == "a {\n    b\n}\n    |" && tab("a {\n\tb\n}\n|") == "a {\n\tb\n}\n\t|" && tab("a {\n  b\n}\n|", .code(.go)) == "a {\n  b\n}\n  |")
+        #expect(tab("a\n |b| c") == "a\n  | c")
+    }
+
+    @Test func indentationFollowsTheLanguage() {
+        for type in [ClipType.code(.typescript), .code(.ruby), .code(.yaml), .code(.html), .code(nil), ClipType(.json), ClipType(.command)] {
+            #expect(newLine("a {|}", type) == "a {\n  |\n}")
+        }
+        for type in [ClipType.code(.python), .code(.java), .code(.swift), .code(.rust)] { #expect(newLine("a {|}", type) == "a {\n    |\n}") }
+        #expect(newLine("a {\n    b {|}\n}", .code(.typescript)) == "a {\n    b {\n        |\n    }\n}")
+        #expect(newLine("a {\n  b {|}\n}", .code(.python)) == "a {\n  b {\n    |\n  }\n}")
     }
 
     @Test func newLineBetweenBrackets() {
         #expect(newLine("a {|}") == "a {\n    |\n}")
-        #expect(newLine("a {|}", prefersTabs: true) == "a {\n\t|\n}")
+        #expect(newLine("a {|}", .code(.go)) == "a {\n\t|\n}")
         #expect(newLine("x\n\tif a {|}\n") == "x\n\tif a {\n\t\t|\n\t}\n")
         #expect(newLine("x {\n  y(|)\n}") == "x {\n  y(\n    |\n  )\n}")
         #expect(newLine("a { | } b") == "a { \n    |\n} b")

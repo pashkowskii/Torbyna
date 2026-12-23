@@ -2,15 +2,14 @@ import AppKit
 import TorbynaCore
 
 /// A text view for code. The thin lines at the levels of indentation are only drawn behind the letters and are not a part of the text.
-/// Brackets and new lines follow the rules of `CodeEditing`.
+/// Brackets, quotes, new lines and Tab follow the rules of `CodeEditing`.
 final class CodeTextView: NSTextView {
     /// The panel wants the keyboard to be here. A click brings it here too and tells the panel.
     var wantsFocus = false { didSet { if wantsFocus != oldValue { scheduleFocus() } } }
     var onFocus: () -> Void = {}
     /// `nil` for plain text.
     var guides: IndentGuides? { didSet { needsDisplay = true } }
-    /// How to indent a code that has no indentation yet.
-    var prefersTabs = false
+    var style = CodeStyle(.code(nil))
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -44,9 +43,9 @@ final class CodeTextView: NSTextView {
         return content.hitTest(container.convert(event.locationInWindow, from: nil))?.isDescendant(of: enclosingScrollView ?? self) == true
     }
 
-    // MARK: Brackets and new lines
+    // MARK: Brackets, quotes and new lines
 
-    /// Marks a closing bracket that was added without the user. The mark moves with the letter and disappears with it.
+    /// Marks a closing bracket or quote that was added without the user. The mark moves with the letter and disappears with it.
     private static let added = NSAttributedString.Key("TorbynaAddedBracket")
 
     private func isAdded(_ place: Int) -> Bool { textStorage?.attribute(Self.added, at: place, effectiveRange: nil) != nil }
@@ -57,7 +56,7 @@ final class CodeTextView: NSTextView {
     override func insertText(_ string: Any, replacementRange: NSRange) {
         // A real key press does not name the place, a replacement from the input method does.
         if editsCode, replacementRange.location == NSNotFound, let typed = string as? String,
-           let edit = CodeEditing.typing(typed, in: self.string as NSString, selection: selectedRange(), isAdded: isAdded) {
+           let edit = CodeEditing.typing(typed, in: self.string as NSString, selection: selectedRange(), style: style, isAdded: isAdded) {
             return apply(edit)
         }
         super.insertText(string, replacementRange: replacementRange)
@@ -78,8 +77,13 @@ final class CodeTextView: NSTextView {
 
     private func insertCodeLine() -> Bool {
         guard editsCode, let guides else { return false }
-        apply(CodeEditing.newLine(in: string as NSString, selection: selectedRange(), guides: guides, prefersTabs: prefersTabs))
+        apply(CodeEditing.newLine(in: string as NSString, selection: selectedRange(), guides: guides, style: style))
         return true
+    }
+
+    override func insertTab(_ sender: Any?) {
+        guard editsCode, let guides else { return super.insertTab(sender) }
+        apply(CodeEditing.tab(in: string as NSString, selection: selectedRange(), guides: guides, style: style))
     }
 
     /// One change is one step of undo.

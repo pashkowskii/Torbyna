@@ -1,5 +1,6 @@
 import AppKit
 import TorbynaCore
+import SwiftUI
 import Testing
 @testable import Torbyna
 
@@ -191,6 +192,39 @@ struct OverlayTests {
         #expect(menu.items[0].badge != nil && menu.items[0].image != nil && menu.items[1].badge == nil)
         // Every sign can be drawn.
         for type in ClipType.allOptions { #expect(ClipPresentation(type).menuImage != nil) }
+    }
+
+    /// A row moves to another group when its item is pinned, and must not keep the old data there.
+    @Test func rowFollowsItsItemToAnotherGroup() async throws {
+        let model = await makeModel()
+        model.settings.language = .english
+        let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 880, height: 560), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let host = NSHostingView(rootView: PanelView(model: model))
+        host.sizingOptions = []
+        window.contentView = host
+        window.orderFrontRegardless()
+        func catchers(_ view: NSView) -> [RightClickCatcher.CatcherView] { (view as? RightClickCatcher.CatcherView).map { [$0] } ?? view.subviews.flatMap(catchers) }
+        /// The items whose menu offers "Unpin".
+        func unpinnable() -> Set<UUID> {
+            Set(catchers(host).compactMap { row in row.makeMenu?().items.contains { $0.title == "Unpin" } == true ? model.selection : nil })
+        }
+        func waitFor(_ expected: Set<UUID>) async throws -> Bool {
+            for _ in 0..<40 {
+                try await Task.sleep(for: .milliseconds(50))
+                if catchers(host).count == model.list.items.count, unpinnable() == expected { return true }
+            }
+            return false
+        }
+        let ids = model.list.items.map(\.id)
+        #expect(try await waitFor([]))
+        await model.togglePin(ids[2])
+        #expect(try await waitFor([ids[2]]))
+        await model.togglePin(ids[0])
+        #expect(try await waitFor([ids[0], ids[2]]))
+        await model.togglePin(ids[2])
+        #expect(try await waitFor([ids[0]]))
     }
 
     @Test func tagsOpenForTheSelectedItem() async throws {

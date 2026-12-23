@@ -58,6 +58,16 @@ struct IndentGuidesTests {
         #expect(counts("") == [0] && counts("a") == [0] && counts("\n\n") == [0, 0, 0] && counts("   ") == [0])
     }
 
+    @Test func unclearTextTakesTheUsualStep() {
+        // Both could be one level of four or two levels of two.
+        #expect(IndentGuides("a\n    b", usualStep: 2).step == 2 && IndentGuides("a\n    b", usualStep: 4).step == 4)
+        #expect(IndentGuides("a", usualStep: 2).step == 2 && IndentGuides("a\n   b", usualStep: 2).step == 3)
+        // Here the first line is whole, so the jump after it counts.
+        #expect(IndentGuides("a {\n    b\n}", usualStep: 2).step == 4)
+        // Continued lines go two levels deeper more often than one.
+        #expect(IndentGuides("a(\n    b,\n  c(\n      d,\n  e(\n      f,\n  g {\n    h\n  }\n)", usualStep: 4).step == 2)
+    }
+
     @Test func longTextIsFast() {
         let text = String(repeating: "\tlet a = \"ї🙂\"\n", count: 50_000)
         #expect(ContinuousClock().measure { _ = IndentGuides(text) } < .seconds(1))

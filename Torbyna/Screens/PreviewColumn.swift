@@ -267,7 +267,7 @@ private struct TextPreview: View {
         ExactTextView(
             text: source.text, runs: colors?.source == source ? colors?.runs : nil, isMonospaced: ClipPresentation(item.type).isMonospaced,
             growsIfFits: model.isSidebarCollapsed, label: model.l10n("Item content"), secrets: secrets, found: shown,
-            prefersTabs: [.go, .gomod, .makefile].contains(item.type.language), isFocused: model.focus == .text,
+            style: CodeStyle(item.type), isFocused: model.focus == .text,
             onFocus: { model.focus = .text }, onEdit: { model.edit($0, of: item) }
         )
         .id(item.id)
@@ -373,8 +373,8 @@ struct ExactTextView: NSViewRepresentable {
     var secrets = Secrets.shown
     /// The places of passwords if they are already known for this text.
     var found: ShownItem?
-    /// How to indent a code that has no indentation yet.
-    var prefersTabs = false
+    /// How code of this type is usually written.
+    var style = CodeStyle(.code(nil))
     var topMargin: CGFloat = 14
     /// The panel wants the keyboard to be in the text.
     var isFocused = false
@@ -425,7 +425,7 @@ struct ExactTextView: NSViewRepresentable {
             new.makeContiguousUTF8()
             guard text?.isExactly(new) != true else { return }
             (text, runs) = (new, nil)
-            if isMonospaced { (view as? CodeTextView)?.guides = IndentGuides(new) }
+            if isMonospaced, let view = view as? CodeTextView { view.guides = IndentGuides(new, usualStep: view.style.step) }
             onEdit?(new)
         }
 
@@ -472,7 +472,10 @@ struct ExactTextView: NSViewRepresentable {
         view.setAccessibilityLabel(label)
         let shown = context.coordinator
         shown.onEdit = onEdit
-        view.prefersTabs = prefersTabs
+        if view.style != style {
+            view.style = style
+            if view.guides != nil { view.guides = IndentGuides(view.string, usualStep: style.step) }
+        }
         view.onFocus = onFocus
         view.wantsFocus = isFocused
         if shown.text?.isExactly(text) != true || shown.isMonospaced != isMonospaced {
@@ -568,7 +571,7 @@ struct ExactTextView: NSViewRepresentable {
         let attributes = attributes(fontSize)
         view.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: attributes))
         view.typingAttributes = attributes
-        view.guides = isMonospaced ? IndentGuides(text) : nil
+        view.guides = isMonospaced ? IndentGuides(text, usualStep: style.step) : nil
         view.setSelectedRange(NSRange(location: 0, length: 0))
         // The steps of undo belong to the text that is gone.
         view.breakUndoCoalescing()

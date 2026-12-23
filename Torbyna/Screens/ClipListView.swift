@@ -9,17 +9,17 @@ struct ClipListView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(model.sections) { section in
-                        Text(verbatim: model.l10n.sectionTitle(section.title, now: model.now, calendar: model.calendar))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Theme.textSecondary)
-                            .padding(.leading, 11)
-                            .frame(height: 30, alignment: .center)
-                            .accessibilityAddTraits(.isHeader)
-                            .id(section.title)
-                        ForEach(section.items) { item in
+                    ForEach(ListLine.lines(of: model.sections)) { line in
+                        switch line {
+                        case .title(let title):
+                            Text(verbatim: model.l10n.sectionTitle(title, now: model.now, calendar: model.calendar))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Theme.textSecondary)
+                                .padding(.leading, 11)
+                                .frame(height: 30, alignment: .center)
+                                .accessibilityAddTraits(.isHeader)
+                        case .item(let item):
                             RowState(model: model, item: item, number: numbers[item.id])
-                                .id(item.id)
                                 .onAppear { model.rowAppeared(item.id) }
                         }
                     }
@@ -41,11 +41,28 @@ struct ClipListView: View {
     private func scroll(to id: UUID?, _ proxy: ScrollViewProxy) {
         guard let id else { return }
         if id == model.list.items.first?.id, let title = model.sections.first?.title {
-            proxy.scrollTo(title, anchor: .top)
+            proxy.scrollTo(ListLine.ID.title(title), anchor: .top)
         } else {
-            proxy.scrollTo(id)
+            proxy.scrollTo(ListLine.ID.item(id))
         }
     }
+}
+
+/// The groups and their items in one row of lines. With a loop for every group an item that moves to another one,
+/// for example a pinned one, would keep its old row with the old data.
+private enum ListLine: Identifiable {
+    enum ID: Hashable { case title(ClipSection.Title), item(UUID) }
+
+    case title(ClipSection.Title), item(ClipSummary)
+
+    var id: ID {
+        switch self {
+        case .title(let title): .title(title)
+        case .item(let item): .item(item.id)
+        }
+    }
+
+    static func lines(of sections: [ClipSection]) -> [ListLine] { sections.flatMap { [.title($0.title)] + $0.items.map { .item($0) } } }
 }
 
 private struct SelectionWatcher: View {

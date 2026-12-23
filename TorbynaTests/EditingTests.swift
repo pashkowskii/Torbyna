@@ -201,7 +201,7 @@ struct EditingTests {
         func make(_ text: String, isMonospaced: Bool = true) throws -> (NSWindow, CodeTextView) {
             let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 300, height: 300), styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
-            let host = NSHostingView(rootView: ExactTextView(text: text, isMonospaced: isMonospaced, label: "", prefersTabs: true, onEdit: { _ in }))
+            let host = NSHostingView(rootView: ExactTextView(text: text, isMonospaced: isMonospaced, label: "", style: CodeStyle(.code(.go)), onEdit: { _ in }))
             window.contentView = host
             host.layoutSubtreeIfNeeded()
             func find(_ view: NSView) -> CodeTextView? { view as? CodeTextView ?? view.subviews.lazy.compactMap(find).first }
@@ -244,11 +244,26 @@ struct EditingTests {
         type("]", field)
         #expect(field.string == "a[]]")
 
+        // Quotes: the closing one is stepped over, Backspace removes an empty pair, Tab adds a level.
+        let (quoteWindow, quoted) = try make("a = ")
+        defer { quoteWindow.close() }
+        type("\"", quoted)
+        #expect(quoted.string == "a = \"\"" && quoted.selectedRange().location == 5)
+        type("b", quoted)
+        type("\"", quoted)
+        type("'", quoted)
+        #expect(quoted.string == "a = \"b\"''")
+        try press(51, "\u{7F}", [], quoteWindow, quoted)
+        #expect(quoted.string == "a = \"b\"")
+        try press(48, "\t", [], quoteWindow, quoted)
+        #expect(quoted.string == "a = \"b\"\t")
+
         // Plain text has no such rules.
         let (plainWindow, plain) = try make("\ta ", isMonospaced: false)
         defer { plainWindow.close() }
         type("(", plain)
+        type("\"", plain)
         try press(36, "\r", .shift, plainWindow, plain)
-        #expect(plain.string == "\ta (\n")
+        #expect(plain.string == "\ta (\"\n")
     }
 }

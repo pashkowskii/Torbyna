@@ -13,9 +13,10 @@ public struct IndentGuides: Equatable, Sendable {
     private let starts: [Int]
     private let levels: [Int]
 
-    public init(_ text: String) {
+    /// - Parameter usualStep: what the language usually takes. It decides only if the text itself is unclear.
+    public init(_ text: String, usualStep: Int = 4) {
         var lines = Self.lines(text)
-        step = Self.step(lines)
+        step = Self.step(lines, usualStep)
         let indented = lines.filter { !$0.isBlank && $0.columns > 0 }
         usesTabs = indented.isEmpty ? nil : indented.contains(where: \.hasTab)
         Self.fillBlankLines(&lines, step: step)
@@ -70,18 +71,23 @@ public struct IndentGuides: Equatable, Sendable {
         return lines
     }
 
-    /// The most frequent step to a deeper line. The first line is left out: a copy often starts in the middle of it.
-    private static func step(_ lines: [Line]) -> Int {
+    /// The most frequent step to a deeper line. The first line is left out if the copy seems to start in the middle of it.
+    private static func step(_ lines: [Line], _ usual: Int) -> Int {
         let indented = lines.filter { !$0.isBlank && $0.columns > 0 }
         guard !indented.contains(where: \.hasTab) else { return tabWidth }
         var counts: [Int: Int] = [:], previous: Int?
-        for line in lines.dropFirst() where !line.isBlank {
+        let isCut = !lines.dropFirst().contains { !$0.isBlank && $0.columns <= lines[0].columns }
+        for line in lines.dropFirst(isCut ? 1 : 0) where !line.isBlank {
             // One space is an alignment, for example in a block comment.
             if let previous, (2...8).contains(line.columns - previous) { counts[line.columns - previous, default: 0] += 1 }
             previous = line.columns
         }
-        if let best = counts.max(by: { ($0.value, -$0.key) < ($1.value, -$1.key) }) { return best.key }
-        return [4, 2, 3].first { step in indented.allSatisfy { $0.columns.isMultiple(of: step) } } ?? tabWidth
+        if let best = counts.max(by: { ($0.value, -$0.key) < ($1.value, -$1.key) }) {
+            // Continued lines often go two levels deeper. Then many lines stand between the levels of four.
+            let between = indented.count { $0.columns % 4 == 2 }
+            return best.key == 4 && between * 4 >= indented.count ? 2 : best.key
+        }
+        return [usual, 4, 2, 3].first { step in indented.allSatisfy { $0.columns.isMultiple(of: step) } } ?? usual
     }
 
     /// An empty line inside a block does not break its guides.
