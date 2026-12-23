@@ -218,8 +218,8 @@ private struct EditorBox<Form: View>: View {
             SearchField(placeholder: model.l10n("Name"), text: name, isFocused: isActive, onChange: { name = $0 }, onFocus: {}, onSubmit: save)
                 .padding(.horizontal, 12)
                 .frame(height: 36)
-                .fieldBox(radius: 9)
-                .focusRing(isActive, radius: 9, opacity: 0.55)
+                .fieldBox(radius: .capsule(height: 36, solid: 9))
+                .focusRing(isActive, radius: .capsule(height: 36, solid: 9), opacity: 0.55)
             if isTaken { Text("This name is already used.").font(Theme.meta).foregroundStyle(Theme.danger).padding(.top, 7) }
             form
             HStack(spacing: 8) {

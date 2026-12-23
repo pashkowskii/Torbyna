@@ -21,15 +21,15 @@ struct TypePickerView: View {
             }
             .padding(.horizontal, 11)
             .frame(height: 34)
-            .fieldBox(radius: 9, fill: Theme.control)
-            .focusRing(true, radius: 9, opacity: 0.55)
+            .fieldBox(radius: .capsule(height: 34, solid: 9))
+            .focusRing(true, radius: .capsule(height: 34, solid: 9), opacity: 0.55)
             .padding([.horizontal, .top], 10)
             .padding(.bottom, 6)
             list
             Theme.line.frame(height: 1).padding(.horizontal, 10)
             Button("Detect Automatically") { Task { await model.pick(.automatic) } }
                 .buttonStyle(PanelButtonStyle(kind: .secondary, height: 28))
-                .focusRing(picker.highlighted == .automatic, radius: 8)
+                .focusRing(picker.highlighted == .automatic, radius: .capsule(height: 28))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
         }

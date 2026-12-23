@@ -148,7 +148,7 @@ struct CalendarView: View {
         .background {
             if isInside, days?.isOneDay == false {
                 // The band joins the days between the edges.
-                Theme.selection
+                Rectangle().fill(Theme.selection)
                     .clipShape(.rect(topLeadingRadius: days?.first == day ? Self.radius : 0, bottomLeadingRadius: days?.first == day ? Self.radius : 0,
                                      bottomTrailingRadius: days?.last == day ? Self.radius : 0, topTrailingRadius: days?.last == day ? Self.radius : 0))
             }
@@ -157,7 +157,7 @@ struct CalendarView: View {
             } else if count > 0, pressed == day {
                 RoundedRectangle(cornerRadius: Self.radius).fill(Theme.selection)
             } else if count > 0, hovered == day {
-                RoundedRectangle(cornerRadius: Self.radius).fill(Theme.line)
+                RoundedRectangle(cornerRadius: Self.radius).fill(Theme.hover)
             }
             if day == model.today, !isEdge { RoundedRectangle(cornerRadius: Self.radius).strokeBorder(Theme.textSecondary, lineWidth: 1.5) }
         }

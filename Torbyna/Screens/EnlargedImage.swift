@@ -10,7 +10,6 @@ struct EnlargedImage: View {
     var body: some View {
         ImagePreview(model: model, id: item.id, info: info, areas: item.hiddenAreas, isHidden: model.hidesImageParts)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.background)
             .overlay { ClickShield(isActive: { model.isImageEnlarged }, onClick: { model.closeImage() }).accessibilityHidden(true) }
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(Text("Standard View"))

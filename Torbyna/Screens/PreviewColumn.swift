@@ -15,7 +15,7 @@ struct PreviewColumn: View {
                     if model.selection == nil { Text("The selected item will be shown here").foregroundStyle(Theme.textSecondary) } else { Color.clear }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .fieldBox(radius: ItemPreview.radius, fill: Theme.block)
+                .fieldBox(radius: ItemPreview.radius, fill: Theme.block, isRaised: false)
                 .focusRing(model.focus == .preview, radius: ItemPreview.radius)
                 .padding(.top, 60)
                 .padding(.bottom, 52)
@@ -35,7 +35,7 @@ private struct ItemPreview: View {
     @State private var tagAnchor = MenuAnchor()
     @State private var imageTextHeight: CGFloat = 0
 
-    static let radius: CGFloat = 10
+    static let radius = Theme.blockRadius
 
     private var item: ClipItem { shown.item }
     private var fileNames: [String] {
@@ -49,8 +49,8 @@ private struct ItemPreview: View {
                 header.frame(height: 38).padding(.top, 10).padding(.bottom, 12)
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .fieldBox(radius: Self.radius, fill: Theme.block)
-                    .clipShape(.rect(cornerRadius: Self.radius))
+                    .fieldBox(radius: Self.radius, fill: Theme.block, isRaised: false)
+                    .clipped(radius: Self.radius)
                     .focusRing(model.focus == .text || model.focus == .preview, radius: Self.radius)
                 if let text = item.imageText { imageText(text, maxHeight: column.size.height / 3) }
                 if let match = foundLine { fileText(match) }
@@ -79,7 +79,7 @@ private struct ItemPreview: View {
                 .help(Text(verbatim: ([metadata.text, metadata.size].compactMap(\.self) + item.tags.map(\.name)).joined(separator: " · ")))
                 .accessibilityElement(children: .combine)
             }
-            Spacer(minLength: 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 0) {
                 action(item.isPinned ? "Unpin" : "Pin", "pin", shortcut: "⌘P", isOn: item.isPinned) { await model.togglePin(item.id) }
                 action("Tags", "tag", shortcut: "⌘T") { openTags() }
@@ -87,7 +87,7 @@ private struct ItemPreview: View {
                 action("Delete", "trash", shortcut: "⌘⌫", color: Theme.danger) { await model.delete(item.id) }
             }
             .padding(2)
-            .fieldBox(radius: 9, fill: Theme.control)
+            .fieldBox(radius: .capsule(height: 32, solid: 9))
         }
     }
 
@@ -122,7 +122,7 @@ private struct ItemPreview: View {
         Button { Task { await run() } } label: {
             Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(isOn ? Theme.accent : color).frame(width: 32, height: 28)
         }
-        .buttonStyle(QuietButtonStyle(fill: isOn ? Theme.selection : .clear, radius: 7))
+        .buttonStyle(QuietButtonStyle(fill: isOn ? Theme.selection : .clear, radius: .capsule(height: 28, solid: 7)))
         .help(Text(verbatim: [model.l10n(name), shortcut].compactMap(\.self).joined(separator: " ")))
         .accessibilityLabel(Text(verbatim: model.l10n(name)))
     }
@@ -181,7 +181,7 @@ private struct ItemPreview: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .fieldBox(radius: Self.radius, fill: Theme.block)
+        .fieldBox(radius: Self.radius, fill: Theme.block, isRaised: false)
         .padding(.top, 10)
     }
 
@@ -192,9 +192,8 @@ private struct ItemPreview: View {
                 Text("Text in the image").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textSecondary).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Copy Text") { Task { await model.copyImageText(item) } }
-                    .buttonStyle(.plain)
+                    .buttonStyle(LinkButtonStyle())
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Theme.accent)
                 KeyLabel(key: "⇧⌘C").accessibilityHidden(true)
             }
             .padding(.leading, 14)
@@ -207,8 +206,8 @@ private struct ItemPreview: View {
             .id(item.id)
         }
         .frame(height: min(maxHeight, 34 + max(imageTextHeight, 20)))
-        .fieldBox(radius: Self.radius, fill: Theme.block)
-        .clipShape(.rect(cornerRadius: Self.radius))
+        .fieldBox(radius: Self.radius, fill: Theme.block, isRaised: false)
+        .clipped(radius: Self.radius)
         .padding(.top, 10)
     }
 
@@ -220,7 +219,7 @@ private struct ItemPreview: View {
             Text(model.showsSecrets ? "Passwords and tokens are visible" : "Passwords and tokens are hidden").fontWeight(.medium).lineLimit(1)
             Spacer(minLength: 8)
             Button(model.showsSecrets ? "Hide" : "Show All") { model.showsSecrets.toggle() }
-                .buttonStyle(.plain).fontWeight(.medium).foregroundStyle(Theme.accent).fixedSize()
+                .buttonStyle(LinkButtonStyle()).fontWeight(.medium).fixedSize()
         }
         .font(.system(size: 13))
         .padding(.horizontal, 6)
@@ -233,8 +232,8 @@ private struct ItemPreview: View {
             Text("Edited").fontWeight(.semibold)
             Text(model.recording == .on ? "Will be a new item, this one stays" : "Not recording, so it won’t be saved")
                 .foregroundStyle(Theme.textSecondary).lineLimit(1)
-            Spacer(minLength: 8)
-            Button("Reset Changes") { model.resetEdit(of: item.id) }.buttonStyle(.plain).fontWeight(.medium).foregroundStyle(Theme.accent).fixedSize()
+            Spacer(minLength: 4)
+            Button("Reset Changes") { model.resetEdit(of: item.id) }.buttonStyle(LinkButtonStyle()).fontWeight(.medium).fixedSize()
         }
         .font(.system(size: 13))
         .padding(.horizontal, 6)
@@ -287,7 +286,7 @@ private struct KeyLabel: View {
     let key: String
 
     var body: some View {
-        Text(verbatim: key).font(.system(size: 11.5, weight: .semibold)).padding(.horizontal, 6).frame(height: 20).fieldBox(radius: 6, fill: Theme.control).fixedSize()
+        Text(verbatim: key).font(.system(size: 11.5, weight: .semibold)).padding(.horizontal, 6).frame(height: 20).fieldBox(radius: 6).fixedSize()
     }
 }
 

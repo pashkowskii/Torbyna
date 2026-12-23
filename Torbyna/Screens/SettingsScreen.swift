@@ -81,8 +81,7 @@ private struct SettingsSidebar: View {
         .padding(.horizontal, 8)
         .frame(width: SidebarView.width)
         .frame(maxHeight: .infinity)
-        .background(Theme.sidebar)
-        .overlay(alignment: .trailing) { Theme.line.frame(width: 1) }
+        .sidebarBox()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Settings"))
     }
@@ -299,7 +298,7 @@ private struct SettingsGroup<Rows: View>: View {
                     }
                 }
             }
-            .fieldBox(radius: SettingsGroup<EmptyView>.radius, fill: Theme.block)
+            .fieldBox(radius: SettingsGroup<EmptyView>.radius, fill: Theme.block, isRaised: false)
             if let footnote {
                 Text(footnote).font(Theme.meta).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, SettingsGroup<EmptyView>.margin).padding(.top, 9)
@@ -312,7 +311,7 @@ private struct SettingsGroup<Rows: View>: View {
 extension SettingsGroup where Rows == EmptyView {
     /// From the edge of the block to the text.
     static var margin: CGFloat { 14 }
-    static var radius: CGFloat { 14 }
+    static var radius: PanelRadius { 14 }
 }
 
 private struct SettingsRow<Control: View>: View {

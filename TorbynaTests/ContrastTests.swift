@@ -1,0 +1,101 @@
+import AppKit
+import TorbynaCore
+import Testing
+@testable import Torbyna
+
+/// Text has a contrast of at least 4.5:1 and icons of 3:1, whatever is behind the panel.
+@MainActor
+struct ContrastTests {
+    nonisolated struct Surface: Sendable, CustomTestStringConvertible {
+        let isDark, isGlass: Bool
+        /// What the glass of a popover makes of a white and of a black window behind it, measured on macOS 26.6.
+        var glass: ClosedRange<Double> { isDark ? 0.130...0.847 : 0.349...0.966 }
+        var backs: [RGB] { isGlass ? [glass.lowerBound, glass.upperBound].map { RGB($0, $0, $0) } : [RGB(0, 0, 0)] }
+        var testDescription: String { "\(isDark ? "dark" : "light"), \(isGlass ? "glass" : "solid")" }
+    }
+
+    struct RGB {
+        let red, green, blue: Double
+        var alpha = 1.0
+
+        init(_ red: Double, _ green: Double, _ blue: Double) { (self.red, self.green, self.blue) = (red, green, blue) }
+
+        @MainActor init(_ name: String, isDark: Bool) throws {
+            var color: NSColor?
+            NSAppearance(named: isDark ? .darkAqua : .aqua)!.performAsCurrentDrawingAppearance { color = NSColor(named: name)?.usingColorSpace(.sRGB) }
+            let found = try #require(color)
+            self.init(found.redComponent, found.greenComponent, found.blueComponent)
+            alpha = found.alphaComponent
+        }
+
+        func over(_ back: RGB, alpha: Double? = nil) -> RGB {
+            let alpha = alpha ?? self.alpha
+            return RGB(red * alpha + back.red * (1 - alpha), green * alpha + back.green * (1 - alpha), blue * alpha + back.blue * (1 - alpha))
+        }
+
+        private var luminance: Double {
+            let linear = [red, green, blue].map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        }
+
+        func contrast(to other: RGB) -> Double {
+            let (a, b) = (luminance, other.luminance)
+            return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+        }
+    }
+
+    /// The types, the languages and the parts of code.
+    static let typeColors = Set(
+        ClipKind.allCases.map { ClipPresentation(ClipType($0)).colorName } + ClipPresentation.languages.map { ClipPresentation(.code($0)).colorName }
+            + SyntaxRun.Role.allCases.map(\.colorName)
+    ).subtracting(["text"])
+
+    nonisolated static let surfaces = [false, true].flatMap { dark in [false, true].map { Surface(isDark: dark, isGlass: $0) } }
+
+    @Test(arguments: surfaces) func everythingIsReadable(on surface: Surface) throws {
+        func color(_ name: String) throws -> RGB { try RGB(name, isDark: surface.isDark) }
+        func fill(_ name: String) throws -> RGB { try color(surface.isGlass ? name + "Glass" : name) }
+        func check(_ front: String, on back: RGB, _ place: String, atLeast wanted: Double = 4.5) throws {
+            let contrast = try color(front).contrast(to: back)
+            #expect(contrast >= wanted, "\(front) on \(place): \(contrast)")
+        }
+        for back in surface.backs {
+            let panel = try fill("background").over(back)
+            let sidebar = try fill("sidebar").over(panel), control = try fill("control").over(panel), block = try fill("block").over(panel)
+            let selection = try fill("selection")
+            for text in ["text", "textSecondary"] {
+                try check(text, on: panel, "panel")
+                try check(text, on: sidebar, "sidebar")
+                try check(text, on: control, "control")
+                try check(text, on: block, "block")
+                try check(text, on: selection.over(panel), "selected row")
+                try check(text, on: color("hover").over(panel), "row under the mouse")
+            }
+            try check("text", on: selection.over(sidebar), "selected section")
+            try check("textSecondary", on: selection.over(sidebar), "selected section")
+            for text in ["accent", "danger"] {
+                try check(text, on: block, "block")
+                try check(text, on: control, "control", atLeast: text == "danger" ? 4.5 : 3)
+            }
+            try check("accent", on: panel, "panel")
+            try check("accent", on: sidebar, "sidebar", atLeast: 3)
+            try check("accent", on: selection.over(sidebar), "selected section", atLeast: 3)
+            for name in Self.typeColors {
+                try check(name, on: block, "block")
+                try check(name, on: color(name).over(panel, alpha: surface.isDark ? 0.20 : 0.11), "its sign", atLeast: 3)
+                try check(name, on: color("signSelected"), "its sign in the selected row")
+            }
+        }
+        try check("onAccent", on: color("accent"), "the main button")
+        try check("onWarning", on: color("warning"), "a banner")
+        try check("text", on: color("mark"), "a found word")
+        for text in ["text", "textSecondary", "accent", "danger"] { try check(text, on: color("popup"), "a question") }
+    }
+
+    @Test func glassNeedsTheSystemAndNoSettingAgainstIt() {
+        #expect(PanelGlass.isUsed(isAvailable: true, reducesTransparency: false, increasesContrast: false))
+        #expect(!PanelGlass.isUsed(isAvailable: false, reducesTransparency: false, increasesContrast: false))
+        #expect(!PanelGlass.isUsed(isAvailable: true, reducesTransparency: true, increasesContrast: false))
+        #expect(!PanelGlass.isUsed(isAvailable: true, reducesTransparency: false, increasesContrast: true))
+    }
+}

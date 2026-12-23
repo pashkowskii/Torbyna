@@ -10,6 +10,8 @@ final class PanelController: NSObject, NSPopoverDelegate {
     private static let minimumWidth: CGFloat = 720
     /// The distance to both edges of the screen.
     private static let margins: CGFloat = 32
+    /// The room that a popover keeps for its arrow on every side of a full-size content.
+    private static let arrowRoom: CGFloat = 13
     /// Pasted lines may run as commands there, so these apps only get a copy.
     static let terminalBundleIDs: Set<String> = [
         "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty",
@@ -33,9 +35,17 @@ final class PanelController: NSObject, NSPopoverDelegate {
         self.model = model
         super.init()
         popover.behavior = .transient
+        // The background of the panel covers the arrow too.
+        popover.hasFullSizeContent = true
         popover.delegate = self
         model.onClose = { [weak self] in self?.close(returningFocus: true) }
         model.onChooseApplication = { [weak self] in self?.chooseApplication() }
+    }
+
+    /// The size of the panel on a screen with this visible area.
+    static func size(on visible: NSSize) -> NSSize {
+        // 16 pt to the lower edge plus about 14 pt for the popover arrow.
+        NSSize(width: min(size.width, max(minimumWidth, visible.width - margins)), height: min(size.height, visible.height - 30))
     }
 
     func toggle(from button: NSStatusBarButton) {
@@ -58,13 +68,12 @@ final class PanelController: NSObject, NSPopoverDelegate {
         }
         let isTerminal = forcesTerminalTarget || Self.terminalBundleIDs.contains(previousApp?.bundleIdentifier ?? "")
         let visible = button.window?.screen?.visibleFrame.size ?? Self.size
-        let width = min(Self.size.width, max(Self.minimumWidth, visible.width - Self.margins))
-        await model.prepareForOpening(targetIsTerminal: isTerminal, isNarrow: width < Self.size.width)
+        let size = Self.size(on: visible)
+        await model.prepareForOpening(targetIsTerminal: isTerminal, isNarrow: size.width < Self.size.width)
         await setUp()
 
         applyTheme()
-        // 16 pt to the screen edge plus about 14 pt for the popover arrow.
-        popover.contentSize = NSSize(width: width, height: min(Self.size.height, visible.height - 30))
+        popover.contentSize = NSSize(width: size.width + 2 * Self.arrowRoom, height: size.height + 2 * Self.arrowRoom)
         let content = NSHostingController(rootView: PanelView(model: model))
         // The panel size is fixed and does not depend on the screen content.
         content.sizingOptions = []

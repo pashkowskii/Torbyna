@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ClipListView: View {
     let model: PanelModel
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
         let numbers = Dictionary(uniqueKeysWithValues: model.list.items.prefix(9).enumerated().map { ($1.id, $0 + 1) })
@@ -18,12 +19,15 @@ struct ClipListView: View {
                                 .padding(.leading, 11)
                                 .frame(height: 30, alignment: .center)
                                 .accessibilityAddTraits(.isHeader)
+                                .collapsing()
                         case .item(let item):
                             RowState(model: model, item: item, number: numbers[item.id])
                                 .onAppear { model.rowAppeared(item.id) }
+                                .collapsing()
                         }
                     }
                 }
+                .animation(reducesMotion ? nil : .easeInOut(duration: 0.2), value: model.removedRows)
                 .padding(.horizontal, 10)
                 .padding(.bottom, 14)
             }
@@ -47,6 +51,22 @@ struct ClipListView: View {
         } else {
             proxy.scrollTo(ListLine.ID.item(id))
         }
+    }
+}
+
+/// A row that goes away is cut from below while the next ones move up over it.
+private struct RowCut: ViewModifier {
+    let height: CGFloat
+
+    func body(content: Content) -> some View { content.mask { Rectangle().padding(-3).scaleEffect(y: height, anchor: .top) } }
+}
+
+private extension View {
+    /// Only the place of a row moves smoothly. The selection, the numbers and the text in it change at once.
+    func collapsing() -> some View {
+        transaction { $0.animation = nil }
+            .geometryGroup()
+            .transition(.asymmetric(insertion: .identity, removal: .modifier(active: RowCut(height: 0), identity: RowCut(height: 1))))
     }
 }
 
@@ -93,6 +113,7 @@ private struct ClipRow: View, @MainActor Equatable {
     let isEdited: Bool
     @State private var isHovered = false
     @GestureState private var isPressed = false
+    @Environment(\.isGlass) private var isGlass
 
     static func == (a: ClipRow, b: ClipRow) -> Bool {
         a.model === b.model && a.isSelected == b.isSelected && a.isEdited == b.isEdited && a.number == b.number && a.item == b.item
@@ -116,12 +137,12 @@ private struct ClipRow: View, @MainActor Equatable {
         .padding(.leading, 11)
         .padding(.trailing, 10)
         .frame(height: item.fileMatch == nil ? 52 : 70)
-        .background(isPressed ? Theme.pressed : isSelected ? Theme.selection : isHovered ? Theme.line : .clear, in: .rect(cornerRadius: 8))
+        .background(isPressed ? PanelFill(Theme.pressed) : isSelected ? Theme.selection : isHovered ? PanelFill(Theme.hover) : .clear, in: Theme.rowRadius.shape(isGlass))
         .overlay(alignment: .leading) {
             if isSelected { RoundedRectangle(cornerRadius: 1.5).fill(Theme.accent).frame(width: 3).padding(.vertical, 13).padding(.leading, 3) }
         }
         .contentShape(.rect)
-        .focusRing(isSelected && model.focus == .list, radius: 8, opacity: 0.55)
+        .focusRing(isSelected && model.focus == .list, radius: Theme.rowRadius)
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.1), value: isHovered)
         .onTapGesture { model.select(item.id) }

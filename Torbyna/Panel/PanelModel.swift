@@ -57,6 +57,8 @@ final class PanelModel {
     private(set) var dayCursor = Date()
     /// The deleted item that can still be brought back.
     private(set) var deletedItem: UUID?
+    /// Grows together with the list that lost its deleted row. Only then the rows move smoothly.
+    private(set) var removedRows = 0
     private(set) var recording: RecordingState
     private(set) var now = Date()
     private(set) var targetIsTerminal = false
@@ -325,7 +327,7 @@ final class PanelModel {
         await tagCountsTask?.value
     }
 
-    private enum Reselection { case initial, keep, exact(UUID?), restored(UUID) }
+    private enum Reselection { case initial, keep, afterDeletion(UUID?), restored(UUID) }
 
     private func reload(_ reselection: Reselection) async {
         guard let repository else { return }
@@ -349,6 +351,7 @@ final class PanelModel {
             // A stale result never replaces a newer one.
             guard number == reloadNumber else { return }
             self.list = list
+            if case .afterDeletion = reselection { removedRows += 1 }
             let words = FoundWords(text)
             if foundWords != words { foundWords = words }
             // There is nothing to choose from any more.
@@ -361,7 +364,7 @@ final class PanelModel {
         let wanted: UUID? = switch reselection {
         case .initial: nil
         case .keep: selection
-        case .exact(let id): id
+        case .afterDeletion(let id): id
         // It may not match the search or the section any more.
         case .restored(let id): list.items.contains { $0.id == id } ? id : selection
         }
@@ -656,7 +659,7 @@ final class PanelModel {
             try? await Task.sleep(for: undoTime)
             if !Task.isCancelled { await self?.finishDeletion() }
         }
-        await reload(.exact(next))
+        await reload(.afterDeletion(next))
         showList()
     }
 

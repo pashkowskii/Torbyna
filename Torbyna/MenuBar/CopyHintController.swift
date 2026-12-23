@@ -72,7 +72,29 @@ final class CopyHintController {
     }
 }
 
-private struct HintView: View {
+/// The hint is a window of its own, so it has its own glass.
+private struct HintBackground: ViewModifier {
+    @Environment(\.isGlass) private var isGlass
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if isGlass, #available(macOS 26, *) {
+            // The text is above the glass, not in it: over a light window the glass would turn a dark hint into a light one.
+            content.background(Theme.background, in: .capsule).background { Color.clear.glassEffect(.regular, in: .capsule) }
+        } else {
+            solid(content)
+        }
+        #else
+        solid(content)
+        #endif
+    }
+
+    private func solid(_ content: Content) -> some View {
+        content.background(Theme.background, in: .capsule).overlay { Capsule().strokeBorder(Theme.line) }
+    }
+}
+
+struct HintView: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "checkmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
@@ -80,8 +102,8 @@ private struct HintView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 36)
-        .background(Theme.background, in: .capsule)
-        .overlay { Capsule().strokeBorder(Theme.line) }
+        .modifier(HintBackground())
         .fixedSize()
+        .readingGlass()
     }
 }

@@ -11,6 +11,12 @@ struct SidebarView: View {
 
     static let width: CGFloat = 178
     static let collapsedWidth: CGFloat = 48
+    /// On the glass the sidebar is a block of its own with a margin around it.
+    static let glassMargin: CGFloat = 8
+
+    /// What the sidebar takes from the panel.
+    static func room(isCollapsed: Bool, isGlass: Bool) -> CGFloat { (isCollapsed ? collapsedWidth : width) + (isGlass ? glassMargin : 0) }
+
     /// The left edge of the rows and the width of a row with its name.
     private static let inset: CGFloat = 8, collapsedInset: CGFloat = 7
     private static let rowWidth = width - 2 * inset
@@ -31,8 +37,7 @@ struct SidebarView: View {
         .frame(width: isCollapsed ? Self.collapsedWidth : Self.width, alignment: .leading)
         .frame(maxHeight: .infinity)
         .clipped()
-        .background(Theme.sidebar)
-        .overlay(alignment: .trailing) { Theme.line.frame(width: 1) }
+        .sidebarBox()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Sections"))
     }
@@ -51,7 +56,8 @@ struct SidebarView: View {
                     title("Collections", isEmpty: model.collections.isEmpty, add: "New Collection…") { await model.open(.collection(ClipCollection(name: ""))) }
                     ForEach(model.collections) { row(.collection($0.id)) }
                 }
-                .padding(.leading, isCollapsed ? Self.collapsedInset : Self.inset)
+                // On the right it is the room for the focus ring of a row.
+                .padding(.horizontal, isCollapsed ? Self.collapsedInset : Self.inset)
                 .padding(.vertical, 2)
             }
             .scrollIndicators(.never)
@@ -240,11 +246,29 @@ struct SidebarView: View {
                 .accessibilityLabel(Text("Pause"))
         } else {
             Button { model.resume() } label: { bottomIcon("play.fill").foregroundStyle(Theme.onWarning) }
-                .buttonStyle(QuietButtonStyle(fill: Theme.warning))
+                .buttonStyle(QuietButtonStyle(fill: PanelFill(Theme.warning)))
                 .help(Text("Resume"))
                 .accessibilityLabel(Text("Resume"))
         }
     }
 
     private func bottomIcon(_ name: String) -> some View { Image(systemName: name).font(.system(size: 13)).frame(width: 34, height: 28) }
+}
+
+private struct SidebarBox: ViewModifier {
+    @Environment(\.isGlass) private var isGlass
+
+    func body(content: Content) -> some View {
+        let radius: CGFloat = isGlass ? 15 : 0
+        content
+            .clipShape(.rect(cornerRadius: radius))
+            .background { if isGlass { Color.clear.fieldBox(radius: PanelRadius(solid: 0, glass: radius), fill: Theme.sidebar) } else { Rectangle().fill(Theme.sidebar) } }
+            .overlay(alignment: .trailing) { if !isGlass { Theme.line.frame(width: 1) } }
+            .padding([.leading, .vertical], isGlass ? SidebarView.glassMargin : 0)
+    }
+}
+
+extension View {
+    /// The background of the sidebar, also in the settings.
+    func sidebarBox() -> some View { modifier(SidebarBox()) }
 }

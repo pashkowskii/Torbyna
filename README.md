@@ -18,6 +18,13 @@ Then click the icon in the menu bar and choose **Turn On History**. Nothing is r
 
 The build is signed for development and is not notarized by Apple, so macOS blocks it on other computers.
 
+## Use
+
+- A click on the icon opens the panel: sections, the list, the selected item. ↑ and ↓ choose, Enter copies, or pastes if automatic paste is on. Typing searches at once.
+- ⌘1–⌘9 take one of the first items, Space widens the preview, ⌘E edits a copy of the text, ⌘Z brings a deleted item back.
+- A right click on the icon pauses recording, opens the settings or quits the app.
+- The interface follows the language, the theme and the accessibility settings of the system: "Reduce Transparency", "Increase Contrast", "Reduce Motion". On macOS 26 the panel is glass, on macOS 15 it has solid colors.
+
 ## Update
 
 Run the same command again. The history, the settings and the permissions stay.
@@ -57,7 +64,7 @@ To delete items but keep the app, use **Clear History…** in settings. Pinned a
 
 To delete the whole database together with the pinned items and images:
 
-1. Quit Torbyna from its settings.
+1. Quit Torbyna: right-click the icon and choose **Quit**.
 2. In Finder press ⇧⌘G and open `~/Library/Application Support/`.
 3. Move the `Torbyna` folder to the Trash.
 

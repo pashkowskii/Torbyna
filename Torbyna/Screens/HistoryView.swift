@@ -9,6 +9,7 @@ struct HistoryView: View {
     @State private var languageAnchor = MenuAnchor()
     @State private var otherAnchor = MenuAnchor()
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @Environment(\.isGlass) private var isGlass
 
     var body: some View {
         HStack(spacing: 0) {
@@ -30,10 +31,13 @@ struct HistoryView: View {
         .overlay(alignment: .bottomLeading) {
             DeletedToast(model: model)
                 .frame(width: listWidth - 24)
-                .padding(.leading, (model.isSidebarCollapsed ? SidebarView.collapsedWidth : SidebarView.width) + 12)
+                .padding(.leading, sidebarRoom + 12)
                 .padding(.bottom, Self.countHeight + 6)
         }
         .overlay { overlays }
+        // The enlarged image has no background of its own: on the glass it would be the only solid part.
+        .opacity(model.isImageEnlarged ? 0 : 1)
+        .animation(.easeOut(duration: 0.15), value: model.isImageEnlarged)
         .overlay {
             ZStack {
                 if model.isImageEnlarged, let item = model.shown?.item, case .image(let info) = item.content {
@@ -84,27 +88,37 @@ struct HistoryView: View {
 
     // MARK: On top of the preview
 
-    private var listWidth: CGFloat { model.isSidebarCollapsed ? 290 : 304 }
+    private var sidebarRoom: CGFloat { SidebarView.room(isCollapsed: model.isSidebarCollapsed, isGlass: isGlass) }
+    private var listWidth: CGFloat { Self.listWidth(isCollapsed: model.isSidebarCollapsed) }
+
+    static func listWidth(isCollapsed: Bool) -> CGFloat { isCollapsed ? 290 : 304 }
+
+    /// The left edge of something on top of the preview. On a narrow screen there may be no room, then its right edge stays in the panel.
+    static func overlayLeft(width: CGFloat, indent: CGFloat = 0, panelWidth: CGFloat, isCollapsed: Bool, isGlass: Bool) -> (left: CGFloat, coversList: Bool) {
+        let preview = SidebarView.room(isCollapsed: isCollapsed, isGlass: isGlass) + listWidth(isCollapsed: isCollapsed) + 4
+        let left = min(preview + indent, panelWidth - 8 - width)
+        return (left, left < preview)
+    }
 
     private var overlays: some View {
         GeometryReader { panel in
-            let preview = (model.isSidebarCollapsed ? SidebarView.collapsedWidth : SidebarView.width) + listWidth + 4
-            // On a narrow screen the preview may have no room, then the right edge stays in the panel.
-            let left = { (wanted: CGFloat, width: CGFloat) in min(wanted, panel.size.width - 12 - width) }
-            let calendarLeft = left(preview, CalendarView.width)
+            let place = { (width: CGFloat, indent: CGFloat) in
+                Self.overlayLeft(width: width, indent: indent, panelWidth: panel.size.width, isCollapsed: model.isSidebarCollapsed, isGlass: isGlass)
+            }
+            let calendar = place(CalendarView.width, 0)
             ZStack(alignment: .topLeading) {
                 Color.clear.allowsHitTesting(false)
                 if model.isCalendarOpen {
                     CalendarView(model: model)
                         // Over the list it leaves the search field free.
-                        .offset(x: calendarLeft, y: calendarLeft < preview ? 54 : 12)
+                        .offset(x: calendar.left, y: calendar.coversList ? 54 : 12)
                         .transition(appearing)
                 }
                 if let picker = model.picker {
                     ClickShield(isActive: { model.picker != nil }, onClick: { model.closePicker() }).transition(.identity).accessibilityHidden(true)
                     TypePickerView(model: model, picker: picker, content: model.shown?.item.text ?? "")
                         .frame(width: TypePickerView.size.width, height: min(TypePickerView.size.height, panel.size.height - 50))
-                        .offset(x: left(preview + 40, TypePickerView.size.width), y: 38)
+                        .offset(x: place(TypePickerView.size.width, 40).left, y: 38)
                         .transition(appearing)
                 }
             }
@@ -142,8 +156,8 @@ struct HistoryView: View {
         .padding(.leading, 11)
         .padding(.trailing, 4)
         .frame(height: 34)
-        .fieldBox(radius: 9, fill: Theme.control)
-        .focusRing(model.focus == .search, radius: 9, opacity: 0.55)
+        .fieldBox(radius: .capsule(height: 34, solid: 9))
+        .focusRing(model.focus == .search, radius: .capsule(height: 34, solid: 9), opacity: 0.55)
         .padding(.horizontal, 10)
         .padding(.top, 12)
     }
@@ -156,7 +170,7 @@ struct HistoryView: View {
                 .foregroundStyle(hasDays ? Theme.onAccent : model.isCalendarOpen ? Theme.accent : Theme.text)
                 .frame(width: 30, height: 26)
         }
-        .buttonStyle(QuietButtonStyle(fill: hasDays ? Theme.accent : model.isCalendarOpen ? Theme.selection : .clear, radius: 7))
+        .buttonStyle(QuietButtonStyle(fill: hasDays ? PanelFill(Theme.accent) : model.isCalendarOpen ? Theme.selection : .clear, radius: .capsule(height: 26, solid: 7)))
         .help(Text(verbatim: model.l10n("Calendar") + " ⌘D"))
         .accessibilityLabel(Text("Calendar"))
         .accessibilityValue(Text(verbatim: model.selectedDays.map { model.l10n.days($0, now: model.now, calendar: model.calendar) } ?? ""))
@@ -197,7 +211,7 @@ struct HistoryView: View {
             .padding(.horizontal, 10)
             .frame(height: 28)
         }
-        .buttonStyle(QuietButtonStyle(fill: Theme.selection))
+        .buttonStyle(QuietButtonStyle(fill: Theme.selection, radius: .capsule(height: 28)))
         .background(MenuAnchorView(anchor: languageAnchor))
         .accessibilityLabel(Text("Choose code language"))
         .accessibilityValue(Text(verbatim: languageName))
@@ -213,14 +227,14 @@ struct HistoryView: View {
             Image(systemName: "calendar").font(.system(size: 12)).accessibilityHidden(true)
             Text(verbatim: name)
             Button { Task { await model.choose(nil) } } label: { Image(systemName: "xmark").font(.system(size: 10)).frame(width: 22, height: 22) }
-                .buttonStyle(QuietButtonStyle(radius: 6))
+                .buttonStyle(QuietButtonStyle(radius: .capsule(height: 22, solid: 6)))
                 .help(Text("Reset Dates"))
                 .accessibilityLabel(Text("Reset Dates"))
         }
         .padding(.leading, 10)
         .padding(.trailing, 4)
         .frame(height: 28)
-        .background(Theme.selection, in: .rect(cornerRadius: 8))
+        .background(Theme.selection, in: PanelRadius.capsule(height: 28).shape(isGlass))
     }
 
     // MARK: Menus

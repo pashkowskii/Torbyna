@@ -108,24 +108,8 @@ struct SyntaxHighlighterTests {
         #expect(pasteboard.data(forType: .rtf) == nil)
     }
 
-    @Test func colorsAreReadableInBothThemes() throws {
-        func luminance(_ color: NSColor) throws -> Double {
-            let color = try #require(color.usingColorSpace(.sRGB))
-            let parts = [color.redComponent, color.greenComponent, color.blueComponent].map { $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
-            return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
-        }
-        for theme in [NSAppearance.Name.aqua, .darkAqua] {
-            func color(_ name: String) throws -> Double {
-                var color: NSColor?
-                NSAppearance(named: theme)!.performAsCurrentDrawingAppearance { color = NSColor(named: name)?.usingColorSpace(.sRGB) }
-                return try luminance(#require(color))
-            }
-            let back = try color("field")
-            for role in SyntaxRun.Role.allCases {
-                let front = try color(role.colorName)
-                #expect((max(front, back) + 0.05) / (min(front, back) + 0.05) >= 4.5, "\(role) \(theme.rawValue)")
-            }
-        }
+    /// `ContrastTests` check that they are readable.
+    @Test func everyPartOfCodeHasItsOwnColor() {
         #expect(Set(SyntaxRun.Role.allCases.map(\.colorName)).count == SyntaxRun.Role.allCases.count)
     }
 }
