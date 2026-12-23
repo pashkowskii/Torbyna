@@ -6,7 +6,7 @@ enum ClipClassifier {
     private static let codeLimit = 16 << 10
 
     /// Raise it when the rules change, so that saved items are detected again.
-    static let version = 2
+    static let version = 3
 
     static func classify(_ original: String, hint: ClipSourceHint? = nil) -> ClipType {
         let text = original.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -111,6 +111,8 @@ enum ClipClassifier {
     }
 
     private static func isCommand(_ text: String) -> Bool {
+        // "go worker.Run(ctx)" starts a goroutine, it does not call the tool.
+        if text.matches(#"^go (func|\w+(\.\w+)*)\("#) { return false }
         // A backslash at the end of a line continues the same command.
         guard text.utf8.count <= 4096 else { return false }
         let line = text.replacingOccurrences(of: "\\\\\\r?\\n", with: " ", options: .regularExpression)

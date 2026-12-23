@@ -59,6 +59,26 @@ struct ClassifierTests {
         #expect(ClipClassifier.classify(text) == expected)
     }
 
+    /// One line of Go is often copied alone.
+    @Test(arguments: [
+        "func total() int { return 1 }", "func (d *Deal) Close(reason string) error {", "func NewDeal(id int64, name string) *Deal", "func Map[T any](items []T) ([]T, error) {",
+        "total := sum(prices)", "deal, err := repo.Find(ctx, id)", "if err == nil {", "defer rows.Close()", "go worker.Run(ctx)", "var deals []Deal\nvar name string",
+        "type Status string", "type Handler func(id int) error", "ID int64 `json:\"id\"`", "done := make(chan struct{})", "return nil, err",
+        "t.Errorf(\"got %v, want %v\", got, want)", "log.Printf(\"deal %+v\", deal)", "deal := &Deal{ID: 1}", "\t\"example.org/shop/deals\"",
+    ])
+    func shortGo(_ text: String) {
+        #expect(ClipClassifier.classify(text) == .code(.go))
+    }
+
+    @Test(arguments: [
+        "func total() throws {", "func total() -> Int { return 1 }", "func total() {", "srcs := a.c b.c", "OBJS := $(SRCS)", "x := total(1);",
+        "local deal, err = find(id)\nif not deal then\n  return nil, err\nend", "The name string", "Return nil, or an error", "let x: [String] = []", "names: string[]",
+        "\"example.org/shop\": true",
+    ])
+    func notGo(_ text: String) {
+        #expect(ClipClassifier.classify(text).language != .go)
+    }
+
     @Test func everyTypeAndLanguageIsCovered() {
         let expected = Set((Self.values + Self.commands + Self.languages).map(\.1)).union(ClipLanguage.allCases.map { .code($0) })
         #expect(expected == Set(ClipType.allOptions))

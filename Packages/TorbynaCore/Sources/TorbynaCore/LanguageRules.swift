@@ -211,9 +211,27 @@ enum LanguageRules {
     /// 3 is enough on its own and hardly exists in the other languages, 1 only supports other signs.
     private static let rules: [ClipLanguage: [Rule]] = [
         .go: [
-            Rule(3, #"^import \(\s*$"#), Rule(3, #"\bmap\[\w+\][\w*\[]"#), Rule(3, #"^(var|const|type) \(\s*$"#), Rule(3, #"\bif (\w+, )?(err|ok) := "#), Rule(2, #"\[\](string|int|byte|\w+\.\w+)\b"#), Rule(1, #"\bnil\b"#), Rule(1, #"\bfunc\("#), Rule(1, #"\b(strings|errors|strconv|time|os|http|json)\.[A-Z]\w+"#),
+            // Many of these are enough on their own: short pieces of Go are copied often.
+            Rule(3, #"\bfunc (\(\w* ?\*?\w+(\[.+\])?\) )?\w+(\[[^\]\n]+\])?\([^:\n]*\) +(?!throws|async|rethrows|where)(\(.+\)|[*\[\]\w.]+(\{\})?) *(\{|$)"#),
+            Rule(3, #"\bfunc \(\w* ?\*?\w+(\[.+\])?\) \w+\("#),
+            Rule(3, #"^\s*(if |for |switch )?[a-z_]\w*(, \w+)* := (-?\d+\s*$|[^$\n]*[("&\[{`][^\n]*[^;\s]\s*$|[^$\n]*[({\[]\s*$)"#),
+            Rule(3, #"^\s*(var )?\w+ +(\*|\[\d*\])+(string|bool|byte|rune|error|any|uintptr|u?int(8|16|32|64)?|float(32|64)|[a-z]\w*\.[A-Z]\w*)\s*(`.*|//.*|/\*.*|= .*)?$"#),
+            Rule(3, #"^\s*var \w+(, \w+)* (string|bool|byte|rune|error|any|uintptr|u?int(8|16|32|64)?|float(32|64)|[a-z]\w*\.[A-Z]\w*)\s*(//.*|= .*)?$"#),
+            Rule(3, #"^[ \t]*\w+ +(\*|\[\d*\])*(string|bool|byte|rune|error|any|uintptr|u?int(8|16|32|64)?|float(32|64)|[a-z]\w*\.[A-Z]\w*)[ \t]*\n[ \t]*\w+ +(\*|\[\d*\])*(string|bool|byte|rune|error|any|uintptr|u?int(8|16|32|64)?|float(32|64)|[a-z]\w*\.[A-Z]\w*)[ \t]*$"#),
+            Rule(3, #"^type \w+(\[.+\])? (\*|\[\d*\]|map\[|func\(|struct\b|interface\b|(string|bool|byte|rune|error|any|uintptr|u?int(8|16|32|64)?|float(32|64)|[a-z]\w*\.[A-Z]\w*)\s*$)"#),
+            Rule(3, #"`(json|yaml|xml|db|env|bson|gorm|validate|mapstructure|protobuf):""#),
+            Rule(3, #"\bstruct\{\}|\binterface\{\}|\bmake\((\[\]|map\[|chan )|<-chan\b|\bchan<-|\bchan (struct|string|int|error|bool)\b|\biota\b"#),
+            Rule(3, #"\bctx context\.Context\b|\*testing\.[TBMF]\b|\berr [!=]= nil\b|\berrors\.(New|Is|As)\("#),
+            Rule(3, #"\b[tb]\.(Errorf|Fatalf|Fatal|Skipf|Logf|Helper|Parallel)\(|\w[fF]\((\w+, )?"[^"\n]*%[+#]?[vwqT]\b"#),
+            Rule(3, #"(^|[\s(:,=])&(\w+\.)?[A-Z]\w*\{"#),
+            Rule(3, #"^\s*(defer|go) \w+(\.\w+)*\(.*\)\s*$"#),
+            Rule(3, #"^\s*(\w+ )?"[a-z][\w-]*(\.[\w-]+)+/[\w./-]+"\s*$"#),
+            Rule(3, #"\[\](string|byte|rune|bool|error|any|u?int(8|16|32|64)?|float(32|64))\b"#),
+            Rule(2, #"^\s*return (.+, (nil|err)|(nil|false|""|0), .+)\s*$"#),
+            Rule(1, #"\b[a-z]\w*\.[A-Z]\w*\("#),
+            Rule(3, #"^import \(\s*$"#), Rule(3, #"\bmap\[\w+\][\w*\[]"#), Rule(3, #"^(var|const|type) \(\s*$"#), Rule(3, #"\bif (\w+, )?(err|ok) := "#), Rule(2, #"\[\]\w+\.\w+\b"#), Rule(1, #"\bnil\b"#), Rule(1, #"\bfunc\("#), Rule(1, #"\b(strings|errors|strconv|time|os|http|json)\.[A-Z]\w+"#),
             Rule(3, #"^package \w+\s*$"#), Rule(3, #"\bfmt\.\w+\("#), Rule(3, #"\bif err != nil\b"#), Rule(3, #"^type \w+ (struct|interface) ?\{"#),
-            Rule(3, #"\bfunc \(\w+ \*?[\w\[\]]+\) \w+\("#), Rule(3, #"\bgo func\("#), Rule(3, #"\bfunc \w+\(\w+(, \w+)* [*\[\]\w.]+[^:]*\) ?[^:>]*\{"#),
+            Rule(3, #"\bgo func\("#), Rule(3, #"\bfunc \w+\(\w+(, \w+)* [*\[\]\w.]+[^:]*\) ?[^:>]*(\{|$)"#),
             Rule(3, #"\bfor .*:= range "#), Rule(3, #"\bcase .*<-|:= <-"#), Rule(2, #"\b\w+(, \w+)* := \S"#), Rule(1, #"\bdefer \w"#), Rule(1, #"\bfunc \w+\("#),
         ],
         .swift: [
