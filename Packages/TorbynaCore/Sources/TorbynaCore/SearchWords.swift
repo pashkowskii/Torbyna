@@ -7,7 +7,15 @@ enum SearchWords {
 
     /// Lowercase in Swift, because SQLite changes the case of Latin letters only.
     /// One composed form, because file names often keep a letter and its accent as two characters.
-    static func form(_ text: String) -> String { text.lowercased().precomposedStringWithCanonicalMapping }
+    /// One apostrophe, because the keyboard, web pages and recognition write different ones: "об'єкт".
+    static func form(_ text: String) -> String {
+        let form = text.lowercased().precomposedStringWithCanonicalMapping
+        // The first bytes of these apostrophes. Most texts have none.
+        guard form.utf8.contains(where: { $0 == 0xCA || $0 == 0xE2 }) else { return form }
+        return String(String.UnicodeScalarView(form.unicodeScalars.map { apostrophes.contains($0) ? "'" : $0 }))
+    }
+
+    static let apostrophes: Set<Unicode.Scalar> = ["\u{2019}", "\u{02BC}", "\u{2018}"]
 
     static func words(_ query: String) -> [String] {
         let quotes: Set<Character> = ["\"", "“", "”", "„"]

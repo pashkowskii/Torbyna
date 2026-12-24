@@ -67,6 +67,30 @@ struct SearchAndPagesTests {
         }
     }
 
+    /// The history of the previous version kept every apostrophe as it was.
+    @Test func migrationMakesApostrophesEqual() async throws {
+        try await withFolder { folder in
+            let file = folder.appending(path: "Database/clipboard.sqlite")
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let queue = try DatabaseQueue(path: file.path)
+            try Migrations.migrator.migrate(queue, upTo: "13-image-files")
+            try await queue.write { db in
+                for (index, text) in ["Об\u{2019}єкт", "П\u{02BC}ять об\u{2018}єктів", "Garden"].enumerated() {
+                    try db.execute(sql: """
+                        INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
+                        VALUES (?, ?, ?, ?, ?, 'text', '2026-12-22 10:00:00.000', '2026-12-22 10:00:00.000', '2026-12-22 10:00:00.000')
+                        """, arguments: [UUID().uuidString, text, text, text.lowercased(), "h\(index)"])
+                }
+            }
+            try queue.close()
+            let repository = try DatabaseClipRepository(folder: folder, keys: keys)
+            for query in ["об'єкт", "об\u{2019}єкт", "об\u{02BC}єкт"] { #expect(try await found(query, in: repository).count == 2) }
+            // The text itself stays.
+            #expect(try await found("п'ять", in: repository) == ["П\u{02BC}ять об\u{2018}єктів"])
+            #expect(try await found("garden", in: repository) == ["Garden"])
+        }
+    }
+
     @Test func pagesHaveNoGapsOrRepeats() async throws {
         let repository = try DatabaseClipRepository.temporary()
         // 120 regular items and 60 pinned ones, all with the same time.

@@ -6,45 +6,193 @@ import Vision
 /// Finds text in a picture with Apple Vision. Works on this Mac without the network.
 public enum TextRecognizer {
     /// Increase it when recognition or `SecretFinder` gets better: all images are read again.
-    static let version = 4
+    static let version = 5
 
     private struct Line {
-        let text: VNRecognizedText
+        /// Usually one. A line that goes over the border of two parts of the picture has a piece from each of them.
+        let pieces: [Piece]
+        /// Corrected, see `RecognitionFixes`. Its places are the same as in the pieces.
+        let text: String
         let box: CGRect
+        /// How sure Vision is, from 0 to 1.
+        let confidence: Float
         /// Between this line and the next one.
         var end = "\n"
         /// The places of passwords in this line.
         var areas: [CGRect] = []
+
+        init(_ pieces: [Piece]) {
+            self.pieces = pieces
+            text = RecognitionFixes.fixed(pieces.map(\.string).joined(separator: " "))
+            box = pieces.dropFirst().reduce(pieces[0].box) { $0.union($1.box) }
+            confidence = pieces.map(\.text.confidence).min()!
+        }
     }
 
-    /// Up to this size the letters may be small, so the picture is also read enlarged. It is a whole screen that is not Retina.
+    /// The words of a line that belong to one part of the picture.
+    private struct Piece {
+        let text: VNRecognizedText
+        let range: Range<String.Index>
+        let part: ImageParts.Part?
+        /// In the whole picture
+        let box: CGRect
+
+        var string: Substring { text.string[range] }
+
+        /// The end of the part cuts the line.
+        var isCutLeft: Bool { part.map { $0.hasLeftNeighbor && box.minX < $0.edges.lowerBound + 1.5 * $0.width(ofHeight: box.height) } ?? false }
+        var isCutRight: Bool { part.map { $0.hasRightNeighbor && box.maxX > $0.edges.upperBound - 1.5 * $0.width(ofHeight: box.height) } ?? false }
+
+        /// The words that fit, from the first one to the last one.
+        func words(_ fits: (CGRect) -> Bool) -> Piece? {
+            let words = text.string[range].split(whereSeparator: \.isWhitespace).compactMap { word in
+                ((try? text.boundingBox(for: word.startIndex..<word.endIndex))?.boundingBox).map { (range: word.startIndex..<word.endIndex, box: part?.inWhole($0) ?? $0) }
+            }.filter { fits($0.box) }
+            guard let first = words.first, let last = words.last else { return nil }
+            return Piece(text: text, range: first.range.lowerBound..<last.range.upperBound, part: part, box: words.reduce(first.box) { $0.union($1.box) })
+        }
+    }
+
+    /// Up to this size the letters may be small, so the second reading is of the enlarged picture. It is a whole screen that is not Retina.
     private static let smallImage = 2_600_000
+
+    /// Larger pictures are made smaller, otherwise they would take too much memory.
+    private static let largestImage = 100_000_000.0
 
     /// Lines from top to bottom. An empty text means that the picture has none.
     public static func recognize(_ image: Data) throws -> RecognizedText {
-        var lines = marked(joined(try read(VNImageRequestHandler(data: image))))
-        if let enlarged = enlarged(image) {
-            lines = marked(corrected(lines, by: marked(joined(try read(VNImageRequestHandler(cgImage: enlarged))))))
+        let whole = try read(VNImageRequestHandler(data: image)).map { Line([$0]) }
+        var lines = marked(joined(whole))
+        if let image = upright(image) {
+            let enlarged = enlarged(image)
+            let others = try read(enlarged ?? image, in: ImageParts.parts(width: image.width, height: image.height), scale: enlarged == nil ? 1 : 2)
+            let first = lines
+            lines = marked(joined(completed(whole, by: others, size: CGSize(width: image.width, height: image.height))))
+            // A password that any of the readings noticed is hidden.
+            lines = marked(corrected(lines, by: first))
+            lines = marked(corrected(lines, by: marked(joined(others))))
         }
-        let text = String(lines.map { $0.text.string + $0.end }.joined().dropLast())
+        let text = String(lines.map { $0.text + $0.end }.joined().dropLast())
         return RecognizedText(text: text, secretAreas: lines.flatMap(\.areas).map(ImageArea.init(fromBottom:)))
     }
 
-    private static func read(_ handler: VNImageRequestHandler) throws -> [Line] {
+    private static func read(_ handler: VNImageRequestHandler, part: ImageParts.Part? = nil) throws -> [Piece] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["uk-UA", "en-US"]
         request.automaticallyDetectsLanguage = true
         request.usesLanguageCorrection = true
         try handler.perform([request])
-        return (request.results ?? []).compactMap { line in line.topCandidates(1).first.map { Line(text: $0, box: line.boundingBox) } }
+        return (request.results ?? []).compactMap { line in
+            line.topCandidates(1).first.map { Piece(text: $0, range: $0.string.startIndex..<$0.string.endIndex, part: part, box: part?.inWhole(line.boundingBox) ?? line.boundingBox) }
+        }
     }
 
-    private static func enlarged(_ data: Data) -> CGImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 20_000,
-              ] as CFDictionary), image.width * image.height <= smallImage,
+    // MARK: The second reading, in parts
+
+    /// - Parameter scale: how much the picture is larger than the one the parts are for.
+    private static func read(_ image: CGImage, in parts: [[ImageParts.Part]], scale: CGFloat = 1) throws -> [Line] {
+        var lines: [Line] = []
+        for row in parts {
+            var inRow: [Line] = []
+            for part in row {
+                let found = try autoreleasepool {
+                    let frame = part.frame.applying(CGAffineTransform(scaleX: scale, y: scale))
+                    return try image.cropping(to: frame).map { try read(VNImageRequestHandler(cgImage: $0), part: part) } ?? []
+                }
+                for piece in found {
+                    // A line at the edge of a part may be cut. It is whole in the next one. With some room, because the two places differ a little.
+                    let room = 0.25 * piece.box.height
+                    guard piece.box.midY > part.area.minY - room, piece.box.midY < part.area.maxY + room, !lines.contains(where: { covers($0.box, piece.box) }) else { continue }
+                    add(piece, to: &inRow)
+                }
+            }
+            lines += inRow
+        }
+        return lines
+    }
+
+    /// Two parts next to each other may have read the same line: both of them a half, or one of them the whole.
+    private static func add(_ piece: Piece, to lines: inout [Line]) {
+        let room = piece.part!.width(ofHeight: piece.box.height)
+        guard !lines.contains(where: { covers($0.box, piece.box) && piece.box.maxX < $0.box.maxX + room }) else { return }
+        guard let index = lines.firstIndex(where: { line in
+            let last = line.pieces.last!
+            return last.isCutRight && last.part != piece.part && isOneRow(last.box, piece.box) && last.box.maxX > piece.box.minX
+        }) else { return lines.append(Line([piece])) }
+        // The words before the border come from the left part, the others from the right one.
+        let border = piece.isCutLeft ? piece.part!.area.minX : piece.box.minX
+        let left = lines[index].pieces.last!.words { $0.midX < border }
+        // Not by the border: a word on it could be on the other side in both readings.
+        let right = left.map { left in piece.words { $0.midX > left.box.maxX } } ?? piece
+        lines[index] = Line(lines[index].pieces.dropLast() + [left, right].compactMap(\.self))
+    }
+
+    /// Adds the lines that only the second reading has, and takes the ones it is more sure about. The order of the first reading stays.
+    private static func completed(_ lines: [Line], by others: [Line], size: CGSize) -> [Line] {
+        // In the whole picture Vision sees such lines worse than in a part.
+        let tiny = 0.01 * max(size.width, size.height) / size.height, common = ImageParts.overlap.height / size.height
+        // Of a picture that it could not read as a whole it has only pieces of such lines, in a random order.
+        var result = lines.count * 2 < others.count ? lines.filter { $0.box.height > tiny } : lines
+        for other in others {
+            func isSurer(than place: Int) -> Bool { other.confidence > result[place].confidence }
+            // By the row and the width: the box of tiny letters is often too high.
+            let same = result.indices.filter { place in
+                let box = result[place].box
+                return isOneRow(box, other.box) && box.height < 2 * other.box.height && min(box.maxX, other.box.maxX) - max(box.minX, other.box.minX) > 0.6 * box.width
+            }
+            let crossing = result.indices.filter { place in
+                let both = result[place].box.intersection(other.box)
+                return !same.contains(place) && !both.isNull && both.width * both.height > 0.3 * other.box.width * other.box.height
+            }
+            // Over several small lines Vision may see one large sign in the whole picture. Only letters higher than the common piece are cut by the parts.
+            guard crossing.allSatisfy({ isSurer(than: $0) || result[$0].box.height > 2 * other.box.height && result[$0].box.height < common }) else { continue }
+            var place: Int?
+            if let first = same.first {
+                let box = same.dropFirst().reduce(result[first].box) { $0.union(result[$1].box) }, sum = same.reduce(0) { $0 + result[$1].box.width }
+                let isBetter = other.box.height < tiny || same.allSatisfy { isSurer(than: $0) || sum < 0.7 * other.box.width && other.confidence == result[$0].confidence }
+                // A half of a line never takes the place of the whole one.
+                guard isBetter, other.box.width > 0.92 * box.width else { continue }
+                place = first
+            }
+            for old in (same + crossing).sorted(by: >) {
+                result.remove(at: old)
+                if let current = place, old < current { place = current - 1 }
+            }
+            result.insert(other, at: place ?? self.place(for: other.box, in: result.map(\.box), room: 4 * other.box.height * size.height / size.width))
+        }
+        return result
+    }
+
+    /// Where a line belongs in the order of reading: after the nearest one above it, and after a column on the left.
+    /// - Parameter room: for the indentation of code.
+    static func place(for box: CGRect, in boxes: [CGRect], room: CGFloat = 0) -> Int {
+        func isInColumn(_ other: CGRect) -> Bool { other.minX < box.maxX + room && box.minX < other.maxX + room }
+        let above = boxes.indices.filter { boxes[$0].midY > box.midY && isInColumn(boxes[$0]) }.min { boxes[$0].midY < boxes[$1].midY }
+        guard var place = above.map({ $0 + 1 }) else {
+            return boxes.indices.filter { isInColumn(boxes[$0]) }.max { boxes[$0].midY < boxes[$1].midY } ?? boxes.endIndex
+        }
+        while place < boxes.endIndex, boxes[place].maxX + room <= box.minX { place += 1 }
+        return place
+    }
+
+    private static func isOneRow(_ box: CGRect, _ other: CGRect) -> Bool {
+        min(box.maxY, other.maxY) - max(box.minY, other.minY) > 0.5 * min(box.height, other.height)
+    }
+
+    /// The picture as it is shown. A photo may have a note how to turn it.
+    private static func upright(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Double, let height = properties[kCGImagePropertyPixelHeight] as? Double else { return nil }
+        let scale = min(1, (largestImage / max(1, width * height)).squareRoot())
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(max(width, height) * scale),
+        ] as CFDictionary)
+    }
+
+    private static func enlarged(_ image: CGImage) -> CGImage? {
+        guard image.width * image.height <= smallImage,
               let context = CGContext(
                   data: nil, width: image.width * 2, height: image.height * 2, bitsPerComponent: 8, bytesPerRow: 0,
                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
@@ -56,19 +204,27 @@ public enum TextRecognizer {
 
     /// Finds the passwords in all lines together.
     private static func marked(_ lines: [Line]) -> [Line] {
-        let secrets = SecretFinder.ranges(in: lines.map { $0.text.string + $0.end }.joined(), isRecognized: true)
+        let secrets = SecretFinder.ranges(in: lines.map { $0.text + $0.end }.joined(), isRecognized: true)
         var start = 0
         return lines.map { line in
             var line = line
-            let string = line.text.string, all = NSRange(location: start, length: string.utf16.count)
-            line.areas = secrets.compactMap { secret in
-                let part = NSIntersectionRange(secret, all)
-                guard part.length > 0, let range = Range(NSRange(location: part.location - start, length: part.length), in: string) else { return nil }
-                // Without an exact place the whole line is hidden.
-                return place(of: range, in: line.text) ?? line.box
-            }
+            let all = NSRange(location: start, length: line.text.utf16.count)
+            line.areas = secrets.flatMap { places(of: NSIntersectionRange($0, all), from: start, in: line) }
             start = NSMaxRange(all) + 1
             return line
+        }
+    }
+
+    private static func places(of secret: NSRange, from start: Int, in line: Line) -> [CGRect] {
+        guard secret.length > 0 else { return [] }
+        var start = start
+        return line.pieces.compactMap { piece in
+            let string = piece.text.string, own = NSRange(piece.range, in: string), part = NSIntersectionRange(secret, NSRange(location: start, length: own.length))
+            defer { start += own.length + 1 }
+            guard part.length > 0 else { return nil }
+            // Without an exact place the whole line is hidden.
+            guard let range = Range(NSRange(location: part.location - start + own.location, length: part.length), in: string), let box = place(of: range, in: piece.text) else { return piece.box }
+            return piece.part?.inWhole(box) ?? box
         }
     }
 
@@ -79,7 +235,7 @@ public enum TextRecognizer {
             guard !other.areas.allSatisfy({ area in lines.contains { $0.areas.contains { covers($0, area) } } }) else { continue }
             var new = [other]
             // The name in front of the value, see `joined`.
-            if index > 0, others[index - 1].areas.isEmpty, SecretFinder.separator(after: others[index - 1].text.string) != nil { new.insert(others[index - 1], at: 0) }
+            if index > 0, others[index - 1].areas.isEmpty, SecretFinder.separator(after: others[index - 1].text) != nil { new.insert(others[index - 1], at: 0) }
             let same = result.indices.filter { place in new.contains { covers($0.box, result[place].box) } }
             // Lines of the first reading that are longer than the new ones stay, so that nothing gets lost.
             result.insert(contentsOf: new, at: same.first ?? result.endIndex)
@@ -100,7 +256,7 @@ public enum TextRecognizer {
         var rest = lines, result: [Line] = []
         while !rest.isEmpty {
             var line = rest.removeFirst()
-            guard let end = SecretFinder.separator(after: line.text.string), let index = neighbor(of: line.box, in: rest.map(\.box)) else {
+            guard let end = SecretFinder.separator(after: line.text), let index = neighbor(of: line.box, in: rest.map(\.box)) else {
                 result.append(line)
                 continue
             }

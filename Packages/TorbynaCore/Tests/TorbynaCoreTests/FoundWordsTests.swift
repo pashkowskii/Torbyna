@@ -39,6 +39,12 @@ struct FoundWordsTests {
         #expect(found("йогурт".decomposedStringWithCanonicalMapping, "йогурт") == ["йогурт"])
     }
 
+    /// The keyboard, a web page and recognition write different apostrophes.
+    @Test(arguments: ["'", "\u{2019}", "\u{02BC}", "\u{2018}"]) func apostrophes(mark: String) {
+        #expect(found("об\(mark)єкт", "Об'єкт, об\u{2019}єкт, об\u{02BC}єкт, обєкт") == ["Об'єкт", "об\u{2019}єкт", "об\u{02BC}єкт"])
+        #expect(found("don't п'ять", "🙂 Don\(mark)t e\u{301} П\(mark)ЯТЬ") == ["Don\(mark)t", "П\(mark)ЯТЬ"])
+    }
+
     @Test func placesAfterUnusualCharacters() {
         #expect(found("deal", "👩‍👩‍👧 🇺🇦 e\u{301} İ ﬁ deal 🙂Deal") == ["deal", "Deal"])
         #expect(found("🙂", "a🙂b") == ["🙂"] && found("i", "İ x").count <= 1)
@@ -49,11 +55,11 @@ struct FoundWordsTests {
 
     /// The marks and the search agree about every text.
     @Test func agreesWithTheSearch() {
-        let parts = ["Deal", "їЖ", "e\u{301}", "И\u{306}", "🙂", "İ", "\r\n", " ", "ß", "Σ", "한", "a", "\u{301}", "ǅ", "\u{200D}", "🇺🇦"]
+        let parts = ["Deal", "їЖ", "e\u{301}", "И\u{306}", "🙂", "İ", "\r\n", " ", "ß", "Σ", "한", "a", "\u{301}", "ǅ", "\u{200D}", "🇺🇦", "'", "\u{2019}", "\u{02BC}"]
         var random = SystemRandomNumberGenerator()
         for _ in 0..<3_000 {
             let text = (0..<12).map { _ in parts.randomElement(using: &random)! }.joined()
-            for word in ["deal", "їж", "é", "й", "a", "σ", "🙂", "한"] {
+            for word in ["deal", "їж", "é", "й", "a", "σ", "🙂", "한", "'"] {
                 let ranges = FoundWords(word).ranges(in: text)
                 #expect(ranges.isEmpty == !SearchWords.form(text).contains(exactly: SearchWords.form(word)))
                 #expect(ranges.allSatisfy { SearchWords.form((text as NSString).substring(with: $0)).contains(exactly: SearchWords.form(word)) })

@@ -211,6 +211,13 @@ enum Migrations {
                 try db.execute(sql: "UPDATE item_files SET isImage = 1 WHERE name = ?", arguments: [name])
             }
         }
+        migrator.registerMigration("14-apostrophes") { db in
+            // One apostrophe in the text for search, see `SearchWords.form`. The triggers update the index.
+            try db.execute(sql: """
+                UPDATE clipboard_items SET searchText = replace(replace(replace(searchText, char(0x2019), char(0x27)), char(0x02BC), char(0x27)), char(0x2018), char(0x27))
+                WHERE instr(searchText, char(0x2019)) OR instr(searchText, char(0x02BC)) OR instr(searchText, char(0x2018))
+                """)
+        }
         return migrator
     }
 }

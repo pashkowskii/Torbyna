@@ -57,7 +57,7 @@ All of them can be changed in System Settings.
 
 - **The history is encrypted on disk.** The key is in the login keychain under the name "Torbyna history key". If this item is deleted, the history cannot be recovered.
 - Anyone who uses your unlocked Mac can still open the panel. A copied password is saved like any other text. It is blurred on the screen, but can be shown and pasted. To avoid that, pause recording or add the password manager under **Don’t record from apps**.
-- Text in images is recognized on this Mac, so a password on a screenshot can be found by search. **Find text in images** in settings turns this off and deletes the recognized text. It also covers image files that you copied. Passwords on new images are not blurred then.
+- Text in images is recognized on this Mac, so a password on a screenshot can be found by search. **Find text in images** in settings turns this off and deletes the recognized text. It also covers image files that you copied. Passwords on new images are not blurred then. A new image is read in a few seconds, a very long screenshot takes longer. Until then nothing on it is blurred.
 - The text of copied PDF, Word and text files is kept in the encrypted history to find them. **Find text in files** in settings turns this off and deletes that text.
 - A text copied from a page often has only links to its images. The app downloads them to show them in the preview and keeps them encrypted with the item. The request has no cookies, but the site sees the address of your network, like when you open the page. **Download images of copied texts** in settings turns this off. Then nothing uses the internet until you press **Show Images**.
 - A copied file is only a reference. The app never changes or deletes the file itself.
