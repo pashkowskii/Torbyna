@@ -25,6 +25,8 @@ struct SavedDraft: Codable {
     var text: String?, kind: String?, language: String?
     var original: [FormattedText.Paragraph]?, paragraphs: [Paragraph]?
     var cursor: [Int]?
+    /// The pictures pasted into the text by their keys. They are nowhere else yet.
+    var pasted: [String: Data]?
 
     init(_ draft: ItemDraft) {
         switch draft.content {
@@ -32,6 +34,8 @@ struct SavedDraft: Codable {
         case .styled(let text, let original):
             self.original = original.paragraphs
             paragraphs = text.paragraphs.map { Paragraph(content: $0.content, origin: $0.origin, list: $0.list) }
+            let used = Set(text.paragraphs.lazy.flatMap(\.content.runs).compactMap(\.picture?.key)), new = text.embedded.filter { original.embedded[$0.key] == nil && used.contains($0.key) }
+            if !new.isEmpty { pasted = new.mapValues(\.data) }
         }
         cursor = draft.cursor.map { [$0.location, $0.length] }
     }
@@ -49,7 +53,8 @@ struct SavedDraft: Codable {
         guard let original, let paragraphs else { return nil }
         let isKnown = paragraphs.allSatisfy { $0.origin.map(original.indices.contains) ?? true }
         guard isKnown else { return nil }
-        let text = EditedText(paragraphs.map { .init($0.content, origin: $0.origin, list: $0.list) }, embedded: embedded)
+        var text = EditedText(paragraphs.map { .init($0.content, origin: $0.origin, list: $0.list) }, embedded: embedded)
+        text.add((pasted ?? [:]).compactMapValues { data in PictureDecoder.size(of: data).map { EmbeddedPicture(data: data, size: $0) } })
         return ItemDraft(.styled(text, original: FormattedText(original, embedded: embedded)), cursor: cursor)
     }
 }

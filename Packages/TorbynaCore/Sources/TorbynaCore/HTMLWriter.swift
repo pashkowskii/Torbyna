@@ -18,7 +18,7 @@ struct HTMLWriter: Sendable {
 
     let page: HTMLPage
     private let shown: [Paragraph], letters: [[EditedLetter]]
-    private let embedded: [String: EmbeddedPicture]
+    private var embedded: [String: EmbeddedPicture]
     /// The place of the first shown paragraph in the page. The empty ones before it are not shown.
     private let first: Int
     /// The pictures that only the source app could open, with their data in the tag
@@ -86,6 +86,12 @@ struct HTMLWriter: Sendable {
     // MARK: Writing
 
     func write(_ text: EditedText) -> Result {
+        if text.embedded.count > embedded.count {
+            // Pictures were pasted into the text.
+            var writer = self
+            writer.embedded = text.embedded
+            return writer.write(text)
+        }
         guard let units = units(text) else { return whole(text) }
         let expected = expected(units), changed = units.indices.filter { !isUntouched(units[$0], $0) }
         let base = pictureTags.map { Patch(range: $0.key, text: Array($0.value.utf8)) }
@@ -131,7 +137,7 @@ struct HTMLWriter: Sendable {
                 for index in next { level[index, default: 0] += 1 }
                 continue
             }
-            guard let wrong = difference(expected, html) else { return Result(html: html, isWrittenAnew: false, level: level.values.max() ?? 0) }
+            guard let wrong = difference(expected, html) else { return Result(html: withoutEmptyLinks(html, expected), isWrittenAnew: false, level: level.values.max() ?? 0) }
             if let new = renumbered(wrong.lowerBound, expected, html), numbers[new.unit] == nil {
                 numbers[new.unit] = new.patch
                 continue
@@ -146,6 +152,16 @@ struct HTMLWriter: Sendable {
             for index in next { level[index, default: 0] += 1 }
         }
         return whole(text)
+    }
+
+    /// A link that was changed or removed must not leave its old address behind.
+    private func withoutEmptyLinks(_ html: String, _ expected: Expected) -> String {
+        let links = html.matches(of: /(?i)<a\s[^<>]*>(?:<\/?(?:b|strong|i|em|u|s|span|font|code|sup|sub)(?:\s[^<>]*)?>)*<\/a>/).filter { $0.output.range(of: "href", options: .caseInsensitive) != nil }
+        guard !links.isEmpty else { return html }
+        let old = String(decoding: page.bytes, as: UTF8.self)
+        var result = html
+        for link in links.reversed() where !old.contains(link.output) { result.removeSubrange(link.range) }
+        return result != html && difference(expected, result) == nil ? result : html
     }
 
     /// The last step: a simple document with everything that the preview shows

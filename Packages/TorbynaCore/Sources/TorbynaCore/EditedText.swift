@@ -13,10 +13,12 @@ public struct EditedText: Equatable, Sendable {
     }
 
     public var paragraphs: [Paragraph]
-    /// The pictures that came with the copy
-    public let embedded: [String: EmbeddedPicture]
+    /// The pictures that came with the copy and the ones pasted into the text
+    public private(set) var embedded: [String: EmbeddedPicture]
 
     public init(_ paragraphs: [Paragraph], embedded: [String: EmbeddedPicture] = [:]) { (self.paragraphs, self.embedded) = (paragraphs, embedded) }
+
+    public mutating func add(_ pictures: [String: EmbeddedPicture]) { embedded.merge(pictures) { first, _ in first } }
 
     /// The text without any changes
     public init(_ text: FormattedText) {

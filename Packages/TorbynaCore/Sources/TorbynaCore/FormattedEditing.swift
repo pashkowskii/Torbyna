@@ -243,7 +243,7 @@ extension EditedText.Paragraph {
     fileprivate var unchecked: Self { Self(content.marker == "☑" ? content.withMarker("☐") : content, origin: origin, list: list) }
 
     /// What a new line after the whole paragraph is
-    fileprivate var next: Self {
+    var next: Self {
         if case .heading = content.kind { return Self(.body(in: content.cell), origin: origin) }
         return content.quote > 0 && content.marker == nil && content.kind != .code ? Self(.body(in: content.cell), origin: origin) : unchecked
     }

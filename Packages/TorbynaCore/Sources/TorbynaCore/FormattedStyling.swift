@@ -174,7 +174,7 @@ extension EditedText {
         }
     }
 
-    private func letters(of selection: TextSelection, in index: Int) -> Range<Int> {
+    func letters(of selection: TextSelection, in index: Int) -> Range<Int> {
         let count = paragraphs[index].content.count
         let start = index == selection.start.paragraph ? min(selection.start.letter, count) : 0
         return start..<max(index == selection.end.paragraph ? min(selection.end.letter, count) : count, start)
@@ -245,7 +245,7 @@ extension EditedText {
     }
 
     /// Only the paragraphs that are really others
-    private func edit(_ range: Range<Int>, _ new: [Paragraph], _ selection: TextSelection) -> ParagraphEdit? {
+    func edit(_ range: Range<Int>, _ new: [Paragraph], _ selection: TextSelection) -> ParagraphEdit? {
         guard range.count == new.count else { return ParagraphEdit(range: range, new: new, cursor: selection.end, start: selection.start) }
         guard let first = range.first(where: { paragraphs[$0] != new[$0 - range.lowerBound] }), let last = range.last(where: { paragraphs[$0] != new[$0 - range.lowerBound] }) else { return nil }
         return ParagraphEdit(range: first..<last + 1, new: Array(new[(first - range.lowerBound)...(last - range.lowerBound)]), cursor: selection.end, start: selection.start)
@@ -571,10 +571,10 @@ extension EditedText {
 
 extension EditedText.Paragraph {
     /// - Parameter range: in UTF-16. Pictures have no styles.
-    fileprivate func changingStyles(in range: Range<Int>, _ change: (inout FormattedText.Style) -> Void) -> Self {
+    func changingStyles(in range: Range<Int>, withPictures: Bool = false, _ change: (inout FormattedText.Style) -> Void) -> Self {
         guard !range.isEmpty else { return self }
         let middle = runs(range).map { run in
-            guard run.picture == nil else { return run }
+            guard run.picture == nil || withPictures else { return run }
             var run = run
             change(&run.style)
             return run
