@@ -24,6 +24,7 @@ public enum TextCommand: Hashable, Sendable {
     case list(ListKind), noList, indent, outdent, done
     case align(FormattedText.Alignment)
     case line, moveUp, moveDown
+    case table(TableAction), insertTable
 }
 
 /// What the selection has now
@@ -47,6 +48,8 @@ public struct StyleState: Equatable, Sendable {
     public var canBeBold = true
     /// Headings, code blocks and lists cannot be started in a cell.
     public var canBeBlock = true
+    /// The table with the cursor
+    public var table: TableState?
 
     public init() {}
 }
@@ -165,6 +168,7 @@ extension EditedText {
         result.level = first.level
         if contents.allSatisfy({ $0.alignment == first.alignment }) { result.alignment = first.alignment }
         result.canBeBlock = contents.contains { $0.cell == nil }
+        if first.cell != nil { result.table = tableState(at: range.lowerBound) }
         return result
     }
 
@@ -185,12 +189,13 @@ extension EditedText {
 
     // MARK: Actions
 
+    /// - Parameter state: what counts as switched on, if the selection is a part of a larger one
     /// - Returns: `nil` if there is nothing to change.
-    public func applying(_ command: TextCommand, to selection: TextSelection, _ lists: NumberedLists) -> ParagraphEdit? {
+    public func applying(_ command: TextCommand, to selection: TextSelection, _ lists: NumberedLists, _ state: StyleState? = nil) -> ParagraphEdit? {
         let range = selection.paragraphs
         guard paragraphs.indices.contains(range.lowerBound), paragraphs.indices.contains(selection.end.paragraph) else { return nil }
         switch command {
-        case .mark, .color, .highlight: return styling(command, selection)
+        case .mark, .color, .highlight: return styling(command, selection, state)
         case .clear: return clearing(selection)
         case .body:
             return changing(range, selection) { $0.content.kind = .body; $0.content.quote = 0 }
@@ -224,13 +229,21 @@ extension EditedText {
         case .indent: return moving(levels: 1, range, selection, lists)
         case .outdent: return moving(levels: -1, range, selection, lists)
         case .done:
-            let isDone = state(of: selection).isDone
+            let isDone = self.state(of: selection).isDone
             return changing(range, selection) { if $0.content.markerKind == .task { $0.content.marker = isDone ? "☐" : "☑" } }
         case .align(let alignment):
             return changing(range, selection) { if $0.content.kind != .code, $0.content.kind != .line { $0.content.alignment = alignment } }
         case .line: return line(after: selection)
-        case .moveUp: return move(up: true, range, selection, lists)
-        case .moveDown: return move(up: false, range, selection, lists)
+        case .moveUp, .moveDown:
+            let isUp = command == .moveUp
+            // In a table the row moves.
+            if let cell = paragraphs[range.lowerBound].content.cell {
+                guard paragraphs[range].allSatisfy({ $0.content.cell?.table == cell.table && $0.content.cell?.row == cell.row }) else { return nil }
+                return applying(isUp ? .rowUp : .rowDown, at: selection.end, lists)
+            }
+            return move(up: isUp, range, selection, lists)
+        case .table(let action): return applying(action, at: selection.start, lists)
+        case .insertTable: return insertingTable(after: selection)
         }
     }
 
@@ -254,9 +267,9 @@ extension EditedText {
         return ParagraphEdit(range: first..<last + 1, new: Array(new[(first - range.lowerBound)...(last - range.lowerBound)]), cursor: selection.end, start: selection.start)
     }
 
-    private func styling(_ command: TextCommand, _ selection: TextSelection) -> ParagraphEdit? {
+    private func styling(_ command: TextCommand, _ selection: TextSelection, _ state: StyleState?) -> ParagraphEdit? {
         guard !selection.isEmpty else { return nil }
-        let state = state(of: selection), all = selection.start.paragraph..<selection.end.paragraph + 1
+        let state = state ?? self.state(of: selection), all = selection.start.paragraph..<selection.end.paragraph + 1
         var index = all.lowerBound - 1
         return changing(all, selection) { paragraph in
             index += 1

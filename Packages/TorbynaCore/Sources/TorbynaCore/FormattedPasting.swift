@@ -94,6 +94,7 @@ extension EditedText {
     /// - Returns: `nil` if the text would become too large.
     public func inserting(_ text: FormattedText, _ start: TextPlace, _ end: TextPlace, _ lists: NumberedLists) -> Insertion? {
         guard !text.paragraphs.isEmpty else { return nil }
+        if let (new, cursor) = spreading(text, TextSelection(start, end), lists) { return insertion(new, cursor, text.embedded) }
         var new = self, place = start
         if start != end {
             let edit = replacing(start, end, with: "")
@@ -155,9 +156,13 @@ extension EditedText {
         if index + 1 == new.paragraphs.count, let last = result.last?.content, last.kind == .line || last.cell != cell { result.append(Paragraph(.body(), origin: nil)) }
         new.paragraphs.replaceSubrange(index..<index + 1, with: result)
         new.separateTables(&cursor)
-        var pictures = text.embedded
-        for key in embedded.keys { pictures[key] = nil }
-        guard embedded.count + pictures.count <= PictureCollector.limits.count, (Array(embedded.values) + pictures.values).reduce(0, { $0 + $1.data.count }) <= PictureCollector.limits.bytes || pictures.isEmpty else { return nil }
+        return insertion(new, cursor, text.embedded)
+    }
+
+    private func insertion(_ new: EditedText, _ cursor: TextPlace, _ embedded: [String: EmbeddedPicture]) -> Insertion? {
+        var pictures = embedded
+        for key in self.embedded.keys { pictures[key] = nil }
+        guard self.embedded.count + pictures.count <= PictureCollector.limits.count, (Array(self.embedded.values) + pictures.values).reduce(0, { $0 + $1.data.count }) <= PictureCollector.limits.bytes || pictures.isEmpty else { return nil }
         guard new.fits, new.fitsCells, let edit = difference(new, cursor) else { return nil }
         return Insertion(edit: edit, embedded: pictures)
     }
@@ -183,7 +188,7 @@ extension EditedText {
     private var fitsCells: Bool { paragraphs.allSatisfy { ($0.content.cell?.column ?? 0) < FormattedText.limits.columns } }
 
     /// One change that makes the other text out of this one
-    private func difference(_ new: EditedText, _ cursor: TextPlace) -> ParagraphEdit? {
+    func difference(_ new: EditedText, _ cursor: TextPlace) -> ParagraphEdit? {
         var start = 0, end = 0
         let (count, other) = (paragraphs.count, new.paragraphs.count)
         while start < min(count, other), paragraphs[start] == new.paragraphs[start] { start += 1 }
@@ -207,7 +212,7 @@ extension EditedText {
     }
 
     /// The paragraphs of another text with numbers of tables and lists that are free here
-    private func adopted(_ text: FormattedText, in cell: FormattedText.Cell?, near own: Paragraph, _ lists: NumberedLists) -> [Paragraph] {
+    func adopted(_ text: FormattedText, in cell: FormattedText.Cell?, near own: Paragraph, _ lists: NumberedLists) -> [Paragraph] {
         let theirs = NumberedLists(text), table = (paragraphs.lazy.compactMap { $0.content.cell?.table }.max() ?? -1) + 1
         var free = min(paragraphs.lazy.compactMap { $0.list?.id }.min() ?? 0, 0) - 1, taken: [Int: ListReference] = [:], result: [Paragraph] = [], row: [Int]?
         // Items pasted into a list go on with it.

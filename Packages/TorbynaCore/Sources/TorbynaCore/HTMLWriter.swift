@@ -17,10 +17,11 @@ struct HTMLWriter: Sendable {
     }
 
     let page: HTMLPage
-    private let shown: [Paragraph], letters: [[EditedLetter]]
-    private var embedded: [String: EmbeddedPicture]
+    let shown: [Paragraph]
+    private let letters: [[EditedLetter]]
+    private(set) var embedded: [String: EmbeddedPicture]
     /// The place of the first shown paragraph in the page. The empty ones before it are not shown.
-    private let first: Int
+    let first: Int
     /// The pictures that only the source app could open, with their data in the tag
     private let pictureTags: [Range<Int>: String]
 
@@ -92,6 +93,12 @@ struct HTMLWriter: Sendable {
             writer.embedded = text.embedded
             return writer.write(text)
         }
+        if let (writer, text) = withTables(of: text) { return writer.writeCells(text) }
+        return writeCells(text)
+    }
+
+    /// The tables of the page already have the same cells as the text.
+    private func writeCells(_ text: EditedText) -> Result {
         guard let units = units(text) else { return whole(text) }
         let expected = expected(units), changed = units.indices.filter { !isUntouched(units[$0], $0) }
         let base = pictureTags.map { Patch(range: $0.key, text: Array($0.value.utf8)) }
@@ -482,7 +489,7 @@ struct HTMLWriter: Sendable {
     /// Paragraphs that do not belong to the list, the quote or the heading they came from
     private func beside(_ pieces: ArraySlice<Piece>, _ units: [Unit], _ index: Int, isAfter: Bool) -> [Patch]? {
         let raw = first + index
-        guard let own = page.own(raw), page.nodes[own].paragraphs == raw..<(raw + 1), pieces.allSatisfy({ $0.content.cell == shown[index].cell }) else { return nil }
+        guard let own = page.own(raw), page.nodes[own].paragraphs == raw..<(raw + 1), pieces.allSatisfy({ isBeside($0, index) }) else { return nil }
         let place = isAfter ? page.nodes[own].close.upperBound : page.nodes[own].open.lowerBound
         return [around(own, place, pieces, units, isFirst: { page.nodes[$0].paragraphs.lowerBound == raw && !isAfter }, isLast: { page.nodes[$0].paragraphs.upperBound == raw + 1 && isAfter })]
     }
@@ -505,7 +512,7 @@ struct HTMLWriter: Sendable {
     /// The paragraph itself does not belong there any more.
     private func moved(_ units: [Unit], _ index: Int) -> [Patch]? {
         let raw = first + index
-        guard let own = page.own(raw), page.nodes[own].paragraphs == raw..<(raw + 1), units[index].pieces.allSatisfy({ $0.content.cell == shown[index].cell }) else { return nil }
+        guard let own = page.own(raw), page.nodes[own].paragraphs == raw..<(raw + 1), units[index].pieces.allSatisfy({ isBeside($0, index) }) else { return nil }
         let top = page.outermost(own), node = page.nodes[page.nodes[top].paragraphs == raw..<(raw + 1) ? top : own], start = node.open.lowerBound
         let new = around(own, start, units[index].pieces[...], units, isFirst: { page.nodes[$0].paragraphs.lowerBound == raw }, isLast: { page.nodes[$0].paragraphs.upperBound == raw + 1 })
         return [new, Patch(range: node.open.lowerBound..<max(node.close.upperBound, node.open.upperBound), text: [])]
@@ -532,6 +539,9 @@ struct HTMLWriter: Sendable {
         let new = around(start, page.nodes[start].open.lowerBound, pieces[...], units, isFirst: { page.nodes[$0].paragraphs.lowerBound == raw.lowerBound }, isLast: { page.nodes[$0].paragraphs.upperBound == raw.upperBound })
         return [new] + (isAll ? [top] : nodes).map { Patch(range: page.nodes[$0].open.lowerBound..<max(page.nodes[$0].close.upperBound, page.nodes[$0].open.upperBound), text: []) }
     }
+
+    /// A new table may stand next to a paragraph, but not in a cell.
+    private func isBeside(_ piece: Piece, _ index: Int) -> Bool { piece.content.cell == shown[index].cell || shown[index].cell == nil }
 
     private func isUsual(_ content: Paragraph) -> Bool { content.kind == .body && content.level == 0 && content.quote == 0 && content.marker == nil && content.alignment == .natural }
 
@@ -561,19 +571,22 @@ struct HTMLWriter: Sendable {
 
     /// - Parameter outside: what the text gets from the tags around the place
     private func renderedBeside(_ pieces: ArraySlice<Piece>, _ outside: FormattedText.Style) -> String {
+        // Cells side by side are a new table. Paragraphs of only one cell stand in the table of the page.
+        let cells = Dictionary(grouping: pieces.compactMap(\.content.cell), by: \.table).filter { Set($0.value).count > 1 }
+        func isInNewTable(_ place: Int) -> Bool { pieces[place].content.cell.map { cells[$0.table] != nil } ?? false }
         var result = "", place = pieces.startIndex
         while place < pieces.endIndex {
-            guard !isUsual(pieces[place].content) else {
+            guard !isUsual(pieces[place].content) || isInNewTable(place) else {
                 result += renderedBeside(pieces[place], outside)
                 place += 1
                 continue
             }
             // The items of one list stay together.
             var end = place
-            while end < pieces.endIndex, !isUsual(pieces[end].content) { end += 1 }
+            while end < pieces.endIndex, !isUsual(pieces[end].content) || isInNewTable(end) { end += 1 }
             var renderer = renderer
             renderer.base = outside
-            result += renderer.html(of: pieces[place..<end].map { .init(content: $0.content.outOfTable, letters: $0.letters) })
+            result += renderer.html(of: (place..<end).map { .init(content: isInNewTable($0) ? pieces[$0].content : pieces[$0].content.outOfTable, letters: pieces[$0].letters) })
             place = end
         }
         return result

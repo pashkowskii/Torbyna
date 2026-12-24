@@ -56,8 +56,9 @@ struct FormattedPastingTests {
     @Test func tables() throws {
         #expect(try insert(Self.table, into: Self.page, (1, 3)) == ["#Name", "one", "0.0:A", "0.1:B", "1.0:1", "1.1:2", "2.0:3", "2.1:4|", " two", "• a", "• b", "end"])
         #expect(try insert(Self.table, into: Self.page, (4, 3)).suffix(2) == ["2.1:4|", ""])
-        // In a cell its rows become lines.
-        #expect(try insert(Self.table, into: Self.table, (2, 1)) == ["0.0:A", "0.1:B", "1.0:1A  B", "1.0:1  2", "1.0:3  4|", "1.1:2", "2.0:3", "2.1:4"])
+        // Over cells it goes cell by cell, see `TableEditingTests`. Together with a text its rows become lines.
+        #expect(try insert(Self.table, into: Self.table, (2, 1)) == ["0.0:A", "0.1:B", "1.0:A", "1.1:B", "2.0:1", "2.1:2", "3.0:3", "3.1:4|"])
+        #expect(try insert("<p>x</p>" + Self.table, into: Self.table, (2, 1)) == ["0.0:A", "0.1:B", "1.0:1x", "1.0:A  B", "1.0:1  2", "1.0:3  4|", "1.1:2", "2.0:3", "2.1:4"])
         #expect(try insert("<p><b>x</b></p><ul><li>y</li></ul>", into: Self.table, (3, 0)) == ["0.0:A", "0.1:B", "1.0:1", "1.1:*x*", "1.1:• y|2", "2.0:3", "2.1:4"])
         // Between two tables there is always a text.
         let two = Self.table + "<p>x</p>" + Self.table
@@ -107,13 +108,15 @@ struct FormattedPastingTests {
             let other = others.randomElement(using: &random)!, part = other.part(selection(other, most: 12)), over = selection(text, most: Bool.random(using: &random) ? 0 : 3)
             guard !part.paragraphs.isEmpty, let insertion = text.inserting(part.formatted, over.start, over.end, lists) else { continue }
             steps.append("\(part.paragraphs.count) paragraphs over \(over.start)...\(over.end)")
+            // A table over cells takes their place, see `TableEditingTests`.
+            let isSpread = text.spreading(part.formatted, over, lists) != nil
             let deleted = text.replacing(over.start, over.end, with: "")
             var without = text
             if !over.isEmpty { _ = without.apply(deleted, lists) }
             _ = text.apply(insertion.edit, lists)
             text.add(insertion.embedded)
             let state: Comment = "\(page), seed \(seed), step \(step): \(steps.suffix(2))"
-            #expect(letters(text.paragraphs).count == letters(without.paragraphs).count + letters(part.paragraphs).count, state)
+            #expect(isSpread || letters(text.paragraphs).count == letters(without.paragraphs).count + letters(part.paragraphs).count, state)
             let cursor = insertion.edit.cursor
             #expect(text.paragraphs.indices.contains(cursor.paragraph) && cursor.letter <= text.paragraphs[cursor.paragraph].content.count, state)
             for (first, second) in zip(text.paragraphs, text.paragraphs.dropFirst()) { if let one = first.content.cell, let two = second.content.cell { #expect(one.table != two.table || (one.row, one.column) <= (two.row, two.column), state) } }
