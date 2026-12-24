@@ -217,6 +217,31 @@ extension EditedText {
         return after(paragraphs.count - 1, [Paragraph(.body(), origin: nil)])
     }
 
+    /// The text begins with a table, a code block or a line, and the cursor wants to go above it.
+    public func paragraphBeforeStart() -> ParagraphEdit? {
+        guard let first = paragraphs.first?.content, first.kind == .code || first.kind == .line || first.cell != nil else { return nil }
+        return ParagraphEdit(range: 0..<0, new: [Paragraph(.body(), origin: nil)], cursor: TextPlace(0, 0))
+    }
+
+    /// The only thing that is selected
+    public func picture(in selection: TextSelection) -> FormattedText.Picture? {
+        guard selection.start.paragraph == selection.end.paragraph, selection.end.letter == selection.start.letter + 1, paragraphs.indices.contains(selection.start.paragraph) else { return nil }
+        return paragraphs[selection.start.paragraph].runs(selection.start.letter..<selection.end.letter).first?.picture
+    }
+
+    /// The picture right before the cursor, which Backspace selects before it deletes it
+    public func picture(before place: TextPlace) -> TextSelection? {
+        var end = place
+        if place.letter == 0 {
+            // At the beginning of body text it is the paragraph above.
+            guard place.paragraph > 0, isSamePlace(place.paragraph - 1, place.paragraph), paragraphs[place.paragraph - 1].content.box == paragraphs[place.paragraph].content.box, paragraphs[place.paragraph].content.isPlainBody else { return nil }
+            end = TextPlace(place.paragraph - 1, paragraphs[place.paragraph - 1].content.count)
+        }
+        guard end.letter > 0 else { return nil }
+        let selection = TextSelection(TextPlace(end.paragraph, end.letter - 1), end)
+        return picture(in: selection) == nil ? nil : selection
+    }
+
     public func deletingBackward(at place: TextPlace, _ lists: NumberedLists) -> KeyResult {
         let index = place.paragraph, paragraph = paragraphs[index], content = paragraph.content
         guard place.letter == 0 else { return .usual }
@@ -247,6 +272,11 @@ extension EditedText {
         if paragraphs[index].content.kind == .line { return .edit(ParagraphEdit(range: index..<next, new: [], cursor: TextPlace(index, 0))) }
         return .edit(replacing(place, TextPlace(next, 0), with: ""))
     }
+}
+
+private extension FormattedText.Paragraph {
+    /// Backspace at its beginning has nothing of its own to take away.
+    var isPlainBody: Bool { kind == .body && marker == nil && quote == 0 && level == 0 }
 }
 
 extension EditedText.Paragraph {

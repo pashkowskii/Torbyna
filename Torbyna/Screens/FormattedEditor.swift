@@ -3,7 +3,7 @@ import TorbynaCore
 
 /// Changing a formatted text in the view that shows it. Typing inside of a paragraph is left to the system,
 /// everything that touches the paragraphs, the signs of lists or the cells of a table goes through `FormattedEditing`.
-class FormattedEditor: CodeTextView, NSTextStorageDelegate {
+class FormattedEditor: CodeTextView, NSTextStorageDelegate, NSLayoutManagerDelegate {
     /// What the view has now
     private(set) var edited = EditedText([])
     /// The length of every paragraph in the view, with its sign and its line break
@@ -27,6 +27,12 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
     /// A sign of Markdown has just become a style. Backspace brings the sign back.
     private(set) var hasJustConverted = false
     private var isPasting = false
+    /// The row or the column that was chosen by its handle
+    private(set) var chosenLine: EditedText.TableLine? { didSet { if chosenLine != oldValue { chosenLineChanged() } } }
+    /// The titles whose blocks are folded. This is only how the text is looked at, it is not a part of it.
+    private(set) var folds: Set<Int> = [] { didSet { formattedLayout?.folds = folds } }
+    /// Tables that have other rows and columns, before they are laid out
+    private var reshapedTables: Set<Int> = []
     /// Where the cursor was before the field of a link
     private var beforeLink: NSRange?
 
@@ -54,6 +60,7 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
         usesRuler = false
         allowsUndo = true
         delegate = holder
+        layoutManager?.delegate = self
         textStorage?.delegate = self
         for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
             NotificationCenter.default.addObserver(self, selector: #selector(undoOrRedo), name: name, object: holder.manager)
@@ -65,11 +72,13 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
         (edited, lists) = (text, NumberedLists(original))
         holder.manager.removeAllActions()
         (touched, typingStyle, hasJustConverted) = (nil, nil, false)
+        (chosenLine, folds) = (nil, [])
     }
 
     /// Puts all letters again, for example for another width. The same letters keep undo and the cursor.
     func layoutAll() {
         guard let formattedLayout, let textStorage else { return }
+        formattedLayout.folds = folds
         let text = formattedLayout.text(0..<edited.paragraphs.count, of: edited.paragraphs)
         if textStorage.length == text.length, textStorage.string == text.string {
             restyle(0..<edited.paragraphs.count)
@@ -132,10 +141,11 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
             return NSValue(range: NSRange(location: min(start, end), length: abs(end - start)))
         }, affinity: affinity, stillSelecting: stillSelecting)
         guard isEditable, !isApplying else { return }
-        (typingStyle, hasJustConverted) = (nil, false)
+        (typingStyle, hasJustConverted, chosenLine) = (nil, false, nil)
+        if !stillSelecting, selectedRange().length == 0 { openFold(at: selectedRange().location) }
         prepareTyping()
         onSelect?(selectedRange())
-        onState?()
+        stateChanged()
     }
 
     /// From the beginning of an item the cursor goes over its sign.
@@ -210,6 +220,12 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
     override func insertText(_ string: Any, replacementRange: NSRange) {
         guard isEditable else { return }
         let text = string as? String ?? (string as? NSAttributedString)?.string ?? "", isTyped = !hasMarkedText() && !isPasting
+        chosenLine = nil
+        // Typing does not replace a picture, and a space shows it larger.
+        if isTyped, let picture = selectedPicture {
+            if text == " " { enlarge(picture) }
+            return
+        }
         if replacementRange.location == NSNotFound, !hasMarkedText() {
             guard hasRoom(for: text) else { return }
             if !isInside(selectedRange(), text) { return change(selectedRange(), text) }
@@ -220,7 +236,8 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
     }
 
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
-        guard isEditable else { return }
+        guard isEditable, selectedPicture == nil else { return }
+        chosenLine = nil
         if !hasMarkedText(), replacementRange.location == NSNotFound {
             // On a line and over several paragraphs the place has to be made first.
             if !isInside(self.selectedRange(), "") {
@@ -253,13 +270,18 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
 
     override func deleteBackward(_ sender: Any?) {
         if hasJustConverted, !hasMarkedText() { return holder.manager.undo() }
+        if chosenLine != nil { return deleteChosenLine() }
+        if isEditable, selectedRange().length == 0, !hasMarkedText(), !edited.paragraphs.isEmpty, let picture = edited.picture(before: place(selectedRange().location)) { return select(picture) }
         delete(deletingBackward) { super.deleteBackward(sender) }
     }
     private func deletingBackward(_ place: TextPlace) -> EditedText.KeyResult { edited.deletingBackward(at: place, lists) }
     override func deleteWordBackward(_ sender: Any?) { delete(deletingBackward) { super.deleteWordBackward(sender) } }
     override func deleteToBeginningOfLine(_ sender: Any?) { delete(deletingBackward) { super.deleteToBeginningOfLine(sender) } }
     override func deleteToBeginningOfParagraph(_ sender: Any?) { delete(deletingBackward) { super.deleteToBeginningOfParagraph(sender) } }
-    override func deleteForward(_ sender: Any?) { delete(edited.deletingForward) { super.deleteForward(sender) } }
+    override func deleteForward(_ sender: Any?) {
+        if chosenLine != nil { return deleteChosenLine() }
+        delete(edited.deletingForward) { super.deleteForward(sender) }
+    }
     override func deleteWordForward(_ sender: Any?) { delete(edited.deletingForward) { super.deleteWordForward(sender) } }
     override func deleteToEndOfLine(_ sender: Any?) { delete(edited.deletingForward) { super.deleteToEndOfLine(sender) } }
     override func deleteToEndOfParagraph(_ sender: Any?) { delete(edited.deletingForward) { super.deleteToEndOfParagraph(sender) } }
@@ -281,7 +303,7 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
     override func insertNewline(_ sender: Any?) { newLine() }
     /// ⌥Enter
     override func insertNewlineIgnoringFieldEditor(_ sender: Any?) {
-        guard isEditable, !edited.paragraphs.isEmpty, !hasMarkedText() else { return }
+        guard isEditable, !edited.paragraphs.isEmpty, !hasMarkedText(), selectedPicture == nil else { return }
         if selectedRange().length > 0 { change(selectedRange(), "") }
         perform(edited.lineBreak(at: place(selectedRange().location), lists))
     }
@@ -290,6 +312,8 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
 
     private func newLine() {
         guard isEditable, !edited.paragraphs.isEmpty, !hasMarkedText() else { return }
+        // The new paragraph comes after a picture and not in its place.
+        if selectedPicture != nil { setSelectedRange(NSRange(location: NSMaxRange(selectedRange()), length: 0)) }
         let range = selectedRange()
         guard range.length == 0 else { return perform(edited.replacing(place(range.location), place(NSMaxRange(range)), with: "\n")) }
         let sign = edited.isStyled ? edited.sign(beforeNewLineAt: place(range.location)) : nil
@@ -301,14 +325,14 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
         convert(edit, name: l10n(command.name))
     }
 
-    /// Items change their level. In a text without formatting it is a letter.
+    /// Items change their level. In a text without formatting it is a letter, and in a table the next cell.
     override func insertTab(_ sender: Any?) {
-        guard isEditable, !hasMarkedText() else { return }
+        guard isEditable, !hasMarkedText(), !goToCell(isBack: false) else { return }
         let state = styleState
         if state.list != nil || state.level > 0 { perform(.indent) } else if takesTabs, state.kind == .body || state.kind == .code { insertText("\t", replacementRange: NSRange(location: NSNotFound, length: 0)) }
     }
     override func insertBacktab(_ sender: Any?) {
-        guard isEditable, !hasMarkedText() else { return }
+        guard isEditable, !hasMarkedText(), !goToCell(isBack: true) else { return }
         let state = styleState
         if state.list != nil || state.level > 0 { perform(.outdent) }
     }
@@ -316,7 +340,15 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
 
     /// Under a code block or a table at the end of the text there is no place for the cursor yet.
     override func moveDown(_ sender: Any?) {
+        if leaveCell(isUp: false) { return }
         guard isEditable, selectedRange().length == 0, isInLastLine, let edit = edited.paragraphAfterEnd() else { return super.moveDown(sender) }
+        perform(edit)
+    }
+
+    override func moveUp(_ sender: Any?) {
+        if leaveCell(isUp: true) { return }
+        // Above a code block or a line at the beginning of the text there is no place either.
+        guard isEditable, selectedRange().length == 0, let first = edited.paragraphs.first?.content, first.kind == .code || first.kind == .line, isAtEdge(of: 0..<1, isUp: true), let edit = edited.paragraphBeforeStart() else { return super.moveUp(sender) }
         perform(edit)
     }
 
@@ -341,7 +373,11 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
     /// An action of the row, a menu or a key. Without a selection a style of letters belongs to what is typed next.
     func perform(_ command: TextCommand) {
         guard isEditable, !edited.paragraphs.isEmpty, !hasMarkedText() else { return }
+        if case .table(let action) = command { return perform(action) }
+        if let line = chosenLine { return perform(command, on: line) }
         let selection = textSelection
+        // A picture can only be moved.
+        guard edited.picture(in: selection) == nil || command == .moveUp || command == .moveDown else { return }
         if selection.isEmpty, command.isForLetters {
             let state = styleState
             guard state.hasStyles, command != .mark(.bold) || state.canBeBold else { return }
@@ -349,17 +385,20 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
             style.apply(command, state)
             typingStyle = style
             prepareTyping()
-            onState?()
+            stateChanged()
             return
         }
         guard let edit = edited.applying(command, to: selection, lists) else { return }
         let isMove = command == .moveUp || command == .moveDown
-        if isMove, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            let fade = CATransition()
-            fade.duration = 0.15
-            layer?.add(fade, forKey: "move")
-        }
-        perform(edit, name: l10n(command.name), scrolls: isMove || command == .line)
+        if isMove { fadeMove() }
+        perform(edit, name: l10n(command.name), scrolls: isMove || command == .line || command == .insertTable)
+    }
+
+    private func fadeMove() {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let fade = CATransition()
+        fade.duration = 0.15
+        layer?.add(fade, forKey: "move")
     }
 
     /// A click on the checkbox of an item, also while the text is only read
@@ -381,7 +420,7 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
             // What is typed next is usual again.
             typingStyle = next
             prepareTyping()
-            onState?()
+            stateChanged()
         }
     }
 
@@ -490,7 +529,11 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
     override func menu(for event: NSEvent) -> NSMenu? {
         // It also selects the word under the pointer.
         guard super.menu(for: event) != nil else { return nil }
-        let menu = ActionMenu(), hasSelection = selectedRange().length > 0
+        let menu = ActionMenu(), hasSelection = selectedRange().length > 0 || chosenLine != nil
+        if let picture = selectedPicture {
+            menu.addPicture(canEnlarge: canEnlarge(picture), l10n) { [weak self] in self?.enlarge(picture) } delete: { [weak self] in self?.deleteBackward(nil) } perform: { [weak self] in self?.perform($0) }
+            return menu
+        }
         if isEditable { menu.add(l10n("Cut"), key: "x", modifiers: .command, isEnabled: hasSelection) { [weak self] in self?.cut(nil) } }
         menu.add(l10n("Copy"), key: "c", modifiers: .command, isEnabled: hasSelection) { [weak self] in self?.copy(nil) }
         if isEditable {
@@ -501,6 +544,10 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
         addLinkLines(to: menu)
         if menu.items.last?.isSeparatorItem == false { menu.addItem(.separator()) }
         menu.add(l10n("Select All"), key: "a", modifiers: .command) { [weak self] in self?.selectAll(nil) }
+        if isEditable, let table = styleState.table {
+            menu.addItem(.separator())
+            menu.addTable(table, l10n) { [weak self] in self?.perform($0) }
+        }
         return menu
     }
 
@@ -586,6 +633,7 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
         var new = edited
         let renumbered = new.apply(edit, lists), changed = edit.range.lowerBound..<edit.range.lowerBound + edit.new.count
         guard edit.new.count <= edit.range.count || new.fits else { return NSSound.beep() }
+        reshapedTables.formUnion(formattedLayout.takeTables(new.paragraphs))
         let old = letters(of: edit.range), text = formattedLayout.text(changed, of: new.paragraphs)
         keepSecrets(edit, old, text, new)
         var pieces = [(old, text as NSAttributedString)]
@@ -599,7 +647,7 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
         replace(pieces, cursor: NSRange(location: start, length: end - start))
         if let name { holder.manager.setActionName(name) }
         if scrolls { scrollRangeToVisible(selectedRange()) }
-        onState?()
+        stateChanged()
     }
 
     /// Everything that was blurred outside of the change stays blurred.
@@ -639,11 +687,24 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
         for (range, text) in pieces.reversed() { textStorage.replaceCharacters(in: range, with: text) }
         textStorage.endEditing()
         isApplying = false
-        if let touched { restyle(FormattedLayout.neighbors(of: touched, in: edited.paragraphs)) }
+        layOutTouched()
         setSelectedRange(cursor)
         didChangeText()
         breakUndoCoalescing()
     }
+
+    /// The changed paragraphs get their look again: it depends on their neighbors, and what was taken back may have an old width.
+    private func layOutTouched() {
+        reshapedTables.formUnion(formattedLayout?.takeTables(edited.paragraphs) ?? [])
+        if let touched { restyle(FormattedLayout.neighbors(of: touched, in: edited.paragraphs)) }
+        guard !reshapedTables.isEmpty else { return }
+        let tables = reshapedTables
+        reshapedTables = []
+        tablesReshaped(tables)
+    }
+
+    /// Tables have come or gone, or have other rows and columns now.
+    func tablesReshaped(_ tables: Set<Int>) {}
 
     /// Puts the look of these paragraphs again. The letters stay, so undo and the cursor stay too.
     func restyle(_ paragraphs: Range<Int>) {
@@ -680,6 +741,10 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
         }
         edited.paragraphs.replaceSubrange(first...last, with: new)
         lengths.replaceSubrange(first...last, with: newLengths)
+        if !folds.isEmpty {
+            let shift = new.count - (last - first + 1)
+            folds = Set(folds.compactMap { $0 < first ? $0 : $0 > last ? $0 + shift : shift == 0 ? $0 : nil }).filter { edited.folded(under: $0) != nil }
+        }
         let now = first..<first + new.count
         if let touched {
             // The paragraphs after the change have other numbers now.
@@ -708,20 +773,176 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
         return EditedText.Paragraph(FormattedText.Paragraph(like: content, runs: runs), origin: kind?.paragraph.origin, list: kind?.paragraph.list)
     }
 
+    // MARK: Tables
+
+    /// Another line is chosen, or none.
+    func chosenLineChanged() {}
+
+    /// The handle of the cell with the cursor was clicked.
+    func choose(_ line: EditedText.TableLine?) {
+        chosenLine = line
+        stateChanged()
+    }
+
+    private func deleteChosenLine() { if let chosenLine { perform(chosenLine.isRow ? .deleteRow : .deleteColumn) } }
+
+    private func perform(_ action: TableAction) {
+        guard isEditable, !hasMarkedText(), !edited.paragraphs.isEmpty else { return }
+        let line = chosenLine
+        guard let edit = edited.applying(action, at: textSelection.start, line: line, lists) else {
+            if styleState.table?.possible.contains(action) != true { NSSound.beep() }
+            return
+        }
+        let shift = [.rowUp: -1, .moveLeft: -1, .rowDown: 1, .moveRight: 1][action]
+        if shift != nil { fadeMove() } else if case .sort = action { fadeMove() }
+        perform(edit, name: l10n(TextCommand.table(action).name))
+        // What was moved stays chosen, so it can be moved on.
+        if let line, let shift { choose(.init(table: line.table, isRow: line.isRow, index: line.index + shift)) }
+    }
+
+    /// A style for all cells of the chosen row or column
+    private func perform(_ command: TextCommand, on line: EditedText.TableLine) {
+        switch command {
+        case .moveUp where line.isRow: return perform(.rowUp)
+        case .moveDown where line.isRow: return perform(.rowDown)
+        case .moveUp, .moveDown: return NSSound.beep()
+        default: break
+        }
+        guard let edit = edited.applying(command, to: line, lists) else { return }
+        perform(edit, name: l10n(command.name), scrolls: false)
+        choose(line)
+    }
+
+    /// Tab goes through the cells and adds a row after the last one.
+    /// - Returns: `false` outside of a table
+    private func goToCell(isBack: Bool) -> Bool {
+        guard !edited.paragraphs.isEmpty else { return false }
+        let index = textSelection.end.paragraph
+        guard edited.paragraphs[index].content.cell != nil else { return false }
+        if let next = edited.cell(after: index, isBack: isBack) { select(next) } else if !isBack {
+            setSelectedRange(NSRange(location: NSMaxRange(selectedRange()), length: 0))
+            guard let edit = edited.applying(.rowBelow, at: textSelection.end, lists) else {
+                NSSound.beep()
+                return true
+            }
+            perform(edit, name: l10n(TextCommand.table(.rowBelow).name))
+            // From the first cell of the new row on
+            let row = edited.paragraphs[textSelection.start.paragraph].content.cell
+            if let row, let first = edited.cells(of: .init(table: row.table, isRow: true, index: row.row)).first(where: { edited.paragraphs[$0.start.paragraph].content.cell?.row == row.row }) { select(first) }
+        }
+        return true
+    }
+
+    func select(_ selection: TextSelection) {
+        let start = location(selection.start)
+        setSelectedRange(NSRange(location: start, length: location(selection.end) - start))
+        scrollRangeToVisible(selectedRange())
+    }
+
+    /// The cursor is in the first or the last line of these paragraphs.
+    private func isAtEdge(of paragraphs: Range<Int>, isUp: Bool) -> Bool {
+        guard let layoutManager, let textStorage, textStorage.length > 0 else { return false }
+        let all = letters(of: paragraphs), cursor = selectedRange().location
+        guard cursor >= all.location, cursor < NSMaxRange(all) else { return false }
+        func line(_ letter: Int) -> CGFloat { layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: min(letter, textStorage.length - 1)), effectiveRange: nil).minY }
+        return line(cursor) == line(isUp ? all.location : NSMaxRange(all) - 1)
+    }
+
+    /// ↑ and ↓ go to the cell above or below, and from the first and the last row out of the table. The system would go to the cell beside.
+    private func leaveCell(isUp: Bool) -> Bool {
+        guard isEditable, selectedRange().length == 0, !hasMarkedText(), !edited.paragraphs.isEmpty else { return false }
+        let index = textSelection.start.paragraph
+        guard let own = edited.cell(at: index), let table = edited.table(at: index), isAtEdge(of: own.start.paragraph..<own.end.paragraph + 1, isUp: isUp) else { return false }
+        let goal: Int
+        if let next = edited.cell(under: index, isAbove: isUp) { goal = isUp ? next.end.paragraph : next.start.paragraph } else {
+            goal = isUp ? table.lowerBound - 1 : table.upperBound
+            guard edited.paragraphs.indices.contains(goal) else {
+                if let edit = isUp ? edited.paragraphBeforeStart() : edited.paragraphAfterEnd() { perform(edit) }
+                return true
+            }
+        }
+        setSelectedRange(NSRange(location: letter(under: selectedRange().location, in: goal, isLast: isUp), length: 0))
+        scrollRangeToVisible(selectedRange())
+        return true
+    }
+
+    /// The letter of the first or the last line of a paragraph that is right under or above this one
+    private func letter(under cursor: Int, in paragraph: Int, isLast: Bool) -> Int {
+        let content = edited.paragraphs[paragraph].content, all = letters(of: paragraph..<paragraph + 1), first = all.location + content.signLength, last = first + content.count
+        guard let layoutManager, let textContainer, content.count > 0 else { return first }
+        let x = layoutManager.boundingRect(forGlyphRange: NSRange(location: layoutManager.glyphIndexForCharacter(at: cursor), length: 1), in: textContainer).minX
+        let line = layoutManager.lineFragmentUsedRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: isLast ? last : first), effectiveRange: nil)
+        var part: CGFloat = 0
+        let letter = layoutManager.characterIndex(for: NSPoint(x: min(max(x, line.minX + 1), line.maxX), y: line.midY), in: textContainer, fractionOfDistanceBetweenInsertionPoints: &part)
+        return min(max(letter + (part > 0.5 ? 1 : 0), first), last)
+    }
+
+    // MARK: Pictures
+
+    /// The only selected letter is a picture.
+    var selectedPicture: FormattedText.Picture? { lengths.isEmpty || !isEditable || selectedRange().length != 1 ? nil : edited.picture(in: textSelection) }
+    func canEnlarge(_ picture: FormattedText.Picture) -> Bool { false }
+    func enlarge(_ picture: FormattedText.Picture) {}
+
+    // MARK: Folding
+
+    /// Only the look changes. The text, its changes and undo stay as they are.
+    func toggleFold(_ title: Int) {
+        guard let inside = edited.folded(under: title), !hasMarkedText() else { return }
+        if folds.remove(title) == nil {
+            // The cursor does not stay in what nobody sees.
+            if textSelection.end.paragraph > title, textSelection.start.paragraph < inside.upperBound { setSelectedRange(NSRange(location: NSMaxRange(letters(of: title..<title + 1)) - 1, length: 0)) }
+            folds.insert(title)
+        }
+        restyle(title..<inside.upperBound)
+        foldChanged()
+        announce(l10n(folds.contains(title) ? "Folded" : "Unfolded"))
+    }
+
+    func foldChanged() {}
+
+    /// The cursor and a found word are always seen.
+    func openFold(at location: Int) {
+        guard !folds.isEmpty, !lengths.isEmpty else { return }
+        let index = paragraphIndex(at: location)
+        if let title = folds.first(where: { edited.folded(under: $0)?.contains(index) == true }) { toggleFold(title) }
+    }
+
+    /// Letters of a folded block take no place.
+    nonisolated func layoutManager(
+        _ manager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>, properties: UnsafePointer<NSLayoutManager.GlyphProperty>,
+        characterIndexes: UnsafePointer<Int>, font: NSFont, forGlyphRange range: NSRange
+    ) -> Int {
+        guard let storage = manager.textStorage, range.length > 0 else { return 0 }
+        let first = characterIndexes[0], last = characterIndexes[range.length - 1]
+        var own = NSRange()
+        guard storage.attribute(.folded, at: first, effectiveRange: &own) != nil || !NSLocationInRange(last, own) else { return 0 }
+        let string = storage.string as NSString
+        let new = (0..<range.length).map { index in
+            let letter = characterIndexes[index]
+            return storage.attribute(.folded, at: letter, effectiveRange: nil) != nil && string.character(at: letter) != 10 ? NSLayoutManager.GlyphProperty.null : properties[index]
+        }
+        manager.setGlyphs(glyphs, properties: new, characterIndexes: characterIndexes, font: font, forGlyphRange: range)
+        return range.length
+    }
+
     // MARK: Telling about changes
+
+    /// The cursor, the styles at it or the steps of undo may be others now.
+    func stateChanged() { onState?() }
 
     override func didChangeText() {
         super.didChangeText()
-        defer { onState?() }
+        defer { stateChanged() }
         if !holder.manager.isUndoing, !holder.manager.isRedoing { report() }
     }
 
     /// Undo and redo do not always report a change of the text. Their letters may have the look of an old width.
     @objc private func undoOrRedo(_ notification: Notification) {
-        if let touched { restyle(FormattedLayout.neighbors(of: touched, in: edited.paragraphs)) }
+        layOutTouched()
         report()
         hasJustConverted = false
-        onState?()
+        stateChanged()
         let isUndo = notification.name == .NSUndoManagerDidUndoChange, name = isUndo ? holder.manager.redoActionName : holder.manager.undoActionName
         announce([l10n(isUndo ? "Undo" : "Redo"), name].filter { !$0.isEmpty }.joined(separator: ": "))
     }
@@ -741,5 +962,7 @@ extension FormattedText.Paragraph {
 extension NSAttributedString.Key {
     static let letters = NSAttributedString.Key("TorbynaLetters")
     static let listMarker = NSAttributedString.Key("TorbynaListMarker")
+    /// A letter that is folded away
+    static let folded = NSAttributedString.Key("TorbynaFolded")
     static let paragraphKind = NSAttributedString.Key("TorbynaParagraph")
 }

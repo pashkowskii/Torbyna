@@ -97,7 +97,7 @@ final class StyleControls {
         guard let plain, !plain.hasMarkedText(), waiting == nil else { return }
         // Nothing of it changes a text that is plain already.
         switch command {
-        case .clear, .body, .noList, .indent, .outdent, .done, .align(.natural), .color(nil), .highlight(nil): return
+        case .clear, .body, .noList, .indent, .outdent, .done, .align(.natural), .color(nil), .highlight(nil), .panel(nil), .status(nil), .table: return
         default: wait(with: .command(command), for: plain)
         }
     }
@@ -135,6 +135,14 @@ final class StyleControls {
     func replaceAll(with text: FormattedText, name: LocalizedStringResource) -> Bool? { editor.map { $0.replaceAll(with: text, name: $0.l10n(name)) } }
 
     /// ⇧Enter on the whole panel: a new line in the same paragraph
+    func enlargePicture() { if let editor, let picture = editor.selectedPicture { editor.enlarge(picture) } }
+    var canEnlargePicture: Bool { editor.flatMap { editor in editor.selectedPicture.map(editor.canEnlarge) } ?? false }
+    func deletePicture() { editor?.deleteBackward(nil) }
+
+    /// Esc lets go of a chosen row or column first.
+    var hasChosenLine: Bool { editor?.chosenLine != nil }
+    func forgetChosenLine() { editor?.choose(nil) }
+
     func breakLine() { (editor ?? plain)?.insertNewlineIgnoringFieldEditor(nil) }
 
     /// Where the user is in the text now
@@ -225,7 +233,7 @@ enum StyleControl: Hashable {
     /// The button of the whole panel, there and back
     case whole
     /// Only on the whole panel
-    case indent, outdent, line, undo, redo
+    case indent, outdent, table, line, undo, redo
 }
 
 extension StyleControl {
@@ -253,7 +261,7 @@ extension StyleControl {
         case .list, .lists, .alignment: 2
         case .clear, .more, .whole: 3
         case .indent, .outdent: 2
-        case .line: 3
+        case .table, .line: 3
         case .undo, .redo: 4
         }
     }
@@ -262,7 +270,7 @@ extension StyleControl {
     static func wholeGroups(_ width: CGFloat, paragraphWidth: CGFloat) -> [[StyleControl]] {
         var groups: [[StyleControl]] = [
             [.paragraph], [.mark(.bold), .mark(.italic), .mark(.underlined), .mark(.struck), .mark(.code), .highlight, .colors, .link],
-            [.list(.dots), .list(.numbers), .list(.tasks), .outdent, .indent, .alignment], [.line, .clear], [.undo, .redo, .more], [.whole],
+            [.list(.dots), .list(.numbers), .list(.tasks), .outdent, .indent, .alignment], [.table, .line, .clear], [.undo, .redo, .more], [.whole],
         ]
         func isEnough() -> Bool {
             groups.reduce(0) { $0 + $1.reduce(0) { $0 + ($1 == .paragraph ? paragraphWidth : button) } + 2 * margin } + CGFloat(groups.count - 1) * wholeGap <= width
@@ -271,7 +279,7 @@ extension StyleControl {
             guard !isEnough() else { return }
             groups = groups.map { $0.filter { !left.contains($0) } }.filter { !$0.isEmpty }
         }
-        leave([.line, .clear])
+        leave([.table, .line, .clear])
         leave([.alignment])
         leave([.colors])
         return groups
@@ -363,8 +371,24 @@ extension TextCommand {
         case .align(.center): "Center"
         case .align(.right): "Align Right"
         case .line: "Insert Line"
-        case .moveUp: "Move Up"
-        case .moveDown: "Move Down"
+        case .moveUp, .table(.rowUp): "Move Up"
+        case .moveDown, .table(.rowDown): "Move Down"
+        case .insertTable: "Insert Table"
+        case .table(.rowAbove): "Row Above"
+        case .table(.rowBelow): "Row Below"
+        case .table(.columnLeft): "Column on the Left"
+        case .table(.columnRight): "Column on the Right"
+        case .table(.moveLeft): "Move Left"
+        case .table(.moveRight): "Move Right"
+        case .table(.headerRow): "Header Row"
+        case .table(.sort(isRising: true)): "Sort Ascending"
+        case .table(.sort(isRising: false)): "Sort Descending"
+        case .table(.deleteRow): "Delete Row"
+        case .table(.deleteColumn): "Delete Column"
+        case .table(.deleteTable): "Delete Table"
+        case .panel(let panel): panel?.name ?? "No Panel"
+        case .fold: "Folding Block"
+        case .status(let status): status == nil ? "No Status" : "Status"
         }
     }
 
@@ -387,9 +411,10 @@ extension TextCommand {
         case .indent: .init("\t", [])
         case .outdent: .init("\t", .shift)
         case .done: .init("u", [.shift, .command])
-        case .moveUp: .init("\u{F700}", [.control, .command])
-        case .moveDown: .init("\u{F701}", [.control, .command])
-        case .mark(.above), .mark(.below), .color, .noList, .align, .line: nil
+        case .table(.rowBelow): .init("\t", [])
+        case .moveUp, .table(.rowUp): .init("\u{F700}", [.control, .command])
+        case .moveDown, .table(.rowDown): .init("\u{F701}", [.control, .command])
+        case .mark(.above), .mark(.below), .color, .noList, .align, .line, .table, .insertTable, .panel, .fold, .status: nil
         }
     }
 }
@@ -403,6 +428,7 @@ extension StyleState.Kind {
         case .code: "Code Block"
         case .line: "Line"
         case .table: "Table"
+        case .image: "Image"
         }
     }
 }
@@ -417,6 +443,53 @@ extension StyleState {
     }
 
     func spoken(_ l10n: L10n) -> String { ([block(l10n)] + TextMark.allCases.filter(marks.contains).map { l10n(TextCommand.mark($0).name) }).joined(separator: ", ") }
+}
+
+extension FormattedText.Panel {
+    var name: LocalizedStringResource {
+        switch self {
+        case .info: "Info"
+        case .note: "Note"
+        case .success: "Success"
+        case .warning: LocalizedStringResource("Warning (panel)", defaultValue: "Warning", comment: "A yellow panel in a text")
+        case .error: LocalizedStringResource("Error (panel)", defaultValue: "Error", comment: "A red panel in a text")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .info: "info.circle.fill"
+        case .note: "note.text"
+        case .success: "checkmark.circle.fill"
+        case .warning: "exclamationmark.triangle.fill"
+        case .error: "xmark.octagon.fill"
+        }
+    }
+
+    /// The color of the sign on a white page
+    var signColor: FormattedText.RGB {
+        switch self {
+        case .info: .init(0x0C66E4)
+        case .note: .init(0x6E5DC6)
+        case .success: .init(0x1F845A)
+        case .warning: .init(0xB65C02)
+        case .error: .init(0xC9372C)
+        }
+    }
+}
+
+extension FormattedText.Status {
+    /// The name of its color
+    var name: LocalizedStringResource {
+        switch self {
+        case .neutral: "Gray"
+        case .purple: "Purple"
+        case .blue: "Blue"
+        case .red: "Red"
+        case .yellow: "Yellow"
+        case .green: "Green"
+        }
+    }
 }
 
 // MARK: Colors

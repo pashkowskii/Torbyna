@@ -4,10 +4,10 @@ import TorbynaCore
 /// Fonts, colors, indents and tables of a formatted text. The letters are the same as in `FormattedText.string`.
 @MainActor
 final class FormattedLayout {
-    /// What is drawn under several paragraphs together: a code block, the bars of a quote or a line.
+    /// What is drawn under several paragraphs together: a code block, the bars of a quote, a line, a panel or a folding block.
     final class Block: NSObject {
-        let left: CGFloat, count: Int
-        init(left: CGFloat, count: Int = 1) { (self.left, self.count) = (left, count) }
+        let left: CGFloat, right: CGFloat, count: Int, box: FormattedText.Box?, isFolded: Bool
+        init(left: CGFloat, right: CGFloat = 0, count: Int = 1, box: FormattedText.Box? = nil, isFolded: Bool = false) { (self.left, self.right, self.count, self.box, self.isFolded) = (left, right, count, box, isFolded) }
     }
 
     /// The style and the picture of the letters, so the text can be read back from the view
@@ -25,12 +25,17 @@ final class FormattedLayout {
     }
 
     /// What all letters of a paragraph have in common
-    static let paragraphKeys: [NSAttributedString.Key] = [.paragraphStyle, .codeBlock, .quoteBars, .rule]
+    static let paragraphKeys: [NSAttributedString.Key] = [.paragraphStyle, .codeBlock, .quoteBars, .rule, .box]
     static let quoteStep: CGFloat = 13, listStep: CGFloat = 20
+    /// The room for the sign of a panel or the triangle of a folding block, and the one on the right
+    static let boxLeft: CGFloat = 34, boxRight: CGFloat = 12
     fileprivate static let padding = NSSize(width: 8, height: 5), border: CGFloat = 1
 
     /// Not less than the visible one. A table may need more.
     var width: CGFloat { max(visibleWidth, tables.values.map(\.width).max() ?? 0) }
+    var isWide: Bool { width > visibleWidth }
+    /// The titles whose blocks are folded
+    var folds: Set<Int> = []
 
     private let visibleWidth: CGFloat
     private let draw: (String, NSRect) -> Void
@@ -44,24 +49,66 @@ final class FormattedLayout {
     /// - Parameter draw: draws a picture in the given place.
     init(_ paragraphs: [EditedText.Paragraph], width: CGFloat, l10n: L10n, pictures: [String: PictureFacts] = [:], draw: @escaping (String, NSRect) -> Void = { _, _ in }) {
         (visibleWidth, self.l10n, self.pictures, self.draw) = (width, l10n, pictures, draw)
-        for (number, indices) in Dictionary(grouping: paragraphs.indices.filter { paragraphs[$0].content.cell != nil }, by: { paragraphs[$0].content.cell?.table ?? 0 }) {
-            tables[number] = Table(indices.map { (paragraphs[$0].content.cell!, letters(paragraphs[$0].content)) }, width: width)
+        takeTables(paragraphs)
+    }
+
+    /// Tables may have come, gone or got other cells.
+    /// - Returns: the ones whose columns have to be laid out again
+    @discardableResult func takeTables(_ paragraphs: [EditedText.Paragraph]) -> Set<Int> {
+        var cells: [Int: [FormattedText.Cell]] = [:], places: [Int: [Int]] = [:]
+        for index in paragraphs.indices {
+            guard let cell = paragraphs[index].content.cell else { continue }
+            places[cell.table, default: []].append(index)
+            if cells[cell.table]?.last != cell { cells[cell.table, default: []].append(cell) }
         }
+        var changed: Set<Int> = []
+        for number in tables.keys where cells[number] == nil {
+            tables[number] = nil
+            changed.insert(number)
+        }
+        for (number, cells) in cells where tables[number]?.cells != cells {
+            let table = tables[number] ?? Table()
+            tables[number] = table
+            table.set(cells, places[number, default: []].map { need(paragraphs[$0].content) }, width: visibleWidth)
+            changed.insert(number)
+        }
+        return changed
+    }
+
+    /// What a paragraph of a cell looks like, wherever the cell is
+    private struct Look: Hashable {
+        let runs: [FormattedText.Run], kind: FormattedText.Paragraph.Kind, marker: String?, level: Int, quote: Int, isHeader: Bool
+    }
+    /// Rows and columns move and come much more often than their words change.
+    private var measured: [Look: (wanted: CGFloat, least: CGFloat)] = [:]
+
+    private func need(_ paragraph: FormattedText.Paragraph) -> Table.Need {
+        let cell = paragraph.cell!, look = Look(runs: paragraph.runs, kind: paragraph.kind, marker: paragraph.marker, level: paragraph.level, quote: paragraph.quote, isHeader: cell.isHeader)
+        if let known = measured[look] { return (cell, known.wanted, known.least) }
+        let text = letters(paragraph), size = (wanted: ceil(text.size().width), least: Table.longestWord(text))
+        measured[look] = size
+        return (cell, size.wanted, size.least)
     }
 
     /// Reads the columns of a table again after these cells have changed.
     /// - Returns: whether they are wider or narrower now
     func fitColumns(of table: Int, _ cells: [EditedText.Paragraph]) -> Bool {
-        tables[table]?.fit(cells.map { ($0.content.cell!, letters($0.content)) }, width: visibleWidth) ?? false
+        tables[table]?.fit(cells.map { need($0.content) }, width: visibleWidth) ?? false
     }
 
     /// The place of a picture that was only a mark before
-    func setPictures(_ new: [String: PictureFacts]) { pictures = new }
+    func setPictures(_ new: [String: PictureFacts]) { (pictures, measured) = (new, [:]) }
+
+    /// Whether they are in one panel or one folding block
+    static func isOneBox(_ first: FormattedText.Paragraph?, _ second: FormattedText.Paragraph) -> Bool {
+        guard let first, let box = second.box, first.cell == second.cell else { return false }
+        return box == .title ? false : box == .inside ? first.box == .title || first.box == .inside : first.box == box
+    }
 
     private static func isTogether(_ first: EditedText.Paragraph, _ second: EditedText.Paragraph) -> Bool { first.content.cell == second.content.cell }
     /// Whether they lie on one background or have a common bar of a quote
     private static func isOneBlock(_ first: EditedText.Paragraph, _ second: EditedText.Paragraph) -> Bool {
-        isTogether(first, second) && (first.content.kind == .code && second.content.kind == .code || first.content.quote > 0 && second.content.quote == first.content.quote)
+        isOneBox(first.content, second.content) || isTogether(first, second) && (first.content.kind == .code && second.content.kind == .code || first.content.quote > 0 && second.content.quote == first.content.quote)
     }
 
     /// The look of a paragraph depends on its neighbors.
@@ -76,7 +123,9 @@ final class FormattedLayout {
     /// - Parameter range: has to begin and end where a code block and a quote do.
     func text(_ range: Range<Int>, of paragraphs: [EditedText.Paragraph]) -> NSMutableAttributedString {
         let text = NSMutableAttributedString()
-        var block: (kind: Block, isCode: Bool)?, quote: Block?
+        var block: (kind: Block, isCode: Bool)?, quote: Block?, box: Block?
+        // The title is outside only if the range begins in the middle of a block, and then it is laid out once more.
+        var isFolded = false
         for index in range {
             let paragraph = paragraphs[index].content
             let previous = index > 0 ? paragraphs[index - 1].content : nil, next = index + 1 < paragraphs.count ? paragraphs[index + 1].content : nil
@@ -84,7 +133,13 @@ final class FormattedLayout {
             // Pictures fit their column.
             let content = letters(paragraph, width: paragraph.cell.flatMap { cell in tables[cell.table]?.width(of: cell) }), all = NSRange(location: 0, length: content.length)
             let style = NSMutableParagraphStyle()
-            let quoteIndent = CGFloat(paragraph.quote) * Self.quoteStep
+            let isBoxStart = !Self.isOneBox(previous, paragraph), boxLeft = paragraph.box == nil ? 0 : Self.boxLeft, boxRight = paragraph.box == nil ? 0 : Self.boxRight
+            if isBoxStart { isFolded = paragraph.box == .title && folds.contains(index) } else if paragraph.box == .inside, isFolded {
+                text.append(folded(content, paragraphs[index]))
+                (block, quote) = (nil, nil)
+                continue
+            }
+            let quoteIndent = boxLeft + CGFloat(paragraph.quote) * Self.quoteStep
             var left = quoteIndent + CGFloat(paragraph.level) * Self.listStep
             style.firstLineHeadIndent = left
             style.alignment = paragraph.alignment == .center ? .center : paragraph.alignment == .right ? .right : .natural
@@ -105,26 +160,35 @@ final class FormattedLayout {
                 if next?.cell != nil { style.paragraphSpacing = max(style.paragraphSpacing, 9) }
             }
 
+            if boxRight > 0 { style.tailIndent = -boxRight }
             if paragraph.kind == .code {
                 let isFirst = !(isTogether(previous) && previous?.kind == .code && previous?.quote == paragraph.quote && previous?.level == paragraph.level && previous?.hasGap == false)
                 let isLast = !(isTogether(next) && next?.kind == .code && next?.quote == paragraph.quote && next?.level == paragraph.level && !paragraph.hasGap)
-                if isFirst || block?.isCode != true { block = (Block(left: left), true) }
+                if isFirst || block?.isCode != true { block = (Block(left: left, right: boxRight), true) }
                 content.addAttribute(.codeBlock, value: block?.kind as Any, range: all)
                 if isFirst { style.paragraphSpacingBefore = 8 }
                 style.paragraphSpacing = isLast ? 16 : 0
                 left += 10
                 if paragraph.marker == nil { style.firstLineHeadIndent = left } else { style.tabStops = [NSTextTab(textAlignment: .left, location: left)] }
-                style.tailIndent = -10
+                style.tailIndent = -10 - boxRight
                 style.defaultTabInterval = 4 * ("0" as NSString).size(withAttributes: [.font: font]).width
             } else {
                 block = nil
             }
-            if paragraph.kind == .line { content.addAttribute(.rule, value: Block(left: left), range: all) }
+            if paragraph.kind == .line { content.addAttribute(.rule, value: Block(left: left, right: boxRight), range: all) }
             if paragraph.quote > 0 {
-                if !isTogether(previous) || previous?.quote != paragraph.quote || quote == nil { quote = Block(left: 0, count: paragraph.quote) }
+                if !isTogether(previous) || previous?.quote != paragraph.quote || quote == nil { quote = Block(left: boxLeft, count: paragraph.quote) }
                 content.addAttribute(.quoteBars, value: quote as Any, range: all)
             } else {
                 quote = nil
+            }
+            if let kind = paragraph.box {
+                if isBoxStart || box == nil { box = Block(left: 0, box: kind, isFolded: isFolded) }
+                content.addAttribute(.box, value: box as Any, range: all)
+                if isBoxStart { style.paragraphSpacingBefore += 10 }
+                if isFolded || !(next.map { Self.isOneBox(paragraph, $0) } ?? false) { style.paragraphSpacing = paragraph.kind == .code ? 27 : 18 }
+            } else {
+                box = nil
             }
             style.headIndent = left
             if let cell = paragraph.cell, let block = tables[cell.table]?.block(cell, line) {
@@ -138,6 +202,15 @@ final class FormattedLayout {
             text.append(content)
         }
         return text
+    }
+
+    /// Every line of it is still there, but as thin as a hair and without its letters.
+    private func folded(_ content: NSMutableAttributedString, _ paragraph: EditedText.Paragraph) -> NSAttributedString {
+        let style = NSMutableParagraphStyle(), all = NSRange(location: 0, length: content.length)
+        (style.minimumLineHeight, style.maximumLineHeight) = (0.001, 0.001)
+        content.addAttributes([.paragraphStyle: style, .folded: true], range: all)
+        content.addAttribute(.paragraphKind, value: ParagraphKind(paragraph), range: NSRange(location: content.length - 1, length: 1))
+        return content
     }
 
     // MARK: Letters
@@ -202,7 +275,12 @@ final class FormattedLayout {
             if !link.isEmpty, SecretFinder.ranges(in: link).isEmpty { attributes[.toolTip] = link }
         }
         if style.isCode, !isCode { attributes[.inlineCode] = FormattedColors.fill }
-        if let highlight = style.highlight { attributes[.textMark] = Self.color(highlight, FormattedColors.highlight, &Self.backColors) }
+        if let status = style.status {
+            let (back, text) = status.colors
+            attributes[.font] = Self.font(size - 1.5, isBold: true)
+            attributes[.foregroundColor] = Self.color(text, on: back)
+            attributes[.status] = Self.color(back, FormattedColors.back, &Self.backColors)
+        } else if let highlight = style.highlight { attributes[.textMark] = Self.color(highlight, FormattedColors.highlight, &Self.backColors) }
         return attributes
     }
 
@@ -211,7 +289,7 @@ final class FormattedLayout {
         if let marker = paragraph.marker { result.append(NSAttributedString(string: marker + "\t", attributes: [.font: Self.font(size), .foregroundColor: Self.isCheckbox(marker) ? .clear : secondary, .listMarker: true])) }
         for run in paragraph.runs {
             if let picture = run.picture {
-                let indent = CGFloat(paragraph.quote) * Self.quoteStep + CGFloat(paragraph.level) * Self.listStep + (paragraph.marker == nil ? 0 : 12) + (isCode ? 20 : 0)
+                let indent = CGFloat(paragraph.quote) * Self.quoteStep + CGFloat(paragraph.level) * Self.listStep + (paragraph.marker == nil ? 0 : 12) + (isCode ? 20 : 0) + (paragraph.box == nil ? 0 : Self.boxLeft + Self.boxRight)
                 let image = NSMutableAttributedString(attributedString: self.picture(picture, width: (width ?? visibleWidth) - 4 - indent))
                 image.addAttribute(.letters, value: Letters(run.style, picture), range: NSRange(location: 0, length: image.length))
                 result.append(image)
@@ -279,27 +357,39 @@ final class FormattedLayout {
 
     @MainActor
     private final class Table {
+        typealias Need = (cell: FormattedText.Cell, wanted: CGFloat, least: CGFloat)
+
         let table = NSTextTable()
+        /// All of them in the order of the text
+        private(set) var cells: [FormattedText.Cell] = []
         private var columns: [CGFloat] = []
-        private var blocks: [[Int]: NSTextTableBlock] = [:]
+        private var blocks: [FormattedText.Cell: NSTextTableBlock] = [:]
         /// What the paragraphs of every cell need, so only the changed ones are measured again
-        private var needs: [[Int]: (cell: FormattedText.Cell, wanted: CGFloat, least: CGFloat)] = [:]
+        private var needs: [[Int]: Need] = [:]
         var width: CGFloat { columns.reduce(0, +) }
 
-        init(_ cells: [(cell: FormattedText.Cell, text: NSAttributedString)], width: CGFloat) {
+        init() {
             table.hidesEmptyCells = false
             table.layoutAlgorithm = .fixedLayoutAlgorithm
-            _ = fit(cells, width: width)
+        }
+
+        /// Other rows and columns than before
+        func set(_ cells: [FormattedText.Cell], _ paragraphs: [Need], width: CGFloat) {
+            let all = Set(cells)
+            self.cells = cells
+            blocks = blocks.filter { all.contains($0.key) }
+            needs = [:]
+            _ = fit(paragraphs, width: width)
         }
 
         /// Columns get what their text needs. If there is too little space, long texts wrap, but words stay whole.
         /// - Parameter cells: all paragraphs of the changed cells
-        func fit(_ cells: [(cell: FormattedText.Cell, text: NSAttributedString)], width: CGFloat) -> Bool {
+        func fit(_ cells: [Need], width: CGFloat) -> Bool {
             let extra = 2 * padding.width + border
             for place in Set(cells.map { [$0.cell.row, $0.cell.column] }) { needs[place] = nil }
-            for (cell, text) in cells {
+            for (cell, wanted, least) in cells {
                 let place = [cell.row, cell.column], old = needs[place]
-                needs[place] = (cell, max(old?.wanted ?? 24, min(ceil(text.size().width) + extra + 1, 320)), max(old?.least ?? 24, min(Self.longestWord(text) + extra + 1, 180)))
+                needs[place] = (cell, max(old?.wanted ?? 24, min(wanted + extra + 1, 320)), max(old?.least ?? 24, min(least + extra + 1, 180)))
             }
             let count = needs.values.map { $0.cell.column + $0.cell.columns }.max() ?? 1
             var wanted = [CGFloat](repeating: 24, count: count), least = [CGFloat](repeating: 24, count: count)
@@ -323,7 +413,7 @@ final class FormattedLayout {
             table.numberOfColumns = count
             table.setContentWidth(columns.reduce(0, +), type: .absoluteValueType)
             // The same objects stay: a taken back change may still have them.
-            for (place, block) in blocks { if let cell = needs[place]?.cell { block.setContentWidth(self.width(of: cell), type: .absoluteValueType) } }
+            for (cell, block) in blocks { block.setContentWidth(self.width(of: cell), type: .absoluteValueType) }
             return true
         }
 
@@ -332,7 +422,7 @@ final class FormattedLayout {
             columns[cell.column..<min(cell.column + cell.columns, columns.count)].reduce(0, +) - 2 * padding.width - (cell.column == 0 ? 2 : 1) * border
         }
 
-        private static func longestWord(_ text: NSAttributedString) -> CGFloat {
+        static func longestWord(_ text: NSAttributedString) -> CGFloat {
             let string = text.string as NSString
             var longest = NSRange(), place = 0
             while place < string.length {
@@ -346,7 +436,7 @@ final class FormattedLayout {
 
         /// All paragraphs of a cell share it.
         func block(_ cell: FormattedText.Cell, _ line: NSColor) -> NSTextTableBlock {
-            if let block = blocks[[cell.row, cell.column]] { return block }
+            if let block = blocks[cell] { return block }
             let block = NSTextTableBlock(table: table, startingRow: cell.row, rowSpan: cell.rows, startingColumn: cell.column, columnSpan: cell.columns)
             block.setContentWidth(width(of: cell), type: .absoluteValueType)
             // Every line is drawn once.
@@ -361,7 +451,7 @@ final class FormattedLayout {
             block.setBorderColor(line)
             block.verticalAlignment = .topAlignment
             block.backgroundColor = cell.fill.map(FormattedColors.back) ?? (cell.isHeader ? FormattedColors.fill : nil)
-            blocks[[cell.row, cell.column]] = block
+            blocks[cell] = block
             return block
         }
     }

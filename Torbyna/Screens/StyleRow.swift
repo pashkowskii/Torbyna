@@ -132,12 +132,13 @@ struct StyleRow: View {
         case .code: Image(systemName: "curlybraces").font(.system(size: 13))
         case .line: Image(systemName: "minus").font(.system(size: 13))
         case .table: Image(systemName: "tablecells").font(.system(size: 13))
+        case .image: Image(systemName: "photo").font(.system(size: 13))
         }
     }
 
     /// The same for every style, so nothing moves when the cursor goes through the text.
     static func paragraphWidth(_ l10n: L10n) -> CGFloat {
-        let kinds: [StyleState.Kind] = [.body, .heading(1), .quote, .code, .line, .table], font = NSFont.systemFont(ofSize: 13)
+        let kinds: [StyleState.Kind] = [.body, .heading(1), .quote, .code, .line, .table, .image], font = NSFont.systemFont(ofSize: 13)
         let longest = kinds.map { (l10n($0.name) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         return max(112, (longest + 9 + 5 + 10 + 8).rounded(.up))
     }
@@ -152,6 +153,7 @@ struct StyleRow: View {
         case .clear: "eraser"
         case .indent: "increase.indent"
         case .outdent: "decrease.indent"
+        case .table: "tablecells"
         case .line: "minus"
         case .undo: "arrow.uturn.backward"
         case .redo: "arrow.uturn.forward"
@@ -162,7 +164,7 @@ struct StyleRow: View {
 
     private func title(_ control: StyleControl) -> String {
         switch control {
-        case .paragraph: l10n("Paragraph Style")
+        case .paragraph: l10n(state.kind == .table ? "Table" : state.kind == .image ? "Image" : "Paragraph Style")
         case .link: l10n(state.isLink ? "Edit Link" : "Add Link")
         case .lists: l10n("List")
         case .colors: l10n("Colors")
@@ -184,6 +186,7 @@ struct StyleRow: View {
         case .clear: .clear
         case .indent: .indent
         case .outdent: .outdent
+        case .table: .insertTable
         case .line: .line
         default: nil
         }
@@ -199,7 +202,7 @@ struct StyleRow: View {
         case .colors: state.color != nil
         case .alignment: state.alignment != .natural
         case .whole: model.isWholePanel
-        case .paragraph, .clear, .more, .indent, .outdent, .line, .undo, .redo: false
+        case .paragraph, .clear, .more, .indent, .outdent, .table, .line, .undo, .redo: false
         }
     }
 
@@ -209,10 +212,12 @@ struct StyleRow: View {
         case .mark, .link, .highlight, .colors, .alignment: state.hasStyles
         case .list, .lists: state.canBeBlock && state.kind != .code && state.kind != .line
         case .indent, .outdent: state.list != nil
+        case .table: state.canBeBlock && state.table == nil
         case .line: state.canBeBlock
         case .undo: styles.steps.canUndo
         case .redo: styles.steps.canRedo
-        case .paragraph, .clear, .more, .whole: true
+        case .clear: state.kind != .image
+        case .paragraph, .more, .whole: true
         }
     }
 
@@ -266,12 +271,53 @@ struct StyleRow: View {
 
     private func paragraphMenu() -> ActionMenu {
         let menu = ActionMenu()
+        if state.kind == .image {
+            menu.addPicture(canEnlarge: styles.canEnlargePicture, l10n) { styles.enlargePicture() } delete: { styles.deletePicture() } perform: { styles.perform($0) }
+            return menu
+        }
+        if state.kind == .table, let table = state.table {
+            menu.addTable(table, l10n) { styles.perform($0) }
+            return menu
+        }
         add(.body, to: menu, isOn: state.kind == .body)
         for (level, size) in [(1, 19.0), (2, 17.0), (3, 15.5)] { add(.heading(level), to: menu, isOn: state.kind == .heading(level), isEnabled: state.canBeBlock, font: .systemFont(ofSize: size, weight: .bold)) }
         menu.addItem(.separator())
         add(.quote, to: menu, isOn: state.kind == .quote)
         add(.code, to: menu, isOn: state.kind == .code, isEnabled: state.canBeBlock)
+        menu.addItem(.separator())
+        let isInFold = state.box == .title || state.box == .inside
+        menu.add(l10n("Panel"), submenu: panelMenu(), isEnabled: state.canBeBlock && !isInFold)
+        add(.fold, to: menu, isOn: isInFold, isEnabled: state.canBeBlock && (state.box == nil || isInFold))
         return menu
+    }
+
+    private func panelMenu() -> ActionMenu {
+        let menu = ActionMenu()
+        for panel in FormattedText.Panel.allCases {
+            let sign = NSImage(systemSymbolName: panel.symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(paletteColors: [FormattedColors.text(panel.signColor)]))
+            menu.add(l10n(panel.name), isOn: state.box == .panel(panel), image: sign) { styles.perform(.panel(state.box == .panel(panel) ? nil : panel)) }
+        }
+        menu.addItem(.separator())
+        menu.add(l10n(TextCommand.panel(nil).name), isEnabled: state.box != nil) { styles.perform(.panel(nil)) }
+        return menu
+    }
+
+    private func statusMenu() -> ActionMenu {
+        let menu = ActionMenu()
+        for status in FormattedText.Status.allCases { menu.add(l10n(status.name), isOn: state.status == status, image: Self.pill(status)) { styles.perform(.status(state.status == status ? nil : status)) } }
+        menu.addItem(.separator())
+        menu.add(l10n(TextCommand.status(nil).name), isEnabled: state.status != nil) { styles.perform(.status(nil)) }
+        return menu
+    }
+
+    private static func pill(_ status: FormattedText.Status) -> NSImage {
+        NSImage(size: NSSize(width: 20, height: 14), flipped: false) { area in
+            FormattedColors.back(status.colors.back).setFill()
+            NSBezierPath(roundedRect: area.insetBy(dx: 0, dy: 1), xRadius: 4, yRadius: 4).fill()
+            FormattedColors.text(status.colors.text, on: status.colors.back).setFill()
+            NSBezierPath(roundedRect: NSRect(x: 5, y: area.midY - 1, width: 10, height: 2), xRadius: 1, yRadius: 1).fill()
+            return true
+        }
     }
 
     private func listMenu() -> ActionMenu {
@@ -336,6 +382,7 @@ struct StyleRow: View {
         for mark in [TextMark.italic, .underlined, .struck, .code] where !visible.contains(.mark(mark)) { add(.mark(mark), to: menu, isOn: state.marks.contains(mark), isEnabled: state.hasStyles) }
         for mark in [TextMark.above, .below] { add(.mark(mark), to: menu, isOn: state.marks.contains(mark), isEnabled: state.hasStyles) }
         if !visible.contains(.highlight), let command = command(.highlight) { add(command, to: menu, isOn: state.highlight != nil, isEnabled: state.hasStyles) }
+        menu.add(l10n("Status"), submenu: statusMenu(), isEnabled: state.canBeStatus)
         if !visible.contains(.colors) { menu.add(l10n("Colors"), submenu: colorMenu(), isEnabled: state.hasStyles) }
         if !visible.contains(.lists), !visible.contains(.list(.dots)) { menu.add(l10n("List"), submenu: listMenu(), isEnabled: isEnabled(.lists)) }
         if !visible.contains(.alignment) { menu.add(l10n("Alignment"), submenu: alignmentMenu(), isEnabled: state.hasStyles) }
@@ -345,11 +392,12 @@ struct StyleRow: View {
             add(.done, to: menu, isOn: state.isDone, isEnabled: state.list == .tasks)
             menu.addItem(.separator())
         }
+        if !visible.contains(.table) { add(.insertTable, to: menu, isEnabled: isEnabled(.table)) }
         if !visible.contains(.line) { add(.line, to: menu, isEnabled: state.canBeBlock) }
         add(.moveUp, to: menu)
         add(.moveDown, to: menu)
         menu.addItem(.separator())
-        if !visible.contains(.clear) { add(.clear, to: menu) }
+        if !visible.contains(.clear) { add(.clear, to: menu, isEnabled: isEnabled(.clear)) }
         menu.add(l10n("Copy as Markdown"), key: "c", modifiers: [.shift, .command], isEnabled: model.isStyled) { Task { await model.perform(.copyOtherForm) } }
         return menu
     }

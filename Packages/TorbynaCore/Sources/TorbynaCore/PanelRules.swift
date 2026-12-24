@@ -27,11 +27,11 @@ public enum PanelQuestion: Hashable, Sendable {
 }
 
 public enum EscapeAction: Equatable, Sendable {
-    case cancelQuestion, closeEditor, closeSettings, closeLink, closePicker, closeImage, closeWholePanel, leaveText, closeCalendar, clearChoice, clearQuery, close
+    case cancelQuestion, closeEditor, closeSettings, closeLink, closePicker, closeImage, forgetLine, closeWholePanel, leaveText, closeCalendar, clearChoice, clearQuery, close
 
     public static func resolve(
         hasQuestion: Bool = false, hasEditor: Bool = false, hasSettings: Bool = false, hasLink: Bool = false, hasPicker: Bool = false,
-        hasImage: Bool = false, hasWholePanel: Bool = false, isEditing: Bool = false, hasCalendar: Bool = false, hasChoice: Bool = false, queryText: String
+        hasImage: Bool = false, hasLine: Bool = false, hasWholePanel: Bool = false, isEditing: Bool = false, hasCalendar: Bool = false, hasChoice: Bool = false, queryText: String
     ) -> EscapeAction {
         if hasQuestion { return .cancelQuestion }
         if hasEditor { return .closeEditor }
@@ -39,6 +39,7 @@ public enum EscapeAction: Equatable, Sendable {
         if hasLink { return .closeLink }
         if hasPicker { return .closePicker }
         if hasImage { return .closeImage }
+        if hasLine { return .forgetLine }
         if hasWholePanel { return .closeWholePanel }
         if isEditing { return .leaveText }
         if hasCalendar { return .closeCalendar }

@@ -33,7 +33,7 @@ public enum TextCommand: Hashable, Sendable {
 
 /// What the selection has now
 public struct StyleState: Equatable, Sendable {
-    public enum Kind: Hashable, Sendable { case body, heading(Int), quote, code, line, table }
+    public enum Kind: Hashable, Sendable { case body, heading(Int), quote, code, line, table, image }
 
     /// Only what all selected letters have
     public var marks: Set<TextMark> = []
@@ -186,6 +186,10 @@ extension EditedText {
         result.canBeBlock = contents.contains { $0.cell == nil }
         if contents.allSatisfy({ $0.box == first.box }) || first.box?.isFold == true { result.box = first.box }
         if first.cell != nil { result.table = tableState(at: range.lowerBound) }
+        // Nothing of the letters and the paragraph can be changed on a picture, it can only be moved and deleted.
+        if picture(in: selection) != nil {
+            (result.kind, result.list, result.marks, result.hasStyles, result.canBeBold, result.canBeBlock, result.canBeStatus, result.status) = (.image, nil, [], false, false, false, false, nil)
+        }
         return result
     }
 

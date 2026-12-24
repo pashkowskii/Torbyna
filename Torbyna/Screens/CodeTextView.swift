@@ -132,7 +132,8 @@ class CodeTextView: NSTextView {
 
     private func isUncovered(_ event: NSEvent) -> Bool {
         guard let content = window?.contentView, let container = content.superview else { return true }
-        return content.hitTest(container.convert(event.locationInWindow, from: nil))?.isDescendant(of: enclosingScrollView ?? self) == true
+        guard let view = content.hitTest(container.convert(event.locationInWindow, from: nil)), !(view is OverText) else { return false }
+        return view.isDescendant(of: enclosingScrollView ?? self)
     }
 
     // MARK: The whole panel
@@ -538,6 +539,7 @@ class CodeTextView: NSTextView {
             NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 2.5, yRadius: 2.5).stroke()
         }
         super.draw(dirtyRect)
+        drawFront(in: dirtyRect)
     }
 
     private func drawParts(in area: NSRect) {
@@ -558,6 +560,8 @@ class CodeTextView: NSTextView {
 
     /// What lies under the letters and the marks. Plain text has nothing there.
     func drawBack(in area: NSRect) {}
+    /// What lies over the letters and the backgrounds of cells
+    func drawFront(in area: NSRect) {}
 
     /// Code does not wrap, so a line on the screen is a line of the text.
     func guideRects(in area: NSRect) -> [NSRect] {

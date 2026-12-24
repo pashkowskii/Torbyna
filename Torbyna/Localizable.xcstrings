@@ -747,6 +747,46 @@
         }
       }
     },
+    "column %lld" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "стовпець %lld"
+          }
+        }
+      }
+    },
+    "Column on the Left" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стовпець ліворуч"
+          }
+        }
+      }
+    },
+    "Column on the Right" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стовпець праворуч"
+          }
+        }
+      }
+    },
+    "Column, menu" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стовпець, меню"
+          }
+        }
+      }
+    },
     "Comma and space" : {
       "localizations" : {
         "uk" : {
@@ -1007,12 +1047,52 @@
         }
       }
     },
+    "Delete Column" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити стовпець"
+          }
+        }
+      }
+    },
+    "Delete Image" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити зображення"
+          }
+        }
+      }
+    },
     "Delete regular items?" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Видалити звичайні записи?"
+          }
+        }
+      }
+    },
+    "Delete Row" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити рядок"
+          }
+        }
+      }
+    },
+    "Delete Table" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити таблицю"
           }
         }
       }
@@ -1187,6 +1267,24 @@
         }
       }
     },
+    "Error (panel)" : {
+      "comment" : "A red panel in a text",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Error"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Помилка"
+          }
+        }
+      }
+    },
     "Esc keeps the previous shortcut." : {
       "localizations" : {
         "uk" : {
@@ -1273,6 +1371,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Шукати текст на зображеннях"
+          }
+        }
+      }
+    },
+    "Folded" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Згорнуто"
+          }
+        }
+      }
+    },
+    "Folding Block" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Блок, що згортається"
           }
         }
       }
@@ -1395,6 +1513,16 @@
         }
       }
     },
+    "Header Row" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рядок заголовків"
+          }
+        }
+      }
+    },
     "Hide Passwords" : {
       "localizations" : {
         "uk" : {
@@ -1481,6 +1609,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В один рядок"
+          }
+        }
+      }
+    },
+    "Info" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Інформація"
+          }
+        }
+      }
+    },
+    "Insert Table" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставити таблицю"
           }
         }
       }
@@ -1655,6 +1803,26 @@
         }
       }
     },
+    "Move Left" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перемістити ліворуч"
+          }
+        }
+      }
+    },
+    "Move Right" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перемістити праворуч"
+          }
+        }
+      }
+    },
     "Name" : {
       "localizations" : {
         "uk" : {
@@ -1745,6 +1913,26 @@
         }
       }
     },
+    "No Panel" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без панелі"
+          }
+        }
+      }
+    },
+    "No Status" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без статусу"
+          }
+        }
+      }
+    },
     "No time limit" : {
       "localizations" : {
         "uk" : {
@@ -1771,6 +1959,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не потрапить в історію"
+          }
+        }
+      }
+    },
+    "Note" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нотатка"
           }
         }
       }
@@ -1891,6 +2089,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Інші…"
+          }
+        }
+      }
+    },
+    "Panel" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Панель"
           }
         }
       }
@@ -2337,6 +2545,46 @@
         }
       }
     },
+    "Row %lld" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рядок %lld"
+          }
+        }
+      }
+    },
+    "Row Above" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рядок вище"
+          }
+        }
+      }
+    },
+    "Row Below" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рядок нижче"
+          }
+        }
+      }
+    },
+    "Row, menu" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рядок, меню"
+          }
+        }
+      }
+    },
     "Save" : {
       "localizations" : {
         "uk" : {
@@ -2467,6 +2715,26 @@
         }
       }
     },
+    "Sort Ascending" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сортувати за зростанням"
+          }
+        }
+      }
+    },
+    "Sort Descending" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сортувати за спаданням"
+          }
+        }
+      }
+    },
     "Space" : {
       "localizations" : {
         "uk" : {
@@ -2487,6 +2755,16 @@
         }
       }
     },
+    "Status" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Статус"
+          }
+        }
+      }
+    },
     "Storage period" : {
       "localizations" : {
         "uk" : {
@@ -2503,6 +2781,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Стилі"
+          }
+        }
+      }
+    },
+    "Success" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Успіх"
           }
         }
       }
@@ -2817,6 +3105,16 @@
         }
       }
     },
+    "Unfolded" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розгорнуто"
+          }
+        }
+      }
+    },
     "Unlimited" : {
       "localizations" : {
         "uk" : {
@@ -2843,6 +3141,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "До ручного відновлення"
+          }
+        }
+      }
+    },
+    "Warning (panel)" : {
+      "comment" : "A yellow panel in a text",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Warning"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попередження"
           }
         }
       }

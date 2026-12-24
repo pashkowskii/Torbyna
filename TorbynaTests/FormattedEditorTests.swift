@@ -114,16 +114,22 @@ struct FormattedEditorTests {
     @Test(arguments: pages, seeds) func randomTyping(_ page: String, _ seed: Int) async throws {
         let field = try Field(Self.read(Self.page(page))), view = field.view
         var random = Random(state: UInt64(seed) &* 7_919), steps: [String] = []
-        func cells(_ text: EditedText) -> [Int: [[Int]]] {
-            var result: [Int: [[Int]]] = [:]
-            for cell in text.paragraphs.compactMap(\.content.cell) where result[cell.table]?.last != [cell.row, cell.column] { result[cell.table, default: []].append([cell.row, cell.column]) }
-            return result
+        /// Every place of a table belongs to one cell, and each cell is in one piece.
+        func isWhole(_ text: EditedText) -> Bool {
+            var cells: [Int: [FormattedText.Cell]] = [:]
+            for cell in text.paragraphs.compactMap(\.content.cell) where cells[cell.table]?.last != cell { cells[cell.table, default: []].append(cell) }
+            return cells.values.allSatisfy { own in
+                let places = own.flatMap { cell in (cell.row..<cell.row + cell.rows).flatMap { row in (cell.column..<cell.column + cell.columns).map { [row, $0] } } }
+                return Set(places).count == places.count && places.count == ((places.map { $0[0] }.max() ?? 0) + 1) * ((places.map { $0[1] }.max() ?? 0) + 1)
+            }
         }
         let commands: [TextCommand] = [
             .mark(.bold), .mark(.code), .mark(.above), .color(StylePalette.colors[1].color), .highlight(StylePalette.highlight), .clear, .body, .heading(1), .quote, .code,
             .list(.dots), .list(.numbers), .list(.tasks), .noList, .indent, .outdent, .done, .align(.center), .line, .moveUp, .moveDown,
+            .insertTable, .panel(.info), .panel(.warning), .panel(nil), .fold, .status(.green), .status(nil),
         ]
-        let tables = cells(view.edited)
+        let actions: [TableAction] = [.rowAbove, .rowBelow, .columnLeft, .columnRight, .rowUp, .rowDown, .moveLeft, .moveRight, .headerRow, .sort(isRising: true), .sort(isRising: false), .deleteRow, .deleteColumn, .deleteTable]
+        #expect(isWhole(view.edited))
         #expect(Self.check(field, "\(page) before"))
         for step in 1...60 {
             let string = view.string, all = string.count
@@ -134,7 +140,7 @@ struct FormattedEditorTests {
                 view.setSelectedRange(NSRange(from..<to, in: string))
             }
             let name: String
-            switch Int.random(in: 0..<18, using: &random) {
+            switch Int.random(in: 0..<24, using: &random) {
             case 0...3: name = "type"; field.type(["a", "ї", " ", "word"].randomElement(using: &random)!)
             case 4: name = "paste"; field.type(["one\ntwo", "\n", "a\r\nb\n", "\ta"].randomElement(using: &random)!)
             case 5, 6: name = "backspace"; field.press(#selector(NSResponder.deleteBackward))
@@ -152,12 +158,22 @@ struct FormattedEditorTests {
             case 12: name = "undo"; if view.undoManager?.canUndo == true { view.undoManager?.undo() }
             case 13, 14, 15: let command = commands.randomElement(using: &random)!; name = "\(command)"; field.step { view.perform(command) }
             case 16: name = "sign"; for letter in ["- ", "**x**", "## ", "[] "].randomElement(using: &random)! { field.type(String(letter)) }
+            case 17, 18: let action = actions.randomElement(using: &random)!; name = "\(action)"; field.step { view.perform(.table(action)) }
+            case 19:
+                name = "line"
+                let table = view.styleState.table, isRow = Bool.random(using: &random)
+                field.step {
+                    if let table { view.choose(.init(table: table.table, isRow: isRow, index: isRow ? table.row : table.column)) }
+                    view.perform([.mark(.bold), .moveUp, .align(.right), .table(.rowDown), .table(.moveRight)].randomElement(using: &random)!)
+                    if Bool.random(using: &random) { view.deleteBackward(nil) }
+                }
+            case 20, 21: let key = [#selector(NSResponder.insertTab), #selector(NSResponder.insertBacktab), #selector(NSResponder.moveUp), #selector(NSResponder.moveDown)].randomElement(using: &random)!; name = "\(key)"; field.press(key)
+            case 22: name = "fold"; if let title = view.edited.paragraphs.indices.filter({ view.edited.folded(under: $0) != nil }).randomElement(using: &random) { view.toggleFold(title) }
             default: name = "redo"; if view.undoManager?.canRedo == true { view.undoManager?.redo() }
             }
             steps.append("\(name) \(view.selectedRange())")
             let state = "\(page), seed \(seed), step \(step): \(steps.suffix(4))"
-            // A table is either there with all its cells in their order or gone.
-            #expect(cells(view.edited).allSatisfy { tables[$0.key] == $0.value }, "\(state)")
+            #expect(isWhole(view.edited), "\(state)")
             let selection = view.selectedRange()
             #expect(NSMaxRange(selection) < view.edited.formatted.string.utf16.count, "\(state)")
             guard Self.check(field, state) else { return }

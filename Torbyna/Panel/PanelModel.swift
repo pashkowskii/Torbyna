@@ -1731,7 +1731,7 @@ final class PanelModel {
     private func escape() async {
         switch EscapeAction.resolve(
             hasQuestion: question != nil, hasEditor: editor != nil, hasSettings: settingsSection != nil, hasLink: styles.link != nil, hasPicker: picker != nil,
-            hasImage: isImageEnlarged, hasWholePanel: isWholePanel, isEditing: focus == .text, hasCalendar: isCalendarOpen, hasChoice: !choice.isEmpty, queryText: query.text
+            hasImage: isImageEnlarged, hasLine: styles.hasChosenLine, hasWholePanel: isWholePanel, isEditing: focus == .text, hasCalendar: isCalendarOpen, hasChoice: !choice.isEmpty, queryText: query.text
         ) {
         case .cancelQuestion: cancelQuestion()
         case .closeEditor: closeEditor()
@@ -1739,6 +1739,7 @@ final class PanelModel {
         case .closeLink: styles.closeLink()
         case .closePicker: closePicker()
         case .closeImage: closeImage()
+        case .forgetLine: styles.forgetChosenLine()
         case .closeWholePanel: await closeWholePanel()
         case .leaveText: leaveText()
         case .closeCalendar: closeCalendar()
