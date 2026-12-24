@@ -97,7 +97,7 @@ struct RTFWriter: Sendable {
 
     /// `nil` if the change cannot be made for certain.
     func write(_ text: EditedText) -> Data? {
-        guard let units = EditedUnit.all(text, letters), likeness != .none || units.allSatisfy({ $0.pieces.count == 1 }) else { return nil }
+        guard let units = EditedUnit.all(text, letters, shown.map(\.cell)), likeness != .none || units.allSatisfy({ $0.pieces.count == 1 }) else { return nil }
         var removed: Set<Int> = [], before: [Int: [New]] = [:], after: [Int: [New]] = [:], goneMarks: Set<Int> = []
 
         for (index, unit) in units.enumerated() {

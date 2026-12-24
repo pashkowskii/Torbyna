@@ -16,6 +16,8 @@ public struct ParagraphEdit: Equatable, Sendable {
     public var new: [EditedText.Paragraph]
     /// Where the cursor stands after it
     public var cursor: TextPlace
+    /// Where the selection begins, if there is one
+    public var start: TextPlace?
 }
 
 /// Everything that a key does besides typing inside of a paragraph. Tables never lose or get cells here, they only go as a whole.
@@ -156,27 +158,63 @@ extension EditedText {
     // MARK: Keys
 
     /// A new line: the next item of a list, in an empty one its end
-    public func newLine(at place: TextPlace) -> ParagraphEdit {
+    public func newLine(at place: TextPlace, _ lists: NumberedLists) -> ParagraphEdit {
         let index = place.paragraph, paragraph = paragraphs[index], content = paragraph.content, count = content.count
         func replaced(by new: [Paragraph], _ letter: Int = 0) -> ParagraphEdit { ParagraphEdit(range: index..<index + 1, new: new, cursor: TextPlace(index + new.count - 1, letter)) }
         if content.kind == .line { return after(index, .body(in: content.cell), [""], .init()) }
-        if content.marker != nil, count == 0 { return replaced(by: [paragraph.asBody]) }
+        // An empty item goes a level up, at the first level it ends the list.
+        if content.marker != nil, count == 0 { return leavingLevel(index, lists) ?? replaced(by: [paragraph.asBody]) }
+        // The next item also after a second paragraph of the item before it
+        if content.level > 0, content.marker == nil, content.kind == .body, place.letter == count, count > 0, let item = (0..<index).last(where: { paragraphs[$0].content.level <= content.level && paragraphs[$0].content.marker != nil }), paragraphs[item].content.level == content.level {
+            return after(index, [Paragraph(FormattedText.Paragraph(like: paragraphs[item].unchecked.content), origin: paragraphs[item].origin, list: paragraphs[item].list)])
+        }
         let before = paragraph.runs(0..<place.letter), rest = paragraph.runs(place.letter..<count)
         // A line above a heading does not have to be a heading.
         if case .heading = content.kind, place.letter == 0, count > 0 { return replaced(by: [Paragraph(.body(in: content.cell), origin: paragraph.origin), paragraph]) }
         if content.kind == .code {
+            // Two empty lines at the end of the block leave it.
+            if count == 0, index > 0, isCode(index - 1, like: index), paragraphs[index - 1].content.count == 0, index + 1 == paragraphs.count || !isCode(index + 1, like: index) {
+                return ParagraphEdit(range: index - 1..<index + 1, new: [paragraph.asBody], cursor: TextPlace(index - 1, 0))
+            }
             let indentation = String(before.map(\.text).joined().prefix { $0 == " " || $0 == "\t" }), style = style(at: place)
             let indented = indentation.isEmpty ? rest : [FormattedText.Run(indentation, style: style)] + rest
-            return replaced(by: [paragraph.with(runs: before), paragraph.with(runs: indented)], indentation.utf16.count)
+            var first = paragraph.with(runs: before)
+            first.content.hasGap = false
+            return replaced(by: [first, paragraph.with(runs: indented)], indentation.utf16.count)
         }
         return replaced(by: [paragraph.with(runs: before), (rest.isEmpty ? paragraph.next : paragraph.unchecked).with(runs: rest)])
     }
 
-    public func deletingBackward(at place: TextPlace) -> KeyResult {
+    /// Both lines lie in one code block.
+    private func isCode(_ index: Int, like other: Int) -> Bool {
+        let first = paragraphs[index].content, second = paragraphs[other].content
+        return first.kind == .code && second.kind == .code && first.cell == second.cell && first.quote == second.quote && first.level == second.level && !(index < other ? first : second).hasGap
+    }
+
+    private func after(_ index: Int, _ new: [Paragraph]) -> ParagraphEdit { ParagraphEdit(range: index + 1..<index + 1, new: new, cursor: TextPlace(index + new.count, 0)) }
+
+    /// A new line of the same paragraph or item, without another sign
+    public func lineBreak(at place: TextPlace, _ lists: NumberedLists) -> ParagraphEdit {
+        let index = place.paragraph, paragraph = paragraphs[index], content = paragraph.content
+        guard content.kind != .line, content.kind != .code else { return newLine(at: place, lists) }
+        var first = paragraph.with(runs: paragraph.runs(0..<place.letter)), rest = paragraph.with(runs: paragraph.runs(place.letter..<content.count))
+        first.content.hasGap = false
+        (rest.content.marker, rest.list) = (nil, nil)
+        return ParagraphEdit(range: index..<index + 1, new: [first, rest], cursor: TextPlace(index + 1, 0))
+    }
+
+    /// The last paragraph of the text is a code block, a table or a line, and the cursor wants to go under it.
+    public func paragraphAfterEnd() -> ParagraphEdit? {
+        guard let last = paragraphs.last?.content, last.kind == .code || last.kind == .line || last.cell != nil else { return nil }
+        return after(paragraphs.count - 1, [Paragraph(.body(), origin: nil)])
+    }
+
+    public func deletingBackward(at place: TextPlace, _ lists: NumberedLists) -> KeyResult {
         let index = place.paragraph, paragraph = paragraphs[index], content = paragraph.content
         guard place.letter == 0 else { return .usual }
         let previous = index > 0 ? paragraphs[index - 1] : nil, isTogether = index > 0 && isSamePlace(index - 1, index)
         func same(_ new: Paragraph) -> KeyResult { .edit(ParagraphEdit(range: index..<index + 1, new: [new], cursor: place)) }
+        if content.marker != nil, let edit = leavingLevel(index, lists) { return .edit(edit) }
         if content.marker != nil || content.kind == .line { return same(paragraph.asBody) }
         let continues = isTogether && previous?.content.kind == content.kind && previous?.content.quote == content.quote
         if !continues, content.kind != .body || content.quote > 0 { return same(paragraph.asBody) }
@@ -198,11 +236,11 @@ extension EditedText {
 }
 
 extension EditedText.Paragraph {
-    fileprivate func with(runs: [FormattedText.Run]) -> Self { Self(FormattedText.Paragraph(like: content, runs: runs), origin: origin) }
+    func with(runs: [FormattedText.Run]) -> Self { Self(FormattedText.Paragraph(like: content, runs: runs), origin: origin, list: list) }
     /// Without the sign, the quote and everything else
-    fileprivate var asBody: Self { Self(FormattedText.Paragraph(like: .body(in: content.cell), runs: content.runs), origin: origin) }
+    var asBody: Self { Self(FormattedText.Paragraph(like: .body(in: content.cell), runs: content.runs), origin: origin) }
     /// A new task is not done.
-    fileprivate var unchecked: Self { Self(content.marker == "☑" ? content.withMarker("☐") : content, origin: origin) }
+    fileprivate var unchecked: Self { Self(content.marker == "☑" ? content.withMarker("☐") : content, origin: origin, list: list) }
 
     /// What a new line after the whole paragraph is
     fileprivate var next: Self {
@@ -210,7 +248,7 @@ extension EditedText.Paragraph {
         return content.quote > 0 && content.marker == nil && content.kind != .code ? Self(.body(in: content.cell), origin: origin) : unchecked
     }
 
-    fileprivate func runs(_ range: Range<Int>) -> [FormattedText.Run] {
+    func runs(_ range: Range<Int>) -> [FormattedText.Run] {
         var result: [FormattedText.Run] = [], start = 0
         for run in content.runs {
             let text = run.text as NSString, part = range.clamped(to: start..<start + text.length)
@@ -226,6 +264,9 @@ extension EditedText.Paragraph {
     fileprivate func with(_ prefix: [FormattedText.Run], _ lines: [String], _ style: FormattedText.Style, _ suffix: [FormattedText.Run]) -> [Self] {
         var result = [with(runs: prefix + [FormattedText.Run(lines[0], style: style)] + (lines.count == 1 ? suffix : []))]
         guard lines.count > 1 else { return result }
+        // The lines of a code block stay in one block.
+        var next = next
+        if content.kind == .code { (result[0].content.hasGap, next.content.hasGap) = (false, false) }
         for line in lines[1..<lines.count - 1] { result.append(next.with(runs: [FormattedText.Run(line, style: next.keeps(style))])) }
         let last = suffix.isEmpty ? next : unchecked
         result.append(last.with(runs: [FormattedText.Run(lines[lines.count - 1], style: last.keeps(style))] + suffix))

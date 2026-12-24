@@ -14,6 +14,8 @@ struct HTMLRenderer {
     var headings: [String: FormattedText.Style] = [:]
     /// What the letters get from the block around them
     var base = FormattedText.Style()
+    /// Letters of a usual paragraph or an item with the fonts of the original
+    var original: ([EditedLetter], FormattedText.Style) -> String? = { _, _ in nil }
 
     func html(of blocks: [Block]) -> String {
         var result = "", place = 0
@@ -53,7 +55,7 @@ struct HTMLRenderer {
     /// What stands in a cell. The only simple line needs no paragraph.
     func cell(_ blocks: ArraySlice<Block>) -> String {
         if blocks.count == 1, let block = blocks.first, block.content.kind == .body, block.content.marker == nil, block.content.level == 0, block.content.quote == 0, block.content.alignment == .natural {
-            return block.letters.isEmpty ? "<br>" : text(block.letters)
+            return line(blocks)
         }
         return flow(blocks)
     }
@@ -108,8 +110,8 @@ struct HTMLRenderer {
     }
 
     private func line(_ blocks: ArraySlice<Block>) -> String {
-        guard let letters = blocks.first?.letters, !letters.isEmpty else { return "<br>" }
-        return text(letters)
+        guard let block = blocks.first, !block.letters.isEmpty else { return "<br>" }
+        return (block.content.kind == .body ? original(block.letters, base) : nil) ?? text(block.letters)
     }
 
     // MARK: Lists

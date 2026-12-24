@@ -8,6 +8,8 @@ struct EditedLetter: Hashable, Sendable {
     var style: FormattedText.Style
     var picture: FormattedText.Picture?
     var from: Place?
+    /// The letter of the original that it was before its style was changed
+    var was: Place?
 
     static func == (first: Self, second: Self) -> Bool { first.sign == second.sign && first.style == second.style && first.picture == second.picture }
     func hash(into hasher: inout Hasher) {
@@ -153,6 +155,25 @@ struct HTMLPage: Sendable {
         guard let value, let end = tag.lastIndex(of: ">") else { return tag }
         let place = end > tag.startIndex && tag[tag.index(before: end)] == "/" ? tag.index(before: end) : end
         tag.insert(contentsOf: " \(name)=\"\(HTMLRewriter.escaped(value, inQuotes: true))\"", at: place)
+        return tag
+    }
+
+    /// Changes the styles that are written into the tag. The others stay as they are written.
+    /// - Parameter value: `nil` takes the property away.
+    static func tag(_ tag: String, css changes: [(names: [String], value: String?)]) -> String {
+        let new = changes.compactMap { change in change.value.map { "\(change.names[0]):\($0)" } }.joined(separator: ";")
+        guard let style = tag.firstMatch(of: /(?i)\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/) else { return new.isEmpty ? tag : self.tag(tag, "style", new) }
+        let old = style.1 ?? style.2 ?? "", names = Set(changes.flatMap(\.names))
+        // An address in it may have the same signs.
+        guard !old.lowercased().contains("url("), !old.contains("&") || !new.contains("&") else { return tag }
+        // `&quot;` has the same sign that separates the properties.
+        let parts = old.replacing("&quot;", with: "\u{1}").replacing("&#39;", with: "\u{2}").split(separator: ";").filter { part in
+            !names.contains(part.prefix { $0 != ":" }.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        }
+        let kept = parts.joined(separator: ";").replacing("\u{1}", with: "&quot;").replacing("\u{2}", with: "&#39;")
+        let all = [kept.trimmingCharacters(in: .whitespacesAndNewlines), new].filter { !$0.isEmpty }.joined(separator: ";")
+        var tag = tag
+        tag.replaceSubrange(old.startIndex..<old.endIndex, with: all)
         return tag
     }
 

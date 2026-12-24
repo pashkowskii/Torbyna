@@ -22,18 +22,18 @@ struct FormattedEditingTests {
         }
     }
 
-    private func change(_ html: String, _ make: (EditedText) -> ParagraphEdit?) throws -> [String] {
+    private func change(_ html: String, _ make: (EditedText, NumberedLists) -> ParagraphEdit?) throws -> [String] {
         var (text, lists) = try open(html)
-        if let edit = make(text) {
+        if let edit = make(text, lists) {
             _ = text.apply(edit, lists)
             #expect(edit.cursor.paragraph < text.paragraphs.count && edit.cursor.letter <= text.paragraphs[edit.cursor.paragraph].content.count)
         }
         return Self.lines(text)
     }
 
-    private func newLine(_ html: String, _ paragraph: Int, _ letter: Int) throws -> [String] { try change(html) { $0.newLine(at: TextPlace(paragraph, letter)) } }
+    private func newLine(_ html: String, _ paragraph: Int, _ letter: Int) throws -> [String] { try change(html) { $0.newLine(at: TextPlace(paragraph, letter), $1) } }
     private func backspace(_ html: String, _ paragraph: Int) throws -> [String] {
-        try change(html) { if case .edit(let edit) = $0.deletingBackward(at: TextPlace(paragraph, 0)) { edit } else { nil } }
+        try change(html) { if case .edit(let edit) = $0.deletingBackward(at: TextPlace(paragraph, 0), $1) { edit } else { nil } }
     }
 
     private let list = "<ol><li>red</li><li>blue</li><li><br></li></ol><p>after</p>"
@@ -66,16 +66,16 @@ struct FormattedEditingTests {
         #expect(try backspace("<p>one</p><hr><p>two</p>", 2) == ["one", "two"])
         #expect(try backspace("<p>one</p><hr><p>two</p>", 1) == ["one", "", "two"])
         // The edges of cells stay.
-        let (table, _) = try open("<p>a</p><table><tr><td>b</td><td>c</td></tr></table><p>d</p>")
-        #expect(table.deletingBackward(at: TextPlace(2, 0)) == .nothing && table.deletingBackward(at: TextPlace(1, 0)) == .nothing)
-        #expect(table.deletingBackward(at: TextPlace(3, 0)) == .move(TextPlace(2, 1)))
+        let (table, lists) = try open("<p>a</p><table><tr><td>b</td><td>c</td></tr></table><p>d</p>")
+        #expect(table.deletingBackward(at: TextPlace(2, 0), lists) == .nothing && table.deletingBackward(at: TextPlace(1, 0), lists) == .nothing)
+        #expect(table.deletingBackward(at: TextPlace(3, 0), lists) == .move(TextPlace(2, 1)))
         #expect(table.deletingForward(at: TextPlace(0, 1)) == .nothing && table.deletingForward(at: TextPlace(1, 1)) == .nothing && table.deletingForward(at: TextPlace(2, 1)) == .nothing)
-        #expect(table.deletingBackward(at: TextPlace(0, 1)) == .usual && table.deletingBackward(at: TextPlace(0, 0)) == .nothing && table.deletingForward(at: TextPlace(0, 0)) == .usual)
+        #expect(table.deletingBackward(at: TextPlace(0, 1), lists) == .usual && table.deletingBackward(at: TextPlace(0, 0), lists) == .nothing && table.deletingForward(at: TextPlace(0, 0)) == .usual)
     }
 
     @Test func selections() throws {
         let page = "<h1>Name</h1><p>one</p><table><tr><td>a1</td><td>b1</td></tr><tr><td>a2</td><td>b2</td></tr></table><p>two</p>"
-        func replace(_ start: (Int, Int), _ end: (Int, Int), _ text: String = "") throws -> [String] { try change(page) { $0.replacing(TextPlace(start.0, start.1), TextPlace(end.0, end.1), with: text) } }
+        func replace(_ start: (Int, Int), _ end: (Int, Int), _ text: String = "") throws -> [String] { try change(page) { old, _ in old.replacing(TextPlace(start.0, start.1), TextPlace(end.0, end.1), with: text) } }
         #expect(try replace((0, 2), (1, 1)) == ["#Nane", "0.0:a1", "0.1:b1", "1.0:a2", "1.1:b2", "two"])
         // What stays of the second paragraph keeps its look.
         #expect(try replace((0, 0), (1, 1)) == ["ne", "0.0:a1", "0.1:b1", "1.0:a2", "1.1:b2", "two"])
@@ -95,14 +95,14 @@ struct FormattedEditingTests {
 
     @Test func selectionFromALine() throws {
         let page = "<p>one</p><hr><p>two</p><p>three</p>"
-        func replace(_ end: (Int, Int), _ text: String) throws -> [String] { try change(page) { $0.replacing(TextPlace(1, 0), TextPlace(end.0, end.1), with: text) } }
+        func replace(_ end: (Int, Int), _ text: String) throws -> [String] { try change(page) { old, _ in old.replacing(TextPlace(1, 0), TextPlace(end.0, end.1), with: text) } }
         #expect(try replace((2, 0), "x") == ["one", "x", "two", "three"] && replace((2, 1), "x") == ["one", "xwo", "three"])
         #expect(try replace((2, 0), "") == ["one", "two", "three"] && replace((2, 3), "") == ["one", "", "three"])
     }
 
     @Test func textStaysBetweenTwoTables() throws {
         let table = "<table><tr><td>a</td><td>b</td></tr></table>"
-        #expect(try change(table + "<p>x</p><p>y</p>" + table) { $0.replacing(TextPlace(2, 0), TextPlace(4, 0), with: "") } == ["0.0:a", "0.1:b", "", "0.0:a", "0.1:b"])
+        #expect(try change(table + "<p>x</p><p>y</p>" + table) { old, _ in old.replacing(TextPlace(2, 0), TextPlace(4, 0), with: "") } == ["0.0:a", "0.1:b", "", "0.0:a", "0.1:b"])
     }
 
     /// The table at the end was selected as a whole.
@@ -136,10 +136,10 @@ struct FormattedEditingTests {
             var edit: ParagraphEdit?, expected: String?
             switch Int.random(in: 0..<4, using: &random) {
             case 0:
-                edit = text.newLine(at: start)
+                edit = text.newLine(at: start, lists)
                 steps.append("new line at \(start)")
             case 1:
-                if case .edit(let new) = text.deletingBackward(at: TextPlace(start.paragraph, 0)) { edit = new }
+                if case .edit(let new) = text.deletingBackward(at: TextPlace(start.paragraph, 0), lists) { edit = new }
                 steps.append("backspace at \(start.paragraph)")
             case 2:
                 if case .edit(let new) = text.deletingForward(at: TextPlace(start.paragraph, text.paragraphs[start.paragraph].content.count)) { edit = new }

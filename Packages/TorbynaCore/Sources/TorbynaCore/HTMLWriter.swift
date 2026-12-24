@@ -52,7 +52,7 @@ struct HTMLWriter: Sendable {
     private typealias Unit = EditedUnit
 
     private func units(_ text: EditedText) -> [Unit]? {
-        guard var units = EditedUnit.all(text, letters) else { return nil }
+        guard var units = EditedUnit.all(text, letters, shown.map(\.cell)) else { return nil }
         for unit in units.indices { for piece in units[unit].pieces.indices { units[unit].pieces[piece].letters = whole(units[unit].pieces[piece].letters) } }
         return units
     }
@@ -60,6 +60,7 @@ struct HTMLWriter: Sendable {
     /// One tag may give several letters. It stays only with all of them.
     private func whole(_ letters: [EditedLetter]) -> [EditedLetter] {
         var result = letters, place = 0
+        for index in result.indices { if let was = result[index].was, !page.origins[first + was.paragraph][was.letter].isText { result[index].was = nil } }
         while place < letters.count {
             guard let from = letters[place].from else { place += 1; continue }
             let group = page.group(first + from.paragraph, from.letter), end = place + group.count
@@ -67,7 +68,7 @@ struct HTMLWriter: Sendable {
             if from.letter == group.lowerBound, end <= letters.count, zip(letters[place..<end], group).allSatisfy({ $0.from == .init(paragraph: from.paragraph, letter: $1) }) {
                 place = end
             } else {
-                result[place].from = nil
+                (result[place].from, result[place].was) = (nil, nil)
                 place += 1
             }
         }
@@ -90,10 +91,19 @@ struct HTMLWriter: Sendable {
         let base = pictureTags.map { Patch(range: $0.key, text: Array($0.value.utf8)) }
         /// How far from its paragraph every change is written anew. 0 is a change in its place.
         var level: [Int: Int] = [:]
-        for _ in 0..<12 {
+        /// Items whose number does not follow from the one before
+        var numbers: [Int: Patch] = [:]
+        for _ in 0..<20 {
             var regions: [(units: Range<Int>, range: Range<Int>, html: String)] = [], own: [Int: [Patch]] = [:]
-            for index in changed {
+            var together: Set<Int> = []
+            for index in changed where !together.contains(index) {
                 let wanted = level[index, default: 0]
+                if wanted == 0, let run = run(units, from: index, changed: Set(changed.filter { level[$0, default: 0] == 0 })), let new = movedTogether(units, run) {
+                    for index in run { own[index] = [] }
+                    own[index] = new
+                    together.formUnion(run)
+                    continue
+                }
                 if wanted == 0, let new = self.patches(units, index) { own[index] = new; continue }
                 level[index] = max(wanted, 1)
                 guard let new = anew(units, index, level[index, default: 1]) else { return whole(text) }
@@ -110,12 +120,22 @@ struct HTMLWriter: Sendable {
             // In the order of the page, also where two of them stand at the same place
             var patches = placed.sorted { $0.unit < $1.unit }.flatMap(\.patches), seen: Set<Range<Int>> = []
             patches.removeAll { $0.text.isEmpty && !seen.insert($0.range).inserted }
+            // A line break may belong to a paragraph written anew and to a deleted one next to it.
+            let written = placed.filter { covered.contains($0.unit) }.compactMap(\.patches.first?.range)
+            patches.removeAll { patch in patch.text.isEmpty && written.contains { $0 != patch.range && $0.lowerBound <= patch.range.lowerBound && $0.upperBound >= patch.range.upperBound } }
+            patches += numbers.filter { !covered.contains($0.key) }.map(\.value)
             let tags = base.filter { tag in !patches.contains { $0.range.lowerBound <= tag.range.lowerBound && $0.range.upperBound >= tag.range.upperBound && !$0.range.isEmpty } }
             guard let html = page.applying(patches + tags) else {
-                for index in changed { level[index, default: 0] += 1 }
+                let next = changed.filter { anew(units, $0, level[$0, default: 0] + 1) != nil }
+                if next.isEmpty { break }
+                for index in next { level[index, default: 0] += 1 }
                 continue
             }
             guard let wrong = difference(expected, html) else { return Result(html: html, isWrittenAnew: false, level: level.values.max() ?? 0) }
+            if let new = renumbered(wrong.lowerBound, expected, html), numbers[new.unit] == nil {
+                numbers[new.unit] = new.patch
+                continue
+            }
             // Only the changes near the wrong place are written another way.
             let near = changed.filter { index in
                 let own = expected.places[index]
@@ -209,6 +229,16 @@ struct HTMLWriter: Sendable {
         return start..<max(lines.count - end, start)
     }
 
+    /// Only the number of the item is wrong, so its tag gets the right one.
+    private func renumbered(_ index: Int, _ expected: Expected, _ html: String) -> (unit: Int, patch: Patch)? {
+        guard let read = try? HTMLReader.paragraphs(html), read.count > index, expected.lines.count > index, let number = expected.lines[index].number, expected.lines[index].marker == .number else { return nil }
+        var other = Self.line(read[index])
+        guard other.marker == .number, other.number != number, let unit = expected.places.firstIndex(where: { $0.lowerBound == index }), let own = page.own(first + unit), page.nodes[own].name == "li" else { return nil }
+        other.number = number
+        guard Self.isSame(expected.lines[index], other) else { return nil }
+        return (unit, Patch(range: page.nodes[own].open, text: Array(HTMLPage.tag(page.text(page.nodes[own].open), "value", String(number)).utf8)))
+    }
+
     private static func isSame(_ line: Expected.Line, _ read: Expected.Line) -> Bool {
         guard line.kind == read.kind, line.level == read.level, line.quote == read.quote, line.alignment == read.alignment, line.marker == read.marker, line.number == read.number,
               line.letters.count == read.letters.count else { return false }
@@ -243,9 +273,16 @@ struct HTMLWriter: Sendable {
         let unit = units[index], raw = first + index
         guard !unit.pieces.isEmpty else { return page.delete(raw, Set(units.indices.filter { units[$0].pieces.isEmpty }.map { $0 + first })) }
         let origin = page.paragraphs[raw].origin
-        if origin.line != nil { return nil }
+        if let line = origin.line {
+            // Everything that stands before or after the line. Without it the others take its place.
+            let own = unit.pieces.firstIndex { $0.content.hasSameLook(as: shown[index]) }, around = page.style(of: origin.block)
+            guard let own else { return [Patch(range: line, text: Array(renderedBeside(unit.pieces[...], around).utf8))] }
+            return [
+                Patch(range: line.lowerBound..<line.lowerBound, text: Array(renderedBeside(unit.pieces[..<own], around).utf8)), Patch(range: line.upperBound..<line.upperBound, text: Array(renderedBeside(unit.pieces[(own + 1)...], around).utf8)),
+            ]
+        }
         // Paragraphs with another look stand before or after the block, the others inside it.
-        guard let start = unit.pieces.firstIndex(where: { $0.content.hasSameLook(as: shown[index]) }) else { return moved(units, index) }
+        guard let start = unit.pieces.firstIndex(where: { $0.content.hasSameLook(as: shown[index]) }) else { return aligned(units, index) ?? moved(units, index) }
         var end = start + 1
         while end < unit.pieces.count, unit.pieces[end].content.hasSameLook(as: shown[index]) { end += 1 }
         let before = unit.pieces[..<start], own = unit.pieces[start..<end], after = unit.pieces[end...]
@@ -342,7 +379,7 @@ struct HTMLWriter: Sendable {
                             run.append((other, isHard))
                             number += 1
                         }
-                        let isPlain = letter.from == nil && letter.picture == nil && anchor.style == letter.style
+                        let isPlain = letter.from == nil && letter.picture == nil && anchor.style == letter.style && hasSameFont(letter, anchor.node)
                         if isPlain {
                             text += run.map { $1 ? "&nbsp;" : HTMLRenderer.escaped($0.sign, keepsSpaces: keeps) }.joined()
                         } else {
@@ -362,6 +399,13 @@ struct HTMLWriter: Sendable {
         }
         if let piece = pieces.first, piece.content.marker != shown[index].marker { patches += marks(piece.content, raw) }
         return patches
+    }
+
+    /// A letter that only got another style can stand between the letters there without a tag of its own.
+    private func hasSameFont(_ letter: EditedLetter, _ node: Int) -> Bool {
+        guard let was = letter.was else { return true }
+        func written(_ node: Int) -> [Int] { page.inline(node).filter { page.text(page.nodes[$0].open).contains(" ") } }
+        return written(page.origins[first + was.paragraph][was.letter].node) == written(node)
     }
 
     /// The number of an item that is written as a text
@@ -427,6 +471,21 @@ struct HTMLWriter: Sendable {
         return [around(own, place, pieces, units, isFirst: { page.nodes[$0].paragraphs.lowerBound == raw && !isAfter }, isLast: { page.nodes[$0].paragraphs.upperBound == raw + 1 && isAfter })]
     }
 
+    /// Only the side to which the paragraph is moved is another one.
+    private func aligned(_ units: [Unit], _ index: Int) -> [Patch]? {
+        let raw = first + index
+        guard units[index].pieces.count == 1, let piece = units[index].pieces.first, let own = page.own(raw), page.nodes[own].paragraphs == raw..<(raw + 1) else { return nil }
+        var content = piece.content
+        content.alignment = shown[index].alignment
+        guard content.hasSameLook(as: shown[index]), content.markerKind != .task || content.marker == shown[index].marker, let patches = inPlace(units[index].pieces[...], index) else { return nil }
+        // The nearest block decides.
+        let nodes = page.chain(page.paragraphs[raw].origin.block, upTo: page.nodes[own].parent).filter { page.nodes[$0].isBlock }
+        guard let node = nodes.first else { return nil }
+        let value = piece.content.alignment == .center ? "center" : piece.content.alignment == .right ? "right" : "left"
+        let tag = HTMLPage.tag(page.text(page.nodes[node].open), css: [(["text-align"], value)])
+        return patches + [Patch(range: page.nodes[node].open, text: Array(tag.utf8))]
+    }
+
     /// The paragraph itself does not belong there any more.
     private func moved(_ units: [Unit], _ index: Int) -> [Patch]? {
         let raw = first + index
@@ -435,6 +494,30 @@ struct HTMLWriter: Sendable {
         let new = around(own, start, units[index].pieces[...], units, isFirst: { page.nodes[$0].paragraphs.lowerBound == raw }, isLast: { page.nodes[$0].paragraphs.upperBound == raw + 1 })
         return [new, Patch(range: node.open.lowerBound..<max(node.close.upperBound, node.open.upperBound), text: [])]
     }
+
+    /// Paragraphs that became one list, quote or code block. Each one alone would be a list of its own.
+    private func run(_ units: [Unit], from index: Int, changed: Set<Int>) -> Range<Int>? {
+        func parent(_ index: Int) -> Int? {
+            guard changed.contains(index), !units[index].pieces.isEmpty, units[index].pieces.allSatisfy({ !$0.content.hasSameLook(as: shown[index]) && $0.content.cell == shown[index].cell }),
+                  let own = page.own(first + index), page.nodes[own].paragraphs == first + index..<first + index + 1, units[index].pieces.contains(where: { !isUsual($0.content) }) else { return nil }
+            return page.nodes[own].parent
+        }
+        guard let own = parent(index) else { return nil }
+        var end = index + 1
+        while end < units.count, parent(end) == own { end += 1 }
+        return end > index + 1 ? index..<end : nil
+    }
+
+    private func movedTogether(_ units: [Unit], _ run: Range<Int>) -> [Patch]? {
+        let raw = first + run.lowerBound..<first + run.upperBound, nodes = raw.compactMap(page.own)
+        guard let start = nodes.first else { return nil }
+        let top = page.outermost(start), pieces = units[run].flatMap(\.pieces)
+        let isAll = page.nodes[top].paragraphs == raw
+        let new = around(start, page.nodes[start].open.lowerBound, pieces[...], units, isFirst: { page.nodes[$0].paragraphs.lowerBound == raw.lowerBound }, isLast: { page.nodes[$0].paragraphs.upperBound == raw.upperBound })
+        return [new] + (isAll ? [top] : nodes).map { Patch(range: page.nodes[$0].open.lowerBound..<max(page.nodes[$0].close.upperBound, page.nodes[$0].open.upperBound), text: []) }
+    }
+
+    private func isUsual(_ content: Paragraph) -> Bool { content.kind == .body && content.level == 0 && content.quote == 0 && content.marker == nil && content.alignment == .natural }
 
     /// Puts paragraphs outside of the outermost block. In its middle it ends before them and goes on after them.
     private func around(_ own: Int, _ place: Int, _ pieces: ArraySlice<Piece>, _ units: [Unit], isFirst: (Int) -> Bool, isLast: (Int) -> Bool) -> Patch {
@@ -462,19 +545,35 @@ struct HTMLWriter: Sendable {
 
     /// - Parameter outside: what the text gets from the tags around the place
     private func renderedBeside(_ pieces: ArraySlice<Piece>, _ outside: FormattedText.Style) -> String {
-        pieces.map { piece in
-            let content = piece.content, letters = piece.letters
-            guard content.kind == .body, content.level == 0, content.quote == 0, content.marker == nil, content.alignment == .natural else { return renderer.html(of: [.init(content: content.outOfTable, letters: letters)]) }
-            let hard = HTMLRenderer.hardSpaces(letters), run = letters.enumerated().map { ($0.element, hard.contains($0.offset)) }
-            // A usual paragraph of this document also has its font.
-            guard let like = usual(piece) else { return "<p>" + (letters.isEmpty ? "<br>" : copied(run, in: outside)) + "</p>" }
-            let origin = page.origins[like][0], own = page.own(like)!, chain = page.chain(origin.node, upTo: page.nodes[own].parent), inline = chain.prefix { !page.nodes[$0].isBlock }
-            let blocks = chain.dropFirst(inline.count)
-            let isNew = letters.allSatisfy { $0.from == nil && $0.style == self.letters[like - first][0].style }
-            let tags = isNew ? Array(inline) : []
-            return page.opens(Array(blocks)).withoutIDs + page.opens(tags).withoutIDs + (letters.isEmpty ? "<br>" : isNew ? run.map { $1 ? "&nbsp;" : HTMLRenderer.escaped($0.sign, keepsSpaces: false) }.joined() : copied(run, in: page.style(of: blocks.first ?? -1)))
-                + page.closes(tags) + page.closes(Array(blocks))
-        }.joined()
+        var result = "", place = pieces.startIndex
+        while place < pieces.endIndex {
+            guard !isUsual(pieces[place].content) else {
+                result += renderedBeside(pieces[place], outside)
+                place += 1
+                continue
+            }
+            // The items of one list stay together.
+            var end = place
+            while end < pieces.endIndex, !isUsual(pieces[end].content) { end += 1 }
+            var renderer = renderer
+            renderer.base = outside
+            result += renderer.html(of: pieces[place..<end].map { .init(content: $0.content.outOfTable, letters: $0.letters) })
+            place = end
+        }
+        return result
+    }
+
+    private func renderedBeside(_ piece: Piece, _ outside: FormattedText.Style) -> String {
+        let content = piece.content, letters = piece.letters
+        let hard = HTMLRenderer.hardSpaces(letters), run = letters.enumerated().map { ($0.element, hard.contains($0.offset)) }
+        // A usual paragraph of this document also has its font.
+        guard let like = usual(piece) else { return "<p>" + (letters.isEmpty ? "<br>" : copied(run, in: outside, content)) + "</p>" }
+        let origin = page.origins[like][0], own = page.own(like)!, chain = page.chain(origin.node, upTo: page.nodes[own].parent), inline = chain.prefix { !page.nodes[$0].isBlock }
+        let blocks = chain.dropFirst(inline.count)
+        let isNew = letters.allSatisfy { $0.from == nil && $0.style == self.letters[like - first][0].style }
+        let tags = isNew ? Array(inline) : []
+        return page.opens(Array(blocks)).withoutIDs + page.opens(tags).withoutIDs + (letters.isEmpty ? "<br>" : isNew ? run.map { $1 ? "&nbsp;" : HTMLRenderer.escaped($0.sign, keepsSpaces: false) }.joined() : copied(run, in: page.style(of: blocks.first ?? -1), content))
+            + page.closes(tags) + page.closes(Array(blocks))
     }
 
     /// The nearest paragraph that is only a text
@@ -492,12 +591,13 @@ struct HTMLWriter: Sendable {
     /// - Parameters:
     ///   - base: what they get from the block there
     ///   - keepsSpaces: the spaces were not made hard, because the text around keeps them.
-    private func copied(_ letters: [(EditedLetter, isHard: Bool)], in base: FormattedText.Style, keepsSpaces: Bool = false) -> String {
+    ///   - content: the paragraph they stand in now, if it is another one
+    private func copied(_ letters: [(EditedLetter, isHard: Bool)], in base: FormattedText.Style, keepsSpaces: Bool = false, _ content: Paragraph? = nil) -> String {
         var result = "", place = 0, seen: Set<Range<Int>> = []
         while place < letters.count {
             let (letter, _) = letters[place]
             // The space between the cells of an inner table comes from the tag of the cell. Here it is only a space.
-            let origin = letter.from.map { page.origins[first + $0.paragraph][$0.letter] }.flatMap { $0.isText || ["<im", "<in", "<IM", "<IN"].contains(page.text($0.places[0]).prefix(3)) ? $0 : nil }
+            let source = letter.from ?? letter.was, origin = source.map { page.origins[first + $0.paragraph][$0.letter] }.flatMap { $0.isText || ["<im", "<in", "<IM", "<IN"].contains(page.text($0.places[0]).prefix(3)) ? $0 : nil }
             if let origin, !origin.isText {
                 // One tag may give several letters.
                 if seen.insert(origin.places[0]).inserted {
@@ -513,14 +613,17 @@ struct HTMLWriter: Sendable {
                 continue
             }
             var end = place + 1
-            while end < letters.count, letters[end].0.style == letter.style, letters[end].0.picture == nil, letters[end].0.from.map({ page.origins[first + $0.paragraph][$0.letter] })?.node == origin?.node { end += 1 }
+            while end < letters.count, letters[end].0.style == letter.style, letters[end].0.picture == nil, (letters[end].0.from == nil) == (letter.from == nil),
+                  (letters[end].0.from ?? letters[end].0.was).map({ page.origins[first + $0.paragraph][$0.letter] })?.node == origin?.node { end += 1 }
             // The tags of the letter itself do not have what its old block gave.
             let around = origin.map { page.inline($0.node) } ?? [], old = around.last.map { page.nodes[$0].parent } ?? origin?.node ?? -1, oldStyle = page.style(of: old)
             let keeps = origin?.keepsSpaces == true && (old < 0 || !page.nodes[old].keepsSpaces)
             let text = letters[place..<end].map { $1 && !keeps ? "&nbsp;" : HTMLRenderer.escaped($0.sign, keepsSpaces: keeps || keepsSpaces) }.joined()
             var tags: (open: String, close: String), rest = base
             (rest.color, rest.isBold, rest.isItalic) = (oldStyle.color, oldStyle.isBold, oldStyle.isItalic)
-            if origin != nil, rest == oldStyle {
+            if let origin, letter.from == nil || losesSize(source, content) {
+                tags = restyled(letter, origin.node, base, losesSize(source, content))
+            } else if origin != nil, rest == oldStyle {
                 tags = (page.opens(around).withoutIDs, page.closes(around))
                 let css = HTMLRenderer.change(from: base, to: oldStyle) + (oldStyle.isBold && !base.isBold ? ["font-weight:bold"] : []) + (oldStyle.isItalic && !base.isItalic ? ["font-style:italic"] : [])
                 if !css.isEmpty { tags = ("<span style=\"\(css.joined(separator: ";"))\">" + tags.open, tags.close + "</span>") }
@@ -534,6 +637,82 @@ struct HTMLWriter: Sendable {
             place = end
         }
         return result
+    }
+
+    /// The letters of a heading do not stay large in a usual text.
+    private func losesSize(_ place: EditedLetter.Place?, _ content: Paragraph?) -> Bool {
+        guard let place, let content, case .heading = shown[place.paragraph].kind else { return false }
+        if case .heading = content.kind { return false }
+        return true
+    }
+
+    /// What makes a style in HTML
+    private static func sources(of mark: TextMark) -> (tags: Set<String>, properties: [String]) {
+        switch mark {
+        case .bold: (["b", "strong"], ["font-weight"])
+        case .italic: (["i", "em", "cite", "var", "dfn"], ["font-style"])
+        case .underlined: (["u", "ins"], ["text-decoration", "text-decoration-line"])
+        case .struck: (["s", "strike", "del"], ["text-decoration", "text-decoration-line"])
+        case .code: (["code", "kbd", "samp", "tt"], ["font-family"])
+        case .above: (["sup"], ["vertical-align"])
+        case .below: (["sub"], ["vertical-align"])
+        }
+    }
+
+    /// The tags of the original with another style. Only what makes the old style is taken away, so the font and the size stay.
+    private func restyled(_ letter: EditedLetter, _ node: Int, _ base: FormattedText.Style, _ losesSize: Bool) -> (open: String, close: String) {
+        let around = page.inline(node), wanted = letter.style
+        /// What the tags that are written so far give, and what they gave there
+        var open = "", close = "", now = base, before = page.style(of: around.last.map { page.nodes[$0].parent } ?? -1)
+        for node in around.reversed() {
+            let name = page.nodes[node].name, own = page.nodes[node].style, outside = now
+            var tag = page.text(page.nodes[node].open), css: [(names: [String], value: String?)] = [], isGone = false, isInClass = false
+            /// - Parameter isNew: this tag gives it, not the ones around
+            func drop(_ properties: [String], _ isNew: Bool) {
+                css.append((properties, nil))
+                if isNew, !tag.lowercased().contains(properties[0]) { isInClass = true }
+            }
+            for mark in TextMark.allCases {
+                let (tags, properties) = Self.sources(of: mark)
+                if own[mark] != before[mark], !(own[mark] && !wanted[mark]) { now[mark] = own[mark] }
+                guard own[mark], !wanted[mark] else { continue }
+                if tags.contains(name) { (isGone, css) = (true, css + [(properties, nil)]) } else { drop(properties, !before[mark]) }
+            }
+            // One property may have both lines.
+            if own.isUnderlined && wanted.isUnderlined && own.isStruck && !wanted.isStruck { now.isUnderlined = outside.isUnderlined }
+            if own.isUnderlined && !wanted.isUnderlined && own.isStruck && wanted.isStruck { now.isStruck = outside.isStruck }
+            if own.color == wanted.color { if own.color != before.color { now.color = own.color } } else if name == "font" { tag = HTMLPage.tag(tag, "color", nil) } else { drop(["color"], own.color != before.color) }
+            if own.highlight == wanted.highlight { if own.highlight != before.highlight { now.highlight = own.highlight } } else if name == "mark" { isGone = true } else { drop(["background-color", "background"], own.highlight != before.highlight) }
+            if own.link == wanted.link { if own.link != before.link { now.link = own.link } } else if name == "a" { (isGone, tag) = (true, HTMLPage.tag(tag, "href", nil)) }
+            if losesSize {
+                css.append((["font-size", "font", "line-height"], nil))
+                if name == "font" { tag = HTMLPage.tag(tag, "size", nil) }
+            }
+            if !css.isEmpty { tag = HTMLPage.tag(tag, css: css) }
+            if isInClass {
+                // The style comes from the rules of the page. What else they give has to be written here.
+                tag = HTMLPage.tag(tag, "class", nil)
+                let text = tag.lowercased()
+                for mark in TextMark.allCases where !Self.sources(of: mark).tags.contains(name) && !text.contains(Self.sources(of: mark).properties[0]) { now[mark] = outside[mark] }
+                if !text.contains("color") { now.color = outside.color }
+                if !text.contains("background") { now.highlight = outside.highlight }
+            }
+            before = own
+            if isGone, let end = tag.dropFirst().firstIndex(where: { !$0.isLetter && !$0.isNumber }) { tag = "<span" + tag[end...] }
+            open += tag.withoutIDs
+            close = "</\(isGone ? "span" : name)>" + close
+        }
+        // What has to be added
+        var inner = renderer
+        inner.base = now
+        var plain = letter
+        for mark in TextMark.allCases where now[mark] { plain.style[mark] = false }
+        if now.highlight == wanted.highlight { plain.style.highlight = nil }
+        if now.link == wanted.link { plain.style.link = nil }
+        inner.base.isBold = now.isBold && !wanted.isBold
+        inner.base.isItalic = now.isItalic && !wanted.isItalic
+        let tags = inner.tags(plain)
+        return (open + tags.open, tags.close + close)
     }
 
     // MARK: Written anew
@@ -568,6 +747,17 @@ struct HTMLWriter: Sendable {
                     + (units[index].pieces.last?.letters.isEmpty == true && place.end == nil ? line : "") + page.opens(page.chain(end.node, upTo: block))
             }))
         }
+        // Lines without a block that became something else: together with the changed ones around them
+        if place.line == nil, page.own(raw) == nil, !units[index].pieces.isEmpty, let known = lines(units, index) {
+            let start = page.origins[first + known.lowerBound].first?.places[0].lowerBound ?? page.paragraphs[first + known.lowerBound].origin.start, last = first + known.upperBound - 1
+            let startNode = page.origins[first + known.lowerBound].first?.node ?? page.paragraphs[first + known.lowerBound].origin.inner, endNode = page.origins[last].last?.node ?? page.paragraphs[last].origin.inner
+            let end = page.paragraphs[last].origin.end?.upperBound ?? page.origins[last].last?.places.last?.upperBound ?? page.paragraphs[last].origin.start
+            // The tags that are open there
+            let after = page.chain(endNode, upTo: place.block).filter { page.nodes[$0].open.upperBound <= end && end <= page.nodes[$0].close.lowerBound }
+            candidates.append((known, start..<max(end, start), {
+                page.closes(page.chain(startNode, upTo: place.block)) + renderedBeside(units[known].flatMap(\.pieces)[...], page.style(of: place.block)) + page.opens(after)
+            }))
+        }
         for block in page.blocks(around: raw) {
             let node = page.nodes[block], inside = node.paragraphs, isCell = node.name == "td" || node.name == "th"
             // The empty paragraphs at the ends of the page are not a part of the text.
@@ -584,6 +774,21 @@ struct HTMLWriter: Sendable {
         return (units, range, html())
     }
 
+    /// Changed lines of the same block that stand side by side
+    private func lines(_ units: [Unit], _ index: Int) -> Range<Int>? {
+        let block = page.paragraphs[first + index].origin.block
+        func isPart(_ index: Int) -> Bool {
+            let origin = page.paragraphs[first + index].origin
+            return origin.block == block && origin.line == nil && page.own(first + index) == nil && !units[index].pieces.isEmpty && !isUntouched(units[index], index) && units[index].pieces.allSatisfy { $0.content.cell == shown[index].cell }
+        }
+        // In a quote or a list they would get what the block gives.
+        guard isPart(index), block < 0 || page.nodes[block].level == 0 && page.nodes[block].quote == 0 && !page.nodes[block].isCode else { return nil }
+        var start = index, end = index + 1
+        while start > 0, isPart(start - 1) { start -= 1 }
+        while end < units.count, isPart(end) { end += 1 }
+        return start..<end
+    }
+
     private var renderer: HTMLRenderer {
         // The styles of the page also change the headings that are written anew.
         let headings = Dictionary(page.nodes.lazy.filter { $0.name.count == 2 && $0.name.first == "h" }.map { ($0.name, $0.style) }) { first, _ in first }
@@ -596,7 +801,11 @@ struct HTMLWriter: Sendable {
                 guard let place = letter.from, let link = page.inline(page.origins[first + place.paragraph][place.letter].node).first(where: { page.nodes[$0].name == "a" }) else { return nil }
                 return page.text(page.nodes[link].open)
             },
-            headings: headings
+            headings: headings,
+            original: { letters, base in
+                let hard = HTMLRenderer.hardSpaces(letters)
+                return copied(letters.enumerated().map { ($0.element, hard.contains($0.offset)) }, in: base, .body())
+            }
         )
     }
 

@@ -6,8 +6,10 @@ public struct EditedText: Equatable, Sendable {
         public var content: FormattedText.Paragraph
         /// The number of the paragraph of the original that it came from. If one was split, both halves have it.
         public var origin: Int?
+        /// The numbered list that the item was put into. `nil` if it is still in the one of its origin.
+        public var list: ListReference?
 
-        public init(_ content: FormattedText.Paragraph, origin: Int?) { (self.content, self.origin) = (content, origin) }
+        public init(_ content: FormattedText.Paragraph, origin: Int?, list: ListReference? = nil) { (self.content, self.origin, self.list) = (content, origin, list) }
     }
 
     public var paragraphs: [Paragraph]
@@ -54,15 +56,20 @@ public struct EditedText: Equatable, Sendable {
 
     // MARK: Numbers
 
-    /// Counts the numbers of lists again. An item belongs to the list of the item it came from.
+    /// Counts the numbers of lists again. An item belongs to the list it was put into, or to the one of the item it came from.
     /// - Returns: the places of the paragraphs that got another number.
     @discardableResult
     public mutating func countAgain(_ lists: NumberedLists) -> [Int] {
-        var last: [Int: Int] = [:], changed: [Int] = []
+        var last: [Int: (number: Int, level: Int)] = [:], seen: Set<Int> = [], changed: [Int] = []
         for index in paragraphs.indices {
-            guard let origin = paragraphs[index].origin, let marker = paragraphs[index].content.marker, let list = lists.list(of: origin), ListNumber(marker) != nil else { continue }
-            let number = (last[list.id] ?? list.start - 1) + 1, new = list.sign.text(number)
-            last[list.id] = number
+            guard let marker = paragraphs[index].content.marker else { continue }
+            let level = paragraphs[index].content.level
+            // Under another item the numbers begin again.
+            for (id, list) in last where list.level > level { last[id] = nil }
+            guard let list = paragraphs[index].list ?? paragraphs[index].origin.flatMap(lists.list), ListNumber(marker) != nil else { continue }
+            let number = (last[list.id]?.number ?? (seen.contains(list.id) ? 0 : list.start - 1)) + 1, new = list.sign.text(number)
+            last[list.id] = (number, level)
+            seen.insert(list.id)
             if new != marker {
                 paragraphs[index].content.marker = new
                 changed.append(index)
@@ -72,9 +79,17 @@ public struct EditedText: Equatable, Sendable {
     }
 }
 
+/// A numbered list of the edited text. The ones of the original have the number of their first paragraph, the new ones are under zero.
+public struct ListReference: Hashable, Codable, Sendable {
+    let id: Int, start: Int, sign: ListNumber
+
+    /// The item still has to find its list.
+    static let unknown = ListReference(id: .max, start: 1, sign: ListNumber(.decimal, end: "."))
+}
+
 /// The sign of an item of a numbered list: `1.`, `b)`, `iv.`
-struct ListNumber: Equatable, Sendable {
-    enum Kind: CaseIterable { case decimal, lowerRoman, upperRoman, lowerLetter, upperLetter }
+struct ListNumber: Hashable, Codable, Sendable {
+    enum Kind: String, CaseIterable, Codable { case decimal, lowerRoman, upperRoman, lowerLetter, upperLetter }
 
     let kind: Kind, end: String
 
@@ -132,18 +147,16 @@ struct ListNumber: Equatable, Sendable {
 
 /// Which numbered list every paragraph of the original belongs to
 public struct NumberedLists: Sendable {
-    struct List { let id: Int, start: Int, sign: ListNumber }
+    private var lists: [Int: ListReference] = [:]
 
-    private var lists: [Int: List] = [:]
-
-    func list(of paragraph: Int) -> List? { lists[paragraph] }
+    func list(of paragraph: Int) -> ListReference? { lists[paragraph] }
 
     public init(_ text: FormattedText) {
         /// The open list of every level with the readings that still fit it
         var open: [Int: (items: [Int], last: [(sign: ListNumber, value: Int)])] = [:]
         func close(_ level: Int) {
             guard let list = open.removeValue(forKey: level), let last = list.last.first, let id = list.items.first else { return }
-            for item in list.items { lists[item] = List(id: id, start: last.value - list.items.count + 1, sign: last.sign) }
+            for item in list.items { lists[item] = ListReference(id: id, start: last.value - list.items.count + 1, sign: last.sign) }
         }
         for (index, paragraph) in text.paragraphs.enumerated() {
             // A paragraph on the left ends the lists that are deeper.

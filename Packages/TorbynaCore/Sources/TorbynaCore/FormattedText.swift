@@ -3,7 +3,7 @@ import Foundation
 /// A copied text the way its author made it: headings, lists, tables, links and styles. It is only for showing.
 /// The formats themselves are never changed, and nothing in them is run. Pictures on the internet are only named here, see `PictureDownloader`.
 public struct FormattedText: Equatable, Sendable {
-    public struct RGB: Hashable, Sendable {
+    public struct RGB: Hashable, Codable, Sendable {
         /// From 0 to 1
         public let red, green, blue: Double
 
@@ -17,7 +17,7 @@ public struct FormattedText: Equatable, Sendable {
         private func isGray(_ limit: Double) -> Bool { max(red, green, blue) - min(red, green, blue) < limit }
     }
 
-    public struct Style: Hashable, Sendable {
+    public struct Style: Hashable, Codable, Sendable {
         public var isBold = false, isItalic = false, isUnderlined = false, isStruck = false, isCode = false
         /// 1 is above the line, -1 is under it.
         public var baseline = 0
@@ -27,7 +27,7 @@ public struct FormattedText: Equatable, Sendable {
         public init() {}
     }
 
-    public struct Picture: Hashable, Sendable {
+    public struct Picture: Hashable, Codable, Sendable {
         /// The site that has the picture. `nil` if the picture is not on the internet.
         public let host: String?
         public let name: String?
@@ -41,7 +41,10 @@ public struct FormattedText: Equatable, Sendable {
         public init(host: String?, name: String?) { (self.host, self.name) = (host, name) }
     }
 
-    public struct Run: Hashable, Sendable {
+    public struct Run: Hashable, Codable, Sendable {
+        /// The size and the places in the source are needed only while it is read.
+        private enum CodingKeys: CodingKey { case text, style, picture }
+
         /// A picture has the sign U+FFFC here.
         public internal(set) var text: String
         public internal(set) var style: Style
@@ -52,7 +55,7 @@ public struct FormattedText: Equatable, Sendable {
         var origins = LetterOrigins()
     }
 
-    public struct Cell: Hashable, Sendable {
+    public struct Cell: Hashable, Codable, Sendable {
         /// The number of the table in the text
         public internal(set) var table: Int
         public internal(set) var row, column: Int
@@ -61,10 +64,12 @@ public struct FormattedText: Equatable, Sendable {
         public internal(set) var fill: RGB?
     }
 
-    public enum Alignment: Hashable, Sendable { case natural, center, right }
+    public enum Alignment: Hashable, Codable, Sendable { case natural, center, right }
 
-    public struct Paragraph: Hashable, Sendable {
-        public enum Kind: Hashable, Sendable { case body, heading(Int), code, line }
+    public struct Paragraph: Hashable, Codable, Sendable {
+        private enum CodingKeys: CodingKey { case runs, kind, marker, level, quote, alignment, cell, hasGap, part }
+
+        public enum Kind: Hashable, Codable, Sendable { case body, heading(Int), code, line }
 
         public internal(set) var runs: [Run] = []
         public internal(set) var kind = Kind.body
