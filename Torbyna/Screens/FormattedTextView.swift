@@ -38,6 +38,8 @@ struct FormattedTextPreview: NSViewRepresentable {
     /// Where the copied parts go
     var pasteboard = NSPasteboard.general
     var isConcealed = false
+    var isOnWholePanel = false
+    var textReturn: TextReturn?
     var onView: (FormattedTextView) -> Void = { _ in }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -59,6 +61,7 @@ struct FormattedTextPreview: NSViewRepresentable {
         view.previous = editing?.previous
         onView(view)
         view.isCovered = !context.environment.isEnabled
+        view.isOnWholePanel = isOnWholePanel
         view.parts = parts
         view.onStart = editing?.onStart
         view.onEdit = editing?.onEdit
@@ -68,6 +71,7 @@ struct FormattedTextPreview: NSViewRepresentable {
         view.onState = { [weak view, weak styles = editing?.styles] in if let view { styles?.update(from: view) } }
         view.show(.init(text: text, hidden: hidden, showsSecrets: showsSecrets, words: words, l10n: l10n), pictures, draft: editing?.draft)
         view.setEditing(editing?.isOn == true, cursor: editing?.cursor)
+        view.comeBack(to: textReturn)
         if editing?.isOn == true { editing?.styles?.connect(view) }
         view.wantsFocus = isFocused
     }
@@ -98,6 +102,7 @@ final class FormattedTextView: FormattedEditor {
     private(set) var content: Content?
     /// The text and the columns of tables are laid out for this width.
     private var shownWidth: CGFloat = 0
+    private var wasOnWholePanel = false
 
     /// The changes that the view shows. `nil` if it has the text of the item.
     private weak var draft: FormattedDraft?
@@ -278,6 +283,13 @@ final class FormattedTextView: FormattedEditor {
         super.keyDown(with: event)
     }
 
+    /// The room under a short text belongs to the text too: a click there puts the cursor to its end.
+    override func roomHeightChanged(to height: CGFloat) {
+        guard formattedLayout != nil, minSize.height != height else { return }
+        minSize.height = height
+        sizeToFit()
+    }
+
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         keepStart()
@@ -324,28 +336,9 @@ final class FormattedTextView: FormattedEditor {
         formattedLayout?.setPictures(pictures.shown.facts)
     }
 
-    private func readingPlace() -> (letter: Int, distance: CGFloat)? {
-        guard let scroll = enclosingScrollView, let layoutManager, let textContainer, scroll.contentView.bounds.minY > textContainerInset.height, layoutManager.numberOfGlyphs > 0 else { return nil }
-        let top = scroll.contentView.bounds.minY - textContainerOrigin.y
-        let glyph = layoutManager.glyphIndex(for: NSPoint(x: 0, y: top), in: textContainer)
-        return (layoutManager.characterIndexForGlyph(at: glyph), layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY - top)
-    }
-
-    /// - Returns: `nil` if this letter is out of sight
-    private func readingPlace(of letter: Int) -> (letter: Int, distance: CGFloat)? {
-        guard let scroll = enclosingScrollView, let layoutManager, let textStorage, letter < textStorage.length else { return nil }
-        let line = layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: letter), effectiveRange: nil)
-        let top = scroll.contentView.bounds.minY - textContainerOrigin.y
-        return line.maxY > top && line.minY < top + scroll.contentSize.height ? (letter, line.minY - top) : nil
-    }
-
-    private func restore(_ place: (letter: Int, distance: CGFloat)) {
-        guard let scroll = enclosingScrollView, let layoutManager, let textStorage, place.letter < textStorage.length else { return }
-        layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: place.letter + 1))
-        let line = layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: place.letter), effectiveRange: nil)
-        let wanted = NSRect(origin: NSPoint(x: scroll.contentView.bounds.minX, y: line.minY + textContainerOrigin.y - place.distance), size: scroll.contentView.bounds.size)
-        scroll.contentView.scroll(to: scroll.contentView.constrainBoundsRect(wanted).origin)
-        scroll.reflectScrolledClipView(scroll.contentView)
+    override func restore(_ place: ReadingPlace) {
+        staysAtStart = false
+        super.restore(place)
     }
 
     private func draw(_ key: String, in area: NSRect) {
@@ -457,29 +450,32 @@ final class FormattedTextView: FormattedEditor {
 
     private func layoutText() {
         guard let content, let scroll = enclosingScrollView else { return }
-        shownWidth = scroll.contentSize.width
+        (shownWidth, wasOnWholePanel) = (scroll.contentSize.width, isOnWholePanel)
         // The new letters have no marks yet.
         mark([], showsFirst: false)
-        formattedLayout = FormattedLayout(edited.paragraphs, width: max(shownWidth - margins, 120), l10n: content.l10n, pictures: pictures.shown.facts) { [weak self] in self?.draw($0, in: $1) }
+        formattedLayout = FormattedLayout(edited.paragraphs, width: max(min(shownWidth - leastMargins, Self.columnWidth), 120), l10n: content.l10n, pictures: pictures.shown.facts) { [weak self] in self?.draw($0, in: $1) }
         fitWidth()
         layoutAll()
     }
 
-    private var margins: CGFloat { 2 * (textContainerInset.width + (textContainer?.lineFragmentPadding ?? 0)) }
-
     private func fitWidth() {
         guard let formattedLayout, let scroll = enclosingScrollView, let textContainer else { return }
+        isFitting = true
+        defer { isFitting = false }
+        // On the whole panel a wide table takes the room beside the text.
+        setMargins(for: shownWidth, textWidth: formattedLayout.width)
+        let margins = 2 * (textContainerInset.width + textContainer.lineFragmentPadding)
         // A table with many columns does not get narrower than its words, it scrolls sideways. The text around it stays in sight.
-        let isWide = formattedLayout.width > shownWidth - margins + 0.5
+        let isWide = formattedLayout.width > shownWidth - leastMargins + 0.5
         isHorizontallyResizable = isWide
         scroll.hasHorizontalScroller = isWide
         maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         textContainer.widthTracksTextView = !isWide
         // The system does not count the width of a table.
         let whole = isWide ? formattedLayout.width + margins : shownWidth
-        minSize = NSSize(width: isWide ? whole : 0, height: 0)
+        minSize = NSSize(width: isWide ? whole : 0, height: scroll.contentSize.height)
         autoresizingMask = isWide ? [] : [.width]
-        setFrameSize(NSSize(width: whole, height: frame.height))
+        setFrameSize(NSSize(width: whole, height: max(frame.height, minSize.height)))
         textContainer.size = NSSize(width: whole - 2 * textContainerInset.width, height: .greatestFiniteMagnitude)
     }
 
@@ -487,18 +483,20 @@ final class FormattedTextView: FormattedEditor {
 
     /// The first text comes before the view has a size, and the preview gets wider with the narrow sidebar.
     override func layout() {
-        if content != nil, let scroll = enclosingScrollView, scroll.contentSize.width > 0, abs(scroll.contentSize.width - shownWidth) > 0.5 {
-            let isWaiting = wantedPlace != nil, isAtTop = scroll.contentView.bounds.minY <= 1
+        if content != nil, let scroll = enclosingScrollView, scroll.contentSize.width > 0, abs(scroll.contentSize.width - shownWidth) > 0.5 || isOnWholePanel != wasOnWholePanel {
+            let isWaiting = wantedPlace != nil, stayed = staysAtStart
+            keepPlace()
             layoutText()
             markWords(showsFirst: isWaiting)
-            // The new letters may move the beginning of the text out of sight.
-            if isAtTop, !isWaiting {
-                super.layout()
-                scroll.contentView.scroll(to: .zero)
-                return scroll.reflectScrolledClipView(scroll.contentView)
-            }
+            super.layout()
+            // The new letters may move the text out of sight.
+            if !isWaiting { restoreKeptPlace() }
+            staysAtStart = stayed && scroll.contentView.bounds.minY <= 1
+            forgetKeptPlace()
+            return
         }
         super.layout()
+        forgetKeptPlace()
         keepStart()
     }
 

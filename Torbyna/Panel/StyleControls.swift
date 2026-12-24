@@ -7,6 +7,9 @@ import TorbynaCore
 final class StyleControls {
     /// What the selected letters and paragraphs have
     private(set) var state = StyleState()
+    /// What ⌘Z and ⇧⌘Z can do in the text
+    private(set) var steps = Steps()
+    struct Steps: Equatable { var canUndo = false, canRedo = false }
     /// The control that ⌃Tab went to. `nil` while the keys belong to the text.
     private(set) var cursor: StyleControl?
     /// What the row has room for now, from left to right
@@ -34,6 +37,7 @@ final class StyleControls {
         guard editor !== view else { return }
         (editor, plain) = (view, nil)
         update(from: view)
+        countSteps()
         if let waiting {
             self.waiting = nil
             // The view is in the middle of its update.
@@ -57,6 +61,7 @@ final class StyleControls {
     func connect(plain view: NSTextView) {
         guard plain !== view else { return }
         (plain, editor, waiting) = (view, nil, nil)
+        countSteps()
         if state != StyleState() { state = StyleState() }
     }
 
@@ -66,8 +71,19 @@ final class StyleControls {
         if cursor != nil { cursor = nil }
     }
 
+    /// The text has changed or a step was taken back.
+    func countSteps() {
+        // The step is counted only after the key press that made it, and the view may be in the middle of its update.
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let new = Steps(canUndo: canUndo, canRedo: canRedo)
+            if new != steps { steps = new }
+        }
+    }
+
     func update(from view: FormattedEditor) {
         guard view === editor else { return }
+        countSteps()
         let new = view.styleState, old = state
         guard new != old else { return }
         state = new
@@ -117,6 +133,15 @@ final class StyleControls {
 
     /// ⌘J in a formatted view. `false` if there is none with the cursor.
     func replaceAll(with text: FormattedText, name: LocalizedStringResource) -> Bool? { editor.map { $0.replaceAll(with: text, name: $0.l10n(name)) } }
+
+    /// ⇧Enter on the whole panel: a new line in the same paragraph
+    func breakLine() { (editor ?? plain)?.insertNewlineIgnoringFieldEditor(nil) }
+
+    /// Where the user is in the text now
+    var textReturn: TextReturn? {
+        guard let view = (editor ?? plain) as? CodeTextView else { return nil }
+        return TextReturn(selection: view.selectedRange(), place: view.readingPlace())
+    }
 
     // MARK: Link
 
@@ -197,6 +222,10 @@ enum StyleControl: Hashable {
     case mark(TextMark), link, highlight, colors
     case list(ListKind), lists
     case alignment, clear, more
+    /// The button of the whole panel, there and back
+    case whole
+    /// Only on the whole panel
+    case indent, outdent, line, undo, redo
 }
 
 extension StyleControl {
@@ -204,7 +233,7 @@ extension StyleControl {
     /// - Parameter paragraphWidth: the first control with the longest name
     static func fitting(_ width: CGFloat, paragraphWidth: CGFloat) -> (controls: [StyleControl], hasName: Bool) {
         let lists: [StyleControl] = [.list(.dots), .list(.numbers), .list(.tasks)]
-        var controls: [StyleControl] = [.paragraph, .mark(.bold), .mark(.italic), .mark(.underlined), .mark(.struck), .mark(.code), .link, .highlight, .colors] + lists + [.alignment, .clear, .more], hasName = true
+        var controls: [StyleControl] = [.paragraph, .mark(.bold), .mark(.italic), .mark(.underlined), .mark(.struck), .mark(.code), .link, .highlight, .colors] + lists + [.alignment, .clear, .more, .whole], hasName = true
         func isEnough() -> Bool { Self.width(controls, hasName ? paragraphWidth : signWidth) <= width }
         // What gives way first
         let steps: [() -> Void] = [
@@ -222,15 +251,39 @@ extension StyleControl {
         case .paragraph: 0
         case .mark, .link, .highlight, .colors: 1
         case .list, .lists, .alignment: 2
-        case .clear, .more: 3
+        case .clear, .more, .whole: 3
+        case .indent, .outdent: 2
+        case .line: 3
+        case .undo, .redo: 4
         }
     }
+
+    /// The groups on the whole panel from left to right. The last one stands alone at the right edge.
+    static func wholeGroups(_ width: CGFloat, paragraphWidth: CGFloat) -> [[StyleControl]] {
+        var groups: [[StyleControl]] = [
+            [.paragraph], [.mark(.bold), .mark(.italic), .mark(.underlined), .mark(.struck), .mark(.code), .highlight, .colors, .link],
+            [.list(.dots), .list(.numbers), .list(.tasks), .outdent, .indent, .alignment], [.line, .clear], [.undo, .redo, .more], [.whole],
+        ]
+        func isEnough() -> Bool {
+            groups.reduce(0) { $0 + $1.reduce(0) { $0 + ($1 == .paragraph ? paragraphWidth : button) } + 2 * margin } + CGFloat(groups.count - 1) * wholeGap <= width
+        }
+        func leave(_ left: [StyleControl]) {
+            guard !isEnough() else { return }
+            groups = groups.map { $0.filter { !left.contains($0) } }.filter { !$0.isEmpty }
+        }
+        leave([.line, .clear])
+        leave([.alignment])
+        leave([.colors])
+        return groups
+    }
+    static let wholeGap: CGFloat = 8
 
     static let button: CGFloat = 28, menuButton: CGFloat = 40, signWidth: CGFloat = 44, margin: CGFloat = 3, divider: CGFloat = 7
 
     static func width(_ controls: [StyleControl], _ paragraph: CGFloat) -> CGFloat {
         let sizes = controls.map { $0 == .paragraph ? paragraph : $0 == .lists ? menuButton : button }
-        return sizes.reduce(0, +) + CGFloat(Set(controls.map(\.group)).count - 1) * divider + 2 * margin
+        // The last group has a free place before it instead of a line.
+        return sizes.reduce(0, +) + CGFloat(Set(controls.map(\.group)).count - 2) * divider + 4 + 2 * margin
     }
 }
 

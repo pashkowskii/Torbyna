@@ -7,6 +7,8 @@ struct PreviewColumn: View {
     let model: PanelModel
     /// The distance from the top of the panel to the block with the text
     static let blockTop: CGFloat = 60
+    /// The same on the whole panel, above and below
+    static let wholeMargin: CGFloat = 52
 
     var body: some View {
         Group {
@@ -25,7 +27,7 @@ struct PreviewColumn: View {
                 .padding(.bottom, 52)
             }
         }
-        .padding(.leading, 4)
+        .padding(.leading, model.isWholePanel ? 12 : 4)
         .padding(.trailing, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
@@ -48,20 +50,21 @@ private struct ItemPreview: View {
     private var secrets: ExactTextView.Secrets { !model.settings.hidesSecrets || model.showsSecrets ? .shown : item.isConcealed ? .allHidden : .hidden }
 
     var body: some View {
+        let isWhole = model.isWholePanel
         GeometryReader { column in
             VStack(spacing: 0) {
                 ZStack {
                     // The same line as the search field: both are 34 high and 12 under the edge.
                     if model.showsStyleRow { StyleRow(model: model, moreAnchor: moreAnchor).transition(.opacity) } else { header.transition(.opacity) }
                 }
-                .frame(height: 38)
+                .frame(height: isWhole ? StyleRow.height : 38)
                 .animation(reducesMotion ? nil : .easeInOut(duration: 0.12), value: model.showsStyleRow)
-                .padding(.top, 10)
-                .padding(.bottom, 12)
+                .padding(.top, isWhole ? 9 : 10)
+                .padding(.bottom, isWhole ? 9 : 12)
                 PreviewBlock(model: model) { content }
                 if let text = item.imageText { imageText(text, maxHeight: column.size.height / 3) }
                 if let match = model.foundLine { fileText(match) }
-                ActionLine(model: model)
+                if isWhole { WholePanelLine(model: model) } else { ActionLine(model: model) }
             }
         }
         .onAppear { model.onOpenTags = openTags }
@@ -152,7 +155,7 @@ private struct ItemPreview: View {
                         onEdit: { model.edit($0, of: item, draft?.original ?? text) }, onSelect: { model.rememberCursor($0, of: item.id) },
                         styles: model.styles, isPlain: model.isPlainOriginal, previous: model.textBeforeFormatting(item.id)
                     ),
-                    pasteboard: model.pasteboard, isConcealed: item.isConcealed, onView: { model.textView = $0 }
+                    pasteboard: model.pasteboard, isConcealed: item.isConcealed, isOnWholePanel: model.isWholePanel, textReturn: model.textReturn, onView: { model.textView = $0 }
                 )
                 .id(item.id)
             } else {
@@ -265,7 +268,7 @@ private struct TextPreview: View {
             text: source.text, runs: colors?.source == source ? colors?.runs : nil, isMonospaced: ClipPresentation(type).isMonospaced,
             growsIfFits: model.isSidebarCollapsed, label: model.l10n("Item content"), secrets: secrets, known: shown.known, words: model.foundWords,
             style: CodeStyle(type), isFocused: model.focus == .text, isDraft: model.isEdited(item.id), previous: model.textBeforeConversion(item.id),
-            onFocus: { model.focus = .text }, onEdit: { model.edit($0, of: item) }, styles: model.showsStyleRow ? model.styles : nil, pasteboard: model.pasteboard
+            onFocus: { model.focus = .text }, onEdit: { model.edit($0, of: item) }, isOnWholePanel: model.isWholePanel, textReturn: model.textReturn, styles: model.showsStyleRow ? model.styles : nil, pasteboard: model.pasteboard
         )
         .id(item.id)
         .task(id: source) {
@@ -372,6 +375,8 @@ struct ExactTextView: NSViewRepresentable {
     var onHeight: ((CGFloat) -> Void)?
     /// Makes the text editable.
     var onEdit: ((String) -> Void)?
+    var isOnWholePanel = false
+    var textReturn: TextReturn?
     /// The text may get its first style.
     var styles: StyleControls?
     /// Where the copied parts go
@@ -472,7 +477,12 @@ struct ExactTextView: NSViewRepresentable {
         guard let view = scroll.documentView as? CodeTextView else { return }
         view.setAccessibilityLabel(label)
         let shown = context.coordinator
-        shown.onEdit = onEdit
+        shown.onEdit = { [onEdit, weak styles] in
+            onEdit?($0)
+            styles?.countSteps()
+        }
+        view.isOnWholePanel = isOnWholePanel
+        view.comeBack(to: textReturn)
         if view.style != style {
             view.style = style
             if view.guides != nil { view.guides = IndentGuides(view.string, usualStep: style.step) }

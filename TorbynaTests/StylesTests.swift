@@ -17,12 +17,12 @@ extension FormattedEditorTests {
     @Test func whatLeavesTheRowGoesInOrder() {
         let wide = StyleControl.fitting(518, paragraphWidth: 112), usual = StyleControl.fitting(374, paragraphWidth: 112), narrow = StyleControl.fitting(214, paragraphWidth: 112)
         #expect(wide.controls.contains(.highlight) && wide.controls.contains(.list(.tasks)) && wide.hasName)
-        #expect(usual.controls == [.paragraph, .mark(.bold), .mark(.italic), .mark(.code), .link, .lists, .clear, .more] && usual.hasName)
-        #expect(narrow.controls.first == .paragraph && narrow.controls.contains(.mark(.bold)) && narrow.controls.contains(.link) && narrow.controls.last == .more)
+        #expect(usual.controls == [.paragraph, .mark(.bold), .mark(.italic), .mark(.code), .link, .lists, .clear, .more, .whole] && usual.hasName)
+        #expect(narrow.controls.first == .paragraph && narrow.controls.contains(.mark(.bold)) && narrow.controls.contains(.link) && narrow.controls.suffix(2) == [.more, .whole])
         var last = Int.max
         for width in stride(from: 700.0, through: 160, by: -1) {
             let (controls, hasName) = StyleControl.fitting(width, paragraphWidth: 112)
-            #expect(controls.count <= last && controls.first == .paragraph && controls.contains(.link) && controls.last == .more)
+            #expect(controls.count <= last && controls.first == .paragraph && controls.contains(.link) && controls.suffix(2) == [.more, .whole])
             if width >= 200 { #expect(StyleControl.width(controls, hasName ? 112 : StyleControl.signWidth) <= width, "\(width)") }
             last = controls.count
         }

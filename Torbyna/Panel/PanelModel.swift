@@ -156,6 +156,22 @@ final class PanelModel {
     private(set) var enlargedPicture: String?
     /// The enlarged one of several images or a picture among copied files.
     private(set) var enlargedTile: ImageTile?
+    /// The editor has the whole panel. The text view is the same as in the column.
+    var isWholePanel: Bool { wantsWholePanel && showsStyleRow }
+    private var wantsWholePanel = false
+    /// The block grows only when the user asks for it, not while the panel is opening.
+    @ObservationIgnored private var asksForWholePanel = false
+    /// Every step of the way breaks all lines again, which takes too long in a long text.
+    var movesWholePanel: Bool { asksForWholePanel && (shown?.text.utf8.count ?? 0) < 20_000 }
+    /// Where the user left the whole panel to copy something else. The next opening goes back there.
+    @ObservationIgnored private var leftWholePanel: (id: UUID, at: Date, place: TextReturn?)?
+    @ObservationIgnored var wholePanelReturnTime: TimeInterval = 10 * 60
+    /// The content is on the pasteboard, so the panel closes for good.
+    @ObservationIgnored private var hasChosen = false
+    /// The panel opened on the whole panel by itself.
+    @ObservationIgnored private var hasReturned = false
+    /// What the text view has to bring back after such an opening
+    private(set) var textReturn: TextReturn?
     /// The user asked for the pictures of these texts.
     private(set) var picturesAsked: (ids: [UUID], isLoading: Bool)?
     private(set) var isCalendarOpen = false
@@ -179,7 +195,9 @@ final class PanelModel {
     private(set) var loginState = LoginItemState.off
     private(set) var loginChangeFailed = false
 
-    var focus = PanelFocus.search
+    var focus = PanelFocus.search {
+        didSet { if wantsWholePanel, !isEditing { leaveWholePanel() } }
+    }
     /// Where the focus was before the calendar or the type picker opened. Only one of them is open at a time.
     @ObservationIgnored private var focusUnderOverlay = PanelFocus.search
     /// The same for the settings, an editor or a question.
@@ -309,7 +327,8 @@ final class PanelModel {
         if settingsSection != nil { return .settings }
         if styles.link != nil { return .link }
         if picker != nil { return .picker }
-        if isImageEnlarged { return .image }
+        if isImageEnlarged { return isWholePanel ? .imageOverText : .image }
+        if isWholePanel { return .wholePanel(canUndoReset: resetChanges != nil, isInRow: styles.cursor != nil) }
         switch content {
         case .firstRun, .openFailed, .accessDenied: return .other
         case .emptyHistory, .noMatches, .list: return .history(focus, hasQuery: !query.text.isEmpty, canUndoDeletion: !deletedItems.isEmpty, canUndoReset: resetChanges != nil, canStyle: showsStyleRow, isInRow: styles.cursor != nil)
@@ -347,9 +366,13 @@ final class PanelModel {
         focus = .search
         sectionCursor = nil
         self.targetIsTerminal = targetIsTerminal
+        hasChosen = false
+        asksForWholePanel = false
+        leaveWholePanel()
         tick()
         await loadOrganizer()
         await reload(.initial)
+        await returnToWholePanel()
     }
 
     func tick(_ date: Date = Date()) {
@@ -586,6 +609,7 @@ final class PanelModel {
         // The item of the picker or the enlarged image is gone.
         closePicker()
         isImageEnlarged = false
+        leaveWholePanel()
         return true
     }
 
@@ -716,7 +740,10 @@ final class PanelModel {
     }
 
     /// The row of styles takes the place of the header. Code, JSON, commands and Markdown as source have their own editor.
-    var showsStyleRow: Bool { isEditing && shownGroup == nil && shown?.item.text != nil && (showsFormatting || canGetStyles) }
+    var showsStyleRow: Bool { isEditing && canStyle }
+
+    /// Whether the shown text gets the row as soon as the cursor is in it
+    var canStyle: Bool { shownGroup == nil && shown?.item.text != nil && (showsFormatting || canGetStyles) }
 
     /// A plain text that may get its first style
     private var canGetStyles: Bool {
@@ -743,6 +770,7 @@ final class PanelModel {
             drafts[id] = nil
         }
         firstStyled = id
+        textReturn = nil
         self.shown = ShownItem(item: shown.item, text: text, secrets: shown.secrets, formatting: formatting(.none, of: shown.item))
         return true
     }
@@ -772,6 +800,8 @@ final class PanelModel {
         guard number == shownNumber else { return }
         if shown != new { shown = new }
         shownGroup = nil
+        // The text is a source again and has its own editor.
+        if wantsWholePanel, !showsStyleRow { leaveWholePanel() }
         checkFiles(of: [new.item])
         countSizes(of: [new.item])
         findPictures(new.pictures, of: [new.item])
@@ -837,8 +867,12 @@ final class PanelModel {
         // It may not match the search or the section any more.
         case .restored(let ids): list.items.first { ids.contains($0.id) }?.id ?? selection
         }
+        // The text on the whole panel may be older than everything in the list.
+        var isKept = false
+        if case .keep = reselection, isWholePanel, let selection, !list.items.contains(where: { $0.id == selection }) { isKept = (try? await repository.item(selection)) != nil }
+        guard number == reloadNumber else { return }
         _ = changeSelection(
-            list.items.contains { $0.id == wanted } ? wanted : SelectionRules.initial(in: list.items, isSearching: !query.text.isEmpty)
+            isKept || list.items.contains { $0.id == wanted } ? wanted : SelectionRules.initial(in: list.items, isSearching: !query.text.isEmpty)
         )
         if case .initial = reselection { isSelectionOwn = false }
         loadCounts()
@@ -1026,6 +1060,8 @@ final class PanelModel {
         case .moveLink(let offset): styles.link?.move(by: offset)
         case .confirmLink: styles.confirmLink()
         case .pastePlain: NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: nil)
+        case .toggleWholePanel: await toggleWholePanel()
+        case .lineBreak: styles.breakLine()
         case .escape: await escape()
         case .openSettings: openSettings()
         case .moveSettings(let offset): if let settingsSection { showSettings(settingsSection.moved(by: offset)) }
@@ -1072,6 +1108,7 @@ final class PanelModel {
 
     /// Going back to the original by hand or by undo means that nothing is edited.
     func edit(_ text: String, of item: ClipItem) {
+        textReturn = nil
         guard let original = item.text else { return }
         let id = item.id
         if let styled = styledDrafts[id] ?? styledBefore[id], styled.plainText.isExactly(text) {
@@ -1087,6 +1124,7 @@ final class PanelModel {
 
     /// The same for a text that keeps its styles
     func edit(_ text: EditedText, of item: ClipItem, _ original: FormattedText) {
+        textReturn = nil
         let id = item.id
         if item.type.kind != .text, let source = formattedFrom[id], text.isSame(as: .plain(source)) {
             // ⌘J was taken back, so the source has its own editor again.
@@ -1110,6 +1148,7 @@ final class PanelModel {
     private func showSource(of id: UUID) {
         guard let shown, shown.item.id == id else { return }
         self.shown = ShownItem(item: shown.item, text: shown.text, secrets: shown.secrets)
+        if !showsStyleRow { leaveWholePanel() }
         // The item may have a formatting of its own.
         scheduleShow()
     }
@@ -1175,6 +1214,8 @@ final class PanelModel {
         let new = takeUnsavedDrafts()
         do { try await repository.saveDrafts(new, at: Date()) } catch {
             unsavedDrafts.formUnion(new.keys)
+            // The banner is in the list. The next failure does not take the user away again.
+            if !diskError { leaveWholePanel() }
             diskError = true
         }
     }
@@ -1421,8 +1462,10 @@ final class PanelModel {
         guard copyProblem == nil else {
             // The banner is in the list.
             isImageEnlarged = false
+            leaveWholePanel()
             return false
         }
+        hasChosen = true
         onChoose(action)
         return true
     }
@@ -1688,7 +1731,7 @@ final class PanelModel {
     private func escape() async {
         switch EscapeAction.resolve(
             hasQuestion: question != nil, hasEditor: editor != nil, hasSettings: settingsSection != nil, hasLink: styles.link != nil, hasPicker: picker != nil,
-            hasImage: isImageEnlarged, isEditing: focus == .text, hasCalendar: isCalendarOpen, hasChoice: !choice.isEmpty, queryText: query.text
+            hasImage: isImageEnlarged, hasWholePanel: isWholePanel, isEditing: focus == .text, hasCalendar: isCalendarOpen, hasChoice: !choice.isEmpty, queryText: query.text
         ) {
         case .cancelQuestion: cancelQuestion()
         case .closeEditor: closeEditor()
@@ -1696,12 +1739,73 @@ final class PanelModel {
         case .closeLink: styles.closeLink()
         case .closePicker: closePicker()
         case .closeImage: closeImage()
+        case .closeWholePanel: await closeWholePanel()
         case .leaveText: leaveText()
         case .closeCalendar: closeCalendar()
         case .clearChoice: clearChoice()
         case .clearQuery: await search("")
         case .close: onClose()
         }
+    }
+
+    // MARK: The whole panel
+
+    /// ⌃⌘F and the round button. The cursor stays in the text in both directions.
+    func toggleWholePanel() async {
+        // An old item may be only in the preview after a return, and the columns would show another one soon.
+        asksForWholePanel = true
+        if isWholePanel { return list.items.contains { $0.id == selection } ? leaveWholePanel() : await closeWholePanel() }
+        guard let id = current else { return }
+        await openWholePanel(id)
+    }
+
+    /// Only the shown item is known exactly.
+    func offersWholePanel(_ item: ClipSummary) -> Bool { shown?.item.id == item.id && shownGroup == nil ? canStyle : item.type.kind == .text }
+
+    /// Also from the menu of a row. Texts without the row of styles have no whole panel.
+    func openWholePanel(_ id: UUID) async {
+        selectOnly(id)
+        await waitForPreview()
+        guard shown?.item.id == id, canStyle else { return }
+        await startEditing(id)
+        guard showsStyleRow else { return }
+        closePicker()
+        styles.leaveRow()
+        asksForWholePanel = true
+        wantsWholePanel = true
+    }
+
+    /// Esc and "To Column". After a return the columns look as at a usual opening, and the changes wait in their item.
+    func closeWholePanel() async {
+        guard isWholePanel else { return }
+        asksForWholePanel = true
+        guard hasReturned else { return leaveWholePanel() }
+        leaveWholePanel()
+        styles.disconnect()
+        focus = .search
+        await reload(.initial)
+    }
+
+    private func leaveWholePanel() {
+        hasReturned = false
+        if wantsWholePanel { wantsWholePanel = false }
+        if textReturn != nil { textReturn = nil }
+    }
+
+    /// The panel is closing. The shortcut, a click outside and another app leave the whole panel only for a while.
+    func panelClosed() {
+        leftWholePanel = isWholePanel && !hasChosen ? selection.map { ($0, Date(), styles.textReturn) } : nil
+    }
+
+    private func returnToWholePanel() async {
+        guard let left = leftWholePanel else { return }
+        leftWholePanel = nil
+        guard Date().timeIntervalSince(left.at) < wholePanelReturnTime, (try? await history().item(left.id)) != nil else { return }
+        if changeSelection(left.id) { await show() }
+        await waitForPreview()
+        guard selection == left.id, shown?.item.id == left.id, canStyle else { return }
+        focus = .text
+        (wantsWholePanel, hasReturned, textReturn) = (true, true, left.place)
     }
 
     // MARK: Images

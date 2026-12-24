@@ -19,6 +19,30 @@ struct StyleRow: View {
     private var l10n: L10n { model.l10n }
 
     var body: some View {
+        Group { if model.isWholePanel { wholeRow } else { row } }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Text("Styles"))
+    }
+
+    /// Every group on the whole panel has a box of its own.
+    private var wholeRow: some View {
+        GeometryReader { place in
+            let groups = StyleControl.wholeGroups(place.size.width, paragraphWidth: Self.paragraphWidth(l10n))
+            HStack(spacing: StyleControl.wholeGap) {
+                ForEach(groups, id: \.self) { group in
+                    if group == [.whole] { Spacer(minLength: 0) }
+                    HStack(spacing: 0) { ForEach(group, id: \.self) { button($0, hasName: true) } }
+                        .padding(StyleControl.margin)
+                        .fieldBox(radius: .capsule(height: Self.height, solid: 9))
+                }
+            }
+            .onAppear { connect(groups.flatMap(\.self)) }
+            .onChange(of: groups) { connect(groups.flatMap(\.self)) }
+        }
+        .frame(height: Self.height)
+    }
+
+    private var row: some View {
         GeometryReader { place in
             let (controls, hasName) = StyleControl.fitting(place.size.width, paragraphWidth: Self.paragraphWidth(l10n))
             HStack(spacing: 0) {
@@ -37,8 +61,6 @@ struct StyleRow: View {
         }
         .frame(height: Self.height)
         .fieldBox(radius: .capsule(height: Self.height, solid: 9))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("Styles"))
     }
 
     private var divider: some View { Theme.line.frame(width: 1, height: 16).padding(.horizontal, 3).accessibilityHidden(true) }
@@ -62,7 +84,16 @@ struct StyleRow: View {
             .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
-    private func key(_ control: StyleControl) -> String? { control == .link ? "⌘K" : command(control)?.key?.title }
+    private func key(_ control: StyleControl) -> String? {
+        switch control {
+        case .link: "⌘K"
+        case .whole: "⌃⌘F"
+        case .undo: "⌘Z"
+        case .redo: "⇧⌘Z"
+        default: command(control)?.key?.title
+        }
+    }
+
     private func isOpened(_ control: StyleControl) -> Bool { opened == control || control == .link && styles.link != nil }
 
     @ViewBuilder private func label(_ control: StyleControl, hasName: Bool) -> some View {
@@ -119,6 +150,12 @@ struct StyleRow: View {
         case .list(let kind): kind.symbol
         case .alignment: state.alignment.symbol
         case .clear: "eraser"
+        case .indent: "increase.indent"
+        case .outdent: "decrease.indent"
+        case .line: "minus"
+        case .undo: "arrow.uturn.backward"
+        case .redo: "arrow.uturn.forward"
+        case .whole: model.isWholePanel ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
         default: "ellipsis"
         }
     }
@@ -131,6 +168,9 @@ struct StyleRow: View {
         case .colors: l10n("Colors")
         case .alignment: l10n("Alignment")
         case .more: l10n("More")
+        case .undo: l10n("Undo")
+        case .redo: l10n("Redo")
+        case .whole: l10n(model.isWholePanel ? "Back to the Column" : "Whole Panel")
         default: command(control).map { l10n($0.name) } ?? ""
         }
     }
@@ -142,6 +182,9 @@ struct StyleRow: View {
         case .highlight: .highlight(state.highlight == nil ? StylePalette.highlight : nil)
         case .list(let kind): .list(kind)
         case .clear: .clear
+        case .indent: .indent
+        case .outdent: .outdent
+        case .line: .line
         default: nil
         }
     }
@@ -155,7 +198,8 @@ struct StyleRow: View {
         case .lists: state.list != nil
         case .colors: state.color != nil
         case .alignment: state.alignment != .natural
-        case .paragraph, .clear, .more: false
+        case .whole: model.isWholePanel
+        case .paragraph, .clear, .more, .indent, .outdent, .line, .undo, .redo: false
         }
     }
 
@@ -164,7 +208,11 @@ struct StyleRow: View {
         case .mark(.bold): state.hasStyles && state.canBeBold
         case .mark, .link, .highlight, .colors, .alignment: state.hasStyles
         case .list, .lists: state.canBeBlock && state.kind != .code && state.kind != .line
-        case .paragraph, .clear, .more: true
+        case .indent, .outdent: state.list != nil
+        case .line: state.canBeBlock
+        case .undo: styles.steps.canUndo
+        case .redo: styles.steps.canRedo
+        case .paragraph, .clear, .more, .whole: true
         }
     }
 
@@ -181,7 +229,15 @@ struct StyleRow: View {
 
     private func press(_ control: StyleControl) {
         guard isEnabled(control) else { return }
-        if control == .link { return styles.openLink() }
+        switch control {
+        case .link: return styles.openLink()
+        case .undo: return styles.undo()
+        case .redo: return styles.redo()
+        case .whole:
+            Task { await model.toggleWholePanel() }
+            return
+        default: break
+        }
         if let command = command(control) { return styles.perform(command) }
         guard let anchor = anchor(control) else { return }
         opened = control
@@ -271,9 +327,11 @@ struct StyleRow: View {
 
     private func moreMenu() -> ActionMenu {
         let menu = ActionMenu(), visible = styles.visible
-        menu.add(l10n("Undo"), key: "z", modifiers: .command, isEnabled: styles.canUndo) { styles.undo() }
-        menu.add(l10n("Redo"), key: "z", modifiers: [.shift, .command], isEnabled: styles.canRedo) { styles.redo() }
-        menu.addItem(.separator())
+        if !visible.contains(.undo) {
+            menu.add(l10n("Undo"), key: "z", modifiers: .command, isEnabled: styles.canUndo) { styles.undo() }
+            menu.add(l10n("Redo"), key: "z", modifiers: [.shift, .command], isEnabled: styles.canRedo) { styles.redo() }
+            menu.addItem(.separator())
+        }
         // What the row has no room for
         for mark in [TextMark.italic, .underlined, .struck, .code] where !visible.contains(.mark(mark)) { add(.mark(mark), to: menu, isOn: state.marks.contains(mark), isEnabled: state.hasStyles) }
         for mark in [TextMark.above, .below] { add(.mark(mark), to: menu, isOn: state.marks.contains(mark), isEnabled: state.hasStyles) }
@@ -283,11 +341,11 @@ struct StyleRow: View {
         if !visible.contains(.alignment) { menu.add(l10n("Alignment"), submenu: alignmentMenu(), isEnabled: state.hasStyles) }
         menu.addItem(.separator())
         if visible.contains(.list(.dots)) {
-            for command in [TextCommand.indent, .outdent] { add(command, to: menu, isEnabled: state.list != nil) }
+            if !visible.contains(.indent) { for command in [TextCommand.indent, .outdent] { add(command, to: menu, isEnabled: state.list != nil) } }
             add(.done, to: menu, isOn: state.isDone, isEnabled: state.list == .tasks)
             menu.addItem(.separator())
         }
-        add(.line, to: menu, isEnabled: state.canBeBlock)
+        if !visible.contains(.line) { add(.line, to: menu, isEnabled: state.canBeBlock) }
         add(.moveUp, to: menu)
         add(.moveDown, to: menu)
         menu.addItem(.separator())

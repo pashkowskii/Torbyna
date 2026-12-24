@@ -897,6 +897,16 @@
         }
       }
     },
+    "Copy ⌘↵" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копіювати ⌘↵"
+          }
+        }
+      }
+    },
     "Copy ↵" : {
       "localizations" : {
         "uk" : {
@@ -1073,6 +1083,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Завантажувати зображення скопійованих текстів"
+          }
+        }
+      }
+    },
+    "Edit on the Whole Panel" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Редагувати на всю панель"
           }
         }
       }
@@ -1951,6 +1971,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Автовставлення"
+          }
+        }
+      }
+    },
+    "Paste ⌘↵" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставити ⌘↵"
           }
         }
       }
@@ -2993,6 +3023,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "не збережеться"
+          }
+        }
+      }
+    },
+    "↵ New line" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "↵ новий рядок"
+          }
+        }
+      }
+    },
+    "Whole Panel" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На всю панель"
+          }
+        }
+      }
+    },
+    "To Column" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До колонки"
+          }
+        }
+      }
+    },
+    "Back to the Column" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повернутися до колонки"
           }
         }
       }

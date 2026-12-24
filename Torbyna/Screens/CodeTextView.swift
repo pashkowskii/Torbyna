@@ -6,6 +6,21 @@ struct TextPart: Equatable {
     let number: Int, start: Int
 }
 
+/// A line in sight and how far it is from the top of the view
+struct ReadingPlace: Equatable {
+    let letter: Int, distance: CGFloat
+}
+
+/// Where the user left a text
+struct TextReturn: Equatable {
+    let selection: NSRange
+    /// `nil` at the beginning of the text
+    let place: ReadingPlace?
+    private let id = UUID()
+
+    init(selection: NSRange, place: ReadingPlace?) { (self.selection, self.place) = (selection, place) }
+}
+
 /// A text view for code. The thin lines at the levels of indentation are only drawn behind the letters and are not a part of the text.
 /// Brackets, quotes, new lines and Tab follow the rules of `CodeEditing`.
 class CodeTextView: NSTextView {
@@ -21,17 +36,21 @@ class CodeTextView: NSTextView {
     var parts: [TextPart] = [] {
         didSet {
             guard parts != oldValue else { return }
-            textContainerInset.width = Self.margin + partsWidth / 2
+            textContainerInset.width = leastInset
             invalidateTextContainerOrigin()
             needsDisplay = true
         }
     }
     static let margin: CGFloat = 9
+    private var leastInset: CGFloat { Self.margin + partsWidth / 2 }
     private var partsWidth: CGFloat { parts.isEmpty ? 0 : (parts.last?.number ?? 0) > 99 ? 38 : 30 }
     /// The container is as narrow as with equal margins, but all the room is on the left.
     /// The usual way goes through all the lines again after every new one, and a text of half a million lines never gets ready.
     override var textContainerOrigin: NSPoint {
-        NSPoint(x: parts.isEmpty ? textContainerInset.width : Self.margin + partsWidth, y: textContainerInset.height)
+        var left = parts.isEmpty ? textContainerInset.width : Self.margin + partsWidth
+        // The column stands in the middle of the block, also when a scroller takes a part of the room.
+        if parts.isEmpty, !isHorizontallyResizable, let scroll = enclosingScrollView, let textContainer { left = max(left, ((scroll.frame.width - textContainer.size.width) / 2).rounded(.down)) }
+        return NSPoint(x: left, y: textContainerInset.height)
     }
 
     func prepare(in scroll: NSScrollView, topMargin: CGFloat) {
@@ -52,18 +71,24 @@ class CodeTextView: NSTextView {
         inlinePredictionType = .no
         writingToolsBehavior = .none
         drawsBackground = false
-        textContainerInset = NSSize(width: Self.margin + partsWidth / 2, height: topMargin)
+        self.topMargin = topMargin
+        textContainerInset = NSSize(width: leastInset, height: topMargin)
         scroll.contentView.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(roomChanged), name: NSView.frameDidChangeNotification, object: scroll.contentView)
     }
 
-    private var roomHeight: CGFloat = 0
+    private var roomHeight: CGFloat = 0, roomWidth: CGFloat = 0
 
     /// The line of the state comes with the first typed letter and takes the lowest line of the text. The cursor must not get under it.
     @objc private func roomChanged(_ notification: Notification) {
         guard let room = enclosingScrollView?.contentView else { return }
+        if room.bounds.width != roomWidth {
+            roomWidth = room.bounds.width
+            needsLayout = true
+        }
         let old = roomHeight, top = room.bounds.minY
         roomHeight = room.bounds.height
+        if roomHeight != old { roomHeightChanged(to: roomHeight) }
         guard roomHeight < old, isEditable, window?.firstResponder === self, let layoutManager, layoutManager.numberOfGlyphs > 0 else { return }
         let place = selectedRange().location, glyph = layoutManager.glyphIndexForCharacter(at: place)
         let isAfterLastBreak = place == (string as NSString).length && layoutManager.extraLineFragmentRect.height > 0
@@ -74,6 +99,9 @@ class CodeTextView: NSTextView {
         room.scroll(to: NSPoint(x: room.bounds.minX, y: line.maxY - roomHeight))
         enclosingScrollView?.reflectScrolledClipView(room)
     }
+
+    /// The system stretches a plain text by itself.
+    func roomHeightChanged(to height: CGFloat) {}
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -105,6 +133,132 @@ class CodeTextView: NSTextView {
     private func isUncovered(_ event: NSEvent) -> Bool {
         guard let content = window?.contentView, let container = content.superview else { return true }
         return content.hitTest(container.convert(event.locationInWindow, from: nil))?.isDescendant(of: enclosingScrollView ?? self) == true
+    }
+
+    // MARK: The whole panel
+
+    /// Longer lines are hard to read, so in a wider view the text stands in the middle. Code has no such limit.
+    static let columnWidth: CGFloat = 620
+    static let wholePanelTop: CGFloat = 22
+    private var topMargin: CGFloat = 0
+    var isOnWholePanel = false {
+        didSet {
+            guard isOnWholePanel != oldValue else { return }
+            keepPlace()
+            needsLayout = true
+        }
+    }
+    /// The view changes its size by itself.
+    var isFitting = false
+    /// What was in sight before the width changed
+    private var keptPlace: (place: ReadingPlace?, isAtTop: Bool)?
+    var leastMargins: CGFloat { 2 * (leastInset + (textContainer?.lineFragmentPadding ?? 0)) }
+
+    /// - Parameter textWidth: a table may be wider than the column.
+    func setMargins(for room: CGFloat, textWidth: CGFloat? = nil) {
+        let width = ((room - (textWidth ?? Self.columnWidth)) / 2).rounded(.down) - (textContainer?.lineFragmentPadding ?? 0)
+        let new = NSSize(width: max(width, leastInset), height: isOnWholePanel ? Self.wholePanelTop : topMargin)
+        guard textContainerInset != new else { return }
+        textContainerInset = new
+        invalidateTextContainerOrigin()
+    }
+
+    /// Lines of a plain text break by themselves, only the margins follow the room. A formatted text does it in its own way.
+    func fitColumn() {
+        guard !isHorizontallyResizable, let scroll = enclosingScrollView, scroll.contentSize.width > 0, keptPlace != nil else { return }
+        isFitting = true
+        setMargins(for: scroll.contentSize.width)
+        textContainer?.size = NSSize(width: frame.width - 2 * textContainerInset.width, height: .greatestFiniteMagnitude)
+        isFitting = false
+        restoreKeptPlace()
+        forgetKeptPlace()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        if newSize.width != frame.width, !isFitting, !isHorizontallyResizable {
+            keepPlace()
+            needsLayout = true
+        }
+        super.setFrameSize(newSize)
+    }
+
+    func keepPlace() {
+        guard keptPlace == nil, let scroll = enclosingScrollView, scroll.contentSize.width > 0, frame.width > 0 else { return }
+        keptPlace = (isEditable ? readingPlace(of: selectedRange().location) ?? readingPlace() : readingPlace(), scroll.contentView.bounds.minY <= 1)
+    }
+
+    func forgetKeptPlace() { keptPlace = nil }
+
+    /// The line with the cursor stays where the eyes are. The beginning stays the beginning if the cursor is in sight there.
+    func restoreKeptPlace() {
+        guard let keptPlace, let scroll = enclosingScrollView else { return }
+        if keptPlace.isAtTop {
+            guard let place = keptPlace.place, let line = line(at: place.letter), line.maxY + textContainerOrigin.y > scroll.contentSize.height else {
+                scroll.contentView.scroll(to: .zero)
+                return scroll.reflectScrolledClipView(scroll.contentView)
+            }
+        }
+        if let place = keptPlace.place { restore(place) }
+    }
+
+    /// The line with this letter
+    private func line(at letter: Int) -> NSRect? {
+        guard let layoutManager, let textStorage, layoutManager.numberOfGlyphs > 0 else { return nil }
+        if letter >= textStorage.length {
+            layoutManager.ensureLayout(forCharacterRange: NSRange(location: textStorage.length - 1, length: 1))
+            if layoutManager.extraLineFragmentRect.height > 0 { return layoutManager.extraLineFragmentRect }
+        }
+        return layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: min(letter, textStorage.length - 1)), effectiveRange: nil)
+    }
+
+    /// The first line in sight. `nil` at the beginning of the text
+    func readingPlace() -> ReadingPlace? {
+        guard let scroll = enclosingScrollView, let layoutManager, let textContainer, scroll.contentView.bounds.minY > textContainerInset.height, layoutManager.numberOfGlyphs > 0 else { return nil }
+        let top = scroll.contentView.bounds.minY - textContainerOrigin.y
+        let glyph = layoutManager.glyphIndex(for: NSPoint(x: 0, y: top), in: textContainer)
+        return ReadingPlace(letter: layoutManager.characterIndexForGlyph(at: glyph), distance: layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY - top)
+    }
+
+    /// - Returns: `nil` if this letter is out of sight
+    func readingPlace(of letter: Int) -> ReadingPlace? {
+        guard let scroll = enclosingScrollView, let line = line(at: letter) else { return nil }
+        let top = scroll.contentView.bounds.minY - textContainerOrigin.y
+        return line.maxY > top && line.minY < top + scroll.contentSize.height ? ReadingPlace(letter: letter, distance: line.minY - top) : nil
+    }
+
+    func restore(_ place: ReadingPlace) {
+        guard let scroll = enclosingScrollView, let layoutManager, let textContainer, let textStorage, place.letter <= textStorage.length else { return }
+        // One more screen under this line, otherwise there is no room to scroll.
+        layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: min(place.letter + 5_000, textStorage.length)))
+        guard let line = line(at: place.letter) else { return }
+        // The view may not know its new height yet.
+        let height = layoutManager.usedRect(for: textContainer).maxY + 2 * textContainerInset.height
+        if height > frame.height {
+            isFitting = true
+            setFrameSize(NSSize(width: frame.width, height: height))
+            isFitting = false
+        }
+        let wanted = NSRect(origin: NSPoint(x: scroll.contentView.bounds.minX, y: line.minY + textContainerOrigin.y - place.distance), size: scroll.contentView.bounds.size)
+        scroll.contentView.scroll(to: scroll.contentView.constrainBoundsRect(wanted).origin)
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
+    private var lastReturn: TextReturn?
+    private var isComingBack = false
+
+    /// A new view of a text that the user left for a while. Every return is used once.
+    func comeBack(to place: TextReturn?) {
+        guard let place, place != lastReturn else { return }
+        (lastReturn, isComingBack) = (place, true)
+        needsLayout = true
+    }
+
+    private func comeBack() {
+        guard isComingBack, let lastReturn, let scroll = enclosingScrollView, scroll.contentSize.width > 0, scroll.contentSize.height > 0 else { return }
+        isComingBack = false
+        let length = (string as NSString).length, start = min(lastReturn.selection.location, length)
+        setSelectedRange(NSRange(location: start, length: min(NSMaxRange(lastReturn.selection), length) - start))
+        if let place = lastReturn.place { restore(place) }
     }
 
     // MARK: Copying and pasting
@@ -296,7 +450,9 @@ class CodeTextView: NSTextView {
     private static let coloredMarks = 5_000
 
     override func layout() {
+        fitColumn()
         super.layout()
+        comeBack()
         guard let place = wantedPlace, let scroll = enclosingScrollView, scroll.contentSize.width > 0, scroll.contentSize.height > 0 else { return }
         wantedPlace = nil
         show(place, in: scroll)

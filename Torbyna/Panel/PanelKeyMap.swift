@@ -23,6 +23,10 @@ enum PanelCommand: Equatable {
     case style(TextCommand), enterStyles, moveStyle(Int), pressStyle, leaveStyles
     case openLink, moveLink(Int), confirmLink
     case pastePlain
+    /// The editor takes the whole panel or goes back to the column.
+    case toggleWholePanel
+    /// A new line in the same paragraph
+    case lineBreak
     /// The text of an image, the Markdown of a formatted text
     case copyOtherForm
     case closeImage
@@ -42,6 +46,10 @@ enum PanelKeyMap {
         case picker
         /// The image covers the whole panel.
         case image
+        /// The same, enlarged from a text on the whole panel. Enter alone never pastes there.
+        case imageOverText
+        /// The text takes the whole panel. The columns are not visible, so their keys wait.
+        case wholePanel(canUndoReset: Bool = false, isInRow: Bool = false)
         case settings
         /// The editor of a tag or a collection. Its name field takes Enter and all other keys.
         case editor
@@ -55,12 +63,15 @@ enum PanelKeyMap {
         let modifiers = modifiers.intersection([.command, .shift, .option, .control])
         let isReturn = keyCode == 36 || keyCode == 76
         if case .history(.text, _, _, _, true, let isInRow) = place, let command = styleCommand(keyCode, character, isReturn: isReturn, isInRow: isInRow, modifiers) { return command }
+        if case .wholePanel(_, let isInRow) = place, let command = styleCommand(keyCode, character, isReturn: isReturn, isInRow: isInRow, modifiers) { return command }
         if keyCode == 53, modifiers.isEmpty { return .escape }
         switch place {
         case .question: return isReturn ? .nothing : nil
         case .editor: return nil
         case .settings: return modifiers.isEmpty ? [125: .moveSettings(1), 126: .moveSettings(-1)][keyCode] : nil
         case .image: return imageCommand(keyCode, character, isReturn: isReturn, modifiers)
+        case .imageOverText: return isReturn ? modifiers == .command ? .primary : .nothing : imageCommand(keyCode, character, isReturn: false, modifiers)
+        case .wholePanel(let canUndoReset, _): return wholePanelCommand(keyCode, character, isReturn: isReturn, canUndoReset: canUndoReset, modifiers)
         case .link: return linkCommand(keyCode, character, isReturn: isReturn, modifiers)
         case .history, .picker, .other: break
         }
@@ -68,6 +79,7 @@ enum PanelKeyMap {
         guard place != .other else { return nil }
         if modifiers == [.command, .control], character == "s" { return .toggleSidebar }
         if modifiers == [.command, .shift], character == "c", place != .picker { return .copyOtherForm }
+        if modifiers == [.command, .control], character == "f", place != .picker { return .toggleWholePanel }
         if modifiers == .command, character == "f" { return .focusSearch }
         if modifiers == .command, character == "d" { return .toggleCalendar }
         guard case .history(let focus, let hasQuery, let canUndoDeletion, let canUndoReset, _, _) = place else { return pickerCommand(keyCode, isReturn: isReturn, modifiers) }
@@ -156,6 +168,32 @@ enum PanelKeyMap {
         if keyCode == 49, modifiers.isEmpty { return .closeImage }
         // Quitting and hiding belong to the app, not to the panel.
         return modifiers == .command && ["q", "h"].contains(character) ? nil : .nothing
+    }
+
+    /// Enter belongs to the text here, so it takes ⌘ to paste. Whatever is about the hidden columns does nothing.
+    private static func wholePanelCommand(_ keyCode: UInt16, _ character: String, isReturn: Bool, canUndoReset: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
+        if isReturn {
+            return switch modifiers {
+            case .command: .primary
+            case [.command, .shift]: .copy
+            case .shift: .lineBreak
+            default: nil
+            }
+        }
+        switch modifiers {
+        case .command:
+            if let number = Int(character), (1...9).contains(number) { return .nothing }
+            return switch character {
+            case "z" where canUndoReset: .undoReset
+            case "j": .convert
+            case "f", "d", "e", "t", "p", ",": .nothing
+            default: nil
+            }
+        case [.command, .control]: return ["f": .toggleWholePanel, "s": .nothing][character]
+        case [.command, .shift]: return character == "c" ? .copyOtherForm : nil
+        case [.command, .option, .shift]: return character == "v" ? .pastePlain : nil
+        default: return nil
+        }
     }
 
     private static func pickerCommand(_ keyCode: UInt16, isReturn: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {

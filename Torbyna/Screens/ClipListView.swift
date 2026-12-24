@@ -261,6 +261,7 @@ private struct ClipRow: View, @MainActor Equatable {
         }
         if offersMarkdown { menu.add(model.l10n("Copy as Markdown"), key: "c", modifiers: [.shift, .command]) { Task { await model.copyMarkdown(of: id) } } }
         if item.isEditable { menu.add(model.l10n("Edit"), key: "e", modifiers: .command) { Task { await model.startEditing(id) } } }
+        if model.offersWholePanel(item) { menu.add(model.l10n("Edit on the Whole Panel"), key: "f", modifiers: [.control, .command]) { Task { await model.openWholePanel(id) } } }
         if item.type.isChangeable {
             menu.add(model.l10n("Change Type or Language…")) { Task { await model.openPicker(id) } }
         }

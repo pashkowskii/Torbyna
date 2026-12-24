@@ -226,6 +226,7 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
         clock?.cancel()
+        model.panelClosed()
         model.stopRecordingShortcut()
         model.stopCountingSizes()
         prepareSpare()
@@ -290,10 +291,16 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
             return true
         }
         // The next letter belongs to the field or comes after the pasted text.
-        if command == .openLink || command == .pastePlain {
-            if command == .openLink { model.styles.openLink() } else { NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: nil) }
-            return true
+        switch command {
+        case .openLink: model.styles.openLink()
+        case .lineBreak: model.styles.breakLine()
+        case .pastePlain: NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: nil)
+        default: return perform(command)
         }
+        return true
+    }
+
+    private func perform(_ command: PanelCommand) -> Bool {
         Task {
             await model.perform(command)
             if command == .focusSearch {

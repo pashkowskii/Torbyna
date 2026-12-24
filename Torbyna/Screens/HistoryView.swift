@@ -12,27 +12,25 @@ struct HistoryView: View {
     @Environment(\.isGlass) private var isGlass
 
     var body: some View {
-        HStack(spacing: 0) {
-            SidebarView(model: model, otherAnchor: otherAnchor)
-            if model.content == .emptyHistory {
-                VStack(spacing: 0) {
-                    banners
-                    EmptyHistoryView()
-                }
-            } else {
-                list
-                    .frame(width: listWidth)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel(Text("History"))
+        ZStack(alignment: .topLeading) {
+            columns
+                .opacity(model.isWholePanel ? 0 : 1)
+                .animation(.easeOut(duration: 0.1), value: model.isWholePanel)
+                .allowsHitTesting(!model.isWholePanel)
+                .accessibilityHidden(model.isWholePanel)
+            // The same view in the column and on the whole panel, so the cursor, the selection and undo stay.
+            if model.content != .emptyHistory {
                 PreviewColumn(model: model)
+                    .padding(.leading, model.isWholePanel ? 0 : sidebarRoom + listWidth)
+                    .animation(reducesMotion || !model.movesWholePanel ? nil : .easeInOut(duration: 0.22), value: model.isWholePanel)
             }
         }
         // An empty history has no list, but its last item can be brought back too.
         .overlay(alignment: .bottomLeading) {
             DeletedToast(model: model)
                 .frame(width: listWidth - 24)
-                .padding(.leading, sidebarRoom + 12)
-                .padding(.bottom, Self.countHeight + 6)
+                .padding(.leading, model.isWholePanel ? 20 : sidebarRoom + 12)
+                .padding(.bottom, model.isWholePanel ? PreviewColumn.wholeMargin + 8 : Self.countHeight + 6)
         }
         .overlay { overlays }
         // The enlarged image has no background of its own: on the glass it would be the only solid part.
@@ -59,6 +57,24 @@ struct HistoryView: View {
                 case .languages: openLanguageMenu()
                 case .other: openOtherMenu()
                 }
+            }
+        }
+    }
+
+    private var columns: some View {
+        HStack(spacing: 0) {
+            SidebarView(model: model, otherAnchor: otherAnchor)
+            if model.content == .emptyHistory {
+                VStack(spacing: 0) {
+                    banners
+                    EmptyHistoryView()
+                }
+            } else {
+                list
+                    .frame(width: listWidth)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(Text("History"))
+                Spacer(minLength: 0)
             }
         }
     }
@@ -125,13 +141,13 @@ struct HistoryView: View {
                         .transition(appearing)
                 }
                 if let link = model.styles.link, link.isReady {
-                    let height = LinkFieldView.height(of: link), block = place(0, 0).left
+                    let height = LinkFieldView.height(of: link), isWhole = model.isWholePanel, block = isWhole ? 12 : place(0, 0).left
                     ClickShield(isActive: { model.styles.link != nil }, onClick: { model.styles.closeLink() }).transition(.identity).accessibilityHidden(true)
                     LinkFieldView(model: model, field: link)
                         .offset(
                             // Its right edge is not further than the one of the text.
-                            x: min(place(LinkFieldView.width, max(0, link.line.minX - 9)).left, panel.size.width - 12 - LinkFieldView.width),
-                            y: LinkFieldView.top(for: link.line.offsetBy(dx: block, dy: PreviewColumn.blockTop), height: height, panelHeight: panel.size.height)
+                            x: min(isWhole ? block + max(0, link.line.minX - 9) : place(LinkFieldView.width, max(0, link.line.minX - 9)).left, panel.size.width - 12 - LinkFieldView.width),
+                            y: LinkFieldView.top(for: link.line.offsetBy(dx: block, dy: isWhole ? PreviewColumn.wholeMargin : PreviewColumn.blockTop), height: height, panelHeight: panel.size.height)
                         )
                         .transition(appearing)
                 }
