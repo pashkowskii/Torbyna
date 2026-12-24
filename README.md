@@ -41,7 +41,7 @@ The certificate is valid for one year. After it is renewed, macOS may ask for th
 |---|---|---|
 | Clipboard access | Recording new copies. macOS does not always ask for it | New copies are not recorded, the saved history works |
 | Accessibility | Automatic paste, off by default. If allowed, the title of the window you copy from also helps to detect the language. The title is not saved | Enter copies, you press ⌘V yourself. The language is detected by the text and by editors made from VS Code |
-| Desktop, Documents, Downloads, removable disks | Showing copied pictures and finding files by the text inside them. macOS asks when the first such file is read | These files have an icon instead of a picture and are found by their names only |
+| Desktop, Documents, Downloads, removable disks | Showing copied pictures, finding files by the text inside them and counting the size of a folder. macOS asks when the first such file is read | These files have an icon instead of a picture and are found by their names only. Such a folder has no size |
 | Login items | Launch at login, off by default | You start the app yourself |
 
 All of them can be changed in System Settings.

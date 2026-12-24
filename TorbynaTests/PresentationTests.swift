@@ -47,8 +47,9 @@ struct LocalizationTests {
     }
 
     @Test func byteCounts() {
-        #expect([377, 1536, 1_048_576].map(english.byteCount) == ["377 B", "1.5 KB", "1 MB"])
-        #expect([377, 1536, 1_048_576].map(ukrainian.byteCount) == ["377 Б", "1,5 КБ", "1 МБ"])
+        let counts = [0, 377, 999, 1_000, 1_536, 999_499, 999_500, 12_440_000, 999_949_999, 999_950_000, 1_234_567_890, 999_995_000_000, 1_500_000_000_000]
+        #expect(counts.map(english.byteCount) == ["0 B", "377 B", "999 B", "1 KB", "2 KB", "999 KB", "1 MB", "12.4 MB", "999.9 MB", "1 GB", "1.23 GB", "1 TB", "1.5 TB"])
+        #expect(counts.map(ukrainian.byteCount) == ["0 Б", "377 Б", "999 Б", "1 КБ", "2 КБ", "999 КБ", "1 МБ", "12,4 МБ", "999,9 МБ", "1 ГБ", "1,23 ГБ", "1 ТБ", "1,5 ТБ"])
     }
 
     @Test func datesFollowInterfaceLanguage() {

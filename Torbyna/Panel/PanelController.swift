@@ -227,6 +227,7 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         keyMonitor = nil
         clock?.cancel()
         model.stopRecordingShortcut()
+        model.stopCountingSizes()
         prepareSpare()
         Task { await model.finishDeletion() }
     }

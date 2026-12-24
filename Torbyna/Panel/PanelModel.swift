@@ -95,6 +95,8 @@ final class PanelModel {
     private(set) var shown: ShownItem?
     /// The same for several chosen items. It has priority over `shown`.
     private(set) var shownGroup: ShownGroup?
+    /// How large the copied files in the preview are now. A file that is still being counted is not here.
+    private(set) var fileSizes: [URL: FileSize] = [:]
     /// The button "Passwords" in the preview. Another selection hides everything again.
     var showsSecrets = false
     /// The switch "Styles": the view and what is pasted, only for what is shown now.
@@ -230,6 +232,7 @@ final class PanelModel {
     @ObservationIgnored private var shownNumber = 0
     @ObservationIgnored private var showTask: Task<Void, Never>?
     @ObservationIgnored private var isShowScheduled = false
+    @ObservationIgnored private var sizeCount: (urls: [URL], task: Task<Void, Never>)?
     /// The check of a long text and the number of its preview.
     @ObservationIgnored private var longCheck: (number: Int, task: Task<Void, Never>)?
     @ObservationIgnored private var lastShow = ContinuousClock.now
@@ -277,6 +280,7 @@ final class PanelModel {
         lastImage = nil
         pictures.removeAllObjects()
         checkedFiles = []
+        stopCountingSizes()
         picturesAsked = nil
         choice.clear()
         query = ClipQuery()
@@ -467,6 +471,7 @@ final class PanelModel {
         guard number == shownNumber else { return }
         (shown, shownGroup) = (nil, group)
         checkFiles(of: items)
+        countSizes(of: items)
         findPictures(group.pictures, of: items)
     }
 
@@ -658,6 +663,7 @@ final class PanelModel {
         if shown != new { shown = new }
         shownGroup = nil
         checkFiles(of: [new.item])
+        countSizes(of: [new.item])
         findPictures(new.pictures, of: [new.item])
     }
 
@@ -1406,6 +1412,41 @@ final class PanelModel {
             for id in ids where (try? await history().checkFiles(id)) == true { hasChanges = true }
             if hasChanges { onReadFiles() }
         }
+    }
+
+    // MARK: Sizes of files
+
+    /// Files may change at any time, so they are counted whenever they are shown. The old numbers stay until the new ones come.
+    private func countSizes(of items: [ClipItem]) {
+        let urls = items.flatMap(\.fileURLs)
+        // A large folder is not started again because something else was copied meanwhile.
+        guard sizeCount?.urls != urls else { return }
+        stopCountingSizes()
+        guard !urls.isEmpty else { return }
+        let wanted = Set(urls)
+        if fileSizes.contains(where: { !wanted.contains($0.key) }) { fileSizes = fileSizes.filter { wanted.contains($0.key) } }
+        sizeCount = (urls, Task { [weak self] in
+            for await sizes in FileSize.sizes(of: urls) {
+                guard let self, !Task.isCancelled else { return }
+                let new = fileSizes.merging(sizes) { $1 }
+                if fileSizes != new { fileSizes = new }
+            }
+            if !Task.isCancelled { self?.sizeCount = nil }
+        })
+    }
+
+    func stopCountingSizes() {
+        sizeCount?.task.cancel()
+        sizeCount = nil
+    }
+
+    func waitForSizes() async { await sizeCount?.task.value }
+
+    /// "3 files · 12.4 MB". The size of a single file says enough. Nothing is said about its size until it is counted.
+    func fileFacts(_ urls: [URL]) -> String? {
+        let size = FileSize.total(of: urls, in: fileSizes).map(l10n.byteCount)
+        guard urls.count == 1 else { return [l10n.fileCount(urls.count), size].compactMap(\.self).joined(separator: " · ") }
+        return size ?? (fileSizes[urls[0]] == nil ? nil : l10n.fileCount(1))
     }
 
     /// The image and the same image with the hidden parts.

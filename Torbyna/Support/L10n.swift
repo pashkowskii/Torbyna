@@ -103,12 +103,18 @@ struct L10n: Equatable {
             : self("Resumes in \(minutes) minutes. Older items are still available.")
     }
 
+    /// The same numbers as in Finder: 1 KB is 1000 bytes.
     func byteCount(_ count: Int) -> String {
-        let number = FloatingPointFormatStyle<Double>(locale: locale).precision(.fractionLength(0...1))
+        func number(_ unit: Double, _ digits: Int) -> String {
+            (Double(count) / unit).formatted(FloatingPointFormatStyle<Double>(locale: locale).precision(.fractionLength(0...digits)).rounded(rule: .toNearestOrAwayFromZero))
+        }
+        // The limits are where the rounded number would become 1000.
         return switch count {
-        case ..<1024: self("\(count) B")
-        case ..<(1024 * 1024): self("\((Double(count) / 1024).formatted(number)) KB")
-        default: self("\((Double(count) / 1_048_576).formatted(number)) MB")
+        case ..<1000: self("\(count) B")
+        case ..<999_500: self("\(number(1e3, 0)) KB")
+        case ..<999_950_000: self("\(number(1e6, 1)) MB")
+        case ..<999_995_000_000: self("\(number(1e9, 2)) GB")
+        default: self("\(number(1e12, 2)) TB")
         }
     }
 

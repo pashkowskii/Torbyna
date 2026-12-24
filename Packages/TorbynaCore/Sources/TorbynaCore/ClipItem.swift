@@ -93,6 +93,10 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
     public var text: String? {
         if case .text(let text) = content { text } else { nil }
     }
+
+    public var fileURLs: [URL] {
+        if case .files(let urls) = content { urls } else { [] }
+    }
 }
 
 /// A list row: metadata and a short snippet without the full content.

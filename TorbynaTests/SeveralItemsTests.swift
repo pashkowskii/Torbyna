@@ -159,6 +159,44 @@ struct SeveralItemsTests {
         #expect(asked == 1)
     }
 
+    // MARK: Sizes of files
+
+    @Test func sizesOfFilesAndFolders() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder.appending(path: "Reports"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func write(_ name: String, _ count: Int) throws -> URL { let url = folder.appending(path: name); try Data(count: count).write(to: url); return url }
+        let a = try write("a.bin", 2_000_000), b = try write("b.bin", 1_000_000), reports = folder.appending(path: "Reports", directoryHint: .isDirectory)
+        _ = try write("Reports/one.bin", 1_000_000)
+        let repository = try DatabaseClipRepository.temporary(), now = Date()
+        for (place, urls) in [[a], [a, b, reports], [reports]].enumerated() { try await repository.add(ClipCapture(.files(urls), date: now - Double(place)), limits: .unlimited) }
+        let model = PanelModel(repository: repository, recording: .on)
+        model.settings.language = .english
+        await model.prepareForOpening(targetIsTerminal: false)
+        func facts() async -> String? { await model.waitForPreview(); await model.waitForSizes(); return model.fileFacts(model.shownGroup?.items.flatMap(\.fileURLs) ?? model.shown?.item.fileURLs ?? []) }
+        #expect(await facts() == "2 MB" && model.fileSizes == [a: .bytes(2_000_000)])
+        await model.perform(.move(1))
+        #expect(await facts() == "3 files · 4 MB" && model.fileSizes.count == 3)
+        await model.perform(.move(1))
+        #expect(await facts() == "1 MB" && model.fileSizes.count == 1)
+        // Several items count together. The same file is pasted twice.
+        await model.perform(.extendChoice(-1))
+        await model.perform(.extendChoice(-1))
+        #expect(await facts() == "5 files · 7 MB")
+        model.clearChoice()
+        // The size is the one of now, a deleted file does not count.
+        try Data(count: 300).write(to: a)
+        try FileManager.default.removeItem(at: b)
+        await model.prepareForOpening(targetIsTerminal: false)
+        #expect(await facts() == "300 B")
+        await model.perform(.move(1))
+        #expect(await facts() == "3 files · 1 MB" && model.fileSizes[b] == .missing)
+        try FileManager.default.removeItem(at: a)
+        await model.prepareForOpening(targetIsTerminal: false)
+        #expect(await facts() == "1 file" && model.fileSizes == [a: .missing])
+        #expect(model.fileFacts([b]) == nil && model.fileFacts([a, b]) == "2 files")
+    }
+
     // MARK: The result
 
     @Test func separatorIsRemembered() async throws {

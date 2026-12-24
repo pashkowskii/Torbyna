@@ -198,7 +198,15 @@ struct FilesPreview: View {
                     if model.hidesImageParts, file.tile?.areas.isEmpty == false { Image(systemName: "lock.fill").font(.system(size: 10)).foregroundStyle(Theme.textSecondary).accessibilityHidden(true) }
                     VStack(alignment: .leading, spacing: 1) {
                         FileName(url: file.url, words: model.foundWords, size: 12.5)
-                        if !file.exists { Text("File unavailable").font(.system(size: 12)).foregroundStyle(Theme.danger).lineLimit(1) }
+                        Group {
+                            switch model.fileSizes[file.url] {
+                            case .missing: Text("File unavailable").foregroundStyle(Theme.danger)
+                            case .bytes(let count): Text(verbatim: model.l10n.byteCount(count)).foregroundStyle(Theme.textSecondary)
+                            // The place is kept, so that the pictures below do not move.
+                            case .unknown, nil: Text(verbatim: " ")
+                            }
+                        }
+                        .font(.system(size: 12)).lineLimit(1)
                     }
                 }
                 .help(Text(verbatim: file.folder))
@@ -208,7 +216,6 @@ struct FilesPreview: View {
 }
 
 private extension ShownFile {
-    var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
     var folder: String { (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath }
 }
 
@@ -222,18 +229,28 @@ private struct FileName: View {
     }
 }
 
-/// The name and the folder
+/// The name, the size and the folder
 private struct FileLine: View {
     let model: PanelModel
     let file: ShownFile
+    /// The size of the only file is in the header.
+    let hasSize: Bool
 
     var body: some View {
+        let size = model.fileSizes[file.url]
         VStack(alignment: .leading, spacing: 2) {
             FileName(url: file.url, words: model.foundWords, size: 14)
             Group {
-                if file.exists { Text(verbatim: file.folder) } else { Text("File unavailable").foregroundStyle(Theme.danger) }
+                if size == .missing {
+                    Text("File unavailable").foregroundStyle(Theme.danger)
+                } else {
+                    HStack(spacing: 0) {
+                        if hasSize, case .bytes(let count) = size { Text(verbatim: model.l10n.byteCount(count) + " · ").fixedSize() }
+                        Text(verbatim: file.folder).truncationMode(.middle)
+                    }
+                }
             }
-            .font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1).truncationMode(.middle)
+            .font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1)
         }
     }
 }
@@ -259,7 +276,7 @@ private struct FileList: View {
                         } else {
                             ClipIcon(type: ClipType(.file), fileNames: [file.url.lastPathComponent]).frame(width: hasPictures ? 44 : 32)
                         }
-                        FileLine(model: model, file: file)
+                        FileLine(model: model, file: file, hasSize: files.count > 1)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -294,7 +311,7 @@ private struct FilePicture: View {
                     .padding(10)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .overlay(alignment: .topTrailing) { if image != nil { EnlargeButton { model.enlarge(tile) }.accessibilityHidden(true) } }
-                    FileLine(model: model, file: file).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.bottom, 12)
+                    FileLine(model: model, file: file, hasSize: false).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.bottom, 12)
                 }
             }
         }

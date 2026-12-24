@@ -40,9 +40,7 @@ private struct ItemPreview: View {
     static let radius = Theme.blockRadius
 
     private var item: ClipItem { shown.item }
-    private var fileNames: [String] {
-        if case .files(let urls) = item.content { urls.map(\.lastPathComponent) } else { [] }
-    }
+    private var fileNames: [String] { item.fileURLs.map(\.lastPathComponent) }
     private var secrets: ExactTextView.Secrets { !model.settings.hidesSecrets || model.showsSecrets ? .shown : item.isConcealed ? .allHidden : .hidden }
 
     var body: some View {
@@ -67,7 +65,14 @@ private struct ItemPreview: View {
                 typeName
                 HStack(spacing: 0) {
                     if item.sourceName != nil { AppIcon(bundleID: item.sourceBundleID) }
-                    Text(verbatim: metadata.text).lineLimit(1).layoutPriority(1)
+                    ViewThatFits(in: .horizontal) {
+                        Text(verbatim: metadata.text)
+                        // The icon already says which app it was. The size is more important.
+                        if let short = metadata.short { Text(verbatim: short) }
+                        Text(verbatim: metadata.text)
+                    }
+                    .lineLimit(1)
+                    .layoutPriority(1)
                     if !item.tags.isEmpty { Text(item.tags.line).lineLimit(1).padding(.leading, 8) }
                 }
                 .font(Theme.meta)
@@ -105,17 +110,19 @@ private struct ItemPreview: View {
         }
     }
 
-    /// `size` is what the header has no room for.
-    private var metadata: (text: String, size: String?) {
+    /// `size` is what the header has no room for, `short` is for files if the whole text does not fit.
+    private var metadata: (text: String, short: String?, size: String?) {
         let time = model.l10n.time(.make(copiedAt: item.lastCopiedAt, isPinned: item.isPinned, now: model.now, calendar: model.calendar))
-        var bytes: String?
-        let size: String
+        var bytes: String?, short: String?
+        let size: String?
         switch item.content {
         case .text(let text): size = model.l10n.byteCount((model.drafts[item.id] ?? text).utf8.count)
         case .image(let info): (size, bytes) = ("\(info.width) × \(info.height)", model.l10n.byteCount(info.byteCount))
-        case .files(let urls): size = model.l10n.fileCount(urls.count)
+        case .files(let urls):
+            size = model.fileFacts(urls)
+            if item.sourceBundleID != nil { short = [time, size].compactMap(\.self).joined(separator: " · ") }
         }
-        return ([item.sourceName, time, size].compactMap(\.self).joined(separator: " · "), bytes)
+        return ([item.sourceName, time, size].compactMap(\.self).joined(separator: " · "), short, bytes)
     }
 
     // MARK: Content

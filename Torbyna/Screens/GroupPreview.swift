@@ -51,7 +51,7 @@ struct GroupPreview: View {
     private var details: String {
         switch group.result {
         case .text(let joined, _): model.l10n("Texts") + " · " + model.l10n.byteCount(joined.text.utf8.count)
-        case .files(let urls): model.l10n.fileCount(urls.count)
+        case .files(let urls): model.fileFacts(urls) ?? model.l10n.fileCount(urls.count)
         case .images: model.l10n("Images") + " · " + model.l10n.byteCount(group.items.reduce(0) { sum, item in if case .image(let info) = item.content { sum + info.byteCount } else { sum } })
         case .mixed: kinds
         }
@@ -149,18 +149,20 @@ private struct MixedPreview: View {
             LazyVStack(alignment: .leading, spacing: 14) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { place, item in
                     let row = ClipSummary(item), presentation = ClipPresentation(row)
+                    let size = FileSize.total(of: item.fileURLs, in: model.fileSizes).map(model.l10n.byteCount)
+                    let details = [presentation.label(model.l10n), size].compactMap(\.self).joined(separator: " · ")
                     HStack(spacing: 12) {
                         PartNumber(number: place + 1)
                         ClipIcon(type: row.type, content: row.snippet, size: 26, fileNames: row.fileNames, fileSet: row.fileSet)
                         VStack(alignment: .leading, spacing: 2) {
                             ItemTitle(model: model, item: row)
-                            Text(verbatim: presentation.label(model.l10n)).font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                            Text(verbatim: details).font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         if row.hasPicture { RowThumbnail(model: model, id: row.id, isFile: row.type.kind == .file, hiddenAreas: model.settings.hidesSecrets ? row.hiddenAreas : []) }
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: "\(place + 1), \(presentation.label(model.l10n)), \(row.spokenTitle(model.l10n, hidesSecrets: model.settings.hidesSecrets))"))
+                    .accessibilityLabel(Text(verbatim: "\(place + 1), \(details), \(row.spokenTitle(model.l10n, hidesSecrets: model.settings.hidesSecrets))"))
                 }
             }
             .padding(14)
