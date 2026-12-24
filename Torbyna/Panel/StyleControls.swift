@@ -1,0 +1,294 @@
+import AppKit
+import Observation
+import TorbynaCore
+
+/// Connects the row of styles, its menus and keys with the text view that has the cursor.
+@MainActor @Observable
+final class StyleControls {
+    /// What the selected letters and paragraphs have
+    private(set) var state = StyleState()
+    /// The control that ⌃Tab went to. `nil` while the keys belong to the text.
+    private(set) var cursor: StyleControl?
+    /// What the row has room for now, from left to right
+    @ObservationIgnored var visible: [StyleControl] = []
+    /// What a control does when it is pressed. The row knows where its menus open.
+    @ObservationIgnored var press: (StyleControl) -> Void = { _ in }
+    /// A plain text needs a view that can show styles.
+    @ObservationIgnored var onFirstStyle: () -> Void = {}
+
+    @ObservationIgnored private weak var editor: FormattedEditor?
+    @ObservationIgnored private weak var plain: NSTextView?
+    @ObservationIgnored private var waiting: (command: TextCommand, selection: NSRange)?
+
+    // MARK: Views
+
+    /// The view of a formatted text has the cursor.
+    func connect(_ view: FormattedEditor) {
+        guard editor !== view else { return }
+        (editor, plain) = (view, nil)
+        update(from: view)
+        if let waiting {
+            self.waiting = nil
+            // The view is in the middle of its update.
+            Task { @MainActor [weak view] in
+                guard let view else { return }
+                view.setSelectedRange(waiting.selection)
+                view.startStep()
+                view.perform(waiting.command)
+            }
+        } else {
+            view.announce([view.l10n("Styles"), state.spoken(view.l10n)].joined(separator: ": "))
+        }
+    }
+
+    /// The view of a plain text has the cursor.
+    func connect(plain view: NSTextView) {
+        guard plain !== view else { return }
+        (plain, editor, waiting) = (view, nil, nil)
+        if state != StyleState() { state = StyleState() }
+    }
+
+    func disconnect() {
+        (editor, plain, waiting) = (nil, nil, nil)
+        if cursor != nil { cursor = nil }
+    }
+
+    func update(from view: FormattedEditor) {
+        guard view === editor else { return }
+        let new = view.styleState, old = state
+        guard new != old else { return }
+        state = new
+        if new.kind != old.kind || new.list != old.list || new.list != nil && new.level != old.level { view.announce(new.block(view.l10n)) }
+    }
+
+    // MARK: Actions
+
+    func perform(_ command: TextCommand) {
+        if let editor { return editor.perform(command) }
+        guard let plain, !plain.hasMarkedText(), waiting == nil else { return }
+        // Nothing of it changes a text that is plain already.
+        switch command {
+        case .clear, .body, .noList, .indent, .outdent, .done, .align(.natural), .color(nil), .highlight(nil): return
+        default: break
+        }
+        // The other view has one letter for a line break of Windows.
+        let text = plain.string as NSString, range = plain.selectedRange()
+        func place(_ location: Int) -> Int { location - text.substring(to: min(location, text.length)).utf16Count(of: "\r\n") }
+        waiting = (command, NSRange(location: place(range.location), length: place(NSMaxRange(range)) - place(range.location)))
+        onFirstStyle()
+    }
+
+    var canUndo: Bool { editor?.canUndo ?? plain?.undoManager?.canUndo ?? false }
+    var canRedo: Bool { editor?.canRedo ?? plain?.undoManager?.canRedo ?? false }
+    func undo() { if let editor { editor.takeBack() } else { plain?.undoManager?.undo() } }
+    func redo() { if let editor { editor.repeatAgain() } else { plain?.undoManager?.redo() } }
+
+    // MARK: Keyboard
+
+    func enterRow() { cursor = visible.first }
+    func leaveRow() { if cursor != nil { cursor = nil } }
+
+    func move(by offset: Int) {
+        guard let cursor, let index = visible.firstIndex(of: cursor) else { return enterRow() }
+        self.cursor = visible[min(max(index + offset, 0), visible.count - 1)]
+    }
+
+    func pressCursor() { if let cursor { press(cursor) } }
+}
+
+private extension String {
+    func utf16Count(of part: String) -> Int { components(separatedBy: part).count - 1 }
+}
+
+/// Everything that can be in the row
+enum StyleControl: Hashable {
+    case paragraph
+    case mark(TextMark), highlight, colors
+    case list(ListKind), lists
+    case alignment, clear, more
+}
+
+extension StyleControl {
+    /// What fits into this width. Whatever is left out is in "More".
+    /// - Parameter paragraphWidth: the first control with the longest name
+    static func fitting(_ width: CGFloat, paragraphWidth: CGFloat) -> (controls: [StyleControl], hasName: Bool) {
+        let lists: [StyleControl] = [.list(.dots), .list(.numbers), .list(.tasks)]
+        var controls: [StyleControl] = [.paragraph, .mark(.bold), .mark(.italic), .mark(.underlined), .mark(.struck), .mark(.code), .highlight, .colors] + lists + [.alignment, .clear, .more], hasName = true
+        func isEnough() -> Bool { Self.width(controls, hasName ? paragraphWidth : signWidth) <= width }
+        // What gives way first
+        let steps: [() -> Void] = [
+            { controls.removeAll { $0 == .alignment } }, { controls.removeAll { $0 == .colors } }, { controls.removeAll { $0 == .highlight } }, { controls.removeAll { $0 == .mark(.underlined) } }, { controls.removeAll { $0 == .mark(.struck) } },
+            { controls = controls.flatMap { $0 == lists[0] ? [.lists] : lists.contains($0) ? [] : [$0] } },
+            { controls.removeAll { $0 == .mark(.code) } }, { controls.removeAll { $0 == .clear } }, { controls.removeAll { $0 == .mark(.italic) } }, { controls.removeAll { $0 == .lists } }, { hasName = false },
+        ]
+        for step in steps where !isEnough() { step() }
+        return (controls, hasName)
+    }
+
+    /// Letters, lists and the rest are apart.
+    var group: Int {
+        switch self {
+        case .paragraph: 0
+        case .mark, .highlight, .colors: 1
+        case .list, .lists, .alignment: 2
+        case .clear, .more: 3
+        }
+    }
+
+    static let button: CGFloat = 28, menuButton: CGFloat = 40, signWidth: CGFloat = 44, margin: CGFloat = 3, divider: CGFloat = 7
+
+    static func width(_ controls: [StyleControl], _ paragraph: CGFloat) -> CGFloat {
+        let sizes = controls.map { $0 == .paragraph ? paragraph : $0 == .lists ? menuButton : button }
+        return sizes.reduce(0, +) + CGFloat(Set(controls.map(\.group)).count - 1) * divider + 2 * margin
+    }
+}
+
+// MARK: Names, signs and keys
+
+extension TextMark {
+    var symbol: String {
+        switch self {
+        case .bold: "bold"
+        case .italic: "italic"
+        case .underlined: "underline"
+        case .struck: "strikethrough"
+        case .code: "chevron.left.forwardslash.chevron.right"
+        case .above: "textformat.superscript"
+        case .below: "textformat.subscript"
+        }
+    }
+}
+
+extension ListKind {
+    var symbol: String {
+        switch self {
+        case .dots: "list.bullet"
+        case .numbers: "list.number"
+        case .tasks: "checklist"
+        }
+    }
+}
+
+extension FormattedText.Alignment {
+    var symbol: String {
+        switch self {
+        case .natural: "text.alignleft"
+        case .center: "text.aligncenter"
+        case .right: "text.alignright"
+        }
+    }
+}
+
+/// A key of an action, in the way of menus
+struct StyleKey {
+    let key: String, modifiers: NSEvent.ModifierFlags
+
+    init(_ key: String, _ modifiers: NSEvent.ModifierFlags) { (self.key, self.modifiers) = (key, modifiers) }
+
+    var title: String {
+        let signs: [(NSEvent.ModifierFlags, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
+        return signs.filter { modifiers.contains($0.0) }.map(\.1).joined() + (["\t": "⇥", "\u{F700}": "↑", "\u{F701}": "↓"][key] ?? key.uppercased())
+    }
+}
+
+extension TextCommand {
+    var name: LocalizedStringResource {
+        switch self {
+        case .mark(.bold): "Bold"
+        case .mark(.italic): "Italic"
+        case .mark(.underlined): "Underline"
+        case .mark(.struck): "Strikethrough"
+        case .mark(.code): "Inline Code"
+        case .mark(.above): "Superscript"
+        case .mark(.below): "Subscript"
+        case .color: "Text Color"
+        case .highlight: "Highlight"
+        case .clear: "Clear Styles"
+        case .body: "Body"
+        case .heading(let level): "Heading \(level)"
+        case .quote: "Quote"
+        case .code: "Code Block"
+        case .list(.dots): "Bulleted List"
+        case .list(.numbers): "Numbered List"
+        case .list(.tasks): "Tasks"
+        case .noList: "Not a List"
+        case .indent: "Indent"
+        case .outdent: "Outdent"
+        case .done: "Mark as Done"
+        case .align(.natural): "Align Left"
+        case .align(.center): "Center"
+        case .align(.right): "Align Right"
+        case .line: "Insert Line"
+        case .moveUp: "Move Up"
+        case .moveDown: "Move Down"
+        }
+    }
+
+    var key: StyleKey? {
+        switch self {
+        case .mark(.bold): .init("b", .command)
+        case .mark(.italic): .init("i", .command)
+        case .mark(.underlined): .init("u", .command)
+        case .mark(.struck): .init("x", [.shift, .command])
+        case .mark(.code): .init("m", [.shift, .command])
+        case .highlight: .init("h", [.shift, .command])
+        case .clear: .init("0", [.shift, .command])
+        case .body: .init("0", [.option, .command])
+        case .heading(let level): .init("\(level)", [.option, .command])
+        case .quote: .init("4", [.option, .command])
+        case .code: .init("5", [.option, .command])
+        case .list(.numbers): .init("7", [.shift, .command])
+        case .list(.dots): .init("8", [.shift, .command])
+        case .list(.tasks): .init("9", [.shift, .command])
+        case .indent: .init("\t", [])
+        case .outdent: .init("\t", .shift)
+        case .done: .init("u", [.shift, .command])
+        case .moveUp: .init("\u{F700}", [.control, .command])
+        case .moveDown: .init("\u{F701}", [.control, .command])
+        case .mark(.above), .mark(.below), .color, .noList, .align, .line: nil
+        }
+    }
+}
+
+extension StyleState.Kind {
+    var name: LocalizedStringResource {
+        switch self {
+        case .body: "Body"
+        case .heading(let level): "Heading \(level)"
+        case .quote: "Quote"
+        case .code: "Code Block"
+        case .line: "Line"
+        case .table: "Table"
+        }
+    }
+}
+
+extension StyleState {
+    /// For VoiceOver: what kind of paragraph it is
+    func block(_ l10n: L10n) -> String {
+        guard let list else { return l10n(kind.name) }
+        var parts = [list == .tasks ? l10n(isDone ? "Task, done" : "Task, not done") : l10n(TextCommand.list(list).name)]
+        if level > 1 { parts.append(l10n("level \(level)")) }
+        return parts.joined(separator: ", ")
+    }
+
+    func spoken(_ l10n: L10n) -> String { ([block(l10n)] + TextMark.allCases.filter(marks.contains).map { l10n(TextCommand.mark($0).name) }).joined(separator: ", ") }
+}
+
+// MARK: Colors
+
+/// The colors that can be given to letters. They are readable on a white page, the panel makes them fit its theme.
+enum StylePalette {
+    static let highlight = FormattedText.RGB(0xFFF2A1)
+
+    static let colors: [(name: LocalizedStringResource, color: FormattedText.RGB)] = [
+        ("Red", .init(0xC9372C)), ("Orange", .init(0xC25100)), ("Green", .init(0x1F845A)), ("Teal", .init(0x1D7F8C)), ("Blue", .init(0x0C66E4)), ("Purple", .init(0x6E5DC6)),
+    ]
+    static let highlights: [(name: LocalizedStringResource, color: FormattedText.RGB)] = [
+        ("Yellow", highlight), ("Orange", .init(0xFFDDB8)), ("Green", .init(0xCDF3C4)), ("Blue", .init(0xCBE6FF)), ("Purple", .init(0xE4D7FF)), ("Pink", .init(0xFFD3E2)),
+    ]
+}
+
+extension FormattedText.RGB {
+    init(_ hex: Int) { self.init(Double(hex >> 16 & 255) / 255, Double(hex >> 8 & 255) / 255, Double(hex & 255) / 255) }
+}

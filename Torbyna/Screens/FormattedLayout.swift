@@ -90,7 +90,7 @@ final class FormattedLayout {
             style.alignment = paragraph.alignment == .center ? .center : paragraph.alignment == .right ? .right : .natural
             style.lineBreakMode = .byWordWrapping
             if let marker = paragraph.marker {
-                let first = max(left - Self.listStep + 3, 0), size = (marker as NSString).size(withAttributes: [.font: Self.font(14)]).width
+                let first = max(left - Self.listStep + 3, 0), size = (Self.isCheckbox(marker) ? "☑" : marker as NSString).size(withAttributes: [.font: Self.font(14)]).width
                 left = max(left, first + size + 6)
                 style.firstLineHeadIndent = first
                 style.tabStops = [NSTextTab(textAlignment: .left, location: left)]
@@ -157,11 +157,17 @@ final class FormattedLayout {
     }
 
     /// The same color is one object. Otherwise letters that look the same would be drawn as separate pieces.
-    private static var textColors: [FormattedText.RGB: NSColor] = [:], backColors: [FormattedText.RGB: NSColor] = [:]
+    private static var textColors: [FormattedText.RGB: NSColor] = [:], backColors: [FormattedText.RGB: NSColor] = [:], markedColors: [[FormattedText.RGB]: NSColor] = [:]
     private static func color(_ color: FormattedText.RGB, _ make: (FormattedText.RGB) -> NSColor, _ made: inout [FormattedText.RGB: NSColor]) -> NSColor {
         if let known = made[color] { return known }
         let new = make(color)
         made[color] = new
+        return new
+    }
+    private static func color(_ color: FormattedText.RGB, on mark: FormattedText.RGB) -> NSColor {
+        if let known = markedColors[[color, mark]] { return known }
+        let new = FormattedColors.text(color, on: mark)
+        markedColors[[color, mark]] = new
         return new
     }
 
@@ -172,6 +178,9 @@ final class FormattedLayout {
         return (size, isBold)
     }
 
+    /// No font has a pair of them that look alike, so the view draws them itself.
+    static func isCheckbox(_ marker: String) -> Bool { marker == "☐" || marker == "☑" }
+
     /// How letters of this style look in the paragraph
     func attributes(_ style: FormattedText.Style, in paragraph: FormattedText.Paragraph) -> [NSAttributedString.Key: Any] {
         let (size, isBold) = Self.size(paragraph), isCode = paragraph.kind == .code
@@ -180,7 +189,9 @@ final class FormattedLayout {
             .foregroundColor: paragraph.quote > 0 ? secondary : main, .letters: Letters(style),
         ]
         let isOnColor = style.highlight != nil || paragraph.cell?.fill != nil
-        if isOnColor { attributes[.foregroundColor] = main } else if let own = style.color { attributes[.foregroundColor] = Self.color(own, FormattedColors.text, &Self.textColors) }
+        if let highlight = style.highlight, let own = style.color {
+            attributes[.foregroundColor] = Self.color(own, on: highlight)
+        } else if isOnColor { attributes[.foregroundColor] = main } else if let own = style.color { attributes[.foregroundColor] = Self.color(own, FormattedColors.text, &Self.textColors) }
         if style.isUnderlined { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
         if style.isStruck { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         if style.baseline != 0 { attributes[.baselineOffset] = CGFloat(style.baseline) * size * (style.baseline > 0 ? 0.35 : 0.18) }
@@ -191,13 +202,13 @@ final class FormattedLayout {
             if !link.isEmpty, SecretFinder.ranges(in: link).isEmpty { attributes[.toolTip] = link }
         }
         if style.isCode, !isCode { attributes[.inlineCode] = FormattedColors.fill }
-        if let highlight = style.highlight { attributes[.textMark] = Self.color(highlight, FormattedColors.back, &Self.backColors) }
+        if let highlight = style.highlight { attributes[.textMark] = Self.color(highlight, FormattedColors.highlight, &Self.backColors) }
         return attributes
     }
 
     private func letters(_ paragraph: FormattedText.Paragraph, width: CGFloat? = nil) -> NSMutableAttributedString {
         let result = NSMutableAttributedString(), size = Self.size(paragraph).letters, isCode = paragraph.kind == .code
-        if let marker = paragraph.marker { result.append(NSAttributedString(string: marker + "\t", attributes: [.font: Self.font(size), .foregroundColor: secondary, .listMarker: true])) }
+        if let marker = paragraph.marker { result.append(NSAttributedString(string: marker + "\t", attributes: [.font: Self.font(size), .foregroundColor: Self.isCheckbox(marker) ? .clear : secondary, .listMarker: true])) }
         for run in paragraph.runs {
             if let picture = run.picture {
                 let indent = CGFloat(paragraph.quote) * Self.quoteStep + CGFloat(paragraph.level) * Self.listStep + (paragraph.marker == nil ? 0 : 12) + (isCode ? 20 : 0)

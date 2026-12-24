@@ -12,10 +12,13 @@ final class ActionMenu: NSMenu {
         isOn: Bool = false,
         count: Int = 0,
         isDestructive: Bool = false,
+        isEnabled: Bool = true,
         image: NSImage? = nil,
+        font: NSFont? = nil,
         action: @escaping @MainActor () -> Void
     ) -> ActionMenu {
         let item = ActionMenuItem(title: title, key: key, handler: action)
+        item.isUsable = isEnabled
         item.keyEquivalentModifierMask = modifiers
         item.state = isOn ? .on : .off
         item.image = image
@@ -26,14 +29,16 @@ final class ActionMenu: NSMenu {
                 attributes: [.foregroundColor: color, .font: NSFont.menuFont(ofSize: 0)]
             )
         }
+        if let font { item.attributedTitle = NSAttributedString(string: title, attributes: [.font: font]) }
         addItem(item)
         return self
     }
 
     @discardableResult
-    func add(_ title: String, submenu: ActionMenu) -> ActionMenu {
+    func add(_ title: String, submenu: ActionMenu, isEnabled: Bool = true) -> ActionMenu {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        item.submenu = submenu
+        // Without a submenu and an action the system shows it as disabled.
+        item.submenu = isEnabled ? submenu : nil
         addItem(item)
         return self
     }
@@ -46,7 +51,8 @@ final class ActionMenu: NSMenu {
 }
 
 @MainActor
-private final class ActionMenuItem: NSMenuItem {
+private final class ActionMenuItem: NSMenuItem, NSMenuItemValidation {
+    var isUsable = true
     private let handler: @MainActor () -> Void
 
     init(title: String, key: String, handler: @escaping @MainActor () -> Void) {
@@ -57,6 +63,8 @@ private final class ActionMenuItem: NSMenuItem {
 
     @available(*, unavailable)
     required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool { isUsable }
 
     @objc private func run() { handler() }
 }

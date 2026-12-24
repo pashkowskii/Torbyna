@@ -82,7 +82,7 @@ struct GroupPreview: View {
 
     @ViewBuilder private var content: some View {
         switch group.result {
-        case .text(_, .text(let text, let places)) where model.usesStyles:
+        case .text(_, .text(let text, let places)):
             FormattedTextPreview(
                 text: text, hidden: hidesSecrets ? places : [], words: model.foundWords, l10n: model.l10n,
                 parts: text.parts.map { TextPart(number: $0.number + 1, start: $0.start) }, pictures: model.picturesOfText, isFocused: model.focus == .preview, onFocus: { model.focus = .preview }

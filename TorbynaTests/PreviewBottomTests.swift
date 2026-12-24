@@ -4,7 +4,7 @@ import SwiftUI
 import Testing
 @testable import Torbyna
 
-/// The bottom of the preview: the switch "Styles", the line of the state and the line of actions. All data is made up.
+/// The bottom of the preview: the line of the state and the line of actions. All data is made up.
 @MainActor
 struct PreviewBottomTests {
     @MainActor private final class Output {
@@ -27,136 +27,58 @@ struct PreviewBottomTests {
         return (model, repository, output, items.map(\.id))
     }
 
-    // MARK: The switch and every way to paste
+    // MARK: Every way to paste
 
-    @Test func switchDecidesWhatIsTaken() async throws {
+    @Test func onlyThePlainWaysLeaveStylesOut() async throws {
         let (model, _, output, ids) = try await make(["one", "two", "three"])
         func styles(_ take: () async -> Void) async -> Bool? {
             output.hadStyles = nil
             await take()
             return output.hadStyles
         }
-        for isOn in [true, false] {
-            model.usesStyles = isOn
-            #expect(await styles { await model.perform(.primary) } == isOn)
-            #expect(await styles { await model.perform(.copy) } == isOn)
-            #expect(await styles { await model.perform(.primaryPlain) } == false)
-            #expect(await styles { await model.perform(.primaryForShortcut(1)) } == isOn)
-            // A double click and "Copy" in the menu of this item
-            #expect(await styles { await model.choose(ids[0], model.primaryAction) } == isOn)
-            #expect(await styles { await model.choose(ids[0], .copy) } == isOn)
-            #expect(model.usesStyles == isOn)
-        }
-        // Another item has its own styles.
-        #expect(await styles { await model.perform(.primaryForShortcut(2)) } == true)
-        #expect(model.selection == ids[1] && model.usesStyles)
-    }
-
-    @Test func cursorInAnUnchangedTextKeepsTheChoice() async throws {
-        let (model, _, output, ids) = try await make(["one"])
+        #expect(await styles { await model.perform(.primary) } == true)
+        #expect(await styles { await model.perform(.copy) } == true)
+        #expect(await styles { await model.perform(.primaryPlain) } == false)
+        #expect(await styles { await model.perform(.primaryForShortcut(1)) } == true)
+        // A double click, "Copy" and "Copy Without Styles" in the menu of this item
+        #expect(await styles { await model.choose(ids[0], model.primaryAction) } == true)
+        #expect(await styles { await model.choose(ids[0], .copy) } == true)
+        #expect(await styles { await model.choose(ids[0], .copy, isPlain: true) } == false)
+        // It is for one time only.
+        #expect(await styles { await model.perform(.primary) } == true)
+        // With the cursor in an unchanged text too
         await model.startEditing(ids[0])
-        await model.perform(.primary)
-        #expect(output.hadStyles == true)
-        model.leaveText()
-        model.usesStyles = false
-        await model.startEditing(ids[0])
-        await model.perform(.primary)
-        #expect(output.hadStyles == false && output.plain == [.text("one")])
+        #expect(await styles { await model.perform(.primary) } == true)
     }
 
-    @Test func switchIsOnAgainForAnotherItem() async throws {
-        let (model, _, _, ids) = try await make(["one", "two", "three"])
-        model.usesStyles = false
-        // The same item, a new order of the list and the view of the panel change nothing.
-        model.select(ids[0])
-        await model.historyChanged()
-        await model.togglePin([ids[0]])
-        model.toggleSidebar()
-        #expect(!model.usesStyles && model.selection == ids[0])
-        await model.perform(.move(1))
-        #expect(model.usesStyles)
-        model.usesStyles = false
-        await model.perform(.move(-1))
-        #expect(model.usesStyles)
-        model.usesStyles = false
-        await model.delete([ids[0]])
-        #expect(model.usesStyles)
-        model.usesStyles = false
-        await model.prepareForOpening(targetIsTerminal: false)
-        #expect(model.usesStyles)
-    }
-
-    @Test func switchStaysOffWhileTheChoiceChanges() async throws {
-        let (model, _, output, ids) = try await make(["one", "two", "three", "four"])
+    @Test func severalTextsWithAndWithoutStyles() async throws {
+        let (model, _, output, _) = try await make(["one", "two", "three", "four"])
         await model.perform(.extendChoice(1))
         await model.waitForPreview()
-        #expect(model.offersStyles)
-        model.usesStyles = false
-        await model.perform(.extendChoice(1))
-        model.addToChoice(ids[3])
-        model.addToChoice(ids[0])
-        model.reverseChoice()
-        model.setSeparator(.space)
-        // The search moves the selection, but the choice stays.
-        await model.search("four")
-        #expect(!model.usesStyles && model.choice.ids == [ids[3], ids[2], ids[1]])
+        #expect(model.offersPlain)
         await model.perform(.primary)
-        await model.perform(.copy)
-        #expect(output.plain == [.text("four three two"), .text("four three two")] && output.formats.isEmpty)
-        // A row of its own is not the result.
-        await model.search("")
-        await model.choose(ids[1], .copy)
         #expect(output.hadStyles == true)
+        await model.perform(.primaryPlain)
+        #expect(output.hadStyles == false && output.plain == [.text("one\ntwo")])
     }
 
-    @Test func switchIsOnAgainWithoutTheChoice() async throws {
-        let (model, _, _, ids) = try await make(["one", "two", "three"])
-        func chooseTwo() async {
-            model.select(ids[0])
-            model.addToChoice(ids[1])
-            await model.waitForPreview()
-            model.usesStyles = false
-        }
-        await chooseTwo()
-        await model.perform(.escape)
-        #expect(model.choice.isEmpty && model.usesStyles)
-        await chooseTwo()
-        model.select(ids[1])
-        #expect(model.usesStyles)
-        await chooseTwo()
-        await model.perform(.move(1))
-        #expect(model.usesStyles)
-        await chooseTwo()
-        model.addToChoice(ids[1])
-        #expect(!model.usesStyles && model.choice.ids == [ids[0]])
-        model.addToChoice(ids[0])
-        #expect(model.choice.isEmpty && model.usesStyles)
-        // An item turned off alone is still off together with the next one.
-        model.select(ids[0])
-        model.usesStyles = false
-        model.addToChoice(ids[2])
-        #expect(!model.usesStyles)
-        await model.delete([ids[0], ids[2]])
-        #expect(model.usesStyles)
-    }
-
-    @Test func switchIsThereForEveryTextWithFormats() async throws {
-        #expect(try await make(["one"]).0.offersStyles)
-        #expect(try await make(["plain"]).0.offersStyles == false)
-        let (code, _, output, _) = try await make(["let a = 1"], type: .code(nil))
-        #expect(code.formatting == .none && code.offersStyles)
-        code.usesStyles = false
-        await code.perform(.primary)
+    /// The tooltip of the main button names ⇧Enter only where it gives something else.
+    @Test func plainPastingIsOfferedForEveryTextWithFormats() async throws {
+        #expect(try await make(["one"]).0.offersPlain)
+        #expect(try await make(["plain"]).0.offersPlain == false)
+        let (code, _, output, ids) = try await make(["let a = 1"], type: .code(nil))
+        #expect(code.formatting == .none && code.offersPlain)
+        await code.perform(.primaryPlain)
         #expect(output.hadStyles == false)
-        #expect(try await make([#"{"a":1}"#], type: ClipType(.json)).0.offersStyles)
+        await code.startEditing(ids[0])
+        #expect(!code.offersPlain)
+        #expect(try await make([#"{"a":1}"#], type: ClipType(.json)).0.offersPlain)
         let (large, _, _, _) = try await make(["a"], html: "<table>" + String(repeating: "<tr><td>a<td>b", count: 2_000) + "</table>")
-        #expect(large.formatting == .tooLarge && large.offersStyles && large.previewStates == [.tooLarge])
-        large.usesStyles = false
-        #expect(large.previewStates.isEmpty)
+        #expect(large.formatting == .tooLarge && large.offersPlain && large.previewStates == [.tooLarge])
         let (group, _, _, _) = try await make(["plain one", "plain two"])
         await group.perform(.extendChoice(1))
         await group.waitForPreview()
-        #expect(group.shownGroup != nil && !group.offersStyles)
+        #expect(group.shownGroup != nil && !group.offersPlain)
     }
 
     // MARK: The states
@@ -170,9 +92,7 @@ struct PreviewBottomTests {
         #expect(model.previewStates == [.passwords(isShown: true), .pictures(.offer)])
         await model.loadPictures()
         #expect(model.previewStates == [.passwords(isShown: true), .pictures(.failed)])
-        // The plain text has no images.
-        model.usesStyles = false
-        #expect(model.previewStates == [.passwords(isShown: true)])
+        // A plain text has no images.
         model.edit(secret + ".", of: try #require(model.shown?.item))
         #expect(model.previewStates == [.edited(.init()), .passwords(isShown: true)])
         model.pause(.untilResumed)
@@ -180,26 +100,22 @@ struct PreviewBottomTests {
         model.settings.hidesSecrets = false
         #expect(model.previewStates == [.edited(.init(isSaved: false))])
         model.resetEdit(of: ids[0])
-        model.usesStyles = true
         #expect(model.previewStates == [.pictures(.failed)])
 
         model.settings.hidesSecrets = true
         await model.perform(.extendChoice(1))
         await model.waitForPreview()
         #expect(model.previewStates == [.passwords(isShown: false), .pictures(.offer)])
-        model.usesStyles = false
-        #expect(model.previewStates == [.passwords(isShown: false)])
     }
 
     // MARK: Room
 
     @Test func thingsGiveWayInOrder() {
-        let all = PreviewTools(canEdit: true, offersStyles: true, conversion: .formatJSON, offersCopy: true).rooms
-        #expect(all.map(\.hasEditName) == [true] + Array(repeating: false, count: 8))
-        #expect(all.map(\.conversion) == [.full, .full, .name, .short, .sign, .none, .none, .none, .none])
-        #expect(all.map(\.hasEdit) == [true, true, true, true, true, true, false, false, false])
-        #expect(all.map(\.hasCopy) == [true, true, true, true, true, true, true, false, false])
-        #expect(all.map(\.hasStylesName) == Array(repeating: true, count: 8) + [false])
+        let all = PreviewTools(canEdit: true, conversion: .formatJSON, offersCopy: true).rooms
+        #expect(all.map(\.hasEditName) == [true] + Array(repeating: false, count: 7))
+        #expect(all.map(\.conversion) == [.full, .full, .name, .short, .sign, .none, .none, .none])
+        #expect(all.map(\.hasEdit) == [true, true, true, true, true, true, false, false])
+        #expect(all.map(\.hasCopy) == [true, true, true, true, true, true, true, false])
         #expect(all.allSatisfy { !$0.hasNewLineHint })
         #expect(PreviewTools(canEdit: true, isEditing: true).rooms.map(\.hasNewLineHint) == [true, false, false, false])
         #expect(PreviewTools().rooms.count == 1)
@@ -221,13 +137,13 @@ struct PreviewBottomTests {
             #expect(model.primaryAction == (pastes ? .paste : .copy))
             for isEditing in [false, true] {
                 for conversion in conversions {
-                    let tools = PreviewTools(canEdit: true, isEditing: isEditing, offersStyles: !isEditing, conversion: conversion, offersCopy: pastes)
+                    let tools = PreviewTools(canEdit: true, isEditing: isEditing, conversion: conversion, offersCopy: pastes)
                     let line = ActionLine(model: model), rooms = tools.rooms.map { ($0, width(line.line(tools, $0), language)) }
                     func room(_ width: CGFloat) -> PreviewTools.Room? { rooms.first { $0.1 <= width }?.0 }
                     let narrow = try #require(room(374)), small = try #require(room(214)), collapsed = try #require(room(358))
-                    // The word "Styles" and every action stay in the usual widths.
+                    // Every action stays in the usual widths.
                     for room in [narrow, collapsed, try #require(room(518))] {
-                        #expect(room.hasEdit && room.hasStylesName == !isEditing && room.hasCopy == pastes && (conversion == nil) == (room.conversion == .none))
+                        #expect(room.hasEdit && room.hasCopy == pastes && (conversion == nil) == (room.conversion == .none))
                     }
                     #expect(rooms.last!.1 <= 214 && (small.hasEdit || small.conversion == .none))
                 }
@@ -267,16 +183,16 @@ struct PreviewBottomTests {
         }
     }
 
-    @Test func stylesOffShowThePlainTextOfSeveral() async throws {
+    @Test func severalItemsHaveOnlyTheWaysToTakeThem() async throws {
         let (model, _, _, _) = try await make(["one", "two"])
         await model.perform(.extendChoice(1))
         await model.waitForPreview()
         let group = try #require(model.shownGroup), tools = ActionLine(model: model, group: group).tools
-        #expect(tools == PreviewTools(offersStyles: true))
+        #expect(tools == PreviewTools())
         model.isPasteAllowed = { true }
         model.settings.autoPaste = true
         model.tick()
-        #expect(ActionLine(model: model, group: group).tools == PreviewTools(offersStyles: true, offersCopy: true))
+        #expect(ActionLine(model: model, group: group).tools == PreviewTools(offersCopy: true))
     }
 
     /// Typing makes the preview lower by the line of the state. The cursor must stay in sight.

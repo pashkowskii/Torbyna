@@ -15,6 +15,9 @@ struct FormattedTextPreview: NSViewRepresentable {
         var onStart: () -> Void = {}
         var onEdit: (EditedText) -> Void = { _ in }
         var onSelect: (NSRange) -> Void = { _ in }
+        var styles: StyleControls?
+        /// The text had no formatting until now.
+        var isPlain = false
     }
 
     /// The text of the item, also while it is edited
@@ -49,8 +52,12 @@ struct FormattedTextPreview: NSViewRepresentable {
         view.onStart = editing?.onStart
         view.onEdit = editing?.onEdit
         view.onSelect = editing?.onSelect
+        view.onClick = { [weak styles = editing?.styles] in styles?.leaveRow() }
+        view.takesTabs = editing?.isPlain == true
+        view.onState = { [weak view, weak styles = editing?.styles] in if let view { styles?.update(from: view) } }
         view.show(.init(text: text, hidden: hidden, showsSecrets: showsSecrets, words: words, l10n: l10n), pictures, draft: editing?.draft)
         view.setEditing(editing?.isOn == true, cursor: editing?.cursor)
+        if editing?.isOn == true { editing?.styles?.connect(view) }
         view.wantsFocus = isFocused
     }
 }
@@ -92,6 +99,7 @@ final class FormattedTextView: FormattedEditor {
         let isBack = newDraft == nil && isChanged && old?.text == new.text && edited.isSame(as: new.text)
         let isNew = newDraft == nil ? old?.text != new.text || isChanged && !isBack : newDraft !== draft && !(isChanged && draft == nil && newDraft?.text == edited)
         content = new
+        l10n = new.l10n
         pictures = newPictures
         draft = newDraft
         if isNew {
@@ -107,6 +115,7 @@ final class FormattedTextView: FormattedEditor {
             load(newDraft?.text ?? EditedText(original), original: original)
             layoutText()
             scroll(.zero)
+            if takesTabs { rememberOriginal(EditedText(original)) }
         } else if old?.l10n != new.l10n {
             layoutText()
         }
@@ -116,11 +125,14 @@ final class FormattedTextView: FormattedEditor {
         if changesHidden { hideSecrets(new.showsSecrets ? [] : newDraft?.findSecrets() ?? new.hidden) }
         if changesHidden || old?.words != new.words { markWords(showsFirst: isNew || old?.words != new.words) }
         if isNew { staysAtStart = wantedPlace == nil }
+        // Other changes while the cursor is in the text: a reset or its return. The view is in the middle of its update.
+        if isNew, isEditable { Task { @MainActor [weak self] in self?.onState?() } }
     }
 
     // MARK: Editing
 
     var onStart: (() -> Void)?
+    var onClick: () -> Void = {}
 
     /// - Parameter cursor: where it stood when the user left the text
     func setEditing(_ isOn: Bool, cursor: NSRange?) {
@@ -382,11 +394,23 @@ final class FormattedTextView: FormattedEditor {
         return textStorage.attribute(.pictureKey, at: layoutManager.characterIndexForGlyph(at: glyph), effectiveRange: nil) as? String
     }
 
+    /// The item whose checkbox is under the pointer
+    private func task(at event: NSEvent) -> Int? {
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0, !edited.paragraphs.isEmpty else { return nil }
+        let point = convert(event.locationInWindow, from: nil), place = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        let index = paragraphIndex(at: layoutManager.characterIndexForGlyph(at: layoutManager.glyphIndex(for: place, in: textContainer)))
+        guard ["☐", "☑"].contains(edited.paragraphs[index].content.marker) else { return nil }
+        let sign = NSRange(location: letters(of: index..<index + 1).location, length: 1)
+        return layoutManager.boundingRect(forGlyphRange: layoutManager.glyphRange(forCharacterRange: sign, actualCharacterRange: nil), in: textContainer).insetBy(dx: -4, dy: -3).contains(place) ? index : nil
+    }
+
     /// A click on a picture enlarges it. Selecting a text that has pictures works as usual.
     override func mouseDown(with event: NSEvent) {
         // With the cursor in the text one click only chooses the picture.
         let key = event.clickCount == (isEditable ? 2 : 1) && event.modifierFlags.isDisjoint(with: [.shift, .command, .control]) ? picture(at: event) : nil
         staysAtStart = false
+        onClick()
+        if onStart != nil, !isCovered, event.modifierFlags.isDisjoint(with: [.shift, .command, .control]), let task = task(at: event) { return toggleTask(task) }
         if key == nil, !isEditable, !isCovered, event.modifierFlags.isDisjoint(with: [.command, .control]), let onStart {
             // The same click puts the cursor.
             setEditing(true, cursor: nil)
@@ -522,6 +546,7 @@ final class FormattedTextView: FormattedEditor {
             (NSColor(named: "line") ?? .separatorColor).setFill()
             NSRect(x: frame.minX + block.left, y: frame.midY.rounded(), width: frame.width - block.left, height: 1).fill()
         }
+        drawCheckboxes(visible, textStorage, layoutManager, origin)
         for key in [NSAttributedString.Key.inlineCode, .textMark] {
             textStorage.enumerateAttribute(key, in: visible) { value, range, _ in
                 guard let color = value as? NSColor else { return }
@@ -530,6 +555,21 @@ final class FormattedTextView: FormattedEditor {
                     NSBezierPath(roundedRect: rect.offsetBy(dx: origin.x, dy: origin.y), xRadius: key == .inlineCode ? 4 : 3, yRadius: key == .inlineCode ? 4 : 3).fill()
                 }
             }
+        }
+    }
+
+    private func drawCheckboxes(_ visible: NSRange, _ textStorage: NSTextStorage, _ layoutManager: NSLayoutManager, _ origin: NSPoint) {
+        let string = textStorage.string as NSString
+        textStorage.enumerateAttribute(.listMarker, in: visible) { value, range, _ in
+            guard value != nil, range.length > 0 else { return }
+            let sign = string.substring(with: NSRange(location: range.location, length: 1)), isDone = sign == "☑"
+            guard FormattedLayout.isCheckbox(sign), let font = textStorage.attribute(.font, at: NSMaxRange(range) - 1, effectiveRange: nil) as? NSFont else { return }
+            let color = NSColor(named: isDone ? "accent" : "textSecondary") ?? .labelColor
+            let look = NSImage.SymbolConfiguration(pointSize: font.pointSize, weight: .medium).applying(.init(paletteColors: isDone ? [NSColor(named: "onAccent") ?? .white, color] : [color]))
+            guard let image = NSImage(systemSymbolName: isDone ? "checkmark.square.fill" : "square", accessibilityDescription: nil)?.withSymbolConfiguration(look) else { return }
+            let glyph = layoutManager.glyphIndexForCharacter(at: range.location), line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil), place = layoutManager.location(forGlyphAt: glyph)
+            let middle = line.minY + place.y - font.capHeight / 2
+            image.draw(in: NSRect(x: origin.x + line.minX + place.x - 1.5, y: origin.y + middle - image.size.height / 2, width: image.size.width, height: image.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
     }
 

@@ -229,7 +229,10 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         model.stopRecordingShortcut()
         model.stopCountingSizes()
         prepareSpare()
-        Task { await model.finishDeletion() }
+        Task {
+            await model.finishDeletion()
+            await model.saveDrafts()
+        }
     }
 
     func returnFocus() {
@@ -281,6 +284,11 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         guard let command = PanelKeyMap.command(for: event, place: model.keyPlace) else { return false }
         // A key that is still held after choosing a type would copy the item too.
         if event.isARepeat, [.primary, .primaryPlain, .copy, .chooseType, .chooseDay].contains(command) { return true }
+        // The next letter must already have the style.
+        if case .style(let style) = command {
+            model.styles.perform(style)
+            return true
+        }
         Task {
             await model.perform(command)
             if command == .focusSearch {

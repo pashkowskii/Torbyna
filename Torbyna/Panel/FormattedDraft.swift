@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import TorbynaCore
 
-/// A formatted text that was changed in the preview and is not used yet. It lives only in memory, the item stays as it is.
+/// A formatted text that was changed in the preview and is not used yet. The item stays as it is.
 /// The result is written beside the typing after every pause, so Enter usually finds it ready.
 @MainActor @Observable
 final class FormattedDraft {
@@ -11,6 +11,8 @@ final class FormattedDraft {
     @ObservationIgnored private(set) var text: EditedText
     /// Something that can be pasted
     private(set) var hasLetters = true
+    /// Without any style it is a plain text again.
+    private(set) var hasStyles = true
     /// The places of passwords when the text rested the last time. The view moves them while the user types, so they do not change with every letter.
     private(set) var hidden: [NSRange]?
     @ObservationIgnored private var hiddenVersion = -1
@@ -31,11 +33,11 @@ final class FormattedDraft {
     @ObservationIgnored private var pause: Task<Void, Never>?
     static let pauseTime = Duration.milliseconds(400)
 
-    /// - Parameter formats: read once, when the first letter is typed. If they are lost, the result is written from what the preview shows.
-    init(_ text: EditedText, of original: FormattedText, isConcealed: Bool, hasSecrets: Bool, byteCount: Int, formats: @escaping @Sendable () async -> ClipFormats?) {
+    /// - Parameter copy: made once, when the first letter is typed. If the formats are lost, the result is written from what the preview shows.
+    init(_ text: EditedText, of original: FormattedText, isConcealed: Bool, hasSecrets: Bool, byteCount: Int, copy: @escaping @Sendable () async -> EditedCopy) {
         (self.original, self.text, self.isConcealed, self.hasSecrets) = (original, text, isConcealed, hasSecrets)
         self.byteCount = byteCount
-        copy = Task.detached(priority: .userInitiated) { EditedCopy(await formats() ?? .empty, shown: original) }
+        self.copy = Task.detached(priority: .userInitiated) { await copy() }
         change(text)
     }
 
@@ -51,6 +53,7 @@ final class FormattedDraft {
         text = new
         version += 1
         if hasLetters != new.hasLetters { hasLetters.toggle() }
+        if hasStyles != new.isStyled { hasStyles.toggle() }
         pause?.cancel()
         pause = Task { [weak self] in
             try? await Task.sleep(for: Self.pauseTime)

@@ -36,20 +36,18 @@ struct FormattedPreviewTests {
 
     private func isFormatted(_ model: PanelModel) -> Bool { if case .text = model.formatting { true } else { false } }
 
-    // MARK: The switch
+    // MARK: The view and what is pasted
 
-    @Test func switchChangesTheViewAndThePasting() async throws {
+    @Test func stylesAreShownAndPasted() async throws {
         let item = ClipItem(content: .text("bold word"), type: ClipType(.text), lastCopiedAt: now), html = "<b>bold</b> word"
         let model = try await makeModel(item, html)
-        #expect(isFormatted(model) && model.showsFormatting && model.offersStyles)
+        #expect(isFormatted(model) && model.showsFormatting && model.offersPlain)
         var written: [ClipFormats] = [], plain: [ClipCapture.Payload] = []
         model.onWriteFormats = { written.append($0); return .written }
         model.onWrite = { plain.append($0); return .written }
         await model.choose(item.id, .copy)
         #expect(written == [try formats(html)] && plain.isEmpty)
-        model.usesStyles = false
-        #expect(isFormatted(model) && !model.showsFormatting && model.offersStyles)
-        await model.choose(item.id, .copy)
+        await model.choose(item.id, .copy, isPlain: true)
         #expect(written.count == 1 && plain == [.text("bold word")])
     }
 
@@ -61,18 +59,13 @@ struct FormattedPreviewTests {
         let model = try await makeModel(ClipItem(content: .text("bold word"), type: ClipType(.text), lastCopiedAt: now), "<b>bold</b> word")
         model.settings = .load(from: defaults)
         #expect(model.settings == PanelSettings() && model.showsFormatting)
-        // It is not saved any more.
-        model.usesStyles = false
-        #expect(model.settings == PanelSettings())
-        await model.prepareForOpening(targetIsTerminal: false)
-        #expect(model.usesStyles && model.showsFormatting)
     }
 
     @Test func editingKeepsTheStyles() async throws {
         let item = ClipItem(content: .text("bold word"), type: ClipType(.text), lastCopiedAt: now)
         let model = try await makeModel(item, "<b>bold</b> word")
         await model.startEditing(item.id)
-        #expect(model.showsFormatting && isFormatted(model) && model.usesStyles && !model.offersStyles)
+        #expect(model.showsFormatting && isFormatted(model) && !model.offersPlain)
         // The picker over the text does not change it, and nothing remains of it later.
         await model.openPicker(item.id)
         #expect(model.isEditing && model.showsFormatting)
@@ -80,17 +73,7 @@ struct FormattedPreviewTests {
         #expect(model.focus == .text)
         // "Done" leaves the text like Esc.
         model.leaveText()
-        #expect(model.showsFormatting && model.offersStyles && model.focus == .list)
-        // With the switch off the exact plain text is edited.
-        model.usesStyles = false
-        await model.startEditing(item.id)
-        #expect(!model.showsFormatting && !model.offersStyles)
-        model.edit("bold words", of: item)
-        model.focus = .list
-        #expect(!isFormatted(model) && !model.showsFormatting && !model.offersStyles)
-        model.resetEdit(of: item.id)
-        model.usesStyles = true
-        #expect(isFormatted(model) && model.showsFormatting && model.offersStyles)
+        #expect(model.showsFormatting && model.offersPlain && model.focus == .list)
     }
 
     @Test func codeKeepsItsOwnColors() async throws {

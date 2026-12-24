@@ -6,6 +6,10 @@ struct PreviewBlock<Content: View>: View {
     let model: PanelModel
     var group: ShownGroup?
     @ViewBuilder let content: Content
+    @State private var isHovered = false
+
+    /// A click puts the cursor into the text.
+    private var invites: Bool { isHovered && group == nil && model.shown?.item.text != nil && !model.isEditing && !model.isCovered }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,8 +18,19 @@ struct PreviewBlock<Content: View>: View {
         }
         .fieldBox(radius: Theme.blockRadius, fill: Theme.block, isRaised: false)
         .clipped(radius: Theme.blockRadius)
+        .overlay { BlockOutline(isShown: invites) }
+        .animation(.easeOut(duration: 0.1), value: invites)
+        .onHover { isHovered = $0 }
         .focusRing(model.focus == .text || model.focus == .preview, radius: Theme.blockRadius)
     }
+}
+
+/// The text under the pointer can be changed.
+private struct BlockOutline: View {
+    let isShown: Bool
+    @Environment(\.isGlass) private var isGlass
+
+    var body: some View { Theme.blockRadius.shape(isGlass).strokeBorder(Theme.accent.opacity(isShown ? 0.6 : 0)).allowsHitTesting(false).accessibilityHidden(true) }
 }
 
 // MARK: The line of the state
@@ -271,14 +286,13 @@ struct PreviewTools: Equatable {
     var canEdit = false
     /// The cursor is in the text.
     var isEditing = false
-    var offersStyles = false
     var conversion: TextConversion?
     /// The button before the main one: with automatic paste on.
     var offersCopy = false
     /// There is nothing to paste.
     var isEmpty = false
 
-    /// What gives way when there is not enough room, from everything to the least. The switch and the main button always stay.
+    /// What gives way when there is not enough room, from everything to the least. The main button always stays.
     struct Room: Hashable {
         enum Conversion: Int { case none, sign, short, name, full }
 
@@ -288,11 +302,10 @@ struct PreviewTools: Equatable {
         var conversion = Conversion.full
         var hasEdit = true
         var hasCopy = true
-        var hasStylesName = true
     }
 
     var rooms: [Room] {
-        var room = Room(hasNewLineHint: isEditing, hasEditName: canEdit, conversion: conversion == nil ? .none : .full, hasEdit: canEdit, hasCopy: offersCopy, hasStylesName: offersStyles)
+        var room = Room(hasNewLineHint: isEditing, hasEditName: canEdit, conversion: conversion == nil ? .none : .full, hasEdit: canEdit, hasCopy: offersCopy)
         var rooms = [room]
         func give(_ change: (inout Room) -> Void) {
             change(&room)
@@ -303,7 +316,6 @@ struct PreviewTools: Equatable {
         while room.conversion != .none { give { $0.conversion = .init(rawValue: $0.conversion.rawValue - 1) ?? .none } }
         give { $0.hasEdit = false }
         give { $0.hasCopy = false }
-        give { $0.hasStylesName = false }
         return rooms
     }
 }
@@ -317,12 +329,12 @@ struct ActionLine: View {
         if let group {
             var isEmpty = group.isMixed
             if case .text(let joined, _) = group.result { isEmpty = joined.text.isEmpty }
-            return PreviewTools(offersStyles: model.offersStyles, offersCopy: model.primaryAction == .paste && !group.isMixed, isEmpty: isEmpty)
+            return PreviewTools(offersCopy: model.primaryAction == .paste && !group.isMixed, isEmpty: isEmpty)
         }
         guard let item = model.shown?.item else { return PreviewTools() }
         let isText = item.text != nil
         return PreviewTools(
-            canEdit: isText, isEditing: isText && model.isEditing, offersStyles: model.offersStyles, conversion: model.offeredConversion,
+            canEdit: isText, isEditing: isText && model.isEditing, conversion: model.offeredConversion,
             offersCopy: model.primaryAction == .paste, isEmpty: model.drafts[item.id] == "" || model.styledDrafts[item.id]?.hasLetters == false
         )
     }
@@ -345,7 +357,6 @@ struct ActionLine: View {
             if room.hasNewLineHint {
                 Text("⇧↵ New line").font(.system(size: 12)).foregroundStyle(Theme.textSecondary).padding(.horizontal, 8)
             }
-            if tools.offersStyles { stylesSwitch(hasName: room.hasStylesName) }
             if let conversion = tools.conversion, room.conversion != .none { conversionButton(conversion, room.conversion) }
             Spacer(minLength: 0)
             if room.hasCopy { copyButton.disabled(tools.isEmpty).padding(.trailing, 4) }
@@ -382,27 +393,6 @@ struct ActionLine: View {
         .buttonStyle(ToolButtonStyle())
         .help(Text(verbatim: "\(model.l10n("Done")) Esc"))
         .accessibilityLabel(Text("Done"))
-    }
-
-    /// 36 wide on macOS 26 and 32 on macOS 15. The small one of macOS 26 is 44 wide, and a long word next to it would not fit.
-    private static var switchSize: ControlSize { if #available(macOS 26, *) { .mini } else { .small } }
-
-    /// The whole of it is one button. The system switch inside only shows the state.
-    private func stylesSwitch(hasName: Bool) -> some View {
-        Button { model.usesStyles.toggle() } label: {
-            HStack(spacing: 8) {
-                if hasName { Text("Styles") }
-                Toggle(isOn: .constant(model.usesStyles)) { EmptyView() }
-                    .labelsHidden().toggleStyle(.switch).controlSize(Self.switchSize).tint(Theme.toggleOn)
-                    .allowsHitTesting(false)
-                    // Under the calendar or an editor the other buttons keep their look too.
-                    .environment(\.isEnabled, true)
-            }
-        }
-        .buttonStyle(ToolButtonStyle())
-        .help(Text("Paste with styles. ⇧↵ always pastes without them"))
-        .accessibilityRepresentation { Toggle("Styles", isOn: Binding { model.usesStyles } set: { model.usesStyles = $0 }) }
-        .accessibilityHint(Text("Paste with styles. ⇧↵ always pastes without them"))
     }
 
     /// A long conversion shows a spinner in the place of the key, or of what is left of the button. Nothing moves.
@@ -445,6 +435,7 @@ struct ActionLine: View {
 
     private var mainButton: some View {
         Button { Task { await model.perform(.primary) } } label: { Text(verbatim: mainTitle) }.buttonStyle(PanelButtonStyle(kind: .primary)).fixedSize()
+            .help(Text(verbatim: model.offersPlain ? model.l10n("Without styles: ⇧↵") : ""))
     }
 
     private var mainTitle: String {

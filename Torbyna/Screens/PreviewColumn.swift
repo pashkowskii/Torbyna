@@ -35,6 +35,8 @@ private struct ItemPreview: View {
     let model: PanelModel
     let shown: ShownItem
     @State private var tagAnchor = MenuAnchor()
+    @State private var moreAnchor = MenuAnchor()
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var imageTextHeight: CGFloat = 0
 
     static let radius = Theme.blockRadius
@@ -46,7 +48,14 @@ private struct ItemPreview: View {
     var body: some View {
         GeometryReader { column in
             VStack(spacing: 0) {
-                header.frame(height: 38).padding(.top, 10).padding(.bottom, 12)
+                ZStack {
+                    // The same line as the search field: both are 34 high and 12 under the edge.
+                    if model.showsStyleRow { StyleRow(model: model, moreAnchor: moreAnchor).transition(.opacity) } else { header.transition(.opacity) }
+                }
+                .frame(height: 38)
+                .animation(reducesMotion ? nil : .easeInOut(duration: 0.12), value: model.showsStyleRow)
+                .padding(.top, 10)
+                .padding(.bottom, 12)
                 PreviewBlock(model: model) { content }
                 if let text = item.imageText { imageText(text, maxHeight: column.size.height / 3) }
                 if let match = model.foundLine { fileText(match) }
@@ -88,7 +97,8 @@ private struct ItemPreview: View {
     /// Takes the item from the model: ⌘T keeps this function from the first drawing.
     private func openTags() {
         guard let item = model.shown?.item else { return }
-        tagAnchor.open(model.tagMenu(for: [item.id], current: [item.tags]))
+        // The header is not there while the text is edited.
+        (model.showsStyleRow ? moreAnchor : tagAnchor).open(model.tagMenu(for: [item.id], current: [item.tags]))
     }
 
     @ViewBuilder private var typeName: some View {
@@ -137,7 +147,8 @@ private struct ItemPreview: View {
                     isFocused: model.focus == .preview || model.focus == .text, onFocus: { if model.focus != .text { model.focus = .preview } },
                     editing: .init(
                         isOn: model.isEditing, draft: draft, cursor: model.cursors[item.id], onStart: { model.focus = .text },
-                        onEdit: { model.edit($0, of: item, draft?.original ?? text) }, onSelect: { model.rememberCursor($0, of: item.id) }
+                        onEdit: { model.edit($0, of: item, draft?.original ?? text) }, onSelect: { model.rememberCursor($0, of: item.id) },
+                        styles: model.styles, isPlain: model.isPlainOriginal
                     )
                 )
                 .id(item.id)
@@ -208,8 +219,8 @@ struct PreviewActions: View {
             action("Tags", "tag", shortcut: "⌘T", run: openTags).background(MenuAnchorView(anchor: tagAnchor))
             action("Delete", "trash", shortcut: "⌘⌫", color: Theme.danger) { Task { await model.delete(ids) } }
         }
-        .padding(2)
-        .fieldBox(radius: .capsule(height: 32, solid: 9))
+        .padding(3)
+        .fieldBox(radius: .capsule(height: 34, solid: 9))
     }
 
     private func action(_ name: LocalizedStringResource, _ symbol: String, shortcut: String, isOn: Bool = false, color: Color = Theme.text, run: @escaping () -> Void) -> some View {
@@ -251,7 +262,7 @@ private struct TextPreview: View {
             text: source.text, runs: colors?.source == source ? colors?.runs : nil, isMonospaced: ClipPresentation(type).isMonospaced,
             growsIfFits: model.isSidebarCollapsed, label: model.l10n("Item content"), secrets: secrets, known: shown.known, words: model.foundWords,
             style: CodeStyle(type), isFocused: model.focus == .text, isDraft: model.isEdited(item.id), previous: model.textBeforeConversion(item.id),
-            onFocus: { model.focus = .text }, onEdit: { model.edit($0, of: item) }
+            onFocus: { model.focus = .text }, onEdit: { model.edit($0, of: item) }, styles: model.showsStyleRow ? model.styles : nil
         )
         .id(item.id)
         .task(id: source) {
@@ -358,6 +369,8 @@ struct ExactTextView: NSViewRepresentable {
     var onHeight: ((CGFloat) -> Void)?
     /// Makes the text editable.
     var onEdit: ((String) -> Void)?
+    /// The text may get its first style.
+    var styles: StyleControls?
 
     /// What the view shows now. An update without changes keeps the selection.
     @MainActor
@@ -464,6 +477,7 @@ struct ExactTextView: NSViewRepresentable {
         // Tab does not get under an editor.
         view.isCovered = !context.environment.isEnabled
         view.wantsFocus = isFocused
+        styles?.connect(plain: view)
         if shown.text?.isExactly(text) != true || shown.isMonospaced != isMonospaced {
             let old = shown.text, isNew = old?.isExactly(text) != true, hidden = shown.secrets == .shown ? nil : view.hiddenRanges
             shown.longestLine = isMonospaced && text.utf16.count <= 100_000 ? Self.longestLine(text) : .max

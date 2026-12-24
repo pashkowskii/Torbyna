@@ -12,6 +12,17 @@ enum FormattedColors {
     static func text(_ color: FormattedText.RGB) -> NSColor { adaptive(light: ns(readable(color, isDark: false)), dark: ns(readable(color, isDark: true))) }
     static func back(_ color: FormattedText.RGB) -> NSColor { adaptive(light: ns(quiet(color, isDark: false)), dark: ns(quiet(color, isDark: true))) }
 
+    /// A letter with a color of its own on a marked place
+    static func text(_ color: FormattedText.RGB, on mark: FormattedText.RGB) -> NSColor {
+        func make(_ isDark: Bool) -> NSColor {
+            let back = mark == StylePalette.highlight ? isDark ? .init(0x534E2D) : mark : quiet(mark, isDark: isDark)
+            return ns(mixed(color, with: isDark ? 1 : 0) { ratio($0, back) >= contrast })
+        }
+        return adaptive(light: make(false), dark: make(true))
+    }
+    /// The yellow of the button "Highlight" has its own colors.
+    static func highlight(_ color: FormattedText.RGB) -> NSColor { color == StylePalette.highlight ? NSColor(named: "highlight") ?? back(color) : back(color) }
+
     /// Code and headings of tables
     static let fill = adaptive(light: NSColor(srgbRed: 0.08, green: 0.11, blue: 0.16, alpha: 0.07), dark: NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.09))
 

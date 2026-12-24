@@ -17,7 +17,9 @@ enum PanelCommand: Equatable {
     case moveType(Int), chooseType
     /// `primaryPlain` leaves the styles out, whatever the switch says.
     case primary, primaryPlain, copy, primaryForShortcut(Int)
-    case togglePin, openTags, edit, convert, delete, undoDeletion
+    case togglePin, openTags, edit, convert, delete, undoDeletion, undoReset
+    /// Only with the cursor in a text that has the row of styles
+    case style(TextCommand), enterStyles, moveStyle(Int), pressStyle, leaveStyles
     case copyImageText, closeImage
     /// A key that must not reach the search field under the enlarged image.
     case nothing
@@ -28,7 +30,7 @@ enum PanelCommand: Equatable {
 enum PanelKeyMap {
     enum Place: Equatable {
         /// The three columns.
-        case history(PanelFocus, hasQuery: Bool, canUndoDeletion: Bool = false)
+        case history(PanelFocus, hasQuery: Bool, canUndoDeletion: Bool = false, canUndoReset: Bool = false, canStyle: Bool = false, isInRow: Bool = false)
         /// The type picker is open. Its field takes all other keys.
         case picker
         /// The image covers the whole panel.
@@ -45,6 +47,7 @@ enum PanelKeyMap {
     static func command(keyCode: UInt16, character: String, modifiers: NSEvent.ModifierFlags, place: Place) -> PanelCommand? {
         let modifiers = modifiers.intersection([.command, .shift, .option, .control])
         let isReturn = keyCode == 36 || keyCode == 76
+        if case .history(.text, _, _, _, true, let isInRow) = place, let command = styleCommand(keyCode, character, isReturn: isReturn, isInRow: isInRow, modifiers) { return command }
         if keyCode == 53, modifiers.isEmpty { return .escape }
         switch place {
         case .question: return isReturn ? .nothing : nil
@@ -59,13 +62,15 @@ enum PanelKeyMap {
         if modifiers == [.command, .shift], character == "c", place != .picker { return .copyImageText }
         if modifiers == .command, character == "f" { return .focusSearch }
         if modifiers == .command, character == "d" { return .toggleCalendar }
-        guard case .history(let focus, let hasQuery, let canUndoDeletion) = place else { return pickerCommand(keyCode, isReturn: isReturn, modifiers) }
+        guard case .history(let focus, let hasQuery, let canUndoDeletion, let canUndoReset, _, _) = place else { return pickerCommand(keyCode, isReturn: isReturn, modifiers) }
 
         if modifiers == .command {
             if isReturn { return .copy }
             if keyCode == 51 { return focus == .list ? .delete : nil }
             if let number = Int(character), (1...9).contains(number) { return .primaryForShortcut(number) }
             return switch character {
+            // "Changes reset" is about the text itself, so there it works too.
+            case "z" where canUndoReset: .undoReset
             // In a text it takes back typing.
             case "z" where canUndoDeletion && focus != .text: .undoDeletion
             case "p": .togglePin
@@ -102,6 +107,26 @@ enum PanelKeyMap {
         }
     }
 
+    /// The digits go by the place of their key: with ⇧ and ⌥ it gives another sign.
+    private static func styleCommand(_ keyCode: UInt16, _ character: String, isReturn: Bool, isInRow: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
+        if isInRow {
+            if keyCode == 53 || keyCode == 48, modifiers.subtracting([.shift, .control]).isEmpty { return .leaveStyles }
+            if modifiers.isEmpty {
+                if let offset = [123: -1, 124: 1][keyCode] { return .moveStyle(offset) }
+                return isReturn || keyCode == 49 || keyCode == 125 ? .pressStyle : .leaveStyles
+            }
+        } else if keyCode == 48, modifiers == .control { return .enterStyles }
+        let command: TextCommand? = switch modifiers {
+        case .command: ["b": .mark(.bold), "i": .mark(.italic), "u": .mark(.underlined)][character]
+        case [.command, .shift]:
+            [29: .clear, 26: .list(.numbers), 28: .list(.dots), 25: .list(.tasks)][keyCode] ?? ["x": .mark(.struck), "m": .mark(.code), "h": .highlight(StylePalette.highlight), "u": .done][character]
+        case [.command, .option]: [29: .body, 18: .heading(1), 19: .heading(2), 20: .heading(3), 21: .quote, 23: .code][keyCode]
+        case [.command, .control]: [126: .moveUp, 125: .moveDown][keyCode]
+        default: nil
+        }
+        return command.map(PanelCommand.style)
+    }
+
     private static func imageCommand(_ keyCode: UInt16, _ character: String, isReturn: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
         if isReturn, modifiers.isEmpty { return .primary }
         if isReturn, modifiers == .command { return .copy }
@@ -127,22 +152,29 @@ enum PanelKeyMap {
     }
 
     /// Non-Latin layouts report their own letter for ⌘F. The key position decides in that case.
-    private static func latinCharacter(of event: NSEvent) -> String {
-        let character = event.characters(byApplyingModifiers: .command)?.lowercased() ?? ""
+    private static func latinCharacter(of event: NSEvent) -> String { latinCharacter(event.characters(byApplyingModifiers: .command) ?? "", keyCode: event.keyCode) }
+
+    static func latinCharacter(_ character: String, keyCode: UInt16) -> String {
+        let character = character.lowercased()
         if character.count == 1, character.allSatisfy(\.isASCII) { return character }
-        return switch event.keyCode {
+        return switch keyCode {
         case 1: "s"
         case 2: "d"
         case 3: "f"
         case 4: "h"
         case 6: "z"
+        case 7: "x"
         case 8: "c"
+        case 11: "b"
         case 12: "q"
         case 14: "e"
         case 17: "t"
+        case 32: "u"
+        case 34: "i"
         case 35: "p"
         case 38: "j"
         case 43: ","
+        case 46: "m"
         default: character
         }
     }

@@ -123,7 +123,8 @@ struct EditingTests {
         // The selection only shows the text, ⌘E puts the cursor into it.
         #expect(window.firstResponder !== field && field.isEditable && field.string == original)
         await model.perform(.edit)
-        try await settle()
+        // Heavy tests next to this one can hold the main thread.
+        for _ in 0..<40 where window.firstResponder !== field { try await settle() }
         #expect(window.firstResponder === field && find(host) === field)
 
         field.insertText("\"a\" -- (c) ", replacementRange: field.selectedRange())

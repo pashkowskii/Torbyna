@@ -31,7 +31,7 @@ struct Shortcut: Equatable {
         guard isFunctionKey || isEnough else { return .needsModifiers }
         if isTaken(self) { return .taken(self) }
         let character = Self.letter(keyCode).lowercased()
-        let places: [PanelKeyMap.Place] = [.history(.search, hasQuery: false), .history(.calendar, hasQuery: false)]
+        let places: [PanelKeyMap.Place] = [.history(.search, hasQuery: false), .history(.calendar, hasQuery: false), .history(.text, hasQuery: false, canStyle: true)]
         if places.contains(where: { PanelKeyMap.command(keyCode: keyCode, character: character, modifiers: modifiers, place: $0) != nil }) { return .usedInPanel(self) }
         return nil
     }

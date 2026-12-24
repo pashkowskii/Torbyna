@@ -286,10 +286,12 @@ class CodeTextView: NSTextView {
     }
 
     /// The backgrounds of the marks in this area.
-    func markRects(in area: NSRect) -> [NSRect] {
+    func markRects(in area: NSRect) -> [NSRect] { markPlaces(in: area).map(\.rect) }
+
+    private func markPlaces(in area: NSRect) -> [(rect: NSRect, letter: Int)] {
         guard !marks.isEmpty, let layoutManager, let textContainer, let usualFont = typingAttributes[.font] as? NSFont else { return [] }
         let origin = textContainerOrigin, area = area.offsetBy(dx: -origin.x, dy: -origin.y)
-        var rects: [NSRect] = []
+        var rects: [(rect: NSRect, letter: Int)] = []
         layoutManager.enumerateLineFragments(forGlyphRange: layoutManager.glyphRange(forBoundingRect: area, in: textContainer)) { line, used, _, glyphs, _ in
             // A line of code may be very long, so only its visible part is looked through.
             let first = max(glyphs.location, layoutManager.glyphIndex(for: NSPoint(x: area.minX, y: line.midY), in: textContainer))
@@ -309,9 +311,9 @@ class CodeTextView: NSTextView {
                     // The bounds of a line break reach to the edge of the container.
                     let width = min(bounds.maxX, used.maxX) - bounds.minX
                     guard width > 0 else { return }
-                    rects.append(NSRect(
+                    rects.append((NSRect(
                         x: origin.x + bounds.minX - 0.5, y: origin.y + baseline - font.ascender - 1, width: width + 1, height: font.ascender - font.descender + 2
-                    ))
+                    ), mark.location))
                 }
             }
         }
@@ -335,7 +337,13 @@ class CodeTextView: NSTextView {
         drawBack(in: dirtyRect)
         drawParts(in: dirtyRect)
         (NSColor(named: "mark") ?? .findHighlightColor).setFill()
-        for rect in markRects(in: dirtyRect) { NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3).fill() }
+        for (rect, letter) in markPlaces(in: dirtyRect) {
+            NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3).fill()
+            // On a highlight the two yellows look alike.
+            guard textStorage?.attribute(.textMark, at: letter, effectiveRange: nil) != nil else { continue }
+            (NSColor(named: "onWarning") ?? .labelColor).setStroke()
+            NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 2.5, yRadius: 2.5).stroke()
+        }
         super.draw(dirtyRect)
     }
 
