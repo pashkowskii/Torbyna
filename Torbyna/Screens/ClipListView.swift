@@ -103,7 +103,7 @@ private struct RowState: View {
     var body: some View {
         ClipRow(
             model: model, item: item, number: number, isSelected: model.selection == item.id, chosenNumber: model.choice.numbers[item.id], isChoosing: !model.choice.isEmpty,
-            isEdited: model.drafts[item.id] != nil
+            isEdited: model.isEdited(item.id), isPlain: model.drafts[item.id] != nil
         ).equatable()
     }
 }
@@ -117,12 +117,14 @@ private struct ClipRow: View, @MainActor Equatable {
     let chosenNumber: Int?
     let isChoosing: Bool
     let isEdited: Bool
+    /// It was edited without its styles.
+    let isPlain: Bool
     @State private var isHovered = false
     @GestureState private var isPressed = false
     @Environment(\.isGlass) private var isGlass
 
     static func == (a: ClipRow, b: ClipRow) -> Bool {
-        a.model === b.model && a.isSelected == b.isSelected && a.chosenNumber == b.chosenNumber && a.isChoosing == b.isChoosing && a.isEdited == b.isEdited && a.number == b.number && a.item == b.item
+        a.model === b.model && a.isSelected == b.isSelected && a.chosenNumber == b.chosenNumber && a.isChoosing == b.isChoosing && a.isEdited == b.isEdited && a.isPlain == b.isPlain && a.number == b.number && a.item == b.item
     }
 
     /// The action is about this row.
@@ -228,8 +230,7 @@ private struct ClipRow: View, @MainActor Equatable {
         return (parts.compactMap(\.self) + item.tags.map(\.name)).joined(separator: ", ")
     }
 
-    /// An edited text is plain anyway.
-    private var offersPlain: Bool { item.hasFormats && !isEdited }
+    private var offersPlain: Bool { item.hasFormats && !isPlain }
     private var plainTitle: LocalizedStringResource { model.primaryAction == .paste ? "Paste Without Styles" : "Copy Without Styles" }
 
     private func groupMenu(_ group: ShownGroup) -> ActionMenu {

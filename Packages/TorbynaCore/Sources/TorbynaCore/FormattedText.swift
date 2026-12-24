@@ -48,6 +48,8 @@ public struct FormattedText: Equatable, Sendable {
         public internal(set) var picture: Picture?
         /// In the units of the source. It matters only next to the other sizes of the same text.
         var size: Double?
+        /// Only in a text that is read for writing back, see `HTMLPage`.
+        var origins = LetterOrigins()
     }
 
     public struct Cell: Hashable, Sendable {
@@ -78,6 +80,7 @@ public struct FormattedText: Equatable, Sendable {
         public internal(set) var hasGap = false
         /// The number of the part of a `JoinedText` that begins here
         public internal(set) var part: Int?
+        var origin = ParagraphOrigin()
 
         var isEmpty: Bool { runs.allSatisfy { $0.picture == nil && $0.text.allSatisfy(\.isWhitespace) } }
     }
@@ -176,6 +179,9 @@ extension FormattedText {
         case tooLarge
     }
 
+    public static let empty = FormattedText([])
+    /// A longer text is shown and edited as a plain one.
+    public static let mostLetters = limits.letters
     static let limits = (letters: 60_000, paragraphs: 3_000, cells: 1_000, columns: 40)
     struct TooLarge: Error {}
 
@@ -306,6 +312,7 @@ extension FormattedText.Paragraph {
     mutating func append(_ run: FormattedText.Run) {
         if let last = runs.last, last.picture == nil, run.picture == nil, last.style == run.style, last.size == run.size {
             runs[runs.count - 1].text += run.text
+            if !run.origins.all.isEmpty { runs[runs.count - 1].origins.all += run.origins.all }
         } else {
             runs.append(run)
         }

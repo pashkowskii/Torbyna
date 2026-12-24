@@ -1,0 +1,242 @@
+import Foundation
+
+/// A place between two letters of a paragraph. The sign of a list is not counted.
+public struct TextPlace: Comparable, Hashable, Sendable {
+    public var paragraph: Int
+    /// In UTF-16, like in a text view
+    public var letter: Int
+
+    public init(_ paragraph: Int, _ letter: Int) { (self.paragraph, self.letter) = (paragraph, letter) }
+    public static func < (first: Self, second: Self) -> Bool { (first.paragraph, first.letter) < (second.paragraph, second.letter) }
+}
+
+/// Whole paragraphs that take the place of other ones
+public struct ParagraphEdit: Equatable, Sendable {
+    public var range: Range<Int>
+    public var new: [EditedText.Paragraph]
+    /// Where the cursor stands after it
+    public var cursor: TextPlace
+}
+
+/// Everything that a key does besides typing inside of a paragraph. Tables never lose or get cells here, they only go as a whole.
+extension EditedText {
+    public enum KeyResult: Equatable, Sendable {
+        case edit(ParagraphEdit), move(TextPlace), nothing
+        /// Nothing special: the text view deletes a letter by itself.
+        case usual
+    }
+
+    /// The limits of the preview. A larger text is not shown with its formatting.
+    public var fits: Bool { (try? FormattedText.check(paragraphs.map(\.content))) != nil }
+
+    /// Counts the numbers of lists again.
+    /// - Returns: the other paragraphs that got another number
+    public mutating func apply(_ edit: ParagraphEdit, _ lists: NumberedLists) -> [Int] {
+        paragraphs.replaceSubrange(edit.range, with: edit.new)
+        let new = edit.range.lowerBound..<edit.range.lowerBound + edit.new.count
+        return countAgain(lists).filter { !new.contains($0) }
+    }
+
+    // MARK: Letters
+
+    /// How a letter typed here looks. A link does not get longer at its ends.
+    /// - Parameter end: the end of the selection that it replaces
+    public func style(at place: TextPlace, to end: TextPlace? = nil) -> FormattedText.Style {
+        var start = 0, before: FormattedText.Style?, after: FormattedText.Style?
+        for run in paragraphs[place.paragraph].content.runs {
+            let next = start + run.text.utf16.count
+            if run.picture == nil {
+                if start < place.letter { before = run.style }
+                if next > place.letter, after == nil { after = run.style }
+            } else if start < place.letter {
+                before = nil
+            }
+            start = next
+        }
+        if let after, let end, end > place { return after }
+        guard var style = before ?? after else { return .init() }
+        if style.link != nil, before == nil || after?.link != style.link { (style.link, style.isUnderlined, style.color) = (nil, false, nil) }
+        return style
+    }
+
+    private func isSamePlace(_ first: Int, _ second: Int) -> Bool { isSamePlace(paragraphs[first].content.cell, paragraphs[second].content.cell) }
+    private func isSamePlace(_ first: FormattedText.Cell?, _ second: FormattedText.Cell?) -> Bool {
+        first?.table == second?.table && first?.row == second?.row && first?.column == second?.column
+    }
+
+    /// Something typed, pasted or deleted over a selection
+    public func replacing(_ start: TextPlace, _ end: TextPlace, with text: String) -> ParagraphEdit {
+        let lines = Self.lines(text), hasText = !text.isEmpty, last = paragraphs[end.paragraph]
+        let style = style(at: start, to: end), index = start.paragraph
+        var first = paragraphs[index]
+        // A line has no letters.
+        if index == end.paragraph, first.content.kind == .line { return hasText ? after(index, .body(in: first.content.cell), lines, style) : ParagraphEdit(range: index..<index, new: [], cursor: start) }
+        guard isSamePlace(index, end.paragraph) else { return clearing(start, end, lines, style, hasText) }
+        if first.content.kind == .line { first = first.asBody }
+        let covered = index..<end.paragraph
+        if !covered.isEmpty, end.letter == 0, hasText || start.letter == 0 {
+            // Whole paragraphs: the next one stays as it is.
+            if hasText {
+                let new = first.with(first.runs(0..<start.letter), lines, style, [])
+                return ParagraphEdit(range: covered, new: new, cursor: TextPlace(index + new.count - 1, new.last!.content.count))
+            }
+            return between(covered, first)
+        }
+        let suffix = last.runs(end.letter..<last.content.count), prefix = first.runs(0..<start.letter)
+        // What stays of the last paragraph keeps its look if nothing stays of the first one.
+        let base = prefix.isEmpty && !hasText && !suffix.isEmpty ? last : first
+        let new = base.with(prefix, lines, style, suffix)
+        return ParagraphEdit(range: index..<end.paragraph + 1, new: new, cursor: TextPlace(index + new.count - 1, new.last!.content.count - suffix.reduce(0) { $0 + $1.text.utf16.count }))
+    }
+
+    /// Two tables never stick together, and there is always at least one paragraph.
+    private func between(_ range: Range<Int>, _ paragraph: Paragraph) -> ParagraphEdit {
+        let before = range.lowerBound > 0 ? paragraphs[range.lowerBound - 1].content.cell : nil, next = range.upperBound < paragraphs.count ? paragraphs[range.upperBound].content.cell : nil
+        let isNeeded = range.count == paragraphs.count || (before != nil && next != nil && before?.table != next?.table)
+        // After the end of the text the cursor stands in what is the last paragraph now.
+        let isLast = !isNeeded && range.upperBound == paragraphs.count
+        let cursor = isLast ? TextPlace(range.lowerBound - 1, paragraphs[range.lowerBound - 1].content.count) : TextPlace(range.lowerBound, 0)
+        return ParagraphEdit(range: range, new: isNeeded ? [Paragraph(.body(), origin: paragraph.origin)] : [], cursor: cursor)
+    }
+
+    /// The selection goes over an edge of a cell. A table that is not selected as a whole keeps all of its cells.
+    private func clearing(_ start: TextPlace, _ end: TextPlace, _ lines: [String], _ style: FormattedText.Style, _ hasText: Bool) -> ParagraphEdit {
+        let range = start.paragraph..<end.paragraph + 1
+        func isGone(_ table: Int) -> Bool {
+            func isIn(_ index: Int) -> Bool { paragraphs.indices.contains(index) && paragraphs[index].content.cell?.table == table }
+            guard let first = range.first(where: isIn), let last = range.last(where: isIn), !isIn(first - 1), !isIn(last + 1) else { return false }
+            return start <= TextPlace(first, 0) && end >= TextPlace(last, paragraphs[last].content.count)
+        }
+        let gone = Set(Set(range.compactMap { paragraphs[$0].content.cell?.table }).filter(isGone))
+        var new: [Paragraph] = [], cursor: TextPlace?
+        func add(_ paragraphs: [Paragraph]) {
+            // A text stays between two tables.
+            if let last = new.last?.content.cell ?? (new.isEmpty && range.lowerBound > 0 ? self.paragraphs[range.lowerBound - 1].content.cell : nil), let next = paragraphs.first?.content.cell, last.table != next.table {
+                new.append(Paragraph(.body(), origin: nil))
+            }
+            new += paragraphs
+        }
+        func putCursor() { cursor = TextPlace(range.lowerBound + new.count - 1, new.last?.content.count ?? 0) }
+        for index in range {
+            let paragraph = paragraphs[index], cell = paragraph.content.cell, isFirst = index == start.paragraph, isLast = index == end.paragraph
+            if isFirst {
+                let paragraph = paragraph.content.kind == .line ? paragraph.asBody : paragraph
+                if let cell, gone.contains(cell.table) {
+                    guard hasText else { continue }
+                    add(Paragraph(.body(), origin: nil).with([], lines, .init(), []))
+                } else if cell != nil || start.letter > 0 || hasText {
+                    add(paragraph.with(paragraph.runs(0..<start.letter), lines, style, []))
+                } else { continue }
+                putCursor()
+            } else if let cell, gone.contains(cell.table) {
+                continue
+            } else if isLast {
+                if end.letter == 0 { add([paragraph]) } else { add(paragraph.with(paragraph.runs(end.letter..<paragraph.content.count), [""], .init(), [])) }
+            } else if cell != nil, !isSamePlace(index - 1, index), !isSamePlace(index, end.paragraph) {
+                // A cell in the middle gets empty.
+                add([Paragraph(.body(in: cell), origin: paragraph.origin)])
+            }
+        }
+        if new.isEmpty { return between(range, paragraphs[range.lowerBound]) }
+        return ParagraphEdit(range: range, new: new, cursor: cursor ?? TextPlace(range.lowerBound, 0))
+    }
+
+    private static func lines(_ text: String) -> [String] {
+        var lines = [""]
+        for sign in text { if sign.isNewline { lines.append("") } else { lines[lines.count - 1].append(sign) } }
+        return lines
+    }
+
+    /// Paragraphs after this one, which stays
+    private func after(_ index: Int, _ paragraph: FormattedText.Paragraph, _ lines: [String], _ style: FormattedText.Style) -> ParagraphEdit {
+        let new = Paragraph(paragraph, origin: nil).with([], lines, style, [])
+        return ParagraphEdit(range: index + 1..<index + 1, new: new, cursor: TextPlace(index + new.count, new.last!.content.count))
+    }
+
+    // MARK: Keys
+
+    /// A new line: the next item of a list, in an empty one its end
+    public func newLine(at place: TextPlace) -> ParagraphEdit {
+        let index = place.paragraph, paragraph = paragraphs[index], content = paragraph.content, count = content.count
+        func replaced(by new: [Paragraph], _ letter: Int = 0) -> ParagraphEdit { ParagraphEdit(range: index..<index + 1, new: new, cursor: TextPlace(index + new.count - 1, letter)) }
+        if content.kind == .line { return after(index, .body(in: content.cell), [""], .init()) }
+        if content.marker != nil, count == 0 { return replaced(by: [paragraph.asBody]) }
+        let before = paragraph.runs(0..<place.letter), rest = paragraph.runs(place.letter..<count)
+        // A line above a heading does not have to be a heading.
+        if case .heading = content.kind, place.letter == 0, count > 0 { return replaced(by: [Paragraph(.body(in: content.cell), origin: paragraph.origin), paragraph]) }
+        if content.kind == .code {
+            let indentation = String(before.map(\.text).joined().prefix { $0 == " " || $0 == "\t" }), style = style(at: place)
+            let indented = indentation.isEmpty ? rest : [FormattedText.Run(indentation, style: style)] + rest
+            return replaced(by: [paragraph.with(runs: before), paragraph.with(runs: indented)], indentation.utf16.count)
+        }
+        return replaced(by: [paragraph.with(runs: before), (rest.isEmpty ? paragraph.next : paragraph.unchecked).with(runs: rest)])
+    }
+
+    public func deletingBackward(at place: TextPlace) -> KeyResult {
+        let index = place.paragraph, paragraph = paragraphs[index], content = paragraph.content
+        guard place.letter == 0 else { return .usual }
+        let previous = index > 0 ? paragraphs[index - 1] : nil, isTogether = index > 0 && isSamePlace(index - 1, index)
+        func same(_ new: Paragraph) -> KeyResult { .edit(ParagraphEdit(range: index..<index + 1, new: [new], cursor: place)) }
+        if content.marker != nil || content.kind == .line { return same(paragraph.asBody) }
+        let continues = isTogether && previous?.content.kind == content.kind && previous?.content.quote == content.quote
+        if !continues, content.kind != .body || content.quote > 0 { return same(paragraph.asBody) }
+        guard let previous else { return .nothing }
+        // After a table the cursor goes into its last cell.
+        guard isTogether else { return content.cell == nil ? .move(TextPlace(index - 1, previous.content.count)) : .nothing }
+        if previous.content.kind == .line { return .edit(ParagraphEdit(range: index - 1..<index, new: [], cursor: TextPlace(index - 1, 0))) }
+        return .edit(replacing(TextPlace(index - 1, previous.content.count), place, with: ""))
+    }
+
+    public func deletingForward(at place: TextPlace) -> KeyResult {
+        let index = place.paragraph, next = index + 1
+        guard place.letter == paragraphs[index].content.count else { return .usual }
+        guard next < paragraphs.count, isSamePlace(index, next) else { return .nothing }
+        if paragraphs[next].content.kind == .line { return .edit(ParagraphEdit(range: next..<next + 1, new: [], cursor: place)) }
+        if paragraphs[index].content.kind == .line { return .edit(ParagraphEdit(range: index..<next, new: [], cursor: TextPlace(index, 0))) }
+        return .edit(replacing(place, TextPlace(next, 0), with: ""))
+    }
+}
+
+extension EditedText.Paragraph {
+    fileprivate func with(runs: [FormattedText.Run]) -> Self { Self(FormattedText.Paragraph(like: content, runs: runs), origin: origin) }
+    /// Without the sign, the quote and everything else
+    fileprivate var asBody: Self { Self(FormattedText.Paragraph(like: .body(in: content.cell), runs: content.runs), origin: origin) }
+    /// A new task is not done.
+    fileprivate var unchecked: Self { Self(content.marker == "☑" ? content.withMarker("☐") : content, origin: origin) }
+
+    /// What a new line after the whole paragraph is
+    fileprivate var next: Self {
+        if case .heading = content.kind { return Self(.body(in: content.cell), origin: origin) }
+        return content.quote > 0 && content.marker == nil && content.kind != .code ? Self(.body(in: content.cell), origin: origin) : unchecked
+    }
+
+    fileprivate func runs(_ range: Range<Int>) -> [FormattedText.Run] {
+        var result: [FormattedText.Run] = [], start = 0
+        for run in content.runs {
+            let text = run.text as NSString, part = range.clamped(to: start..<start + text.length)
+            if !part.isEmpty {
+                result.append(FormattedText.Run(part.count == text.length ? run.text : text.substring(with: NSRange(location: part.lowerBound - start, length: part.count)), style: run.style, picture: run.picture))
+            }
+            start += text.length
+        }
+        return result
+    }
+
+    /// The new lines go between the two parts of the paragraph.
+    fileprivate func with(_ prefix: [FormattedText.Run], _ lines: [String], _ style: FormattedText.Style, _ suffix: [FormattedText.Run]) -> [Self] {
+        var result = [with(runs: prefix + [FormattedText.Run(lines[0], style: style)] + (lines.count == 1 ? suffix : []))]
+        guard lines.count > 1 else { return result }
+        for line in lines[1..<lines.count - 1] { result.append(next.with(runs: [FormattedText.Run(line, style: next.keeps(style))])) }
+        let last = suffix.isEmpty ? next : unchecked
+        result.append(last.with(runs: [FormattedText.Run(lines[lines.count - 1], style: last.keeps(style))] + suffix))
+        return result
+    }
+
+    /// The style of a heading or a link does not go on in the next paragraphs.
+    private func keeps(_ style: FormattedText.Style) -> FormattedText.Style { content.kind == .body && content.marker == nil ? .init() : style }
+}
+
+extension FormattedText.Paragraph {
+    /// The letters without the sign of the list, in UTF-16
+    public var count: Int { runs.reduce(0) { $0 + $1.text.utf16.count } }
+}

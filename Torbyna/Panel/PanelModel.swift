@@ -82,8 +82,23 @@ final class PanelModel {
     @ObservationIgnored private var isSelectionOwn = false
     /// Texts edited in the preview and not used yet, by item. They live only in memory, the items stay as they are.
     private(set) var drafts: [UUID: String] = [:] {
-        didSet { if !draftTypes.isEmpty { draftTypes = draftTypes.filter { drafts[$0.key] != nil } } }
+        didSet {
+            if !draftTypes.isEmpty { draftTypes = draftTypes.filter { drafts[$0.key] != nil } }
+            if !styledBefore.isEmpty { styledBefore = styledBefore.filter { drafts[$0.key] != nil } }
+            if !converted.isEmpty { converted = converted.filter { drafts[$0.key] != nil } }
+            if Set(drafts.keys) != Set(oldValue.keys) { keepEdited() }
+        }
     }
+    /// The same for texts that keep their styles. An item has at most one of the two.
+    private(set) var styledDrafts: [UUID: FormattedDraft] = [:] {
+        didSet { if Set(styledDrafts.keys) != Set(oldValue.keys) { keepEdited() } }
+    }
+    /// What a draft was before the user typed in its plain text. ⌘Z brings the styles back.
+    @ObservationIgnored private var styledBefore: [UUID: FormattedDraft] = [:]
+    /// The plain text of a formatted one before and after ⌘J. Another view shows the result, and it needs a first step for ⌘Z.
+    @ObservationIgnored private var converted: [UUID: (before: String, after: String)] = [:]
+    /// Where the cursor was in formatted texts
+    @ObservationIgnored private(set) var cursors: [UUID: NSRange] = [:]
     /// How to show a draft that became something else than its item, for example JSON out of Base64.
     private(set) var draftTypes: [UUID: ClipType] = [:]
     /// What the text in the preview can be turned into. While typing it is found a moment later.
@@ -178,7 +193,8 @@ final class PanelModel {
     /// A new copy is in the list.
     @ObservationIgnored var onHistoryChange: () -> Void = {}
     /// Save a text that the user edited in the preview and put on the pasteboard. The pasteboard monitor does not see our own copies.
-    @ObservationIgnored var onSaveEdited: (ClipCapture) -> Void = { _ in }
+    /// Returns the new item, or `nil` if it was not saved.
+    @ObservationIgnored var onSaveEdited: (ClipCapture) async -> UUID? = { _ in nil }
     /// Save an image that was inside a text and return its item, `nil` if it could not be saved.
     @ObservationIgnored var onSaveImage: (ClipCapture) async -> UUID? = { _ in nil }
     /// Put the content on the pasteboard.
@@ -315,7 +331,7 @@ final class PanelModel {
     func replaceRepository(_ repository: (any ClipRepository)?) async {
         await finishDeletion()
         self.repository = repository
-        drafts = [:]
+        forgetAllEdits()
         choice.clear()
         await loadOrganizer()
         await reload(.initial)
@@ -453,11 +469,17 @@ final class PanelModel {
     }
 
     private func showGroup(_ number: Int) async {
-        var items: [ClipItem] = [], formats: [ClipFormats?] = []
+        var items: [ClipItem] = [], formats: [ClipFormats?] = [], edited = drafts
         for id in choice.ids {
             guard let item = try? await history().item(id) else { continue }
-            let isPlain = drafts[id] != nil || !item.hasFormats
-            formats.append(isPlain ? nil : try? await history().formats(id))
+            if let draft = styledDrafts[id] {
+                // It is pasted with its changes and its styles.
+                let result = await draft.result()
+                formats.append(result.formats)
+                edited[id] = result.text
+            } else {
+                formats.append(drafts[id] != nil || !item.hasFormats ? nil : try? await history().formats(id))
+            }
             items.append(item)
             // The choice is another one now.
             guard number == shownNumber else { return }
@@ -466,7 +488,7 @@ final class PanelModel {
         choice.keep(Set(items.map(\.id)))
         if choice.isEmpty { usesStyles = true }
         guard items.count > 1 else { return await show() }
-        var group = await Self.group(items, formats, drafts, settings.separator)
+        var group = await Self.group(items, formats, edited, settings.separator)
         if case .text(_, .text(let text, _)) = group.result { group.pictures = await pictures(of: text, in: items) }
         guard number == shownNumber else { return }
         (shown, shownGroup) = (nil, group)
@@ -626,7 +648,7 @@ final class PanelModel {
 
     // MARK: Formatting
 
-    /// The formats of the shown item. An edited text is plain.
+    /// The formats of the shown item. A text that was edited as a plain one has none.
     var formatting: ShownItem.Formatting {
         guard let shown, drafts[shown.item.id] == nil else { return .none }
         return shown.formatting
@@ -642,10 +664,10 @@ final class PanelModel {
         }
     }
 
-    /// Editing always opens the plain text.
+    /// The same view is for reading and for editing. The plain text is edited with the switch off, and if there are no styles to show.
     var showsFormatting: Bool {
         guard case .text = formatting else { return false }
-        return usesStyles && !isEditing
+        return usesStyles
     }
 
     /// Whether there is something to switch. The view of code and JSON is the same with it, but not what is pasted.
@@ -654,6 +676,17 @@ final class PanelModel {
         guard let item = shown?.item else { return false }
         return item.text != nil && item.hasFormats && drafts[item.id] == nil && !isEditing
     }
+
+    /// What ⌘Z gives in a view that shows only the result of ⌘J
+    func textBeforeConversion(_ id: UUID) -> String? { converted[id].flatMap { drafts[id]?.isExactly($0.after) == true ? $0.before : nil } }
+
+    func isEdited(_ id: UUID) -> Bool { drafts[id] != nil || styledDrafts[id] != nil }
+
+    /// The plain text of the item with its changes, if it has some
+    func editedText(_ id: UUID) -> String? { drafts[id] ?? styledDrafts[id]?.plainText }
+
+    /// The changes of the shown item that keep its styles
+    var styledDraft: FormattedDraft? { shown.flatMap { styledDrafts[$0.item.id] } }
 
     /// The button "Done"
     func leaveText() { if focus == .text { focus = .list } }
@@ -943,6 +976,7 @@ final class PanelModel {
     func choose(_ id: UUID, _ action: PrimaryAction, isPlain: Bool = false) async {
         // Changes of another item are not visible at this moment, so its original is taken.
         if id == current, let draft = drafts[id] { return await chooseEdited(draft, of: id, action) }
+        if id == current, let draft = styledDrafts[id] { return await chooseEdited(draft, of: id, action, isPlain: isPlain || !usesStyles) }
         // The switch is about the shown item only.
         let isPlain = isPlain || id == current && !usesStyles
         // Lost formats must not stop the text.
@@ -956,11 +990,42 @@ final class PanelModel {
     /// Going back to the original by hand or by undo means that nothing is edited.
     func edit(_ text: String, of item: ClipItem) {
         guard let original = item.text else { return }
-        drafts[item.id] = text.isExactly(original) ? nil : text
+        let id = item.id
+        if let styled = styledDrafts[id] ?? styledBefore[id], styled.plainText.isExactly(text) {
+            // Only the plain text was shown, or the typing in it was taken back.
+            (styledDrafts[id], drafts[id]) = (styled, nil)
+            return
+        }
+        if let styled = styledDrafts.removeValue(forKey: id) { styledBefore[id] = styled }
+        drafts[id] = text.isExactly(original) ? nil : text
+    }
+
+    /// The same for a text that keeps its styles
+    func edit(_ text: EditedText, of item: ClipItem, _ original: FormattedText) {
+        let id = item.id
+        if text.isSame(as: original) {
+            styledDrafts[id] = nil
+        } else if let draft = styledDrafts[id] {
+            draft.change(text)
+        } else {
+            let draft = FormattedDraft(text, of: original, isConcealed: item.isConcealed, hasSecrets: shown?.hasSecrets ?? false, byteCount: item.text?.utf8.count ?? 0) { [weak self] in try? await self?.history().formats(id) }
+            draft.onRest = { [weak self] in await self?.findConversion(in: $0, of: id) }
+            styledDrafts[id] = draft
+        }
+    }
+
+    func rememberCursor(_ range: NSRange, of id: UUID) { cursors[id] = range }
+
+    private func forgetEdit(of id: UUID) { (drafts[id], styledDrafts[id]) = (nil, nil) }
+    private func forgetAllEdits() { (drafts, styledDrafts, cursors) = ([:], [:], [:]) }
+
+    /// The limits of the history wait for the changes.
+    private func keepEdited() {
+        Task { await repository?.keep(Set(drafts.keys).union(styledDrafts.keys)) }
     }
 
     func resetEdit(of id: UUID) {
-        drafts[id] = nil
+        forgetEdit(of: id)
         Task { await show() }
     }
 
@@ -995,17 +1060,21 @@ final class PanelModel {
         }
         await waitForPreview()
         guard shownGroup == nil, let shown, let original = shown.item.text else { return }
-        let item = shown.item, id = item.id, text = drafts[id] ?? original, savesImages = recording == .on
+        let item = shown.item, id = item.id, text = editedText(id) ?? original, savesImages = recording == .on
         let work = await Task.detached { () -> (result: TextConversion.Result, secrets: [NSRange], next: TextConversion?)? in
             guard let kind = TextConversion.offered(for: text), kind != .decodeImage || savesImages, let result = kind.result(of: text) else { return nil }
             guard case .text(let new, _) = result else { return (result, [], nil) }
             return (result, SecretFinder.ranges(in: new, isConcealed: item.isConcealed), TextConversion.offered(for: new))
         }.value
         // The user may have typed or gone to another item meanwhile.
-        guard let work, let now = self.shown, now.item.id == id, (drafts[id] ?? original).isExactly(text) else { return }
+        guard let work, let now = self.shown, now.item.id == id, (editedText(id) ?? original).isExactly(text) else { return }
         switch work.result {
         case .text(let new, let isJSON):
+            let hadStyles = showsFormatting
+            // ⌘Z brings the styles back.
+            if let styled = styledDrafts.removeValue(forKey: id) { styledBefore[id] = styled }
             drafts[id] = new.isExactly(original) ? nil : new
+            if hadStyles, drafts[id] != nil { converted[id] = (text, new) }
             if isJSON, drafts[id] != nil { draftTypes[id] = ClipType(.json) }
             conversion = (id, work.next)
             // The places of passwords come together with the text, so nothing is visible even for a moment.
@@ -1040,12 +1109,24 @@ final class PanelModel {
         focus = .text
     }
 
-    /// The old item does not change. The edited text becomes a new one, unless recording is paused.
+    /// The old item does not change. The edited text becomes a new one, unless recording is paused. Then the changes wait further.
     private func chooseEdited(_ text: String, of id: UUID, _ action: PrimaryAction) async {
         guard !text.isEmpty, let item = try? await history().item(id), await write(action, { onWrite(.text(text)) }) else { return }
-        drafts[item.id] = nil
-        guard recording == .on else { return }
-        onSaveEdited(ClipCapture(.text(text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: ClipSourceHint(edited: item.type), isConcealed: item.isConcealed))
+        let capture = ClipCapture(.text(text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: ClipSourceHint(edited: item.type), isConcealed: item.isConcealed)
+        guard recording == .on, await onSaveEdited(capture) != nil, drafts[id]?.isExactly(text) == true else { return }
+        drafts[id] = nil
+    }
+
+    /// - Parameter isPlain: paste only the text. The new item has the styles anyway.
+    private func chooseEdited(_ draft: FormattedDraft, of id: UUID, _ action: PrimaryAction, isPlain: Bool) async {
+        guard draft.hasLetters, let item = try? await history().item(id) else { return }
+        let text = draft.text, result = await draft.result()
+        guard await write(action, formats: isPlain ? nil : result.formats, { onWrite(.text(result.text)) }), recording == .on else { return }
+        let capture = ClipCapture(.text(result.text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", isConcealed: item.isConcealed, edit: .init(result.formats, sources: [id]))
+        guard let new = await onSaveEdited(capture), styledDrafts[id] === draft, draft.text == text else { return }
+        // The new item is the first one next time, and ⌘E returns to the same place.
+        cursors[new] = cursors.removeValue(forKey: id)
+        styledDrafts[id] = nil
     }
 
     /// Copies the text found in the image instead of the image.
@@ -1102,7 +1183,7 @@ final class PanelModel {
         forgetDeletion()
         // This also finishes the deletion before it. If that fails, nothing new is deleted.
         guard await change({ try await self.history().deleteLater(ids) }) else { return await reload(.keep) }
-        for id in previous { drafts[id] = nil }
+        for id in previous { forgetEdit(of: id) }
         if !choice.isEmpty {
             choice.keep(Set(choice.ids).subtracting(ids))
             if choice.isEmpty { usesStyles = true }
@@ -1131,7 +1212,7 @@ final class PanelModel {
         guard !ids.isEmpty else { return }
         forgetDeletion()
         guard await change({ try await self.history().finishDeletion() }) else { return await reload(.keep) }
-        for id in ids { drafts[id] = nil }
+        for id in ids { forgetEdit(of: id) }
     }
 
     private func forgetDeletion() {
@@ -1186,7 +1267,7 @@ final class PanelModel {
         cancelQuestion()
         forgetDeletion()
         guard await change({ try await self.history().clear(includingKept: includingKept) }) else { return await reload(.keep) }
-        drafts = [:]
+        forgetAllEdits()
         choice.clear()
         query = ClipQuery()
         selectedDays = nil
@@ -1508,8 +1589,15 @@ final class PanelModel {
         return settings.loadsPictures && !isConcealed ? nil : .offer
     }
 
+    /// What the user should know about an edited text
+    struct Edited: Equatable {
+        /// Recording is on, so the result will be a new item.
+        var isSaved = true
+        var losesMacros = false, losesPrivateData = false, mayChangeFonts = false
+    }
+
     /// What the line at the bottom of the preview says, in its order
-    enum PreviewState: Equatable { case edited(isSaved: Bool), passwords(isShown: Bool), pictures(PicturesNote), tooLarge }
+    enum PreviewState: Equatable { case edited(Edited), passwords(isShown: Bool), pictures(PicturesNote), tooLarge }
 
     var previewStates: [PreviewState] {
         var states: [PreviewState] = [], hasSecrets = false, isTooLarge = false, hasPictures = false
@@ -1523,9 +1611,13 @@ final class PanelModel {
             case .mixed: break
             }
         } else if let shown {
-            if drafts[shown.item.id] != nil { states.append(.edited(isSaved: recording == .on)) }
+            if let draft = styledDraft {
+                states.append(.edited(Edited(isSaved: recording == .on, losesMacros: draft.losesMacros, losesPrivateData: draft.losesPrivateData, mayChangeFonts: draft.isWrittenAnew)))
+            } else if drafts[shown.item.id] != nil {
+                states.append(.edited(Edited(isSaved: recording == .on)))
+            }
             hasPictures = showsFormatting
-            hasSecrets = shown.hasSecrets(withStyles: hasPictures) || foundLine?.secrets.isEmpty == false
+            hasSecrets = styledDraft.map { $0.hasSecrets || hasPictures && shown.pictures.hasSecrets } ?? shown.hasSecrets(withStyles: hasPictures) || foundLine?.secrets.isEmpty == false
             isTooLarge = usesStyles && formatting == .tooLarge
         }
         if settings.hidesSecrets, hasSecrets { states.append(.passwords(isShown: showsSecrets)) }

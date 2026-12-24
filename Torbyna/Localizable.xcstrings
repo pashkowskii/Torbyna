@@ -2819,6 +2819,46 @@
         }
       }
     },
+    "macros will become text" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "макроси стануть текстом"
+          }
+        }
+      }
+    },
+    "Macros will become text" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Макроси стануть текстом"
+          }
+        }
+      }
+    },
+    "Fonts and sizes may change" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шрифти й розміри можуть змінитися"
+          }
+        }
+      }
+    },
+    "What only its app understands will be lost" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Те, що розуміє лише програма, звідки скопійовано, буде втрачено"
+          }
+        }
+      }
+    },
     "won’t be saved" : {
       "localizations" : {
         "uk" : {

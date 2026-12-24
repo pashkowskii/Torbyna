@@ -48,6 +48,7 @@ struct HTMLRewriter {
 
     private mutating func take(_ token: HTMLTokens.Token) throws {
         switch token {
+        case .placedText: break
         case .text(let text):
             letters += text.unicodeScalars.lazy.filter { !$0.properties.isWhitespace }.count
             result += Self.escaped(text)

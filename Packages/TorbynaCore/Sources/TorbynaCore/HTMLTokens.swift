@@ -4,6 +4,8 @@ import Foundation
 enum HTMLTokens {
     enum Token {
         case text(String)
+        /// The same with the place of every Unicode scalar. Only when the places are asked for.
+        case placedText(String, [Range<Int>])
         case open(String, [String: String])
         case close(String)
         /// The content of `<style>`
@@ -13,7 +15,10 @@ enum HTMLTokens {
     /// The content of these is not a text for people.
     private static let raw: Set<String> = ["script", "style", "title", "textarea", "xml", "noscript", "template", "iframe", "svg", "math", "object", "select"]
 
-    static func read(_ html: String, _ emit: (Token) throws -> Void) rethrows {
+    static func read(_ html: String, _ emit: (Token) throws -> Void) rethrows { try read(html, withPlaces: false) { token, _ in try emit(token) } }
+
+    /// - Parameter emit: gets every token with its place in the UTF-8 form of the page.
+    static func read(_ html: String, withPlaces: Bool, _ emit: (Token, Range<Int>) throws -> Void) rethrows {
         let bytes = Array(html.utf8), count = bytes.count
         var place = 0, text = 0
 
@@ -27,7 +32,12 @@ enum HTMLTokens {
             }
             return nil
         }
-        func finishText(at end: Int) throws { if end > text { try emit(.text(decoded(bytes[text..<end]))) } }
+        func finishText(at end: Int) throws {
+            guard end > text else { return }
+            guard withPlaces else { return try emit(.text(decoded(bytes[text..<end])), text..<end) }
+            let (string, places) = placed(bytes[text..<end])
+            try emit(.placedText(string, places), text..<end)
+        }
 
         while place < count {
             guard bytes[place] == UInt8(ascii: "<"), place + 1 < count else { place += 1; continue }
@@ -73,14 +83,15 @@ enum HTMLTokens {
                 }
                 if attributes[key] == nil { attributes[key] = value }
             }
+            let start = place
             place = min(index + 1, count)
             text = place
-            guard !isClosing else { try emit(.close(name)); continue }
-            guard raw.contains(name) else { try emit(.open(name, attributes)); continue }
+            guard !isClosing else { try emit(.close(name), start..<place); continue }
+            guard raw.contains(name) else { try emit(.open(name, attributes), start..<place); continue }
             let isSelfClosed = place >= 2 && bytes[place - 2] == UInt8(ascii: "/") && ["svg", "math"].contains(name)
             guard !isSelfClosed else { continue }
             let end = find(Array("</\(name)".utf8), from: place, ignoringCase: true) ?? count
-            if name == "style" { try emit(.css(String(decoding: bytes[place..<end], as: UTF8.self))) }
+            if name == "style" { try emit(.css(String(decoding: bytes[place..<end], as: UTF8.self)), place..<end) }
             place = end
             text = end
         }
@@ -113,6 +124,31 @@ enum HTMLTokens {
             }
         }
         return String(decoding: result, as: UTF8.self)
+    }
+
+    /// The same as `decoded`, but slower and with the places.
+    private static func placed(_ bytes: ArraySlice<UInt8>) -> (String, [Range<Int>]) {
+        var result = String.UnicodeScalarView(), places: [Range<Int>] = [], place = bytes.startIndex
+        places.reserveCapacity(bytes.count)
+        while place < bytes.endIndex {
+            let first = bytes[place]
+            var end = place + 1, letters: String?
+            if first == UInt8(ascii: "&"), let stop = bytes[place...].prefix(12).firstIndex(of: UInt8(ascii: ";")), let sign = sign(String(decoding: bytes[(place + 1)..<stop], as: UTF8.self)) {
+                (end, letters) = (stop + 1, sign)
+            } else if first < 0x80 {
+                result.append(Unicode.Scalar(first))
+                places.append(place..<end)
+            } else {
+                end = min(place + (first < 0xE0 ? 2 : first < 0xF0 ? 3 : 4), bytes.endIndex)
+                letters = String(decoding: bytes[place..<end], as: UTF8.self)
+            }
+            for sign in (letters ?? "").unicodeScalars {
+                result.append(sign)
+                places.append(place..<end)
+            }
+            place = end
+        }
+        return (String(result), places)
     }
 
     private static func sign(_ name: String) -> String? {

@@ -2,22 +2,41 @@ import AppKit
 import TorbynaCore
 import SwiftUI
 
-/// A copied text the way it looks in its document, in the fonts and colors of the panel. It cannot be edited.
+/// A copied text the way it looks in its document, in the fonts and colors of the panel. Reading and editing are one view, so nothing moves after a click.
 struct FormattedTextPreview: NSViewRepresentable {
+    /// What the view needs to let the user change the text
+    struct Editing {
+        /// The cursor is in the text.
+        var isOn = false
+        /// `nil` while nothing is changed
+        var draft: FormattedDraft?
+        /// Where the cursor was before
+        var cursor: NSRange?
+        var onStart: () -> Void = {}
+        var onEdit: (EditedText) -> Void = { _ in }
+        var onSelect: (NSRange) -> Void = { _ in }
+    }
+
+    /// The text of the item, also while it is edited
     let text: FormattedText
-    /// The places of passwords that are blurred now
-    let hidden: [NSRange]
+    /// The places of passwords that are blurred now. `nil` if they are not known for the edited text yet.
+    let hidden: [NSRange]?
+    var showsSecrets = false
     let words: FoundWords
     let l10n: L10n
     var parts: [TextPart] = []
     var pictures = PicturesOfText()
     var isFocused = false
     var onFocus: () -> Void = {}
+    /// `nil` if the text can only be read
+    var editing: Editing?
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = FormattedTextView.scrollableTextView()
-        (scroll.documentView as? FormattedTextView)?.prepare(in: scroll, topMargin: 14)
-        (scroll.documentView as? FormattedTextView)?.isEditable = false
+        guard let view = scroll.documentView as? FormattedTextView else { return scroll }
+        view.prepare(in: scroll, topMargin: 14)
+        view.prepareForEditing()
+        view.isEditable = false
         return scroll
     }
 
@@ -26,9 +45,13 @@ struct FormattedTextPreview: NSViewRepresentable {
         view.setAccessibilityLabel(l10n("Item content"))
         view.onFocus = onFocus
         view.isCovered = !context.environment.isEnabled
-        view.wantsFocus = isFocused
         view.parts = parts
-        view.show(.init(text: text, hidden: hidden, words: words, l10n: l10n), pictures)
+        view.onStart = editing?.onStart
+        view.onEdit = editing?.onEdit
+        view.onSelect = editing?.onSelect
+        view.show(.init(text: text, hidden: hidden, showsSecrets: showsSecrets, words: words, l10n: l10n), pictures, draft: editing?.draft)
+        view.setEditing(editing?.isOn == true, cursor: editing?.cursor)
+        view.wantsFocus = isFocused
     }
 }
 
@@ -45,10 +68,11 @@ struct PicturesOfText {
     fileprivate func hiddenAreas(_ key: String) -> [ImageArea] { isHidden ? shown.facts[key]?.secretAreas ?? [] : [] }
 }
 
-final class FormattedTextView: CodeTextView {
+final class FormattedTextView: FormattedEditor {
     struct Content: Equatable {
         let text: FormattedText
-        let hidden: [NSRange]
+        let hidden: [NSRange]?
+        var showsSecrets = false
         let words: FoundWords
         let l10n: L10n
     }
@@ -57,24 +81,154 @@ final class FormattedTextView: CodeTextView {
     /// The text and the columns of tables are laid out for this width.
     private var shownWidth: CGFloat = 0
 
-    func show(_ new: Content, _ newPictures: PicturesOfText = PicturesOfText()) {
+    /// The changes that the view shows. `nil` if it has the text of the item.
+    private weak var draft: FormattedDraft?
+    private var isChanged = false
+
+    /// - Parameter draft: the changes that are not used yet. They stay in the view while the user types, so another draft or none means that the text is another one.
+    func show(_ new: Content, _ newPictures: PicturesOfText = PicturesOfText(), draft newDraft: FormattedDraft? = nil) {
         let old = content, oldPictures = pictures
+        // Undone up to the original. It is on the screen already, so the place, the cursor and the undo stay.
+        let isBack = newDraft == nil && isChanged && old?.text == new.text && edited.isSame(as: new.text)
+        let isNew = newDraft == nil ? old?.text != new.text || isChanged && !isBack : newDraft !== draft && !(isChanged && draft == nil && newDraft?.text == edited)
         content = new
         pictures = newPictures
-        if old?.text != new.text {
+        draft = newDraft
+        if isNew {
             forgetPictures { _ in true }
         } else {
+            if isBack { isChanged = false }
             forgetPictures { oldPictures.hiddenAreas($0) != newPictures.hiddenAreas($0) }
-            if oldPictures.sizes != newPictures.sizes { return showNewPictures(old, new) }
+            if oldPictures.sizes != newPictures.sizes { showNewPictures() }
         }
-        if old?.text != new.text || old?.l10n != new.l10n {
+        if isNew {
+            isChanged = newDraft != nil
+            let original = newDraft?.original ?? new.text
+            load(newDraft?.text ?? EditedText(original), original: original)
             layoutText()
             scroll(.zero)
-        } else if old?.hidden != new.hidden {
-            hide(new.hidden)
+        } else if old?.l10n != new.l10n {
+            layoutText()
         }
-        if old != new { markWords(showsFirst: old?.words != new.words || old?.text != new.text) }
-        if old?.text != new.text { staysAtStart = wantedPlace == nil }
+        // A view may get the changes before the passwords in them are looked for. Nothing is visible even for a moment.
+        // With the first letter they are where they were.
+        let changesHidden = isNew || isBack || old?.showsSecrets != new.showsSecrets || new.hidden != nil && old?.hidden != new.hidden
+        if changesHidden { hideSecrets(new.showsSecrets ? [] : newDraft?.findSecrets() ?? new.hidden) }
+        if changesHidden || old?.words != new.words { markWords(showsFirst: isNew || old?.words != new.words) }
+        if isNew { staysAtStart = wantedPlace == nil }
+    }
+
+    // MARK: Editing
+
+    var onStart: (() -> Void)?
+
+    /// - Parameter cursor: where it stood when the user left the text
+    func setEditing(_ isOn: Bool, cursor: NSRange?) {
+        guard isEditable != isOn else { return }
+        isEditable = isOn
+        // Otherwise every new line in a cell lays out all rows under it before the letter is seen.
+        layoutManager?.allowsNonContiguousLayout = isOn && edited.paragraphs.count { $0.content.cell != nil } > 150
+        guard isOn else {
+            pause?.cancel()
+            return finishPause()
+        }
+        guard let cursor, let textStorage, NSMaxRange(cursor) <= textStorage.length, selectedRange() != cursor else { return updateInsertionPointStateAndRestartTimer(true) }
+        setSelectedRange(cursor)
+        scrollRangeToVisible(cursor)
+    }
+
+    /// Everything that may wait for a moment without keys
+    private var pause: Task<Void, Never>?
+    /// The cells whose columns may need another width
+    private var changedCells: [Int: Set<[Int]>] = [:]
+
+    override func textChanged(_ range: NSRange, _ delta: Int) {
+        staysAtStart = false
+        isChanged = true
+        waitingSecrets = []
+        moveMarks(from: range.location, to: NSMaxRange(range) - delta, by: delta)
+        noteCells(in: range)
+        pause?.cancel()
+        pause = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { self?.finishPause() }
+        }
+    }
+
+    private func noteCells(in range: NSRange) {
+        guard let textStorage, textStorage.length > 0 else { return }
+        for place in Set([min(range.location, textStorage.length - 1), min(NSMaxRange(range), textStorage.length - 1)]) {
+            guard let cell = edited.paragraphs[paragraphIndex(at: place)].content.cell else { continue }
+            changedCells[cell.table, default: []].insert([cell.row, cell.column])
+        }
+    }
+
+    private func finishPause() {
+        guard pause != nil else { return }
+        // An unfinished composition would lose its look.
+        guard !hasMarkedText() else {
+            pause = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(300))
+                if !Task.isCancelled { self?.finishPause() }
+            }
+            return
+        }
+        pause = nil
+        if !changedCells.isEmpty {
+            // Other widths make other heights of all rows. The line with the cursor stays where the eyes are.
+            let place = isEditable ? readingPlace(of: selectedRange().location) ?? readingPlace() : readingPlace()
+            if fitTables(), let place, let textContainer {
+                layoutManager?.ensureLayout(for: textContainer)
+                sizeToFit()
+                restore(place)
+            }
+        }
+        markWords(showsFirst: false)
+    }
+
+    /// The columns get their new widths only now, otherwise the table would tremble under the fingers.
+    @discardableResult private func fitTables() -> Bool {
+        let changed = changedCells
+        var isOther = false
+        changedCells = [:]
+        for (table, places) in changed {
+            var first: Int?, last = 0, cells: [EditedText.Paragraph] = []
+            for (index, paragraph) in edited.paragraphs.enumerated() {
+                guard let cell = paragraph.content.cell, cell.table == table else { continue }
+                (first, last) = (first ?? index, index)
+                if places.contains([cell.row, cell.column]) { cells.append(paragraph) }
+            }
+            guard let first, formattedLayout?.fitColumns(of: table, cells) == true else { continue }
+            isOther = true
+            fitWidth()
+            layoutManager?.invalidateLayout(forCharacterRange: letters(of: first..<last + 1), actualCharacterRange: nil)
+            needsDisplay = true
+        }
+        return isOther
+    }
+
+    // MARK: Passwords
+
+    /// Found while the cursor is still in them
+    private var waitingSecrets: [NSRange] = []
+
+    /// A password that is being typed is blurred only when the cursor has left it.
+    private func hideSecrets(_ ranges: [NSRange]?) {
+        guard let ranges else { return }
+        let known = hiddenRanges
+        waitingSecrets = isEditable && isChanged ? ranges.filter { range in isAtCursor(range) && !known.contains { NSIntersectionRange($0, range) == range } } : []
+        hide(ranges.filter { !waitingSecrets.contains($0) })
+    }
+
+    private func isAtCursor(_ range: NSRange) -> Bool { selectedRange().location <= NSMaxRange(range) && NSMaxRange(selectedRange()) >= range.location }
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        guard !waitingSecrets.isEmpty, !stillSelecting else { return }
+        let left = waitingSecrets.filter { !isAtCursor($0) }
+        guard !left.isEmpty else { return }
+        waitingSecrets.removeAll(where: left.contains)
+        hide(hiddenRanges + left)
     }
 
     /// The text gets its height piece by piece, and that may move its beginning out of sight before anyone scrolls.
@@ -125,13 +279,18 @@ final class FormattedTextView: CodeTextView {
         }
     }
 
-    /// Pictures come while the text is already being read, so what is in sight stays in its place.
-    private func showNewPictures(_ old: Content?, _ new: Content) {
-        let selection = selectedRange(), place = readingPlace()
+    /// Pictures come while the text is already being read or changed, so what is in sight stays in its place, and undo and the cursor stay too.
+    private func showNewPictures() {
+        let place = readingPlace()
         staysAtStart = place == nil
-        layoutText()
-        setSelectedRange(selection)
-        markWords(showsFirst: false)
+        formattedLayout?.setPictures(pictures.shown.facts)
+        for index in edited.paragraphs.indices where edited.paragraphs[index].content.runs.contains(where: { $0.picture != nil }) {
+            if let cell = edited.paragraphs[index].content.cell { changedCells[cell.table, default: []].insert([cell.row, cell.column]) }
+        }
+        fitTables()
+        for index in edited.paragraphs.indices where edited.paragraphs[index].content.runs.contains(where: { $0.picture != nil }) {
+            restyle(FormattedLayout.neighbors(of: index..<index + 1, in: edited.paragraphs))
+        }
         if let place { restore(place) }
     }
 
@@ -142,11 +301,20 @@ final class FormattedTextView: CodeTextView {
         return (layoutManager.characterIndexForGlyph(at: glyph), layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY - top)
     }
 
+    /// - Returns: `nil` if this letter is out of sight
+    private func readingPlace(of letter: Int) -> (letter: Int, distance: CGFloat)? {
+        guard let scroll = enclosingScrollView, let layoutManager, let textStorage, letter < textStorage.length else { return nil }
+        let line = layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: letter), effectiveRange: nil)
+        let top = scroll.contentView.bounds.minY - textContainerOrigin.y
+        return line.maxY > top && line.minY < top + scroll.contentSize.height ? (letter, line.minY - top) : nil
+    }
+
     private func restore(_ place: (letter: Int, distance: CGFloat)) {
         guard let scroll = enclosingScrollView, let layoutManager, let textStorage, place.letter < textStorage.length else { return }
         layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: place.letter + 1))
         let line = layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: place.letter), effectiveRange: nil)
-        scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.minX, y: max(line.minY + textContainerOrigin.y - place.distance, 0)))
+        let wanted = NSRect(origin: NSPoint(x: scroll.contentView.bounds.minX, y: line.minY + textContainerOrigin.y - place.distance), size: scroll.contentView.bounds.size)
+        scroll.contentView.scroll(to: scroll.contentView.constrainBoundsRect(wanted).origin)
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 
@@ -216,48 +384,61 @@ final class FormattedTextView: CodeTextView {
 
     /// A click on a picture enlarges it. Selecting a text that has pictures works as usual.
     override func mouseDown(with event: NSEvent) {
-        let key = event.clickCount == 1 && event.modifierFlags.isDisjoint(with: [.shift, .command, .control]) ? picture(at: event) : nil
+        // With the cursor in the text one click only chooses the picture.
+        let key = event.clickCount == (isEditable ? 2 : 1) && event.modifierFlags.isDisjoint(with: [.shift, .command, .control]) ? picture(at: event) : nil
         staysAtStart = false
+        if key == nil, !isEditable, !isCovered, event.modifierFlags.isDisjoint(with: [.command, .control]), let onStart {
+            // The same click puts the cursor.
+            setEditing(true, cursor: nil)
+            onStart()
+        }
         // It comes back after the button is released.
         super.mouseDown(with: event)
         guard let key, let window else { return }
         let end = NSApp.currentEvent.flatMap { $0.type == .leftMouseUp ? $0.locationInWindow : nil } ?? window.mouseLocationOutsideOfEventStream
         guard hypot(end.x - event.locationInWindow.x, end.y - event.locationInWindow.y) < 4 else { return }
-        setSelectedRange(NSRange(location: selectedRange().location, length: 0))
+        if !isEditable { setSelectedRange(NSRange(location: selectedRange().location, length: 0)) }
         pictures.onEnlarge(key)
     }
 
     private func markWords(showsFirst: Bool) {
         guard let content else { return }
-        mark(content.words.isEmpty ? [] : content.words.ranges(in: string, outside: content.hidden + markers), showsFirst: showsFirst)
+        mark(content.words.isEmpty ? [] : content.words.ranges(in: string, outside: hiddenRanges + markers), showsFirst: showsFirst)
     }
 
     /// Dots and numbers of lists are not a part of the copied text.
-    private var markers: [NSRange] = []
+    private var markers: [NSRange] {
+        var ranges: [NSRange] = []
+        textStorage?.enumerateAttribute(.listMarker, in: NSRange(location: 0, length: textStorage?.length ?? 0)) { value, range, _ in if value != nil { ranges.append(range) } }
+        return ranges
+    }
 
     private func layoutText() {
-        guard let content, let scroll = enclosingScrollView, let textContainer else { return }
+        guard let content, let scroll = enclosingScrollView else { return }
         shownWidth = scroll.contentSize.width
         // The new letters have no marks yet.
         mark([], showsFirst: false)
-        let margins = 2 * (textContainerInset.width + textContainer.lineFragmentPadding)
-        let layout = FormattedLayout(content.text, width: max(shownWidth - margins, 120), l10n: content.l10n, pictures: pictures.shown.facts) { [weak self] in self?.draw($0, in: $1) }
+        formattedLayout = FormattedLayout(edited.paragraphs, width: max(shownWidth - margins, 120), l10n: content.l10n, pictures: pictures.shown.facts) { [weak self] in self?.draw($0, in: $1) }
+        fitWidth()
+        layoutAll()
+    }
+
+    private var margins: CGFloat { 2 * (textContainerInset.width + (textContainer?.lineFragmentPadding ?? 0)) }
+
+    private func fitWidth() {
+        guard let formattedLayout, let scroll = enclosingScrollView, let textContainer else { return }
         // A table with many columns does not get narrower than its words, it scrolls sideways. The text around it stays in sight.
-        let isWide = layout.width > shownWidth - margins + 0.5
+        let isWide = formattedLayout.width > shownWidth - margins + 0.5
         isHorizontallyResizable = isWide
         scroll.hasHorizontalScroller = isWide
         maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         textContainer.widthTracksTextView = !isWide
         // The system does not count the width of a table.
-        let whole = isWide ? layout.width + margins : shownWidth
+        let whole = isWide ? formattedLayout.width + margins : shownWidth
         minSize = NSSize(width: isWide ? whole : 0, height: 0)
         autoresizingMask = isWide ? [] : [.width]
         setFrameSize(NSSize(width: whole, height: frame.height))
         textContainer.size = NSSize(width: whole - 2 * textContainerInset.width, height: .greatestFiniteMagnitude)
-        markers = layout.markers
-        typingAttributes = [.font: FormattedLayout.font(14)]
-        textStorage?.setAttributedString(layout.text)
-        hide(content.hidden)
     }
 
     // MARK: Width
@@ -265,9 +446,8 @@ final class FormattedTextView: CodeTextView {
     /// The first text comes before the view has a size, and the preview gets wider with the narrow sidebar.
     override func layout() {
         if content != nil, let scroll = enclosingScrollView, scroll.contentSize.width > 0, abs(scroll.contentSize.width - shownWidth) > 0.5 {
-            let selection = selectedRange(), isWaiting = wantedPlace != nil, isAtTop = scroll.contentView.bounds.minY <= 1
+            let isWaiting = wantedPlace != nil, isAtTop = scroll.contentView.bounds.minY <= 1
             layoutText()
-            setSelectedRange(selection)
             markWords(showsFirst: isWaiting)
             // The new letters may move the beginning of the text out of sight.
             if isAtTop, !isWaiting {
@@ -287,7 +467,7 @@ final class FormattedTextView: CodeTextView {
 
     override func writeSelection(to pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
         guard type == .string, let content else { return false }
-        return pasteboard.setString(selectedPlainText(content.text), forType: .string)
+        return pasteboard.setString(selectedPlainText(isChanged ? edited.formatted : content.text), forType: .string)
     }
 
     private func selectedPlainText(_ text: FormattedText) -> String {

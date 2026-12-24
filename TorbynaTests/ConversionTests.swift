@@ -22,7 +22,7 @@ struct ConversionTests {
         let id = try #require(try await repository.add(ClipCapture(.text(text), isConcealed: isConcealed, date: Date() - 60), limits: .unlimited))
         let model = PanelModel(repository: repository, recording: recording)
         model.onWrite = { output.written.append($0); return .written }
-        model.onSaveEdited = { output.saved.append($0) }
+        model.onSaveEdited = { output.saved.append($0); return UUID() }
         model.onSaveImage = { output.images += 1; return try? await repository.add($0, limits: .unlimited) }
         await model.prepareForOpening(targetIsTerminal: false)
         await model.waitForPreview()

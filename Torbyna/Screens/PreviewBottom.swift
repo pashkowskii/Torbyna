@@ -143,15 +143,15 @@ struct Sentence: View {
             HStack(spacing: 6) {
                 // The letters of this sign are wider than the other ones, and its sentence is the longest.
                 Image(systemName: state.sign).font(.system(size: state == .tooLarge ? 11 : 13)).foregroundStyle(Theme.textSecondary)
-                if case .edited(let isSaved) = state {
+                if case .edited(let edited) = state {
                     (Text("Edited").fontWeight(.semibold) + Text(verbatim: " · ").foregroundStyle(Theme.textSecondary)
-                        + Text(isSaved ? "will be a new item" : "won’t be saved").foregroundStyle(Theme.textSecondary)).lineLimit(1)
+                        + Text(!edited.isSaved ? "won’t be saved" : edited.losesMacros ? "macros will become text" : "will be a new item").foregroundStyle(Theme.textSecondary)).lineLimit(1)
                 } else {
                     Text(verbatim: model.l10n(state.sentence)).lineLimit(1)
                 }
             }
             .padding(.leading, 6)
-            .help(Text(verbatim: model.l10n(state.explanation)))
+            .help(Text(verbatim: state.explained(model.l10n)))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: state.spoken(model.l10n)))
             Spacer(minLength: 0)
@@ -182,8 +182,8 @@ private struct StateAction: View {
             .accessibilityLabel(Text(verbatim: "\(state.spoken(model.l10n)). \(model.l10n(action))"))
         } else {
             Image(systemName: state.sign).font(.system(size: 13)).foregroundStyle(Theme.textSecondary).padding(.horizontal, 6).frame(height: 24)
-                .help(Text(verbatim: model.l10n(state.explanation)))
-                .accessibilityLabel(Text(verbatim: model.l10n(state.explanation)))
+                .help(Text(verbatim: state.explained(model.l10n)))
+                .accessibilityLabel(Text(verbatim: state.explained(model.l10n)))
         }
     }
 
@@ -217,15 +217,17 @@ extension PanelModel.PreviewState {
     }
 
     /// The tooltip and VoiceOver have room for everything.
-    var explanation: LocalizedStringResource {
-        switch self {
-        case .edited(let isSaved): isSaved ? "Will be a new item, this one stays" : "Not recording, so it won’t be saved"
-        default: sentence
-        }
+    func explained(_ l10n: L10n) -> String {
+        guard case .edited(let edited) = self else { return l10n(sentence) }
+        var sentences: [LocalizedStringResource] = [edited.isSaved ? "Will be a new item, this one stays" : "Not recording, so it won’t be saved"]
+        if edited.losesMacros { sentences.append("Macros will become text") }
+        if edited.mayChangeFonts { sentences.append("Fonts and sizes may change") }
+        if edited.losesPrivateData { sentences.append("What only its app understands will be lost") }
+        return sentences.map { l10n($0) }.joined(separator: ". ")
     }
 
     func spoken(_ l10n: L10n) -> String {
-        if case .edited = self { "\(l10n(sentence)). \(l10n(explanation))" } else { l10n(explanation) }
+        if case .edited = self { "\(l10n(sentence)). \(explained(l10n))" } else { explained(l10n) }
     }
 
     /// - Parameter isOnly: the sentence next to it already says what it is about.
@@ -321,7 +323,7 @@ struct ActionLine: View {
         let isText = item.text != nil
         return PreviewTools(
             canEdit: isText, isEditing: isText && model.isEditing, offersStyles: model.offersStyles, conversion: model.offeredConversion,
-            offersCopy: model.primaryAction == .paste, isEmpty: model.drafts[item.id] == ""
+            offersCopy: model.primaryAction == .paste, isEmpty: model.drafts[item.id] == "" || model.styledDrafts[item.id]?.hasLetters == false
         )
     }
 

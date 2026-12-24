@@ -48,6 +48,19 @@ public enum PictureDecoder {
         return canvas.makeImage()
     }
 
+    /// The picture as an address for HTML. Browsers do not know all types of the system.
+    static func address(_ data: Data) -> String {
+        if isVector(data) { return "data:image/svg+xml;base64,\(data.base64EncodedString())" }
+        let known = ["public.png": "png", "public.jpeg": "jpeg", "com.compuserve.gif": "gif", "org.webmproject.webp": "webp"]
+        if let source = CGImageSourceCreateWithData(data as CFData, nil), let type = (CGImageSourceGetType(source) as String?).flatMap({ known[$0] }) { return "data:image/\(type);base64,\(data.base64EncodedString())" }
+        let result = NSMutableData()
+        if let image = AttachmentStorage.thumbnail(of: data, maxPixelSize: 4_000), let target = CGImageDestinationCreateWithData(result, "public.png" as CFString, 1, nil) {
+            CGImageDestinationAddImage(target, image, nil)
+            CGImageDestinationFinalize(target)
+        }
+        return "data:image/png;base64,\((result as Data).base64EncodedString())"
+    }
+
     // MARK: SVG
 
     /// Badges and diagrams of web pages

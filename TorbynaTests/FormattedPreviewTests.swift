@@ -68,24 +68,28 @@ struct FormattedPreviewTests {
         #expect(model.usesStyles && model.showsFormatting)
     }
 
-    @Test func editingOpensThePlainText() async throws {
+    @Test func editingKeepsTheStyles() async throws {
         let item = ClipItem(content: .text("bold word"), type: ClipType(.text), lastCopiedAt: now)
         let model = try await makeModel(item, "<b>bold</b> word")
         await model.startEditing(item.id)
-        #expect(!model.showsFormatting && isFormatted(model) && model.usesStyles && !model.offersStyles)
+        #expect(model.showsFormatting && isFormatted(model) && model.usesStyles && !model.offersStyles)
         // The picker over the text does not change it, and nothing remains of it later.
         await model.openPicker(item.id)
-        #expect(model.isEditing && !model.showsFormatting)
+        #expect(model.isEditing && model.showsFormatting)
         await model.perform(.escape)
         #expect(model.focus == .text)
         // "Done" leaves the text like Esc.
         model.leaveText()
         #expect(model.showsFormatting && model.offersStyles && model.focus == .list)
+        // With the switch off the exact plain text is edited.
+        model.usesStyles = false
         await model.startEditing(item.id)
+        #expect(!model.showsFormatting && !model.offersStyles)
         model.edit("bold words", of: item)
         model.focus = .list
         #expect(!isFormatted(model) && !model.showsFormatting && !model.offersStyles)
         model.resetEdit(of: item.id)
+        model.usesStyles = true
         #expect(isFormatted(model) && model.showsFormatting && model.offersStyles)
     }
 
@@ -143,7 +147,7 @@ struct FormattedPreviewTests {
         defer { pasteboard.releaseGlobally() }
         view.selectAll(nil)
         #expect(view.writeSelection(to: pasteboard, types: view.writablePasteboardTypes))
-        #expect(pasteboard.string(forType: .string) == "one two\na\tb\nc\td\n" && pasteboard.data(forType: .rtf) == nil && !view.isEditable)
+        #expect(pasteboard.string(forType: .string) == "one two\na\tb\nc\td" && pasteboard.data(forType: .rtf) == nil && !view.isEditable)
         #expect(view.accessibilityAttributedString(for: NSRange(location: 0, length: 9))?.attribute(.accessibilityCustomText, at: 7, effectiveRange: nil) as? String == "Office · example.org")
     }
 

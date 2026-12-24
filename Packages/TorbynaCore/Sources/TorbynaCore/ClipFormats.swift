@@ -22,6 +22,10 @@ public struct ClipFormats: Hashable, Sendable, Codable {
         guard Self.areFormatted(self.items.joined().map(\.type)) else { return nil }
     }
 
+    /// For a copy whose formats are lost
+    public static let empty = ClipFormats()
+    private init() { items = [] }
+
     /// Whether a copy with these types has something besides the text and marks about it.
     public static func areFormatted(_ types: [String]) -> Bool { !types.allSatisfy(isPlain) }
 

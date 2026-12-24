@@ -13,6 +13,7 @@ struct EditingTests {
         var saved: [ClipCapture] = []
         var chosen: [PrimaryAction] = []
         var outcome = PasteboardWriter.Outcome.written
+        var isSaving = true
     }
 
     private func makeModel(_ recording: RecordingState = .on) async throws -> (PanelModel, DatabaseClipRepository, ClipItem, Output) {
@@ -21,7 +22,7 @@ struct EditingTests {
         let repository = try DatabaseClipRepository.temporary([item]), output = Output()
         let model = PanelModel(repository: repository, recording: recording)
         model.onWrite = { output.written.append($0); return output.outcome }
-        model.onSaveEdited = { output.saved.append($0) }
+        model.onSaveEdited = { output.saved.append($0); return output.isSaving ? UUID() : nil }
         model.onChoose = { output.chosen.append($0) }
         await model.prepareForOpening(targetIsTerminal: false)
         return (model, repository, item, output)
@@ -63,13 +64,19 @@ struct EditingTests {
         #expect(model.drafts[item.id] != nil)
     }
 
+    /// The changes are nowhere else, so they stay in the preview.
     @Test func pauseWritesButDoesNotSave() async throws {
         for state in [RecordingState.off, .paused(until: Date() + 600)] {
             let (model, _, item, output) = try await makeModel(state)
             model.edit("made up", of: item)
             await model.perform(.copy)
-            #expect(output.written == [.text("made up")] && output.saved.isEmpty && model.drafts.isEmpty)
+            #expect(output.written == [.text("made up")] && output.saved.isEmpty && model.drafts[item.id] == "made up")
         }
+        let (model, _, item, output) = try await makeModel()
+        output.isSaving = false
+        model.edit("made up", of: item)
+        await model.perform(.copy)
+        #expect(output.written.count == 1 && model.drafts[item.id] == "made up")
     }
 
     @Test func emptyTextIsNotWritten() async throws {

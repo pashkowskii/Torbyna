@@ -20,7 +20,7 @@ struct SeveralItemsTests {
         model.onWrite = { output.written.append($0); return output.outcome }
         model.onWriteFormats = { output.formats.append($0); return output.outcome }
         model.onChoose = { output.actions.append($0) }
-        model.onSaveEdited = { _ in output.saved += 1 }
+        model.onSaveEdited = { _ in output.saved += 1; return UUID() }
         await model.prepareForOpening(targetIsTerminal: false)
         return (model, repository, output, items.map(\.id))
     }

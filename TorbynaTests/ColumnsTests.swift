@@ -210,6 +210,7 @@ actor SlowRepository: ClipRepository {
     func checkFiles(_ id: UUID) async throws -> Bool { try await base.checkFiles(id) }
     func payload(_ id: UUID) async throws -> ClipCapture.Payload { try await base.payload(id) }
     func formats(_ id: UUID) async throws -> ClipFormats? { try await base.formats(id) }
+    func keep(_ ids: Set<UUID>) async { await base.keep(ids) }
     func setFormats(_ formats: ClipFormats, id: UUID) async throws { try await base.setFormats(formats, id: id) }
     func thumbnail(_ id: UUID, maxPixelSize: Int) async throws -> CGImage { try await base.thumbnail(id, maxPixelSize: maxPixelSize) }
     func pictures(_ id: UUID) async throws -> [String: PictureFacts] { try await base.pictures(id) }

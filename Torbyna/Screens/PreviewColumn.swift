@@ -116,7 +116,7 @@ private struct ItemPreview: View {
         var bytes: String?, short: String?
         let size: String?
         switch item.content {
-        case .text(let text): size = model.l10n.byteCount((model.drafts[item.id] ?? text).utf8.count)
+        case .text(let text): size = model.l10n.byteCount(model.styledDrafts[item.id]?.byteCount ?? (model.drafts[item.id] ?? text).utf8.count)
         case .image(let info): (size, bytes) = ("\(info.width) × \(info.height)", model.l10n.byteCount(info.byteCount))
         case .files(let urls):
             size = model.fileFacts(urls)
@@ -131,9 +131,14 @@ private struct ItemPreview: View {
         switch item.content {
         case .text:
             if model.showsFormatting, case .text(let text, let places) = model.formatting {
+                let draft = model.styledDrafts[item.id]
                 FormattedTextPreview(
-                    text: text, hidden: secrets == .shown ? [] : places, words: model.foundWords, l10n: model.l10n, pictures: model.picturesOfText,
-                    isFocused: model.focus == .preview, onFocus: { model.focus = .preview }
+                    text: draft?.original ?? text, hidden: draft == nil ? places : draft?.hidden, showsSecrets: secrets == .shown, words: model.foundWords, l10n: model.l10n, pictures: model.picturesOfText,
+                    isFocused: model.focus == .preview || model.focus == .text, onFocus: { if model.focus != .text { model.focus = .preview } },
+                    editing: .init(
+                        isOn: model.isEditing, draft: draft, cursor: model.cursors[item.id], onStart: { model.focus = .text },
+                        onEdit: { model.edit($0, of: item, draft?.original ?? text) }, onSelect: { model.rememberCursor($0, of: item.id) }
+                    )
                 )
                 .id(item.id)
             } else {
@@ -240,12 +245,12 @@ private struct TextPreview: View {
 
     var body: some View {
         let item = shown.item, type = model.shownType(of: item)
-        let source = Source(id: item.id, type: type, text: model.drafts[item.id] ?? item.text ?? "")
+        let source = Source(id: item.id, type: type, text: model.editedText(item.id) ?? item.text ?? "")
         // The colors of another item, type or text never fit. Until the new ones come, the letters keep theirs.
         ExactTextView(
             text: source.text, runs: colors?.source == source ? colors?.runs : nil, isMonospaced: ClipPresentation(type).isMonospaced,
             growsIfFits: model.isSidebarCollapsed, label: model.l10n("Item content"), secrets: secrets, known: shown.known, words: model.foundWords,
-            style: CodeStyle(type), isFocused: model.focus == .text, isDraft: model.drafts[item.id] != nil,
+            style: CodeStyle(type), isFocused: model.focus == .text, isDraft: model.isEdited(item.id), previous: model.textBeforeConversion(item.id),
             onFocus: { model.focus = .text }, onEdit: { model.edit($0, of: item) }
         )
         .id(item.id)
@@ -346,6 +351,8 @@ struct ExactTextView: NSViewRepresentable {
     var isFocused = false
     /// Another text that is still an edit of the same item can be taken back with ⌘Z.
     var isDraft = false
+    /// The text before a draft that another view has made
+    var previous: String?
     var onFocus: () -> Void = {}
     /// The height of the whole text with its margins.
     var onHeight: ((CGFloat) -> Void)?
@@ -465,7 +472,7 @@ struct ExactTextView: NSViewRepresentable {
             (shown.words, shown.needsMarks) = (FoundWords(), true)
             view.breakUndoCoalescing()
             // Otherwise the steps of undo belong to the text that is gone.
-            if isNew { if isDraft, let old { shown.remember(old, hidden: hidden) } else { view.undoManager?.removeAllActions() } }
+            if isNew { if isDraft, let old = old ?? previous { shown.remember(old, hidden: hidden) } else { view.undoManager?.removeAllActions() } }
         }
         if shown.secrets != secrets {
             view.hide(secrets == .shown ? [] : knownSecrets ?? SecretFinder.ranges(in: view.string, isConcealed: secrets == .allHidden))

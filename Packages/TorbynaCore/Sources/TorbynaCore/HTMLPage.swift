@@ -1,0 +1,173 @@
+import Foundation
+
+/// A letter of the edited text and the letter of the original that it still is
+struct EditedLetter: Hashable, Sendable {
+    struct Place: Hashable, Sendable { let paragraph: Int, letter: Int }
+
+    var sign: Unicode.Scalar
+    var style: FormattedText.Style
+    var picture: FormattedText.Picture?
+    var from: Place?
+
+    static func == (first: Self, second: Self) -> Bool { first.sign == second.sign && first.style == second.style && first.picture == second.picture }
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(sign)
+        hasher.combine(style)
+    }
+
+    static func all(_ paragraph: FormattedText.Paragraph) -> [EditedLetter] {
+        paragraph.runs.flatMap { run in run.text.unicodeScalars.map { EditedLetter(sign: $0, style: run.style, picture: run.picture) } }
+    }
+}
+
+/// The HTML of a copy whose letters, paragraphs and tags know their places in it
+struct HTMLPage: Sendable {
+    /// A change of the bytes. Changes never overlap.
+    struct Patch: Sendable { let range: Range<Int>, text: [UInt8] }
+
+    let bytes: [UInt8]
+    let paragraphs: [FormattedText.Paragraph], nodes: [HTMLNode]
+    /// For every paragraph
+    let origins: [[LetterOrigin]]
+
+    init(_ html: String) throws {
+        bytes = Array(html.utf8)
+        (paragraphs, nodes) = try HTMLReader.traced(html)
+        origins = paragraphs.map { $0.runs.flatMap(\.origins.all) }
+    }
+
+    /// `nil` if two changes want the same place.
+    func applying(_ patches: [Patch]) -> String? {
+        var result: [UInt8] = [], place = 0
+        result.reserveCapacity(bytes.count + 1_000)
+        let sorted = patches.enumerated().sorted { ($0.element.range.lowerBound, $0.element.range.upperBound, $0.offset) < ($1.element.range.lowerBound, $1.element.range.upperBound, $1.offset) }
+        for (_, patch) in sorted {
+            guard patch.range.lowerBound >= place else { return nil }
+            result += bytes[place..<patch.range.lowerBound]
+            result += patch.text
+            place = patch.range.upperBound
+        }
+        result += bytes[place...]
+        return String(decoding: result, as: UTF8.self)
+    }
+
+    // MARK: Tags
+
+    func text(_ range: Range<Int>) -> String { String(decoding: bytes[range], as: UTF8.self) }
+
+    /// From the tag up to the given one, without it
+    func chain(_ node: Int, upTo top: Int) -> [Int] {
+        var result: [Int] = [], node = node
+        while node >= 0, node != top {
+            result.append(node)
+            node = nodes[node].parent
+        }
+        return result
+    }
+
+    /// The tags around a letter inside its block
+    func inline(_ node: Int) -> [Int] { Array(chain(node, upTo: -1).prefix { !nodes[$0].isBlock && !Self.fixed.contains(nodes[$0].name) }) }
+    func closes(_ chain: some Sequence<Int>) -> String { chain.map { "</\(nodes[$0].name)>" }.joined() }
+    func opens(_ chain: some BidirectionalCollection<Int>) -> String { chain.reversed().map { text(nodes[$0].open) }.joined() }
+
+    /// These belong to the page or to a table and are never repeated.
+    private static let fixed: Set<String> = ["td", "th", "body", "html", "table", "tr", "thead", "tbody", "tfoot", "caption"]
+
+    /// The block that has only this paragraph, or the item that begins with it
+    func own(_ index: Int) -> Int? {
+        let block = paragraphs[index].origin.block, only = index..<(index + 1)
+        guard block >= 0, !Self.fixed.contains(nodes[block].name) else { return nil }
+        if nodes[block].name == "li" { return nodes[block].paragraphs.lowerBound == index ? block : nil }
+        guard nodes[block].paragraphs == only else { return nil }
+        // An item may have its text in a paragraph or in several blocks.
+        var top = block, place = nodes[block].parent
+        while place >= 0, nodes[place].isBlock || nodes[place].name == "span" {
+            if nodes[place].name == "li", nodes[place].paragraphs.lowerBound == index { return place }
+            if nodes[place].name == "div", nodes[place].paragraphs == only { top = place } else if nodes[place].isBlock { break }
+            place = nodes[place].parent
+        }
+        return top
+    }
+
+    /// The outermost list, quote or code block around this tag, or the tag itself. A new body paragraph may stand next to it.
+    func outermost(_ node: Int) -> Int {
+        var top = node
+        while !isPlain(nodes[top].parent) { top = nodes[top].parent }
+        return top
+    }
+
+    private func isPlain(_ node: Int) -> Bool { node < 0 || (nodes[node].level == 0 && nodes[node].quote == 0 && !nodes[node].isCode) || ["td", "th"].contains(nodes[node].name) }
+
+    /// The tags whose content can be written anew, from the nearest one
+    func blocks(around index: Int) -> [Int] {
+        chain(paragraphs[index].origin.block, upTo: -1).filter { node in
+            guard nodes[node].isBlock, !nodes[node].paragraphs.isEmpty else { return false }
+            let name = nodes[node].name
+            return name == "td" || name == "th" || (!Self.fixed.contains(name) || name == "table") && isPlain(nodes[node].parent)
+        }
+    }
+
+    /// Letters that come from one tag or one sign of the page
+    func group(_ paragraph: Int, _ letter: Int) -> Range<Int> {
+        let all = origins[paragraph], place = all[letter].places[0]
+        var start = letter, end = letter + 1
+        while start > 0, all[start - 1].places[0] == place { start -= 1 }
+        while end < all.count, all[end].places[0] == place { end += 1 }
+        return start..<end
+    }
+
+    /// What letters get from the block they stand in
+    func style(of block: Int) -> FormattedText.Style { block < 0 ? .init() : nodes[block].style }
+
+    // MARK: Deleting
+
+    /// - Parameter gone: all deleted paragraphs. A list or a table goes when all of it is deleted.
+    func delete(_ index: Int, _ gone: Set<Int>) -> [Patch] {
+        let origin = paragraphs[index].origin
+        var top: Int?, place = origin.block
+        while place >= 0 {
+            if nodes[place].isBlock {
+                guard !nodes[place].paragraphs.isEmpty, nodes[place].paragraphs.allSatisfy(gone.contains), !["body", "html"].contains(nodes[place].name) else { break }
+                if !Self.fixed.contains(nodes[place].name) || nodes[place].name == "table" { top = place }
+            }
+            place = nodes[place].parent
+        }
+        if let top { return [Patch(range: nodes[top].open.lowerBound..<max(nodes[top].close.upperBound, nodes[top].open.upperBound), text: [])] }
+        if let line = origin.line { return [Patch(range: line, text: [])] }
+        var seen: Set<Range<Int>> = [], patches: [Patch] = []
+        for place in origins[index].flatMap(\.places) where seen.insert(place).inserted { patches.append(Patch(range: place, text: [])) }
+        if let end = origin.end {
+            patches.append(Patch(range: end, text: []))
+        } else if index > 0, !gone.contains(index - 1), !origins[index - 1].isEmpty, let end = paragraphs[index - 1].origin.end, paragraphs[index - 1].origin.block == origin.block {
+            patches.append(Patch(range: end, text: []))
+        }
+        return patches
+    }
+
+    // MARK: Changing a tag
+
+    /// Sets or removes an attribute. Everything else in the tag stays.
+    static func tag(_ tag: String, _ name: String, _ value: String?) -> String {
+        var tag = tag
+        if let old = tag.firstMatch(of: attribute(name)) { tag.removeSubrange(old.range) }
+        guard let value, let end = tag.lastIndex(of: ">") else { return tag }
+        let place = end > tag.startIndex && tag[tag.index(before: end)] == "/" ? tag.index(before: end) : end
+        tag.insert(contentsOf: " \(name)=\"\(HTMLRewriter.escaped(value, inQuotes: true))\"", at: place)
+        return tag
+    }
+
+    private static func attribute(_ name: String) -> Regex<AnyRegexOutput> {
+        // The names are written here, not copied.
+        try! Regex("(?i)\\s" + name + "(\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+))?(?=[\\s/>])")
+    }
+
+    /// Every tag of a piece of the page with a change. The text between them stays.
+    static func tags(in html: String, _ change: (String, _ name: String) -> String) -> String {
+        var result = "", place = html.startIndex
+        for match in html.matches(of: /<([A-Za-z][A-Za-z0-9:-]*)(?:"[^"]*"|'[^']*'|[^"'>])*>/) {
+            result += html[place..<match.range.lowerBound] + change(String(match.0), match.1.lowercased())
+            place = match.range.upperBound
+        }
+        return result + html[place...]
+    }
+}

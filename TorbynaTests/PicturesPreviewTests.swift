@@ -69,20 +69,25 @@ struct PicturesPreviewTests {
 
     // MARK: Places and sizes
 
+    private func layout(of text: FormattedText, width: CGFloat, _ pictures: [String: PictureFacts] = [:]) -> (FormattedLayout, NSAttributedString) {
+        let paragraphs = EditedText(text).paragraphs, layout = FormattedLayout(paragraphs, width: width, l10n: L10n(.english), pictures: pictures)
+        return (layout, layout.text(paragraphs.indices, of: paragraphs))
+    }
+
     @Test func sizesAreFromTheDocument() throws {
         let data = png(200, 100), text = try formatted("words \(tag(data))\(tag(data, "width=100"))\(tag(data, "height=20"))\(tag(data, "width=100 height=90"))\(tag(png(900, 300)))\(tag(data, "style='width:1000px'"))")
-        let layout = FormattedLayout(text, width: 304, l10n: L10n(.english), pictures: facts(text))
-        #expect(pictures(layout.text) == [NSSize(width: 200, height: 100), NSSize(width: 100, height: 50), NSSize(width: 40, height: 20), NSSize(width: 100, height: 50), NSSize(width: 300, height: 100), NSSize(width: 300, height: 150)])
-        #expect(layout.text.string == text.string)
+        let (_, shown) = layout(of: text, width: 304, facts(text))
+        #expect(pictures(shown) == [NSSize(width: 200, height: 100), NSSize(width: 100, height: 50), NSSize(width: 40, height: 20), NSSize(width: 100, height: 50), NSSize(width: 300, height: 100), NSSize(width: 300, height: 150)])
+        #expect(shown.string == text.string)
         // Without a picture its mark stays.
-        #expect(pictures(FormattedLayout(text, width: 304, l10n: L10n(.english)).text).isEmpty)
+        #expect(pictures(layout(of: text, width: 304).1).isEmpty)
     }
 
     @Test func picturesFitListsQuotesAndTables() throws {
         let data = tag(png(900, 300)), text = try formatted("<ul><li>a \(data)</li></ul><blockquote>b \(data)</blockquote><table><tr><td>c</td><td>d \(data)</td></tr></table>")
-        let layout = FormattedLayout(text, width: 354, l10n: L10n(.english), pictures: facts(text)), sizes = pictures(layout.text)
-        #expect(sizes.count == 3 && sizes.allSatisfy { $0.width <= 354 && $0.width > 100 && abs($0.width / $0.height - 3) < 0.01 } && layout.width == 354)
-        let storage = NSTextStorage(attributedString: layout.text), manager = NSLayoutManager(), container = NSTextContainer(size: NSSize(width: 364, height: CGFloat.greatestFiniteMagnitude))
+        let (columns, shown) = layout(of: text, width: 354, facts(text)), sizes = pictures(shown)
+        #expect(sizes.count == 3 && sizes.allSatisfy { $0.width <= 354 && $0.width > 100 && abs($0.width / $0.height - 3) < 0.01 } && columns.width == 354)
+        let storage = NSTextStorage(attributedString: shown), manager = NSLayoutManager(), container = NSTextContainer(size: NSSize(width: 364, height: CGFloat.greatestFiniteMagnitude))
         manager.addTextContainer(container)
         storage.addLayoutManager(manager)
         manager.ensureLayout(for: container)

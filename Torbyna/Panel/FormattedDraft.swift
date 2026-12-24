@@ -1,0 +1,92 @@
+import Foundation
+import Observation
+import TorbynaCore
+
+/// A formatted text that was changed in the preview and is not used yet. It lives only in memory, the item stays as it is.
+/// The result is written beside the typing after every pause, so Enter usually finds it ready.
+@MainActor @Observable
+final class FormattedDraft {
+    /// What the item looks like without the changes
+    let original: FormattedText
+    @ObservationIgnored private(set) var text: EditedText
+    /// Something that can be pasted
+    private(set) var hasLetters = true
+    /// The places of passwords when the text rested the last time. The view moves them while the user types, so they do not change with every letter.
+    private(set) var hidden: [NSRange]?
+    @ObservationIgnored private var hiddenVersion = -1
+    private(set) var hasSecrets: Bool
+    /// The size of the plain text, as in the header of the preview. It is counted when the text rests.
+    private(set) var byteCount: Int
+    private(set) var isWrittenAnew = false
+    private(set) var losesMacros = false
+    private(set) var losesPrivateData = false
+    /// What can be done with the plain text may be another thing now.
+    @ObservationIgnored var onRest: (String) async -> Void = { _ in }
+
+    @ObservationIgnored private let isConcealed: Bool
+    @ObservationIgnored private var version = 0
+    @ObservationIgnored private let copy: Task<EditedCopy, Never>
+    @ObservationIgnored private var writing: (version: Int, result: Task<EditedCopy.Result, Never>)?
+    @ObservationIgnored private var plain: (version: Int, text: String)?
+    @ObservationIgnored private var pause: Task<Void, Never>?
+    static let pauseTime = Duration.milliseconds(400)
+
+    /// - Parameter formats: read once, when the first letter is typed. If they are lost, the result is written from what the preview shows.
+    init(_ text: EditedText, of original: FormattedText, isConcealed: Bool, hasSecrets: Bool, byteCount: Int, formats: @escaping @Sendable () async -> ClipFormats?) {
+        (self.original, self.text, self.isConcealed, self.hasSecrets) = (original, text, isConcealed, hasSecrets)
+        self.byteCount = byteCount
+        copy = Task.detached(priority: .userInitiated) { EditedCopy(await formats() ?? .empty, shown: original) }
+        change(text)
+    }
+
+    /// The text with the signs of its lists, without styles
+    var plainText: String {
+        if let plain, plain.version == version { return plain.text }
+        let new = text.plainText
+        plain = (version, new)
+        return new
+    }
+
+    func change(_ new: EditedText) {
+        text = new
+        version += 1
+        if hasLetters != new.hasLetters { hasLetters.toggle() }
+        pause?.cancel()
+        pause = Task { [weak self] in
+            try? await Task.sleep(for: Self.pauseTime)
+            if !Task.isCancelled { await self?.rest() }
+        }
+    }
+
+    /// Only a result that was read again and compared with the text is pasted.
+    func result() async -> EditedCopy.Result {
+        if let writing, writing.version == version { return await writing.result.value }
+        let text = text, copy = copy
+        let task = Task.detached(priority: .userInitiated) { await copy.value.write(text) }
+        writing = (version, task)
+        return await task.value
+    }
+
+    /// The passwords right now, also while the user types
+    func findSecrets() -> [NSRange] {
+        if hiddenVersion == version, let hidden { return hidden }
+        return Self.secrets(of: text, isConcealed)
+    }
+
+    private nonisolated static func secrets(of text: EditedText, _ isConcealed: Bool) -> [NSRange] {
+        text.formatted.secrets(knownIn: "", at: [], isConcealed: isConcealed)
+    }
+
+    private func rest() async {
+        let number = version, text = text, isConcealed = isConcealed
+        async let secrets = Task.detached { Self.secrets(of: text, isConcealed) }.value
+        let result = await result(), found = await secrets, losesPrivateData = await copy.value.losesPrivateData
+        guard number == version else { return }
+        (isWrittenAnew, losesMacros, self.losesPrivateData) = (result.isWrittenAnew, result.losesMacros, losesPrivateData)
+        plain = (number, result.text)
+        byteCount = result.text.utf8.count
+        (hidden, hiddenVersion) = (found, number)
+        hasSecrets = !found.isEmpty
+        await onRest(result.text)
+    }
+}

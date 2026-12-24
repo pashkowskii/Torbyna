@@ -10,6 +10,8 @@ public actor DatabaseClipRepository: ClipRepository {
     private let usesIndex: Bool
     /// The deleted items that can still be brought back. They are only in memory: if the app is killed, the items stay in the history.
     private let deleted = Mutex<Set<UUID>>([])
+    /// The items with unfinished changes, see `keep`
+    private let changing = Mutex<Set<UUID>>([])
 
     init(_ database: DatabaseManager) throws {
         writer = database.writer
@@ -446,11 +448,42 @@ public actor DatabaseClipRepository: ClipRepository {
     nonisolated public func add(_ capture: ClipCapture, limits: RetentionLimits) async throws -> UUID? {
         guard case .text(let text) = capture.payload else { return try await add(capture, text: nil, limits: limits) }
         guard !text.isEmpty else { return nil }
+        if let edit = capture.edit { return try await add(capture, text, edit, limits) }
         let type = ClipClassifier.classify(text, hint: capture.hint)
         let prepared = Prepared(
             content: .text(text), type: type, title: .make(.text(text), type: type, isConcealed: capture.isConcealed), hash: AttachmentStorage.hash(Data(text.utf8))
         )
         return try await add(capture, text: prepared, limits: limits)
+    }
+
+    /// The text, its formats and its pictures get into the history together.
+    nonisolated private func add(_ capture: ClipCapture, _ text: String, _ edit: ClipCapture.Edit, _ limits: RetentionLimits) async throws -> UUID? {
+        let type = ClipType(.text), data = try edit.formats.encoded(), file = AttachmentStorage.randomName()
+        let prepared = Prepared(content: .text(text), type: type, title: .make(.text(text), type: type, isConcealed: capture.isConcealed), hash: Self.hash(text, edit.formats), formats: (file, data.count))
+        var known: Set<String> = []
+        if case .formatted(let shown) = FormattedText.read(edit.formats, text: text) { known = Set(shown.pictures.filter { $0.link != nil }.compactMap(\.key)) }
+        try storage.write(data, hash: file)
+        do {
+            guard let id = try await add(capture, text: prepared, limits: limits) else { return nil }
+            // The same result may have been saved before.
+            if try await writer.read({ try Self.formatsFile(id, $0) }) != file { storage.remove([file]) }
+            for source in edit.sources where source != id {
+                for key in known {
+                    // The pictures are not a reason to lose the text.
+                    guard let picture = try? await picture(key, of: source), (try? await self.picture(key, of: id)) == nil else { continue }
+                    _ = try? await savePicture(picture, key: key, of: id)
+                }
+            }
+            return id
+        } catch {
+            storage.remove([file])
+            throw error
+        }
+    }
+
+    /// The styles count too. The sign between them cannot be in a text that is copied, so it never looks like a text without styles.
+    private static func hash(_ text: String, _ formats: ClipFormats) -> String {
+        AttachmentStorage.hash(Data(text.utf8) + [0] + (formats.items.first.flatMap(FormattedText.htmlData) ?? Data()))
     }
 
     private func add(_ capture: ClipCapture, text: Prepared?, limits: RetentionLimits) throws -> UUID? {
@@ -474,7 +507,7 @@ public actor DatabaseClipRepository: ClipRepository {
         do {
             let (id, removed) = try writeSync { db in
                 let id = try Self.save(prepared, capture, db)
-                return (id, try Self.enforce(limits, at: capture.date, except: Self.list(deleted.withLock(\.self).subtracting([id])), db))
+                return (id, try Self.enforce(limits, at: capture.date, except: Self.list(deleted.withLock(\.self).subtracting([id]).union(changing.withLock(\.self))), db))
             }
             // The user needs the content again, so the item stays.
             _ = deleted.withLock { $0.remove(id) }
@@ -492,6 +525,8 @@ public actor DatabaseClipRepository: ClipRepository {
         let title: RowTitle
         let hash: String
         var imageType: String?
+        /// The file with the formats of an edited text
+        var formats: (file: String, byteCount: Int)?
     }
 
     private static func save(_ prepared: Prepared, _ capture: ClipCapture, _ db: Database) throws -> UUID {
@@ -541,7 +576,9 @@ public actor DatabaseClipRepository: ClipRepository {
         )
         try insert(item, title: prepared.title, hash: prepared.hash, into: db)
         switch prepared.content {
-        case .text: break
+        case .text:
+            guard let formats = prepared.formats else { break }
+            try db.execute(sql: "INSERT INTO item_formats (itemID, file, byteCount) VALUES (?, ?, ?)", arguments: [item.id.uuidString, formats.file, formats.byteCount])
         case .image(let info): try attach(info, prepared, to: item.id, at: capture.date, db)
         case .files(let urls):
             for (position, url) in urls.enumerated() {
@@ -651,13 +688,15 @@ public actor DatabaseClipRepository: ClipRepository {
     private func detectPage(after last: Int64) throws -> (last: Int64, hasChanges: Bool)? {
         let rows = try readSync { db in
             try Row.fetchAll(db, sql: """
-                SELECT rowID, content, kind, language FROM clipboard_items
+                SELECT rowID, content, contentHash, kind, language FROM clipboard_items
                 WHERE rowID > ? AND isManual = 0 AND content IS NOT NULL ORDER BY rowID LIMIT 20
                 """, arguments: [last])
         }
         guard let end = rows.last else { return nil }
         let changes: [(Int64, ClipType)] = rows.compactMap { row in
             let old = (kind: row["kind"] as String, language: row["language"] as String?)
+            // The result of the editor is always a text.
+            guard row["contentHash"] == AttachmentStorage.hash(Data((row["content"] as String).utf8)) else { return nil }
             let type = ClipClassifier.classify(row["content"])
             // An editor may have named this language, so an unclear text does not take it away.
             if old.language != nil, type.language == nil, [.text, .code].contains(type.kind) { return nil }
@@ -770,8 +809,10 @@ public actor DatabaseClipRepository: ClipRepository {
     }
 
     public func enforce(_ limits: RetentionLimits, at date: Date) throws {
-        storage.remove(try writeSync { try Self.enforce(limits, at: date, except: deletedIDs, $0) })
+        storage.remove(try writeSync { try Self.enforce(limits, at: date, except: Self.list(deleted.withLock(\.self).union(changing.withLock(\.self))), $0) })
     }
+
+    public func keep(_ ids: Set<UUID>) { changing.withLock { $0 = ids } }
 
     private func update(_ ids: [UUID], _ assignments: String, _ arguments: StatementArguments) throws {
         try writeSync { db in
@@ -783,7 +824,7 @@ public actor DatabaseClipRepository: ClipRepository {
     /// Neither pinned nor tagged. Only such items are subject to the limits and the usual clearing.
     private static let isRegular = "pinnedAt IS NULL AND id NOT IN (SELECT itemID FROM clipboard_item_tags)"
 
-    /// - Parameter deleted: the items that wait for their deletion. They neither count nor disappear, so they can be brought back.
+    /// - Parameter deleted: the items that wait for their deletion or are changed now. They neither count nor disappear, so they can be brought back.
     private static func enforce(_ limits: RetentionLimits, at date: Date, except deleted: String, _ db: Database) throws -> [String] {
         var hashes: [String] = []
         let isRegular = "\(isRegular) AND id \(isNotOneOf)"

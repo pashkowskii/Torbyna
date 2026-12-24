@@ -3,48 +3,86 @@ import TorbynaCore
 
 /// Fonts, colors, indents and tables of a formatted text. The letters are the same as in `FormattedText.string`.
 @MainActor
-struct FormattedLayout {
+final class FormattedLayout {
     /// What is drawn under several paragraphs together: a code block, the bars of a quote or a line.
     final class Block: NSObject {
         let left: CGFloat, count: Int
         init(left: CGFloat, count: Int = 1) { (self.left, self.count) = (left, count) }
     }
 
-    static let quoteStep: CGFloat = 13, listStep: CGFloat = 20
-    private static let padding = NSSize(width: 8, height: 5), border: CGFloat = 1
+    /// The style and the picture of the letters, so the text can be read back from the view
+    final class Letters: NSObject {
+        let style: FormattedText.Style, picture: FormattedText.Picture?
+        init(_ style: FormattedText.Style, _ picture: FormattedText.Picture? = nil) { (self.style, self.picture) = (style, picture) }
+        override func isEqual(_ object: Any?) -> Bool { (object as? Letters).map { $0.style == style && $0.picture == picture } ?? false }
+        override var hash: Int { style.hashValue }
+    }
 
-    let text = NSMutableAttributedString()
-    private(set) var markers: [NSRange] = []
-    /// Not less than the given one. A table may need more.
-    private(set) var width: CGFloat
+    /// Everything about a paragraph except its letters. Its last line break has it.
+    final class ParagraphKind: NSObject {
+        let paragraph: EditedText.Paragraph
+        init(_ paragraph: EditedText.Paragraph) { self.paragraph = EditedText.Paragraph(FormattedText.Paragraph(like: paragraph.content), origin: paragraph.origin) }
+    }
+
+    /// What all letters of a paragraph have in common
+    static let paragraphKeys: [NSAttributedString.Key] = [.paragraphStyle, .codeBlock, .quoteBars, .rule]
+    static let quoteStep: CGFloat = 13, listStep: CGFloat = 20
+    fileprivate static let padding = NSSize(width: 8, height: 5), border: CGFloat = 1
+
+    /// Not less than the visible one. A table may need more.
+    var width: CGFloat { max(visibleWidth, tables.values.map(\.width).max() ?? 0) }
 
     private let visibleWidth: CGFloat
-    private let pictures: [String: PictureFacts]
     private let draw: (String, NSRect) -> Void
     private let l10n: L10n
     private let main = NSColor(named: "text") ?? .labelColor, secondary = NSColor(named: "textSecondary") ?? .secondaryLabelColor
     private let accent = NSColor(named: "accent") ?? .linkColor, line = NSColor(named: "line") ?? .separatorColor
+    /// The ones that can be shown. The others leave a mark in their place.
+    private var pictures: [String: PictureFacts]
+    private var tables: [Int: Table] = [:]
 
-    /// - Parameters:
-    ///   - pictures: the ones that can be shown. The others leave a mark in their place.
-    ///   - draw: draws a picture in the given place.
-    init(_ source: FormattedText, width: CGFloat, l10n: L10n, pictures: [String: PictureFacts] = [:], draw: @escaping (String, NSRect) -> Void = { _, _ in }) {
-        (self.width, visibleWidth, self.l10n, self.pictures, self.draw) = (width, width, l10n, pictures, draw)
-        let paragraphs = source.paragraphs
-        var contents = paragraphs.map { letters($0) }
-        var tables: [Int: Table] = [:]
-        for (number, indices) in Dictionary(grouping: paragraphs.indices.filter { paragraphs[$0].cell != nil }, by: { paragraphs[$0].cell?.table ?? 0 }) {
-            let table = Table(indices.map { (paragraphs[$0].cell!, contents[$0]) }, width: width)
-            tables[number] = table
-            self.width = max(self.width, table.width)
-            // Pictures fit their column.
-            for index in indices where paragraphs[index].runs.contains(where: { $0.picture != nil }) { contents[index] = letters(paragraphs[index], width: table.width(of: paragraphs[index].cell!)) }
+    /// - Parameter draw: draws a picture in the given place.
+    init(_ paragraphs: [EditedText.Paragraph], width: CGFloat, l10n: L10n, pictures: [String: PictureFacts] = [:], draw: @escaping (String, NSRect) -> Void = { _, _ in }) {
+        (visibleWidth, self.l10n, self.pictures, self.draw) = (width, l10n, pictures, draw)
+        for (number, indices) in Dictionary(grouping: paragraphs.indices.filter { paragraphs[$0].content.cell != nil }, by: { paragraphs[$0].content.cell?.table ?? 0 }) {
+            tables[number] = Table(indices.map { (paragraphs[$0].content.cell!, letters(paragraphs[$0].content)) }, width: width)
         }
+    }
+
+    /// Reads the columns of a table again after these cells have changed.
+    /// - Returns: whether they are wider or narrower now
+    func fitColumns(of table: Int, _ cells: [EditedText.Paragraph]) -> Bool {
+        tables[table]?.fit(cells.map { ($0.content.cell!, letters($0.content)) }, width: visibleWidth) ?? false
+    }
+
+    /// The place of a picture that was only a mark before
+    func setPictures(_ new: [String: PictureFacts]) { pictures = new }
+
+    private static func isTogether(_ first: EditedText.Paragraph, _ second: EditedText.Paragraph) -> Bool { first.content.cell == second.content.cell }
+    /// Whether they lie on one background or have a common bar of a quote
+    private static func isOneBlock(_ first: EditedText.Paragraph, _ second: EditedText.Paragraph) -> Bool {
+        isTogether(first, second) && (first.content.kind == .code && second.content.kind == .code || first.content.quote > 0 && second.content.quote == first.content.quote)
+    }
+
+    /// The look of a paragraph depends on its neighbors.
+    static func neighbors(of range: Range<Int>, in paragraphs: [EditedText.Paragraph]) -> Range<Int> {
+        var start = max(range.lowerBound - 1, 0), end = min(range.upperBound + 1, paragraphs.count)
+        while start > 0, isOneBlock(paragraphs[start - 1], paragraphs[start]) { start -= 1 }
+        while end > 0, end < paragraphs.count, isOneBlock(paragraphs[end - 1], paragraphs[end]) { end += 1 }
+        return start..<max(end, start)
+    }
+
+    /// The paragraphs with their signs and everything that is drawn under them
+    /// - Parameter range: has to begin and end where a code block and a quote do.
+    func text(_ range: Range<Int>, of paragraphs: [EditedText.Paragraph]) -> NSMutableAttributedString {
+        let text = NSMutableAttributedString()
         var block: (kind: Block, isCode: Bool)?, quote: Block?
-        for (index, paragraph) in paragraphs.enumerated() {
-            let previous = index > 0 ? paragraphs[index - 1] : nil, next = index + 1 < paragraphs.count ? paragraphs[index + 1] : nil
+        for index in range {
+            let paragraph = paragraphs[index].content
+            let previous = index > 0 ? paragraphs[index - 1].content : nil, next = index + 1 < paragraphs.count ? paragraphs[index + 1].content : nil
             func isTogether(_ other: FormattedText.Paragraph?) -> Bool { other?.cell == paragraph.cell && other != nil }
-            let content = contents[index], all = NSRange(location: 0, length: content.length)
+            // Pictures fit their column.
+            let content = letters(paragraph, width: paragraph.cell.flatMap { cell in tables[cell.table]?.width(of: cell) }), all = NSRange(location: 0, length: content.length)
             let style = NSMutableParagraphStyle()
             let quoteIndent = CGFloat(paragraph.quote) * Self.quoteStep
             var left = quoteIndent + CGFloat(paragraph.level) * Self.listStep
@@ -58,7 +96,7 @@ struct FormattedLayout {
                 style.tabStops = [NSTextTab(textAlignment: .left, location: left)]
             }
             let font = content.length > 0 ? content.attribute(.font, at: content.length - 1, effectiveRange: nil) as? NSFont ?? Self.font(14) : Self.font(14)
-            style.lineSpacing = max(0, 20 - NSLayoutManager().defaultLineHeight(for: font))
+            style.lineSpacing = max(0, 20 - Self.lineHeight(of: font))
             style.paragraphSpacing = !isTogether(next) ? 0 : paragraph.hasGap ? 9 : paragraph.marker != nil || next?.marker != nil ? 3 : 0
             if case .heading = paragraph.kind { (style.paragraphSpacing, style.paragraphSpacingBefore) = (isTogether(next) ? 6 : 0, isTogether(previous) ? 5 : 0) }
             // Around a table
@@ -91,15 +129,15 @@ struct FormattedLayout {
             style.headIndent = left
             if let cell = paragraph.cell, let block = tables[cell.table]?.block(cell, line) {
                 style.textBlocks = [block]
-            } else if self.width > width {
+            } else if width > visibleWidth {
                 // Next to a wide table the text still wraps at the edge of the preview.
-                style.tailIndent = width + style.tailIndent
+                style.tailIndent = visibleWidth + style.tailIndent
             }
             content.addAttribute(.paragraphStyle, value: style, range: all)
-            if let marker = paragraph.marker { markers.append(NSRange(location: text.length, length: marker.utf16.count + 1)) }
+            content.addAttribute(.paragraphKind, value: ParagraphKind(paragraphs[index]), range: NSRange(location: content.length - 1, length: 1))
             text.append(content)
-            contents[index] = NSMutableAttributedString()
         }
+        return text
     }
 
     // MARK: Letters
@@ -109,39 +147,68 @@ struct FormattedLayout {
         return isItalic ? NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.italic)), size: font.pointSize) ?? font : font
     }
 
-    private func letters(_ paragraph: FormattedText.Paragraph, width: CGFloat? = nil) -> NSMutableAttributedString {
-        let result = NSMutableAttributedString()
+    /// Many paragraphs have the same few fonts.
+    private static var lineHeights: [NSFont: CGFloat] = [:]
+    private static func lineHeight(of font: NSFont) -> CGFloat {
+        if let height = lineHeights[font] { return height }
+        let height = NSLayoutManager().defaultLineHeight(for: font)
+        lineHeights[font] = height
+        return height
+    }
+
+    /// The same color is one object. Otherwise letters that look the same would be drawn as separate pieces.
+    private static var textColors: [FormattedText.RGB: NSColor] = [:], backColors: [FormattedText.RGB: NSColor] = [:]
+    private static func color(_ color: FormattedText.RGB, _ make: (FormattedText.RGB) -> NSColor, _ made: inout [FormattedText.RGB: NSColor]) -> NSColor {
+        if let known = made[color] { return known }
+        let new = make(color)
+        made[color] = new
+        return new
+    }
+
+    private static func size(_ paragraph: FormattedText.Paragraph) -> (letters: CGFloat, isBold: Bool) {
         var size: CGFloat = 14, isBold = paragraph.cell?.isHeader == true
         if case .heading(let level) = paragraph.kind { (size, isBold) = ([19, 17, 15.5][min(level, 3) - 1], true) }
         if paragraph.cell != nil { size = min(size, 13) }
-        let color = paragraph.quote > 0 ? secondary : main, isCode = paragraph.kind == .code
-        if let marker = paragraph.marker { result.append(NSAttributedString(string: marker + "\t", attributes: [.font: Self.font(size), .foregroundColor: secondary])) }
+        return (size, isBold)
+    }
+
+    /// How letters of this style look in the paragraph
+    func attributes(_ style: FormattedText.Style, in paragraph: FormattedText.Paragraph) -> [NSAttributedString.Key: Any] {
+        let (size, isBold) = Self.size(paragraph), isCode = paragraph.kind == .code
+        var attributes: [NSAttributedString.Key: Any] = [
+            .font: Self.font(style.baseline == 0 ? size : size * 0.78, isBold: isBold || style.isBold, isItalic: style.isItalic, isCode: isCode || style.isCode),
+            .foregroundColor: paragraph.quote > 0 ? secondary : main, .letters: Letters(style),
+        ]
+        let isOnColor = style.highlight != nil || paragraph.cell?.fill != nil
+        if isOnColor { attributes[.foregroundColor] = main } else if let own = style.color { attributes[.foregroundColor] = Self.color(own, FormattedColors.text, &Self.textColors) }
+        if style.isUnderlined { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+        if style.isStruck { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+        if style.baseline != 0 { attributes[.baselineOffset] = CGFloat(style.baseline) * size * (style.baseline > 0 ? 0.35 : 0.18) }
+        if let link = style.link {
+            if !isOnColor { attributes[.foregroundColor] = accent }
+            attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+            // An address may carry a token, and it is not blurred in a hint.
+            if !link.isEmpty, SecretFinder.ranges(in: link).isEmpty { attributes[.toolTip] = link }
+        }
+        if style.isCode, !isCode { attributes[.inlineCode] = FormattedColors.fill }
+        if let highlight = style.highlight { attributes[.textMark] = Self.color(highlight, FormattedColors.back, &Self.backColors) }
+        return attributes
+    }
+
+    private func letters(_ paragraph: FormattedText.Paragraph, width: CGFloat? = nil) -> NSMutableAttributedString {
+        let result = NSMutableAttributedString(), size = Self.size(paragraph).letters, isCode = paragraph.kind == .code
+        if let marker = paragraph.marker { result.append(NSAttributedString(string: marker + "\t", attributes: [.font: Self.font(size), .foregroundColor: secondary, .listMarker: true])) }
         for run in paragraph.runs {
-            let style = run.style
             if let picture = run.picture {
                 let indent = CGFloat(paragraph.quote) * Self.quoteStep + CGFloat(paragraph.level) * Self.listStep + (paragraph.marker == nil ? 0 : 12) + (isCode ? 20 : 0)
-                result.append(self.picture(picture, width: (width ?? visibleWidth) - 4 - indent))
+                let image = NSMutableAttributedString(attributedString: self.picture(picture, width: (width ?? visibleWidth) - 4 - indent))
+                image.addAttribute(.letters, value: Letters(run.style, picture), range: NSRange(location: 0, length: image.length))
+                result.append(image)
                 continue
             }
-            var attributes: [NSAttributedString.Key: Any] = [
-                .font: Self.font(style.baseline == 0 ? size : size * 0.78, isBold: isBold || style.isBold, isItalic: style.isItalic, isCode: isCode || style.isCode), .foregroundColor: color
-            ]
-            let isOnColor = style.highlight != nil || paragraph.cell?.fill != nil
-            if isOnColor { attributes[.foregroundColor] = main } else if let own = style.color { attributes[.foregroundColor] = FormattedColors.text(own) }
-            if style.isUnderlined { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
-            if style.isStruck { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-            if style.baseline != 0 { attributes[.baselineOffset] = CGFloat(style.baseline) * size * (style.baseline > 0 ? 0.35 : 0.18) }
-            if let link = style.link {
-                if !isOnColor { attributes[.foregroundColor] = accent }
-                attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
-                // An address may carry a token, and it is not blurred in a hint.
-                if !link.isEmpty, SecretFinder.ranges(in: link).isEmpty { attributes[.toolTip] = link }
-            }
-            if style.isCode, !isCode { attributes[.inlineCode] = FormattedColors.fill }
-            if let highlight = style.highlight { attributes[.textMark] = FormattedColors.back(highlight) }
-            result.append(NSAttributedString(string: run.text, attributes: attributes))
+            result.append(NSAttributedString(string: run.text, attributes: attributes(run.style, in: paragraph)))
         }
-        result.append(NSAttributedString(string: "\n", attributes: [.font: Self.font(size, isCode: isCode), .foregroundColor: color]))
+        result.append(NSAttributedString(string: "\n", attributes: [.font: Self.font(size, isCode: isCode), .foregroundColor: paragraph.quote > 0 ? secondary : main]))
         return result
     }
 
@@ -202,19 +269,34 @@ struct FormattedLayout {
     @MainActor
     private final class Table {
         let table = NSTextTable()
-        private let columns: [CGFloat]
+        private var columns: [CGFloat] = []
         private var blocks: [[Int]: NSTextTableBlock] = [:]
+        /// What the paragraphs of every cell need, so only the changed ones are measured again
+        private var needs: [[Int]: (cell: FormattedText.Cell, wanted: CGFloat, least: CGFloat)] = [:]
         var width: CGFloat { columns.reduce(0, +) }
 
-        /// Columns get what their text needs. If there is too little space, long texts wrap, but words stay whole.
         init(_ cells: [(cell: FormattedText.Cell, text: NSAttributedString)], width: CGFloat) {
-            let count = cells.map { $0.cell.column + $0.cell.columns }.max() ?? 1, extra = 2 * padding.width + border
-            var wanted = [CGFloat](repeating: 24, count: count), least = [CGFloat](repeating: 24, count: count)
-            for (cell, text) in cells where cell.columns == 1 {
-                wanted[cell.column] = max(wanted[cell.column], min(ceil(text.size().width) + extra + 1, 320))
-                least[cell.column] = max(least[cell.column], min(Self.longestWord(text) + extra + 1, 180))
+            table.hidesEmptyCells = false
+            table.layoutAlgorithm = .fixedLayoutAlgorithm
+            _ = fit(cells, width: width)
+        }
+
+        /// Columns get what their text needs. If there is too little space, long texts wrap, but words stay whole.
+        /// - Parameter cells: all paragraphs of the changed cells
+        func fit(_ cells: [(cell: FormattedText.Cell, text: NSAttributedString)], width: CGFloat) -> Bool {
+            let extra = 2 * padding.width + border
+            for place in Set(cells.map { [$0.cell.row, $0.cell.column] }) { needs[place] = nil }
+            for (cell, text) in cells {
+                let place = [cell.row, cell.column], old = needs[place]
+                needs[place] = (cell, max(old?.wanted ?? 24, min(ceil(text.size().width) + extra + 1, 320)), max(old?.least ?? 24, min(Self.longestWord(text) + extra + 1, 180)))
             }
-            let all = wanted.reduce(0, +), smallest = least.reduce(0, +)
+            let count = needs.values.map { $0.cell.column + $0.cell.columns }.max() ?? 1
+            var wanted = [CGFloat](repeating: 24, count: count), least = [CGFloat](repeating: 24, count: count)
+            for need in needs.values where need.cell.columns == 1 {
+                wanted[need.cell.column] = max(wanted[need.cell.column], need.wanted)
+                least[need.cell.column] = max(least[need.cell.column], need.least)
+            }
+            let old = columns, all = wanted.reduce(0, +), smallest = least.reduce(0, +)
             if all <= width {
                 columns = wanted.map { $0 * width / all }
             } else if smallest <= width {
@@ -223,10 +305,15 @@ struct FormattedLayout {
             } else {
                 columns = zip(wanted, least).map { max($1, min($0, 140)) }
             }
+            if old.count == columns.count, zip(old, columns).allSatisfy({ abs($0 - $1) < 0.5 }) {
+                columns = old
+                return false
+            }
             table.numberOfColumns = count
-            table.hidesEmptyCells = false
-            table.layoutAlgorithm = .fixedLayoutAlgorithm
             table.setContentWidth(columns.reduce(0, +), type: .absoluteValueType)
+            // The same objects stay: a taken back change may still have them.
+            for (place, block) in blocks { if let cell = needs[place]?.cell { block.setContentWidth(self.width(of: cell), type: .absoluteValueType) } }
+            return true
         }
 
         /// The place for the text of a cell

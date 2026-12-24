@@ -245,6 +245,16 @@ class CodeTextView: NSTextView {
         if wantedPlace != nil { needsLayout = true }
     }
 
+    /// The words after a change stay marked, the changed ones are looked for again a moment later.
+    func moveMarks(from start: Int, to end: Int, by delta: Int) {
+        guard !marks.isEmpty else { return }
+        marks = marks.compactMap { mark in
+            if NSMaxRange(mark) <= start { return mark }
+            return mark.location >= end ? NSRange(location: mark.location + delta, length: mark.length) : nil
+        }
+        needsDisplay = true
+    }
+
     /// A short query in a long text may be found in a hundred thousand places.
     private static let coloredMarks = 5_000
 

@@ -11,6 +11,25 @@ struct HTMLReader {
         return reader.finished()
     }
 
+    /// The same paragraphs, but every letter and every tag knows its place in the UTF-8 form of the page.
+    static func traced(_ html: String) throws -> ([Paragraph], [HTMLNode]) {
+        var reader = HTMLReader(pictures: PictureCollector())
+        reader.isTracing = true
+        try HTMLTokens.read(html, withPlaces: true) { token, place in
+            reader.now = place
+            try reader.take(token)
+        }
+        reader.now = html.utf8.count..<html.utf8.count
+        return (reader.finished(), reader.nodes)
+    }
+
+    private var isTracing = false
+    /// The place of the token that is read now
+    private var now = 0..<0
+    private var nodes: [HTMLNode] = []
+    /// The letters of `wordMark`
+    private var markPlaces: [Range<Int>] = []
+
     /// Most apps write UTF-8, some old ones name another encoding or start with the mark of UTF-16.
     static func text(of data: Data) -> String {
         if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]), let text = String(data: data, encoding: .utf16) { return text }
@@ -41,6 +60,7 @@ struct HTMLReader {
         /// How many paragraphs there were before it
         let start: Int
         var hasGap = false
+        var node = -1
         /// A cell of a table in another table. Its row is one line.
         let isInnerCell: Bool
         /// Pages also make blocks of other tags, for example the lines of code in Jira.
@@ -103,7 +123,8 @@ struct HTMLReader {
         tokens += 1
         guard tokens <= 1_000_000, done.count <= FormattedText.limits.paragraphs, letters <= FormattedText.limits.letters else { throw FormattedText.TooLarge() }
         switch token {
-        case .text(let text): add(text)
+        case .text(let text): add(text, [])
+        case .placedText(let text, let places): add(text, places)
         case .css(let css): sheet.add(css)
         case .open(let name, let attributes): try open(name, attributes)
         case .close("br"): finishLine()
@@ -112,7 +133,7 @@ struct HTMLReader {
     }
 
     private mutating func finished() -> [Paragraph] {
-        while !stack.isEmpty { pop() }
+        while !stack.isEmpty { pop(isImplied: true) }
         finish()
         // A tall cell never reaches out of its table.
         var last: [Int: Int] = [:]
@@ -123,11 +144,19 @@ struct HTMLReader {
 
     // MARK: Text
 
-    private mutating func add(_ text: String) {
+    private mutating func add(_ text: String, _ places: [Range<Int>]) {
         let context = context
         guard !context.isHidden else { return }
-        if context.isListMark { return wordMark += text }
-        guard context.keepsSpaces else { return append(collapsed(text), context) }
+        if context.isListMark {
+            wordMark += text
+            for (sign, place) in zip(text.unicodeScalars, places) where !sign.properties.isWhitespace && sign != "\u{A0}" { markPlaces.append(place) }
+            return
+        }
+        guard context.keepsSpaces else {
+            let (text, places) = collapsed(text, places)
+            return append(text, context, places)
+        }
+        if isTracing { return addTraced(text, places, context) }
         let lines = text.replacingOccurrences(of: "\r\n", with: "\n").split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r" }
         for (index, line) in lines.enumerated() {
             if index > 0 { finishLine() }
@@ -136,21 +165,53 @@ struct HTMLReader {
         }
     }
 
+    /// The same lines with the place of every letter
+    private mutating func addTraced(_ text: String, _ places: [Range<Int>], _ context: Context) {
+        var line = String.UnicodeScalarView(), linePlaces: [[Range<Int>]] = [], isAfterReturn = false
+        func isBreak(_ sign: Unicode.Scalar) -> Bool { sign == "\n" || sign == "\r" }
+        for (sign, place) in zip(text.unicodeScalars, places) {
+            defer { isAfterReturn = sign == "\r" }
+            if sign == "\n", isAfterReturn {
+                // Both signs are one line break.
+                if let last = done.indices.last, let end = done[last].origin.end { done[last].origin.end = end.lowerBound..<place.upperBound }
+            } else if isBreak(sign) {
+                append(String(line), context, linePlaces)
+                (endsWithSpace, line, linePlaces, now) = (false, .init(), [], place)
+                finishLine()
+            } else {
+                line.append(Self.shown(sign))
+                linePlaces.append([place])
+            }
+        }
+        append(String(line), context, linePlaces)
+        endsWithSpace = false
+    }
+
     /// Spaces and line breaks in a row are one space, like in a browser.
-    private mutating func collapsed(_ text: String) -> String {
-        var result = String.UnicodeScalarView(), isSpace = endsWithSpace || current == nil
+    private mutating func collapsed(_ text: String, _ from: [Range<Int>] = []) -> (String, [[Range<Int>]]) {
+        var result = String.UnicodeScalarView(), isSpace = endsWithSpace || current == nil, places: [[Range<Int>]] = [], index = 0
         for sign in text.unicodeScalars {
+            defer { index += 1 }
             switch sign {
             case " ", "\t", "\n", "\r", "\u{C}":
-                if !isSpace { result.append(" ") }
+                if !isSpace {
+                    result.append(" ")
+                    if isTracing { places.append([from[index]]) }
+                } else if isTracing, !places.isEmpty {
+                    places[places.count - 1].append(from[index])
+                } else if isTracing, endsWithSpace, let run = current?.runs.indices.last, let last = current?.runs[run].origins.all.indices.last {
+                    // The space before it swallowed this one.
+                    current?.runs[run].origins.all[last].places.append(from[index])
+                }
                 isSpace = true
             default:
                 result.append(Self.shown(sign))
+                if isTracing { places.append([from[index]]) }
                 isSpace = false
             }
         }
         if !result.isEmpty { endsWithSpace = isSpace }
-        return String(result)
+        return (String(result), places)
     }
 
     private func clean(_ text: Substring) -> String {
@@ -167,11 +228,19 @@ struct HTMLReader {
         }
     }
 
-    private mutating func append(_ text: String, _ context: Context) {
+    /// - Parameter places: empty if the page does not have these signs as letters. Then they come from the whole tag.
+    private mutating func append(_ text: String, _ context: Context, _ places: [[Range<Int>]] = []) {
         guard !text.isEmpty else { return }
         letters += text.utf16.count
         begin(context)
-        current?.append(Run(text: text, style: context.style, size: context.size))
+        var run = Run(text: text, style: context.style, size: context.size)
+        if isTracing {
+            let node = stack.last?.node ?? -1
+            run.origins.all = places.isEmpty
+                ? text.unicodeScalars.map { _ in LetterOrigin(places: [now], node: node, isText: false) }
+                : places.map { LetterOrigin(places: $0, node: node, isText: true, keepsSpaces: context.keepsSpaces) }
+        }
+        current?.append(run)
     }
 
     private mutating func begin(_ context: Context) {
@@ -180,7 +249,11 @@ struct HTMLReader {
         (paragraph.kind, paragraph.level, paragraph.quote, paragraph.alignment, paragraph.cell) = (context.kind, context.level, context.quote, context.alignment, cell)
         paragraph.marker = marker ?? Self.marker(fromWord: wordMark)
         paragraph.part = part
-        (marker, wordMark, part) = (nil, "", nil)
+        if isTracing {
+            paragraph.origin = ParagraphOrigin(block: stack.last { $0.isBlock || $0.isInnerCell }?.node ?? -1, inner: stack.last?.node ?? -1, start: now.lowerBound, keepsSpaces: context.keepsSpaces)
+            if marker == nil, paragraph.marker != nil { paragraph.origin.mark = markPlaces }
+        }
+        (marker, wordMark, part, markPlaces) = (nil, "", nil, [])
         current = paragraph
     }
 
@@ -196,6 +269,7 @@ struct HTMLReader {
         guard var paragraph = current else { return }
         if endsWithSpace, let last = paragraph.runs.indices.last, paragraph.runs[last].text.last == " " {
             paragraph.runs[last].text.removeLast()
+            if isTracing { paragraph.runs[last].origins.all.removeLast() }
             if paragraph.runs[last].text.isEmpty { paragraph.runs.removeLast() }
         }
         (current, endsWithSpace) = (nil, false)
@@ -205,8 +279,12 @@ struct HTMLReader {
     /// `<br>`: ends the line, also an empty one.
     private mutating func finishLine() {
         guard !context.isHidden else { return }
-        if current != nil { return finish() }
+        if current != nil {
+            if isTracing { current?.origin.end = now }
+            return finish()
+        }
         begin(context)
+        if isTracing { current?.origin.end = now }
         if let paragraph = current { done.append(paragraph) }
         (current, endsWithSpace) = (nil, false)
     }
@@ -238,6 +316,15 @@ struct HTMLReader {
             element.hasGap = Self.hasGap(name, css, isInList: !lists.isEmpty) || (element.context.kind == .code && context.kind != .code)
             if element.hasGap, !element.context.isHidden { addGap(from: 0) }
         }
+        if isTracing {
+            element.node = nodes.count
+            // The text before a block has just ended.
+            var node = HTMLNode(name: name, open: now, close: now, parent: stack.last?.node ?? -1, isBlock: element.isBlock)
+            (node.level, node.quote, node.isCode) = (element.context.level, element.context.quote, element.context.kind == .code)
+            (node.style, node.keepsSpaces) = (element.context.style, element.context.keepsSpaces)
+            node.paragraphs = done.count..<done.count
+            nodes.append(node)
+        }
         stack.append(element)
         switch name {
         case "ul", "menu": lists.append(List(isOrdered: false, sign: css["list-style-type"] ?? attributes["type"]?.lowercased() ?? "", number: 1))
@@ -255,7 +342,7 @@ struct HTMLReader {
 
     private mutating func closeOpen(_ names: Set<String>, until borders: Set<String>) {
         guard skipped == 0, let index = stack.lastIndex(where: { names.contains($0.name) || borders.contains($0.name) }), names.contains(stack[index].name) else { return }
-        while stack.count > index { pop() }
+        while stack.count > index { pop(isImplied: true) }
     }
 
     private mutating func close(_ name: String) {
@@ -263,18 +350,22 @@ struct HTMLReader {
         let borders: Set<String> = name == "table" ? [] : Self.inTables.contains(name) || name == "caption" ? ["table"] : ["td", "th", "table"]
         guard let index = stack.lastIndex(where: { $0.name == name || borders.contains($0.name) }), stack[index].name == name else { return }
         if stack[index].isBlock || index == stack.count - 1 {
-            while stack.count > index { pop() }
+            while stack.count > index { pop(isImplied: stack.count > index + 1) }
         } else if stack.count - index <= 16 {
             // `<b><i></b></i>`: the inner tags go on without the outer one.
-            stack.remove(at: index)
+            let removed = stack.remove(at: index)
+            if isTracing { nodes[removed.node].close = now }
             for place in index..<stack.count {
                 stack[place].context = Self.inside(stack[place], place > 0 ? stack[place - 1].context : Context())
             }
         }
     }
 
-    private mutating func pop() {
+    /// - Parameter isImplied: the tag has no end of its own here.
+    private mutating func pop(isImplied: Bool) {
         guard let element = stack.popLast() else { return }
+        if isTracing { nodes[element.node].close = isImplied ? now.lowerBound..<now.lowerBound : now }
+        defer { if isTracing, element.isBlock { nodes[element.node].paragraphs = nodes[element.node].paragraphs.lowerBound..<done.count } }
         guard element.isBlock else { return }
         finish()
         switch element.name {
@@ -285,7 +376,7 @@ struct HTMLReader {
                 begin(element.context)
                 finish()
             }
-        case "td", "th": closeCell()
+        case "td", "th": closeCell(element.node)
         case "thead": table?.isHead = false
         case "table":
             if innerTables > 0 { innerTables -= 1 } else { table = nil }
@@ -397,7 +488,7 @@ struct HTMLReader {
         }
     }
 
-    private static func number(_ number: Int, _ sign: String) -> String {
+    static func number(_ number: Int, _ sign: String) -> String {
         guard (1...3_999).contains(number) else { return String(number) }
         switch sign {
         case "a", "lower-alpha", "lower-latin", "A", "upper-alpha", "upper-latin":
@@ -441,11 +532,12 @@ struct HTMLReader {
         (self.table, self.cell, cellStart) = (table, cell, done.count)
     }
 
-    private mutating func closeCell() {
+    private mutating func closeCell(_ node: Int) {
         guard innerTables == 0, let cell else { return }
         if done.count == cellStart {
             var paragraph = Paragraph()
             paragraph.cell = cell
+            if isTracing { paragraph.origin = ParagraphOrigin(block: node, inner: node, start: nodes[node].open.upperBound) }
             done.append(paragraph)
         }
         self.cell = nil
@@ -462,6 +554,7 @@ struct HTMLReader {
             finish()
             var line = Paragraph()
             (line.kind, line.level, line.quote, line.cell) = (.line, context.level, context.quote, cell)
+            line.origin = ParagraphOrigin(block: stack.last { $0.isBlock }?.node ?? -1, inner: stack.last?.node ?? -1, start: now.lowerBound, line: now)
             done.append(line)
         case "input" where attributes["type"]?.lowercased() == "checkbox":
             let sign = attributes["checked"] == nil ? "☐" : "☑"
@@ -474,12 +567,20 @@ struct HTMLReader {
     private mutating func addPicture(_ attributes: [String: String], _ context: Context) {
         let css = HTMLStyle(Substring(attributes["style"] ?? "")), name = (attributes["alt"] ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard css["display"] != "none", css["visibility"] != "hidden" else { return }
-        let size = ["width", "height"].map { side in (css[Substring(side)].flatMap(HTMLStyle.length) ?? attributes[side].flatMap(Double.init)).flatMap { $0.isFinite ? min($0, 10_000) : nil } }
+        let size = ["width", "height"].map { side in (css[Substring(side)].flatMap(HTMLStyle.length) ?? attributes[side].flatMap { Double($0) ?? HTMLStyle.length($0) }).flatMap { $0.isFinite ? min($0, 10_000) : nil } }
+        // Google Docs draws the box of a task, the item already has it as its sign.
+        if attributes["aria-roledescription"] == "checkbox" {
+            if current == nil, marker == nil { marker = name == "checked" ? "☑" : "☐" }
+            return
+        }
         // Senders of letters count their readers with such pictures.
         if let side = size.compactMap(\.self).min(), side <= 2 { return }
         let isSign = attributes["data-stringify-emoji"] != nil || attributes["class"]?.contains("emoji") == true || name.unicodeScalars.contains { $0.properties.isEmojiPresentation }
         // A badge is low but wide, so the height alone says nothing.
-        if isSign || (size[0].map { $0 <= 24 } == true && size[1] ?? 0 <= 24) { return append(collapsed(name), context) }
+        if isSign || (size[0].map { $0 <= 24 } == true && size[1] ?? 0 <= 24) { 
+            let (sign, _) = collapsed(name, isTracing ? name.unicodeScalars.map { _ in now } : [])
+            return append(sign, context)
+        }
         // Pages put the address there until the picture is in sight.
         let source = [attributes["src"], attributes["data-src"]].compactMap(\.self).first { !$0.isEmpty } ?? ""
         let place = pictures.find(source.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -488,7 +589,9 @@ struct HTMLReader {
         begin(context)
         var style = FormattedText.Style()
         style.link = context.style.link
-        current?.append(Run(text: "\u{FFFC}", style: style, picture: picture))
+        var run = Run(text: "\u{FFFC}", style: style, picture: picture)
+        if isTracing { run.origins.all = [LetterOrigin(places: [now], node: stack.last?.node ?? -1, isText: false)] }
+        current?.append(run)
         (letters, endsWithSpace) = (letters + 1, false)
     }
 }

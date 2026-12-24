@@ -138,7 +138,7 @@ struct DeletionModelTests {
         }
         let app = AppController(folder: folder, defaults: defaults, keys: keys, pasteboard: pasteboard)
         await app.start(showsMenuBar: false)
-        app.model.onSaveEdited(ClipCapture(.text("made up")))
+        _ = await app.model.onSaveEdited(ClipCapture(.text("made up")))
         for _ in 0..<100 where app.model.list.items.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
         await app.model.delete(try #require(app.model.selection))
         app.prepareToQuit()

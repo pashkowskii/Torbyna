@@ -61,7 +61,18 @@ final class AppController {
             guard isSaved, let item = try? await history.repository?.item(id) else { return }
             Task { await loadPictures([id], model.settings.loadsPictures && !item.isConcealed, false) }
         }
-        model.onSaveEdited = save
+        // The changes wait in the preview until they are saved, so they do not need a place among the copies that wait.
+        model.onSaveEdited = { capture in
+            guard let repository = history.repository, let id = try? await repository.add(capture, limits: model.settings.limits) else {
+                model.diskError = true
+                return nil
+            }
+            Task {
+                await model.historyChanged()
+                if capture.edit != nil { await loadPictures([id], model.settings.loadsPictures && !capture.isConcealed, false) }
+            }
+            return id
+        }
         model.onSaveImage = { capture in
             guard let repository = history.repository, let id = try? await repository.add(capture, limits: model.settings.limits) else { return nil }
             imageText.start(repository)

@@ -174,11 +174,11 @@ struct PreviewBottomTests {
         model.usesStyles = false
         #expect(model.previewStates == [.passwords(isShown: true)])
         model.edit(secret + ".", of: try #require(model.shown?.item))
-        #expect(model.previewStates == [.edited(isSaved: true), .passwords(isShown: true)])
+        #expect(model.previewStates == [.edited(.init()), .passwords(isShown: true)])
         model.pause(.untilResumed)
-        #expect(model.previewStates.first == .edited(isSaved: false))
+        #expect(model.previewStates.first == .edited(.init(isSaved: false)))
         model.settings.hidesSecrets = false
-        #expect(model.previewStates == [.edited(isSaved: false)])
+        #expect(model.previewStates == [.edited(.init(isSaved: false))])
         model.resetEdit(of: ids[0])
         model.usesStyles = true
         #expect(model.previewStates == [.pictures(.failed)])
@@ -253,7 +253,7 @@ struct PreviewBottomTests {
     @Test(arguments: [AppLanguage.ukrainian, .english]) func sentencesFit(language: AppLanguage) async throws {
         let (model, _, _, _) = try await make(["one"])
         model.settings.language = language
-        let states: [PanelModel.PreviewState] = [.edited(isSaved: true), .edited(isSaved: false), .pictures(.offer), .pictures(.loading), .pictures(.failed), .tooLarge]
+        let states: [PanelModel.PreviewState] = [.edited(.init()), .edited(.init(isSaved: false)), .edited(.init(losesMacros: true)), .pictures(.offer), .pictures(.loading), .pictures(.failed), .tooLarge]
         for state in states { #expect(width(Sentence(model: model, state: state), language) <= 358, "\(state)") }
     }
 
@@ -301,7 +301,7 @@ struct PreviewBottomTests {
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(20))
         }
-        #expect(model.previewStates == [.edited(isSaved: true)] && scroll.frame.height == height - 36)
+        #expect(model.previewStates == [.edited(.init())] && scroll.frame.height == height - 36)
         let line = layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: view.selectedRange().location), effectiveRange: nil).offsetBy(dx: 0, dy: view.textContainerOrigin.y)
         #expect(scroll.contentView.bounds.minY <= line.minY && line.maxY <= scroll.contentView.bounds.maxY)
     }

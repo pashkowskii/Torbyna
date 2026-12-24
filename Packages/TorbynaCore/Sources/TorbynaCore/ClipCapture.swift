@@ -19,8 +19,19 @@ public struct ClipCapture: Sendable {
     public let date: Date
     /// The other formats of the text. They may come later than the text, more than once or not at all.
     public let formats: AsyncStream<ClipFormats>?
+    /// Set for a formatted text that was changed in the preview.
+    public let edit: Edit?
 
-    public init(_ payload: Payload, sourceBundleID: String? = nil, sourceName: String? = nil, hint: ClipSourceHint? = nil, isConcealed: Bool = false, date: Date = Date(), formats: AsyncStream<ClipFormats>? = nil) {
+    /// The result of the editor. Its styles are a part of the content, so the same text with other styles is another item.
+    public struct Edit: Sendable {
+        public let formats: ClipFormats
+        /// The items it was made from. Their downloaded pictures go to the new one.
+        public let sources: [UUID]
+
+        public init(_ formats: ClipFormats, sources: [UUID]) { (self.formats, self.sources) = (formats, sources) }
+    }
+
+    public init(_ payload: Payload, sourceBundleID: String? = nil, sourceName: String? = nil, hint: ClipSourceHint? = nil, isConcealed: Bool = false, date: Date = Date(), formats: AsyncStream<ClipFormats>? = nil, edit: Edit? = nil) {
         self.payload = payload
         self.sourceBundleID = sourceBundleID
         self.sourceName = sourceName
@@ -28,6 +39,7 @@ public struct ClipCapture: Sendable {
         self.isConcealed = isConcealed
         self.date = date
         self.formats = formats
+        self.edit = edit
     }
 }
 
