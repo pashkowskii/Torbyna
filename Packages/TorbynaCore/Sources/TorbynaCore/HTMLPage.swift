@@ -80,32 +80,36 @@ struct HTMLPage: Sendable {
         let block = paragraphs[index].origin.block, only = index..<(index + 1)
         guard block >= 0, !Self.fixed.contains(nodes[block].name) else { return nil }
         if nodes[block].name == "li" { return nodes[block].paragraphs.lowerBound == index ? block : nil }
-        guard nodes[block].paragraphs == only else { return nil }
+        guard nodes[block].paragraphs == only, !isBox(block) else { return nil }
         // An item may have its text in a paragraph or in several blocks.
         var top = block, place = nodes[block].parent
         while place >= 0, nodes[place].isBlock || nodes[place].name == "span" {
             if nodes[place].name == "li", nodes[place].paragraphs.lowerBound == index { return place }
-            if nodes[place].name == "div", nodes[place].paragraphs == only { top = place } else if nodes[place].isBlock { break }
+            if nodes[place].name == "div", nodes[place].paragraphs == only, !isBox(place) { top = place } else if nodes[place].isBlock { break }
             place = nodes[place].parent
         }
         return top
     }
 
     /// The outermost list, quote or code block around this tag, or the tag itself. A new body paragraph may stand next to it.
-    func outermost(_ node: Int) -> Int {
+    /// - Parameter isInBox: the paragraph stays in the panel around it.
+    func outermost(_ node: Int, isInBox: Bool = false) -> Int {
         var top = node
-        while !isPlain(nodes[top].parent) { top = nodes[top].parent }
+        while !isPlain(nodes[top].parent, isInBox: isInBox) { top = nodes[top].parent }
         return top
     }
 
-    private func isPlain(_ node: Int) -> Bool { node < 0 || (nodes[node].level == 0 && nodes[node].quote == 0 && !nodes[node].isCode) || ["td", "th"].contains(nodes[node].name) }
+    /// The tag that makes a panel or a folding block
+    func isBox(_ node: Int) -> Bool { nodes[node].box != nil && nodes[node].box != (nodes[node].parent < 0 ? nil : nodes[nodes[node].parent].box) }
+
+    private func isPlain(_ node: Int, isInBox: Bool = false) -> Bool { node < 0 || (nodes[node].box == nil || isInBox) && (nodes[node].level == 0 && nodes[node].quote == 0 && !nodes[node].isCode) || ["td", "th"].contains(nodes[node].name) }
 
     /// The tags whose content can be written anew, from the nearest one
     func blocks(around index: Int) -> [Int] {
         chain(paragraphs[index].origin.block, upTo: -1).filter { node in
             guard nodes[node].isBlock, !nodes[node].paragraphs.isEmpty else { return false }
             let name = nodes[node].name
-            return name == "td" || name == "th" || (!Self.fixed.contains(name) || name == "table") && isPlain(nodes[node].parent)
+            return name == "td" || name == "th" || (!Self.fixed.contains(name) || name == "table") && isPlain(nodes[node].parent, isInBox: true)
         }
     }
 

@@ -54,15 +54,45 @@ struct HTMLRenderer {
 
     /// What stands in a cell. The only simple line needs no paragraph.
     func cell(_ blocks: ArraySlice<Block>) -> String {
-        if blocks.count == 1, let block = blocks.first, block.content.kind == .body, block.content.marker == nil, block.content.level == 0, block.content.quote == 0, block.content.alignment == .natural {
+        if blocks.count == 1, let block = blocks.first, block.content.kind == .body, block.content.marker == nil, block.content.level == 0, block.content.quote == 0, block.content.box == nil, block.content.alignment == .natural {
             return line(blocks)
         }
         return flow(blocks)
     }
 
-    // MARK: Paragraphs
+    // MARK: Panels
 
     private func flow(_ blocks: ArraySlice<Block>) -> String {
+        var result = "", place = blocks.startIndex
+        while place < blocks.endIndex {
+            let box = blocks[place].content.box
+            var end = place + 1
+            switch box {
+            case .panel(let panel):
+                while end < blocks.endIndex, blocks[end].content.box == box { end += 1 }
+                result += "<div data-panel-type=\"\(panel.rawValue)\" style=\"background-color:\(Self.color(panel.color));border-radius:4px;padding:8px 12px;margin:8px 0\">" + inside(blocks[place..<end]) + "</div>"
+            case .title, .inside:
+                while end < blocks.endIndex, blocks[end].content.box == .inside { end += 1 }
+                // Open, so nothing is out of sight where it is pasted.
+                result += "<details open>"
+                if box == .title {
+                    let title = blocks[place].content, isSimple = title.kind == .body && title.alignment == .natural && title.quote == 0 && title.level == 0 && title.marker == nil
+                    result += "<summary>" + (isSimple ? line(blocks[place..<place + 1]) : inside(blocks[place..<place + 1])) + "</summary>"
+                    place += 1
+                }
+                result += inside(blocks[place..<end]) + "</details>"
+            case nil:
+                while end < blocks.endIndex, blocks[end].content.box == nil { end += 1 }
+                result += inside(blocks[place..<end])
+            }
+            place = end
+        }
+        return result
+    }
+
+    // MARK: Paragraphs
+
+    private func inside(_ blocks: ArraySlice<Block>) -> String {
         var result = "", quote = 0, place = blocks.startIndex
         while place < blocks.endIndex {
             let content = blocks[place].content
@@ -226,6 +256,10 @@ struct HTMLRenderer {
                 open += linkTag(letter) ?? "<a href=\"#\">"
                 names.append("a")
             }
+        }
+        if let status = style.status {
+            add("span", status.tag)
+            return (open, names.reversed().map { "</\($0)>" }.joined())
         }
         var css: [String] = []
         css += Self.change(from: base, to: style)

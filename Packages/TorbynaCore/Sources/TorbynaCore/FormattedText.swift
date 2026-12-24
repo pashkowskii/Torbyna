@@ -23,6 +23,8 @@ public struct FormattedText: Equatable, Sendable {
         public var baseline = 0
         public var color: RGB?, highlight: RGB?
         public var link: String?
+        /// A colored label. It has no other style.
+        public var status: Status?
 
         public init() {}
     }
@@ -67,7 +69,7 @@ public struct FormattedText: Equatable, Sendable {
     public enum Alignment: Hashable, Codable, Sendable { case natural, center, right }
 
     public struct Paragraph: Hashable, Codable, Sendable {
-        private enum CodingKeys: CodingKey { case runs, kind, marker, level, quote, alignment, cell, hasGap, part }
+        private enum CodingKeys: CodingKey { case runs, kind, marker, level, quote, alignment, cell, hasGap, part, box }
 
         public enum Kind: Hashable, Codable, Sendable { case body, heading(Int), code, line }
 
@@ -85,6 +87,8 @@ public struct FormattedText: Equatable, Sendable {
         public internal(set) var hasGap = false
         /// The number of the part of a `JoinedText` that begins here
         public internal(set) var part: Int?
+        /// A panel or a folding block around it
+        public internal(set) var box: Box?
         var origin = ParagraphOrigin()
 
         var isEmpty: Bool { runs.allSatisfy { $0.picture == nil && $0.text.allSatisfy(\.isWhitespace) } }
@@ -136,7 +140,7 @@ public struct FormattedText: Equatable, Sendable {
         var words = 0, hasParts = false
         for paragraph in paragraphs {
             if paragraph.kind == .code { hasParts = true; continue }
-            if paragraph.kind != .body || paragraph.marker != nil || paragraph.quote > 0 || paragraph.cell != nil { hasParts = true }
+            if paragraph.kind != .body || paragraph.marker != nil || paragraph.quote > 0 || paragraph.cell != nil || paragraph.box != nil { hasParts = true }
             for run in paragraph.runs {
                 if run.style.isCode || run.style.link != nil { hasParts = true }
                 if !run.style.isCode { words += run.text.unicodeScalars.lazy.filter(\.properties.isAlphabetic).count }
@@ -268,7 +272,7 @@ extension FormattedText {
     /// Something that the plain text does not show
     private var isStyled: Bool {
         paragraphs.contains { paragraph in
-            paragraph.kind != .body || paragraph.marker != nil || paragraph.quote > 0 || paragraph.cell != nil
+            paragraph.kind != .body || paragraph.marker != nil || paragraph.quote > 0 || paragraph.cell != nil || paragraph.box != nil
                 || paragraph.runs.contains { $0.picture != nil || $0.style != Style() }
         } && paragraphs.contains { !$0.isEmpty }
     }

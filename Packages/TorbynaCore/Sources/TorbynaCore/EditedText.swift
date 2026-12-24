@@ -191,9 +191,9 @@ extension FormattedText.Paragraph {
     }
 
     /// What a new paragraph after a heading or a list is
-    public static func body(in cell: FormattedText.Cell? = nil) -> FormattedText.Paragraph {
+    public static func body(in cell: FormattedText.Cell? = nil, _ box: FormattedText.Box? = nil) -> FormattedText.Paragraph {
         var result = FormattedText.Paragraph()
-        result.cell = cell
+        (result.cell, result.box) = (cell, box == .title ? .inside : box)
         return result
     }
 
@@ -217,7 +217,7 @@ extension FormattedText.Paragraph {
 
     /// - Returns: whether the block around the text is the same. The number of an item does not matter.
     func hasSameLook(as other: FormattedText.Paragraph) -> Bool {
-        kind == other.kind && level == other.level && quote == other.quote && alignment == other.alignment && cell == other.cell && markerKind == other.markerKind
+        kind == other.kind && level == other.level && quote == other.quote && box == other.box && alignment == other.alignment && cell == other.cell && markerKind == other.markerKind
     }
 
     enum MarkerKind { case none, dot, task, number, other }

@@ -51,6 +51,7 @@ struct HTMLReader {
         var kind = Paragraph.Kind.body
         var keepsSpaces = false, isHidden = false, isListMark = false
         var quote = 0, level = 0
+        var box: FormattedText.Box?
         var alignment = FormattedText.Alignment.natural
     }
 
@@ -247,6 +248,7 @@ struct HTMLReader {
         guard current == nil else { return }
         var paragraph = Paragraph()
         (paragraph.kind, paragraph.level, paragraph.quote, paragraph.alignment, paragraph.cell) = (context.kind, context.level, context.quote, context.alignment, cell)
+        paragraph.box = context.box
         paragraph.marker = marker ?? Self.marker(fromWord: wordMark)
         paragraph.part = part
         if isTracing {
@@ -320,7 +322,7 @@ struct HTMLReader {
             element.node = nodes.count
             // The text before a block has just ended.
             var node = HTMLNode(name: name, open: now, close: now, parent: stack.last?.node ?? -1, isBlock: element.isBlock)
-            (node.level, node.quote, node.isCode) = (element.context.level, element.context.quote, element.context.kind == .code)
+            (node.level, node.quote, node.isCode, node.box) = (element.context.level, element.context.quote, element.context.kind == .code, element.context.box)
             (node.style, node.keepsSpaces) = (element.context.style, element.context.keepsSpaces)
             node.paragraphs = done.count..<done.count
             nodes.append(node)
@@ -426,9 +428,12 @@ struct HTMLReader {
         case "ul", "ol", "menu", "dd": context.level = min(context.level + 1, 9)
         case "li": context.level = max(context.level, 1)
         case "center": context.alignment = .center
-        case "td", "th": (context.level, context.quote, context.kind) = (0, 0, .body)
+        case "td", "th": (context.level, context.quote, context.kind, context.box) = (0, 0, .body, nil)
+        case "details": context.box = .inside
+        case "summary" where context.box == .inside: context.box = .title
         default: break
         }
+        if isBlock, let panel = FormattedText.Panel(attributes) { context.box = .panel(panel) }
         if let weight = css["font-weight"] {
             if ["normal", "lighter"].contains(weight) { context.style.isBold = false } else if weight.hasPrefix("bold") { context.style.isBold = true } else if let number = Int(weight) { context.style.isBold = number >= 600 }
         }
@@ -462,6 +467,8 @@ struct HTMLReader {
         if let list = css["mso-list"] {
             if list == "ignore" { context.isListMark = true } else if let place = list.range(of: "level"), let level = list[place.upperBound...].first?.wholeNumberValue { context.level = max(level, 1) }
         }
+        if !isBlock, context.style.status == nil { context.style.status = FormattedText.Status(name, attributes) }
+        context.style = context.style.plainInStatus
         return context
     }
 
@@ -553,7 +560,7 @@ struct HTMLReader {
         case "hr":
             finish()
             var line = Paragraph()
-            (line.kind, line.level, line.quote, line.cell) = (.line, context.level, context.quote, cell)
+            (line.kind, line.level, line.quote, line.cell, line.box) = (.line, context.level, context.quote, cell, context.box)
             line.origin = ParagraphOrigin(block: stack.last { $0.isBlock }?.node ?? -1, inner: stack.last?.node ?? -1, start: now.lowerBound, line: now)
             done.append(line)
         case "input" where attributes["type"]?.lowercased() == "checkbox":

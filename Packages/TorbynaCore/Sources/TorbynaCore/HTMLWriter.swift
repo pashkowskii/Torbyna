@@ -193,7 +193,7 @@ struct HTMLWriter: Sendable {
 
     private struct Expected {
         struct Line {
-            var kind: Paragraph.Kind, alignment: FormattedText.Alignment, level: Int, quote: Int, cell: FormattedText.Cell?
+            var kind: Paragraph.Kind, alignment: FormattedText.Alignment, level: Int, quote: Int, cell: FormattedText.Cell?, box: FormattedText.Box?
             /// The number of an item, or 1 for a task that is done
             var marker: Paragraph.MarkerKind, number: Int?
             var letters: [EditedLetter]
@@ -206,7 +206,7 @@ struct HTMLWriter: Sendable {
 
     private static func line(_ paragraph: Paragraph, _ letters: [EditedLetter]? = nil) -> Expected.Line {
         .init(
-            kind: paragraph.kind, alignment: paragraph.alignment, level: paragraph.level, quote: paragraph.quote, cell: paragraph.cell, marker: paragraph.markerKind,
+            kind: paragraph.kind, alignment: paragraph.alignment, level: paragraph.level, quote: paragraph.quote, cell: paragraph.cell, box: paragraph.box, marker: paragraph.markerKind,
             number: paragraph.marker.flatMap { $0 == "☑" ? 1 : $0 == "☐" ? 0 : ListNumber.readings($0).first?.value }, letters: letters ?? EditedLetter.all(paragraph)
         )
     }
@@ -263,7 +263,7 @@ struct HTMLWriter: Sendable {
     }
 
     private static func isSame(_ line: Expected.Line, _ read: Expected.Line) -> Bool {
-        guard line.kind == read.kind, line.level == read.level, line.quote == read.quote, line.alignment == read.alignment, line.marker == read.marker, line.number == read.number,
+        guard line.kind == read.kind, line.level == read.level, line.quote == read.quote, line.box == read.box, line.alignment == read.alignment, line.marker == read.marker, line.number == read.number,
               line.letters.count == read.letters.count else { return false }
         if let cell = line.cell, let other = read.cell {
             guard cell.row == other.row, cell.column == other.column, cell.rows == other.rows, cell.columns == other.columns, cell.isHeader == other.isHeader, isSame(cell.fill, other.fill) else { return false }
@@ -280,7 +280,7 @@ struct HTMLWriter: Sendable {
         var isHeading = false
         if case .heading = kind { isHeading = true }
         return (first.isBold == second.isBold || isHeading) && (first.isCode == second.isCode || kind == .code) && first.isItalic == second.isItalic && first.isUnderlined == second.isUnderlined
-            && first.isStruck == second.isStruck && first.baseline == second.baseline && first.link == second.link && isSame(first.color, second.color)
+            && first.isStruck == second.isStruck && first.baseline == second.baseline && first.link == second.link && first.status == second.status && isSame(first.color, second.color)
             && isSame(first.highlight, second.highlight, isGrayInCode: kind == .code)
     }
 
@@ -513,7 +513,7 @@ struct HTMLWriter: Sendable {
     private func moved(_ units: [Unit], _ index: Int) -> [Patch]? {
         let raw = first + index
         guard let own = page.own(raw), page.nodes[own].paragraphs == raw..<(raw + 1), units[index].pieces.allSatisfy({ isBeside($0, index) }) else { return nil }
-        let top = page.outermost(own), node = page.nodes[page.nodes[top].paragraphs == raw..<(raw + 1) ? top : own], start = node.open.lowerBound
+        let top = page.outermost(own, isInBox: isInBox(units[index].pieces[...], index)), node = page.nodes[page.nodes[top].paragraphs == raw..<(raw + 1) ? top : own], start = node.open.lowerBound
         let new = around(own, start, units[index].pieces[...], units, isFirst: { page.nodes[$0].paragraphs.lowerBound == raw }, isLast: { page.nodes[$0].paragraphs.upperBound == raw + 1 })
         return [new, Patch(range: node.open.lowerBound..<max(node.close.upperBound, node.open.upperBound), text: [])]
     }
@@ -534,21 +534,27 @@ struct HTMLWriter: Sendable {
     private func movedTogether(_ units: [Unit], _ run: Range<Int>) -> [Patch]? {
         let raw = first + run.lowerBound..<first + run.upperBound, nodes = raw.compactMap(page.own)
         guard let start = nodes.first else { return nil }
-        let top = page.outermost(start), pieces = units[run].flatMap(\.pieces)
+        let pieces = units[run].flatMap(\.pieces), top = page.outermost(start, isInBox: isInBox(pieces[...], run.lowerBound))
         let isAll = page.nodes[top].paragraphs == raw
         let new = around(start, page.nodes[start].open.lowerBound, pieces[...], units, isFirst: { page.nodes[$0].paragraphs.lowerBound == raw.lowerBound }, isLast: { page.nodes[$0].paragraphs.upperBound == raw.upperBound })
         return [new] + (isAll ? [top] : nodes).map { Patch(range: page.nodes[$0].open.lowerBound..<max(page.nodes[$0].close.upperBound, page.nodes[$0].open.upperBound), text: []) }
     }
 
+    /// They stay in the panel they stand in.
+    private func isInBox(_ pieces: ArraySlice<Piece>, _ index: Int) -> Bool {
+        guard shown.indices.contains(index), let box = shown[index].box, box != .title else { return false }
+        return pieces.allSatisfy { $0.content.box == box }
+    }
+
     /// A new table may stand next to a paragraph, but not in a cell.
     private func isBeside(_ piece: Piece, _ index: Int) -> Bool { piece.content.cell == shown[index].cell || shown[index].cell == nil }
 
-    private func isUsual(_ content: Paragraph) -> Bool { content.kind == .body && content.level == 0 && content.quote == 0 && content.marker == nil && content.alignment == .natural }
+    private func isUsual(_ content: Paragraph) -> Bool { content.kind == .body && content.level == 0 && content.quote == 0 && content.box == nil && content.marker == nil && content.alignment == .natural }
 
     /// Puts paragraphs outside of the outermost block. In its middle it ends before them and goes on after them.
     private func around(_ own: Int, _ place: Int, _ pieces: ArraySlice<Piece>, _ units: [Unit], isFirst: (Int) -> Bool, isLast: (Int) -> Bool) -> Patch {
-        let top = page.outermost(own)
-        var html = renderedBeside(pieces, page.style(of: page.nodes[top].parent))
+        let raw = page.nodes[own].paragraphs.lowerBound, isInBox = isInBox(pieces, raw - first), top = page.outermost(own, isInBox: isInBox)
+        var html = renderedBeside(isInBox ? pieces.map(\.outOfBox)[...] : pieces, page.style(of: page.nodes[top].parent))
         if isFirst(top) { return Patch(range: page.nodes[top].open.lowerBound..<page.nodes[top].open.lowerBound, text: Array(html.utf8)) }
         if isLast(top) { return Patch(range: page.nodes[top].close.upperBound..<page.nodes[top].close.upperBound, text: Array(html.utf8)) }
         let chain = page.chain(page.nodes[own].parent, upTo: page.nodes[top].parent)
@@ -610,7 +616,7 @@ struct HTMLWriter: Sendable {
         let near = piece.letters.first?.from?.paragraph ?? shown.count / 2
         return shown.indices.filter { index in
             let paragraph = shown[index]
-            guard paragraph.kind == .body, paragraph.level == 0, paragraph.quote == 0, paragraph.marker == nil, paragraph.alignment == .natural, paragraph.cell == piece.content.cell,
+            guard paragraph.kind == .body, paragraph.level == 0, paragraph.quote == 0, paragraph.box == nil, paragraph.marker == nil, paragraph.alignment == .natural, paragraph.cell == piece.content.cell,
                   let letter = letters[index].first, letter.style == FormattedText.Style(), letter.picture == nil, page.origins[first + index][0].isText, !page.origins[first + index][0].keepsSpaces else { return false }
             return page.own(first + index).map { ["p", "div"].contains(page.nodes[$0].name) } ?? false
         }.min { abs($0 - near) < abs($1 - near) }.map { $0 + first }
@@ -646,11 +652,17 @@ struct HTMLWriter: Sendable {
                   (letters[end].0.from ?? letters[end].0.was).map({ page.origins[first + $0.paragraph][$0.letter] })?.node == origin?.node { end += 1 }
             // The tags of the letter itself do not have what its old block gave.
             let around = origin.map { page.inline($0.node) } ?? [], old = around.last.map { page.nodes[$0].parent } ?? origin?.node ?? -1, oldStyle = page.style(of: old)
-            let keeps = origin?.keepsSpaces == true && (old < 0 || !page.nodes[old].keepsSpaces)
+            // The look of a status has nothing in common with the letters before it.
+            let isOtherStatus = letter.style.status != source.flatMap { self.letters[$0.paragraph][$0.letter].style.status }
+            let keeps = !isOtherStatus && origin?.keepsSpaces == true && (old < 0 || !page.nodes[old].keepsSpaces)
             let text = letters[place..<end].map { $1 && !keeps ? "&nbsp;" : HTMLRenderer.escaped($0.sign, keepsSpaces: keeps || keepsSpaces) }.joined()
             var tags: (open: String, close: String), rest = base
             (rest.color, rest.isBold, rest.isItalic) = (oldStyle.color, oldStyle.isBold, oldStyle.isItalic)
-            if let origin, letter.from == nil || losesSize(source, content) {
+            if isOtherStatus {
+                var renderer = renderer
+                renderer.base = base
+                tags = renderer.tags(letter)
+            } else if let origin, letter.from == nil || losesSize(source, content) {
                 tags = restyled(letter, origin.node, base, losesSize(source, content))
             } else if origin != nil, rest == oldStyle {
                 tags = (page.opens(around).withoutIDs, page.closes(around))
@@ -791,7 +803,10 @@ struct HTMLWriter: Sendable {
             let node = page.nodes[block], inside = node.paragraphs, isCell = node.name == "td" || node.name == "th"
             // The empty paragraphs at the ends of the page are not a part of the text.
             let inText = inside.clamped(to: first..<(first + units.count)), known = (inText.lowerBound - first)..<(inText.upperBound - first)
-            let blocks = { known.flatMap { units[$0].pieces }.map { HTMLRenderer.Block(content: isCell ? $0.content.outOfTable : $0.content, letters: $0.letters) } }
+            // Inside of a panel only what stays in it can be written without the panel itself.
+            let box = node.parent < 0 ? nil : page.nodes[node.parent].box, isInBox = box != nil && !isCell
+            if isInBox, box == .title || !known.allSatisfy({ units[$0].pieces.allSatisfy { $0.content.box == box } }) { continue }
+            let blocks = { known.flatMap { units[$0].pieces }.map { isInBox ? $0.outOfBox : $0 }.map { HTMLRenderer.Block(content: isCell ? $0.content.outOfTable : $0.content, letters: $0.letters) } }
             if isCell {
                 candidates.append((known, node.open.upperBound..<max(node.close.lowerBound, node.open.upperBound), { renderer.cell(blocks()[...]) }))
             } else {
@@ -808,7 +823,7 @@ struct HTMLWriter: Sendable {
         let block = page.paragraphs[first + index].origin.block
         func isPart(_ index: Int) -> Bool {
             let origin = page.paragraphs[first + index].origin
-            return origin.block == block && origin.line == nil && page.own(first + index) == nil && !units[index].pieces.isEmpty && !isUntouched(units[index], index) && units[index].pieces.allSatisfy { $0.content.cell == shown[index].cell }
+            return origin.block == block && origin.line == nil && page.own(first + index) == nil && !units[index].pieces.isEmpty && !isUntouched(units[index], index) && units[index].pieces.allSatisfy { isBeside($0, index) }
         }
         // In a quote or a list they would get what the block gives.
         guard isPart(index), block < 0 || page.nodes[block].level == 0 && page.nodes[block].quote == 0 && !page.nodes[block].isCode else { return nil }
@@ -858,5 +873,13 @@ private extension FormattedText.Paragraph {
         var result = self
         result.cell = nil
         return result
+    }
+}
+
+extension EditedUnit.Piece {
+    fileprivate var outOfBox: Self {
+        var content = content
+        content.box = nil
+        return Self(index: index, content: content, letters: letters)
     }
 }

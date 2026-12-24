@@ -92,6 +92,15 @@ struct EditedUnit {
             }
             place = end
         }
+        // A new word in the place of a bold one has the font of the old one.
+        place = 0
+        for number in new.indices where new[number].from == nil && new[number].was == nil && new[number].picture == nil && new[number].style != .init() {
+            let style = new[number].style
+            if number > 0, new[number - 1].from == nil, new[number - 1].style == style, let was = new[number - 1].was { new[number].was = was; continue }
+            let near = number > 0 ? new[number - 1].from ?? new[number - 1].was : nil
+            func isLike(_ place: EditedLetter.Place) -> Bool { letters[place.paragraph][place.letter].style == style && letters[place.paragraph][place.letter].picture == nil }
+            new[number].was = near.flatMap { near in old.first { ($0.paragraph, $0.letter) >= (near.paragraph, near.letter) && isLike($0) } } ?? old.first(where: isLike)
+        }
     }
 }
 

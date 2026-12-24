@@ -22,6 +22,11 @@ struct MarkdownWriter {
         while index < paragraphs.count {
             let content = paragraphs[index]
             var end = index + 1
+            if case .panel(let panel)? = content.box, content.cell == nil, last?.box != content.box || last?.cell != nil {
+                if last != nil { lines.append("") }
+                lines.append("> [!\(Self.sign(panel))]")
+                (last, hasGap) = (nil, false)
+            }
             if let cell = content.cell {
                 while end < paragraphs.count, paragraphs[end].cell?.table == cell.table { end += 1 }
                 separate(last, content)
@@ -51,12 +56,15 @@ struct MarkdownWriter {
     private var hasGap = false
     private mutating func last(_ paragraph: Paragraph) { hasGap = true }
 
-    private func prefix(_ content: Paragraph) -> String { String(repeating: "> ", count: content.quote) }
+    /// The alerts of GitHub are quotes with a sign.
+    private func prefix(_ content: Paragraph) -> String { String(repeating: "> ", count: Self.depth(content)) }
+    private static func depth(_ content: Paragraph) -> Int { if case .panel = content.box { content.quote + 1 } else { content.quote } }
+    private static func sign(_ panel: FormattedText.Panel) -> String { [.info: "NOTE", .note: "IMPORTANT", .success: "TIP", .warning: "WARNING", .error: "CAUTION"][panel]! }
 
     private mutating func separate(_ last: Paragraph?, _ content: Paragraph) {
         hasGap = false
         guard let last else { return }
-        lines.append(String(repeating: "> ", count: min(last.quote, content.quote)).trimmingCharacters(in: .whitespaces))
+        lines.append(String(repeating: "> ", count: last.box == content.box ? min(Self.depth(last), Self.depth(content)) : min(last.quote, content.quote)).trimmingCharacters(in: .whitespaces))
     }
 
     /// Spaces under the text of the item around

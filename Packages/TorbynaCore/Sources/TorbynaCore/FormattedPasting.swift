@@ -22,6 +22,8 @@ extension EditedText {
         while index <= last {
             guard let cell = paragraphs[index].content.cell else {
                 result.append(cut(index))
+                // Without its title nothing folds.
+                if result.last?.content.box == .inside, result.dropLast().last?.content.box?.isFold != true { result[result.count - 1].content.box = nil }
                 index += 1
                 continue
             }
@@ -102,19 +104,22 @@ extension EditedText {
             place = edit.cursor
             // Whole paragraphs that are gone leave nothing of their look.
             let isWhole = start.letter == 0 && end.paragraph > start.paragraph && end.letter == paragraphs[end.paragraph].content.count
-            if isWhole, text.paragraphs.count > 1, new.paragraphs[place.paragraph].content.count == 0 { new.paragraphs[place.paragraph] = new.paragraphs[place.paragraph].asBody }
+            if isWhole, text.paragraphs.count > 1, new.paragraphs[place.paragraph].content.count == 0 {
+                new.paragraphs[place.paragraph] = new.paragraphs[place.paragraph].asBody
+                new.paragraphs[place.paragraph].content.box = nil
+            }
         }
         let index = place.paragraph, own = new.paragraphs[index]
         var prefix = own.runs(0..<min(place.letter, own.content.count)), suffix = own.runs(min(place.letter, own.content.count)..<own.content.count)
         let isEmpty = prefix.isEmpty && suffix.isEmpty && own.content.kind != .line
-        let cell = own.content.cell
+        let cell = own.content.cell, box = own.content.box
         var all = new.adopted(text, in: own.content.cell, near: own, lists)
 
         // A few words go between the letters, whatever paragraph they were in.
         let isInLine = all.count == 1 && all[0].isLetters(in: cell)
-        let takesFirst = !isEmpty && own.content.kind != .line && (isInLine || all[0].isUsual(in: cell))
+        let takesFirst = !isEmpty && own.content.kind != .line && (isInLine || all[0].isUsual(in: cell, box))
         var result: [Paragraph] = [], cursor: TextPlace
-        if isInLine, isEmpty, !own.isUsual(in: cell) || all[0].isUsual(in: cell) {
+        if isInLine, isEmpty, !own.isUsual(in: cell, nil) || all[0].isUsual(in: cell, box) {
             result = [own.with(runs: own.letters(all[0].content.runs))]
             cursor = TextPlace(index, result[0].content.count)
         } else if isInLine, takesFirst {
@@ -123,7 +128,7 @@ extension EditedText {
             cursor = TextPlace(index, (prefix + inside).reduce(0) { $0 + $1.text.utf16.count })
         } else {
             let next = own.next
-            for number in all.indices where all[number].isUsual(in: cell) && (number > 0 || isEmpty) {
+            for number in all.indices where all[number].isUsual(in: cell, box) && (number > 0 || isEmpty) {
                 // In a list every pasted line is an item, like without styles.
                 if own.content.marker != nil || own.content.kind == .body && own.content.level > 0 {
                     let runs = all[number].content.runs
@@ -148,7 +153,7 @@ extension EditedText {
                     result[last] = result[last].with(runs: runs + suffix)
                     result[last].content.hasGap = own.content.hasGap
                 } else {
-                    result.append(own.with(runs: suffix))
+                    result.append((own.content.box == .title ? own.next : own).with(runs: suffix))
                 }
             }
         }
@@ -248,6 +253,8 @@ extension EditedText {
             } else {
                 content.cell?.table += table
             }
+            // Inside of a panel everything belongs to it, in a cell there are none.
+            if content.cell == cell { if let box = own.content.box { content.box = box == .title ? .inside : box } else if cell != nil { content.box = nil } }
             result.append(Paragraph(content, origin: nil, list: list))
         }
         return result.isEmpty ? [Paragraph(.body(in: cell), origin: nil)] : result
@@ -337,7 +344,7 @@ extension EditedText {
 extension EditedText.Paragraph {
     /// A paragraph without a look of its own
     /// - Parameter cell: the one that the text is pasted into. Another cell belongs to a pasted table.
-    fileprivate func isUsual(in cell: FormattedText.Cell?) -> Bool { isLetters(in: cell) && content.kind == .body && content.marker == nil && content.level == 0 && content.quote == 0 && content.alignment == .natural }
+    fileprivate func isUsual(in cell: FormattedText.Cell?, _ box: FormattedText.Box?) -> Bool { isLetters(in: cell) && (content.box == nil || content.box == box || content.box == .inside && box == .title) && content.kind == .body && content.marker == nil && content.level == 0 && content.quote == 0 && content.alignment == .natural }
     /// It can stand between other letters.
     fileprivate func isLetters(in cell: FormattedText.Cell?) -> Bool { content.kind != .code && content.kind != .line && content.cell == cell }
 

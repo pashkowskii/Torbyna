@@ -47,5 +47,6 @@ struct HTMLNode: Sendable {
     var paragraphs = 0..<0
     /// What the text gets from the tags around it
     var level = 0, quote = 0, isCode = false, keepsSpaces = false
+    var box: FormattedText.Box?
     var style = FormattedText.Style()
 }

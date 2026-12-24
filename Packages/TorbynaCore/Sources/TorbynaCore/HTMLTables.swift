@@ -252,7 +252,7 @@ extension HTMLWriter {
         open = "<" + name + open.dropFirst(1 + node.name.count)
         // Its paragraph gives the font to what will be typed.
         let paragraph = page.paragraphs[first + index], inner = page.origins[first + index].first?.node ?? paragraph.origin.inner, chain = page.chain(inner, upTo: known.node)
-        guard shown[index].kind == .body, paragraph.marker == nil, paragraph.level == 0, paragraph.quote == 0, chain.allSatisfy({ !page.nodes[$0].isBlock || ["p", "div"].contains(page.nodes[$0].name) }) else { return open + "</\(name)>" }
+        guard shown[index].kind == .body, paragraph.marker == nil, paragraph.level == 0, paragraph.quote == 0, paragraph.box == nil, chain.allSatisfy({ !page.nodes[$0].isBlock || ["p", "div"].contains(page.nodes[$0].name) }) else { return open + "</\(name)>" }
         let blocks = chain.drop { !page.nodes[$0].isBlock }, isPlain = page.nodes[inner].style == FormattedText.Style(), tags = isPlain ? chain : Array(blocks)
         guard !tags.isEmpty else { return open + "</\(name)>" }
         return open + Self.clean(page.opens(tags)) + "<br>" + page.closes(tags) + "</\(name)>"

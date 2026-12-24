@@ -41,7 +41,7 @@ extension EditedText {
 
     // MARK: Letters
 
-    /// How a letter typed here looks. A link does not get longer at its ends.
+    /// How a letter typed here looks. A link and a status do not get longer at their ends.
     /// - Parameter end: the end of the selection that it replaces
     public func style(at place: TextPlace, to end: TextPlace? = nil) -> FormattedText.Style {
         var start = 0, before: FormattedText.Style?, after: FormattedText.Style?
@@ -58,6 +58,7 @@ extension EditedText {
         if let after, let end, end > place { return after }
         guard var style = before ?? after else { return .init() }
         if style.link != nil, before == nil || after?.link != style.link { (style.link, style.isUnderlined, style.color) = (nil, false, nil) }
+        if style.status != nil, before == nil || after?.status != style.status { style = .init() }
         return style
     }
 
@@ -72,7 +73,7 @@ extension EditedText {
         let style = style(at: start, to: end), index = start.paragraph
         var first = paragraphs[index]
         // A line has no letters.
-        if index == end.paragraph, first.content.kind == .line { return hasText ? after(index, .body(in: first.content.cell), lines, style) : ParagraphEdit(range: index..<index, new: [], cursor: start) }
+        if index == end.paragraph, first.content.kind == .line { return hasText ? after(index, .body(in: first.content.cell, first.content.box), lines, style) : ParagraphEdit(range: index..<index, new: [], cursor: start) }
         guard isSamePlace(index, end.paragraph) else { return clearing(start, end, lines, style, hasText) }
         if first.content.kind == .line { first = first.asBody }
         let covered = index..<end.paragraph
@@ -161,16 +162,22 @@ extension EditedText {
     public func newLine(at place: TextPlace, _ lists: NumberedLists) -> ParagraphEdit {
         let index = place.paragraph, paragraph = paragraphs[index], content = paragraph.content, count = content.count
         func replaced(by new: [Paragraph], _ letter: Int = 0) -> ParagraphEdit { ParagraphEdit(range: index..<index + 1, new: new, cursor: TextPlace(index + new.count - 1, letter)) }
-        if content.kind == .line { return after(index, .body(in: content.cell), [""], .init()) }
+        if content.kind == .line { return after(index, .body(in: content.cell, content.box), [""], .init()) }
         // An empty item goes a level up, at the first level it ends the list.
         if content.marker != nil, count == 0 { return leavingLevel(index, lists) ?? replaced(by: [paragraph.asBody]) }
+        // An empty last line leaves the panel.
+        if count == 0, content.kind == .body, content.box != .title, let own = box(at: index), own.count > 1, index == own.upperBound - 1 {
+            var new = paragraph.asBody
+            new.content.box = nil
+            return replaced(by: [new])
+        }
         // The next item also after a second paragraph of the item before it
         if content.level > 0, content.marker == nil, content.kind == .body, place.letter == count, count > 0, let item = (0..<index).last(where: { paragraphs[$0].content.level <= content.level && paragraphs[$0].content.marker != nil }), paragraphs[item].content.level == content.level {
             return after(index, [Paragraph(FormattedText.Paragraph(like: paragraphs[item].unchecked.content), origin: paragraphs[item].origin, list: paragraphs[item].list)])
         }
         let before = paragraph.runs(0..<place.letter), rest = paragraph.runs(place.letter..<count)
         // A line above a heading does not have to be a heading.
-        if case .heading = content.kind, place.letter == 0, count > 0 { return replaced(by: [Paragraph(.body(in: content.cell), origin: paragraph.origin), paragraph]) }
+        if case .heading = content.kind, place.letter == 0, count > 0, content.box != .title { return replaced(by: [Paragraph(.body(in: content.cell, content.box), origin: paragraph.origin), paragraph]) }
         if content.kind == .code {
             // Two empty lines at the end of the block leave it.
             if count == 0, index > 0, isCode(index - 1, like: index), paragraphs[index - 1].content.count == 0, index + 1 == paragraphs.count || !isCode(index + 1, like: index) {
@@ -182,7 +189,7 @@ extension EditedText {
             first.content.hasGap = false
             return replaced(by: [first, paragraph.with(runs: indented)], indentation.utf16.count)
         }
-        return replaced(by: [paragraph.with(runs: before), (rest.isEmpty ? paragraph.next : paragraph.unchecked).with(runs: rest)])
+        return replaced(by: [paragraph.with(runs: before), (rest.isEmpty || content.box == .title ? paragraph.next : paragraph.unchecked).with(runs: rest)])
     }
 
     /// Both lines lie in one code block.
@@ -200,6 +207,7 @@ extension EditedText {
         var first = paragraph.with(runs: paragraph.runs(0..<place.letter)), rest = paragraph.with(runs: paragraph.runs(place.letter..<content.count))
         first.content.hasGap = false
         (rest.content.marker, rest.list) = (nil, nil)
+        if content.box == .title { rest = paragraph.next.with(runs: rest.content.runs) }
         return ParagraphEdit(range: index..<index + 1, new: [first, rest], cursor: TextPlace(index + 1, 0))
     }
 
@@ -218,6 +226,12 @@ extension EditedText {
         if content.marker != nil || content.kind == .line { return same(paragraph.asBody) }
         let continues = isTogether && previous?.content.kind == content.kind && previous?.content.quote == content.quote
         if !continues, content.kind != .body || content.quote > 0 { return same(paragraph.asBody) }
+        // The panel around it goes, the text stays.
+        if let own = box(at: index), own.lowerBound == index {
+            var new = Array(paragraphs[own])
+            for index in new.indices { new[index].content.box = nil }
+            return .edit(ParagraphEdit(range: own, new: new, cursor: place))
+        }
         guard let previous else { return .nothing }
         // After a table the cursor goes into its last cell.
         guard isTogether else { return content.cell == nil ? .move(TextPlace(index - 1, previous.content.count)) : .nothing }
@@ -237,15 +251,20 @@ extension EditedText {
 
 extension EditedText.Paragraph {
     func with(runs: [FormattedText.Run]) -> Self { Self(FormattedText.Paragraph(like: content, runs: runs), origin: origin, list: list) }
-    /// Without the sign, the quote and everything else
-    var asBody: Self { Self(FormattedText.Paragraph(like: .body(in: content.cell), runs: content.runs), origin: origin) }
+    /// Without the sign, the quote and everything else. Like a cell, the panel around it stays.
+    var asBody: Self {
+        var result = Self(FormattedText.Paragraph(like: .body(in: content.cell), runs: content.runs), origin: origin)
+        result.content.box = content.box
+        return result
+    }
     /// A new task is not done.
     fileprivate var unchecked: Self { Self(content.marker == "☑" ? content.withMarker("☐") : content, origin: origin, list: list) }
 
     /// What a new line after the whole paragraph is
     var next: Self {
-        if case .heading = content.kind { return Self(.body(in: content.cell), origin: origin) }
-        return content.quote > 0 && content.marker == nil && content.kind != .code ? Self(.body(in: content.cell), origin: origin) : unchecked
+        let body = Self(.body(in: content.cell, content.box), origin: origin)
+        if case .heading = content.kind { return body }
+        return content.box == .title || content.quote > 0 && content.marker == nil && content.kind != .code ? body : unchecked
     }
 
     func runs(_ range: Range<Int>) -> [FormattedText.Run] {
@@ -268,7 +287,7 @@ extension EditedText.Paragraph {
         var next = next
         if content.kind == .code { (result[0].content.hasGap, next.content.hasGap) = (false, false) }
         for line in lines[1..<lines.count - 1] { result.append(next.with(runs: [FormattedText.Run(line, style: next.keeps(style))])) }
-        let last = suffix.isEmpty ? next : unchecked
+        let last = suffix.isEmpty || content.box == .title ? next : unchecked
         result.append(last.with(runs: [FormattedText.Run(lines[lines.count - 1], style: last.keeps(style))] + suffix))
         return result
     }

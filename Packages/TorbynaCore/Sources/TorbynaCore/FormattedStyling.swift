@@ -25,6 +25,10 @@ public enum TextCommand: Hashable, Sendable {
     case align(FormattedText.Alignment)
     case line, moveUp, moveDown
     case table(TableAction), insertTable
+    /// The same panel again takes it away.
+    case panel(FormattedText.Panel?), fold
+    /// The selected letters or the word with the cursor become a colored label.
+    case status(FormattedText.Status?)
 }
 
 /// What the selection has now
@@ -48,6 +52,11 @@ public struct StyleState: Equatable, Sendable {
     public var canBeBold = true
     /// Headings, code blocks and lists cannot be started in a cell.
     public var canBeBlock = true
+    /// The panel or the folding block around the first paragraph
+    public var box: FormattedText.Box?
+    public var status: FormattedText.Status?
+    /// There are letters for a status.
+    public var canBeStatus = false
     /// The table with the cursor
     public var table: TableState?
 
@@ -82,6 +91,8 @@ extension FormattedText.Style {
 
     /// - Parameter state: what the letters around have, so the same command can take it back
     public mutating func apply(_ command: TextCommand, _ state: StyleState) {
+        // A status has no other styles.
+        if status != nil, command.isForLetters { return }
         switch command {
         case .mark(let mark): self[mark] = !state.marks.contains(mark)
         case .color(let color): self.color = color
@@ -112,7 +123,7 @@ extension EditedText {
     public var isStyled: Bool {
         paragraphs.contains { paragraph in
             let content = paragraph.content
-            return content.kind != .body || content.marker != nil || content.level > 0 || content.quote > 0 || content.cell != nil || content.alignment != .natural
+            return content.kind != .body || content.marker != nil || content.level > 0 || content.quote > 0 || content.cell != nil || content.box != nil || content.alignment != .natural
                 || content.runs.contains { $0.picture != nil || $0.style != .init() }
         }
     }
@@ -127,11 +138,14 @@ extension EditedText {
         let first = paragraphs[range.lowerBound].content
 
         // Letters
-        var styles: [FormattedText.Style] = [], isBold: Bool?
+        var styles: [FormattedText.Style] = [], isBold: Bool?, statuses: Set<FormattedText.Status?> = []
         if selection.isEmpty { styles = [typing ?? style(at: selection.start)] } else {
             for index in selection.start.paragraph...selection.end.paragraph {
                 let paragraph = paragraphs[index]
                 for run in paragraph.runs(letters(of: selection, in: index)) where run.picture == nil && paragraph.content.kind != .code {
+                    statuses.insert(run.style.status)
+                    // A status has no other styles.
+                    if run.style.status != nil { continue }
                     styles.append(run.style)
                     // Headings are bold anyway.
                     if case .heading = paragraph.content.kind { continue }
@@ -146,6 +160,8 @@ extension EditedText {
             if styles.allSatisfy({ $0.color == style.color }) { result.color = style.color }
             if styles.allSatisfy({ $0.highlight == style.highlight }) { result.highlight = style.highlight }
         }
+        result.status = selection.isEmpty ? status(at: selection.start)?.status : statuses.count == 1 ? statuses.first! : nil
+        result.canBeStatus = statusPlace(selection) != nil
         let contents = paragraphs[range].lazy.map(\.content)
         result.hasStyles = contents.contains { $0.kind != .code && $0.kind != .line }
         result.canBeBold = contents.contains { if case .heading = $0.kind { false } else { $0.kind != .code && $0.kind != .line } }
@@ -168,6 +184,7 @@ extension EditedText {
         result.level = first.level
         if contents.allSatisfy({ $0.alignment == first.alignment }) { result.alignment = first.alignment }
         result.canBeBlock = contents.contains { $0.cell == nil }
+        if contents.allSatisfy({ $0.box == first.box }) || first.box?.isFold == true { result.box = first.box }
         if first.cell != nil { result.table = tableState(at: range.lowerBound) }
         return result
     }
@@ -218,7 +235,7 @@ extension EditedText {
             var index = range.lowerBound
             return changing(range, selection, inCells: false) { paragraph in
                 defer { index += 1 }
-                guard paragraph.content.kind != .line else { return }
+                guard paragraph.content.kind != .line, paragraph.content.box != .title else { return }
                 paragraph = paragraph.asBody
                 paragraph.content.kind = .code
                 paragraph.content.hasGap = index == last
@@ -244,6 +261,9 @@ extension EditedText {
             return move(up: isUp, range, selection, lists)
         case .table(let action): return applying(action, at: selection.start, lists)
         case .insertTable: return insertingTable(after: selection)
+        case .panel(let panel): return boxing(panel, range, selection)
+        case .fold: return folding(range, selection)
+        case .status(let status): return labeling(status, selection)
         }
     }
 
@@ -292,6 +312,8 @@ extension EditedText {
                 let hasGap = paragraph.content.hasGap
                 paragraph = paragraph.asBody
                 paragraph.content.hasGap = hasGap
+                // A panel goes when all of it is selected.
+                if !selection.isEmpty, let box = box(at: index), selection.paragraphs.contains(box.lowerBound), selection.paragraphs.contains(box.upperBound - 1) { paragraph.content.box = nil }
             }
             paragraph = paragraph.changingStyles(in: isWhole ? 0..<count : own) { style in
                 let link = isWholeText ? nil : style.link
@@ -446,11 +468,11 @@ extension EditedText {
         let index = selection.end.paragraph, content = paragraphs[index].content
         guard content.cell == nil else { return nil }
         var line = FormattedText.Paragraph()
-        line.kind = .line
+        (line.kind, line.box) = (.line, content.box == .title ? .inside : content.box)
         var new = [Paragraph(line, origin: nil)]
-        let isReplaced = content.kind == .body && content.count == 0, next = index + 1 < paragraphs.count ? paragraphs[index + 1].content : nil
+        let isReplaced = content.kind == .body && content.count == 0 && content.box != .title, next = index + 1 < paragraphs.count ? paragraphs[index + 1].content : nil
         // The cursor needs a text after the line.
-        if next == nil || next?.cell != nil || next?.kind == .line { new.append(Paragraph(.body(), origin: isReplaced ? paragraphs[index].origin : nil)) }
+        if next == nil || next?.cell != nil || next?.kind == .line || next?.box != line.box { new.append(Paragraph(.body(in: nil, line.box), origin: isReplaced ? paragraphs[index].origin : nil)) }
         return ParagraphEdit(range: isReplaced ? index..<index + 1 : index + 1..<index + 1, new: new, cursor: TextPlace(index + (isReplaced ? 1 : 2), 0))
     }
 
@@ -459,7 +481,10 @@ extension EditedText {
         guard paragraphs[range].allSatisfy({ $0.content.cell == nil }) else { return nil }
         var own = range
         for index in range where paragraphs[index].content.marker != nil { own = own.lowerBound..<max(own.upperBound, item(at: index).upperBound) }
+        // The title of a folding block goes with everything under it.
+        for index in range where paragraphs[index].content.box == .title { if let box = box(at: index) { own = min(own.lowerBound, box.lowerBound)..<max(own.upperBound, box.upperBound) } }
         guard isUp ? own.lowerBound > 0 : own.upperBound < paragraphs.count else { return nil }
+        let isWholeBox = own.allSatisfy { index in box(at: index).map { own.lowerBound <= $0.lowerBound && $0.upperBound <= own.upperBound } ?? false }
         let level = paragraphs[own.lowerBound].content.marker == nil ? 0 : paragraphs[own.lowerBound].content.level, isInCode = paragraphs[own.lowerBound].content.kind == .code
         let near = isUp ? own.lowerBound - 1 : own.upperBound, content = paragraphs[near].content
         var other = near..<near + 1
@@ -477,6 +502,7 @@ extension EditedText {
         } else if content.level > 0, level == 0 {
             if isUp { while other.lowerBound > 0, paragraphs[other.lowerBound].content.level > 1 || paragraphs[other.lowerBound].content.marker == nil, paragraphs[other.lowerBound - 1].content.level > 0 { other = other.lowerBound - 1..<other.upperBound } } else { other = item(at: near) }
         }
+        if isWholeBox, let box = box(at: near) { other = box }
         other = other.clamped(to: isUp ? 0..<own.lowerBound : own.upperBound..<paragraphs.count)
         let all = min(own.lowerBound, other.lowerBound)..<max(own.upperBound, other.upperBound)
         var new = self
@@ -492,6 +518,18 @@ extension EditedText {
             let before = place > 0 && new.paragraphs[place - 1].content.cell == nil ? new.paragraphs[place - 1].content.level : 0, extra = level - (before + 1)
             if extra > 0 { for index in place..<place + own.count { new.paragraphs[index].content.level = max(new.paragraphs[index].content.level - extra, 1) } }
             new.putSigns(place..<place + own.count, lists)
+        }
+        // It goes into a panel and out of it, a whole panel stays one.
+        if !isWholeBox {
+            let before = place > 0 ? new.paragraphs[place - 1].content : nil, after = place + own.count < new.paragraphs.count ? new.paragraphs[place + own.count].content : nil
+            func isInside(_ box: FormattedText.Box?) -> Bool { box == .inside || box != nil && box?.isFold == false }
+            var box: FormattedText.Box?
+            if let next = after, next.cell == nil, isInside(next.box), let last = before, last.cell == nil, last.box == next.box || next.box == .inside && last.box == .title { box = next.box }
+            for index in place..<place + own.count where new.paragraphs[index].content.cell == nil {
+                let old = new.paragraphs[index].content.box
+                let stays = old != nil && (before?.cell == nil && (before?.box == old || old == .inside && before?.box == .title) || old != .inside && after?.cell == nil && after?.box == old)
+                if !stays { new.paragraphs[index].content.box = box }
+            }
         }
         // The end of the selection may stand in the next paragraph, which was not moved.
         let end = selection.end.paragraph + shift
@@ -541,14 +579,15 @@ extension EditedText {
         let index = place.paragraph, paragraph = paragraphs[index], content = paragraph.content
         guard content.kind == .body, content.cell == nil, content.marker == nil, content.quote == 0, content.level == 0, place.letter == content.count, content.runs.allSatisfy({ $0.picture == nil && !$0.style.isCode }) else { return nil }
         let text = content.runs.map(\.text).joined()
+        guard content.box != .title else { return nil }
         if text == "---" {
             var line = FormattedText.Paragraph()
-            line.kind = .line
-            return (ParagraphEdit(range: index..<index + 1, new: [Paragraph(line, origin: nil), Paragraph(.body(), origin: paragraph.origin)], cursor: TextPlace(index + 1, 0)), .line)
+            (line.kind, line.box) = (.line, content.box)
+            return (ParagraphEdit(range: index..<index + 1, new: [Paragraph(line, origin: nil), Paragraph(.body(in: nil, content.box), origin: paragraph.origin)], cursor: TextPlace(index + 1, 0)), .line)
         }
         guard text.hasPrefix("```"), text.dropFirst(3).allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+#-".contains($0)) }), text.count < 20 else { return nil }
         var code = FormattedText.Paragraph()
-        (code.kind, code.hasGap) = (.code, true)
+        (code.kind, code.hasGap, code.box) = (.code, true, content.box)
         return (ParagraphEdit(range: index..<index + 1, new: [Paragraph(code, origin: paragraph.origin)], cursor: TextPlace(index, 0)), .code)
     }
 

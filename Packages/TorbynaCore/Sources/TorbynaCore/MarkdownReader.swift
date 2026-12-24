@@ -73,7 +73,10 @@ enum MarkdownReader {
                 case .unorderedList: (look.level, list) = (look.level + 1, (part.identity, false))
                 case .listItem(let ordinal): item = (part.identity, ordinal)
                 case .codeBlock: isCode = true
-                case .blockQuote: look.quote += 1
+                case .blockQuote:
+                    look.quote += 1
+                    // Which quote it is, until the text is ready
+                    if look.part == nil { look.part = part.identity }
                 case .thematicBreak: isLine = true
                 case .table(let columns):
                     if tables[part.identity] == nil {
@@ -163,7 +166,7 @@ enum MarkdownReader {
                     guard let last = paragraphs.last else { return }
                     paragraphs[paragraphs.count - 1].hasGap = false
                     var next = Paragraph(like: last)
-                    (next.marker, next.hasGap) = (nil, last.hasGap)
+                    (next.marker, next.hasGap, next.part) = (nil, last.hasGap, last.part)
                     paragraphs.append(next)
                 }
             }
@@ -230,6 +233,29 @@ enum MarkdownReader {
             block = nil
         }
 
+        /// `> [!NOTE]` of GitHub is a panel and not a quote.
+        private mutating func findPanels() {
+            var panel: (part: Int, kind: FormattedText.Panel)?, result: [Paragraph] = []
+            for var paragraph in paragraphs {
+                defer { result.append(paragraph) }
+                guard let part = paragraph.part else { continue }
+                paragraph.part = nil
+                if panel?.part != part, let first = paragraph.runs.first, first.picture == nil, first.style == .init(), let sign = first.text.prefixMatch(of: /(?i)\[!(note|tip|important|warning|caution)\]\s*/) {
+                    let kinds: [String: FormattedText.Panel] = ["note": .info, "tip": .success, "important": .note, "warning": .warning, "caution": .error]
+                    panel = (part, kinds[sign.1.lowercased()] ?? .info)
+                    paragraph.runs[0].text = String(first.text[sign.range.upperBound...])
+                    if paragraph.runs[0].text.isEmpty { paragraph.runs.removeFirst() }
+                }
+                guard let panel, panel.part == part, paragraph.cell == nil else { continue }
+                (paragraph.box, paragraph.quote) = (.panel(panel.kind), max(paragraph.quote - 1, 0))
+            }
+            // The sign may have had a paragraph of its own.
+            paragraphs = result.enumerated().filter { index, paragraph in
+                guard case .panel = paragraph.box, paragraph.isEmpty, paragraph.marker == nil, paragraph.kind == .body, index + 1 < result.count, result[index + 1].box == paragraph.box else { return true }
+                return index > 0 && result[index - 1].box == paragraph.box
+            }.map(\.element)
+        }
+
         private mutating func clean(_ index: Int) {
             guard paragraphs[index].runs.contains(where: { $0.text.contains(mark) }) else { return }
             for run in paragraphs[index].runs.indices { paragraphs[index].runs[run].text = paragraphs[index].runs[run].text.replacingOccurrences(of: mark, with: "") }
@@ -239,6 +265,7 @@ enum MarkdownReader {
         /// Puts the checkboxes in and the space after a list.
         mutating func finished() -> [Paragraph] {
             endTable()
+            findPanels()
             for index in paragraphs.indices {
                 let next = index + 1 < paragraphs.count ? paragraphs[index + 1] : nil
                 if paragraphs[index].level > 0, next?.level == 0 { paragraphs[index].hasGap = true }
