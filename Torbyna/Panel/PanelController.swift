@@ -289,6 +289,11 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
             model.styles.perform(style)
             return true
         }
+        // The next letter belongs to the field or comes after the pasted text.
+        if command == .openLink || command == .pastePlain {
+            if command == .openLink { model.styles.openLink() } else { NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: nil) }
+            return true
+        }
         Task {
             await model.perform(command)
             if command == .focusSearch {

@@ -90,7 +90,8 @@ struct SecretsTests {
         model.select(items[1].id)
         await model.waitForPreview()
         model.select(items[0].id)
-        try await Task.sleep(for: .milliseconds(100))
+        // All tests run at the same time, so this may take longer than in the app.
+        for _ in 0..<1000 where model.shown?.item.id == items[1].id { try await Task.sleep(for: .milliseconds(5)) }
         #expect(model.shown?.item.id != items[1].id)
         model.select(items[1].id)
         await model.waitForPreview()

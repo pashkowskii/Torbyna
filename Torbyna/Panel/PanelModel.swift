@@ -91,7 +91,10 @@ final class PanelModel {
     }
     /// The same for texts that keep their styles. An item has at most one of the two.
     private(set) var styledDrafts: [UUID: FormattedDraft] = [:] {
-        didSet { draftsChanged(Set(styledDrafts.keys), Set(oldValue.keys)) }
+        didSet {
+            if !formattedFrom.isEmpty { formattedFrom = formattedFrom.filter { styledDrafts[$0.key] != nil } }
+            draftsChanged(Set(styledDrafts.keys), Set(oldValue.keys))
+        }
     }
     /// The changes that are not in the history yet
     @ObservationIgnored private var unsavedDrafts: Set<UUID> = []
@@ -113,6 +116,8 @@ final class PanelModel {
     @ObservationIgnored private var styledBefore: [UUID: FormattedDraft] = [:]
     /// The plain text of a formatted one before and after ⌘J. Another view shows the result, and it needs a first step for ⌘Z.
     @ObservationIgnored private var converted: [UUID: (before: String, after: String)] = [:]
+    /// The text with the signs of Markdown that ⌘J made a formatted one of. ⌘Z brings it back.
+    @ObservationIgnored private var formattedFrom: [UUID: String] = [:]
     /// Where the cursor was in formatted texts
     @ObservationIgnored private(set) var cursors: [UUID: NSRange] = [:]
     /// How to show a draft that became something else than its item, for example JSON out of Base64.
@@ -217,6 +222,12 @@ final class PanelModel {
     @ObservationIgnored var onWriteFormats: (ClipFormats) -> PasteboardWriter.Outcome = { _ in .written }
     /// The item is on the pasteboard.
     @ObservationIgnored var onChoose: (PrimaryAction) -> Void = { _ in }
+    /// What the hint after copying says
+    enum CopyHint { case copied, markdown }
+    @ObservationIgnored private(set) var hint = CopyHint.copied
+    /// The view of the formatted text in the preview. It knows what is selected.
+    @ObservationIgnored weak var textView: FormattedTextView?
+    @ObservationIgnored var pasteboard = NSPasteboard.general
     @ObservationIgnored var onOpenSectionMenu: (SectionMenu) -> Void = { _ in }
     /// Open the tags of the item in the preview.
     @ObservationIgnored var onOpenTags: () -> Void = {}
@@ -272,7 +283,9 @@ final class PanelModel {
         self.repository = repository
         self.recording = recording
         self.calendar = calendar
-        styles.onFirstStyle = { [weak self] in self?.showStyles() }
+        styles.onFirstStyle = { [weak self] in self?.showStyles() ?? false }
+        styles.hidesSecrets = { [weak self] in self?.hidesImageParts ?? true }
+        styles.onLink = { [weak self] in self?.linkChanged($0) }
     }
 
     // MARK: Derived state
@@ -294,6 +307,7 @@ final class PanelModel {
         if question != nil { return .question }
         if editor != nil { return .editor }
         if settingsSection != nil { return .settings }
+        if styles.link != nil { return .link }
         if picker != nil { return .picker }
         if isImageEnlarged { return .image }
         switch content {
@@ -329,6 +343,7 @@ final class PanelModel {
         isCalendarOpen = false
         isImageEnlarged = false
         picker = nil
+        styles.forgetLink()
         focus = .search
         sectionCursor = nil
         self.targetIsTerminal = targetIsTerminal
@@ -564,7 +579,8 @@ final class PanelModel {
         isSelectionOwn = false
         showsSecrets = false
         // The cursor never gets into the text of another item by itself.
-        if focus == .text { focus = .list }
+        if focus == .text || focus == .link { focus = .list }
+        styles.forgetLink()
         if focusUnderOverlay == .text { focusUnderOverlay = .list }
         if focusInHistory == .text { focusInHistory = .list }
         // The item of the picker or the enlarged image is gone.
@@ -613,9 +629,9 @@ final class PanelModel {
         var secrets = shown?.secrets ?? []
         if shown?.item.id != id || shown?.item.isConcealed != item.isConcealed || shown?.text.isExactly(text) != true {
             // It is not checked on the main thread.
-            let isConcealed = item.isConcealed, isImage = item.type.kind == .image || !item.filePictures.isEmpty
+            let isConcealed = item.isConcealed, isImage = item.type.kind == .image || !item.filePictures.isEmpty, isMarkdown = shownType(of: item) == .code(.markdown)
             let check = Task.detached {
-                (secrets: SecretFinder.ranges(in: text, isConcealed: isConcealed, isRecognized: isImage), conversion: isText ? TextConversion.offered(for: text) : nil)
+                (secrets: SecretFinder.ranges(in: text, isConcealed: isConcealed, isRecognized: isImage), conversion: isText ? TextConversion.offered(for: text, isMarkdown: isMarkdown) : nil)
             }
             if text.utf8.count > Self.longText {
                 // The panel opens without waiting, and meanwhile the preview does not show another item.
@@ -681,7 +697,7 @@ final class PanelModel {
     /// The cursor is in the text, also while the calendar, the type picker or a question is over it.
     var isEditing: Bool {
         switch focus {
-        case .text: true
+        case .text, .link: true
         case .picker, .calendar: focusUnderOverlay == .text
         case .elsewhere: focusInHistory == .text
         default: false
@@ -714,21 +730,28 @@ final class PanelModel {
     var isPlainOriginal: Bool { shown.map { $0.item.id == firstStyled || !$0.item.hasFormats } ?? false }
 
     /// The plain text goes to the view that can show styles. Nothing is changed by that.
-    private func showStyles() {
-        guard canGetStyles, let shown, let text = shown.item.text else { return }
+    private func showStyles() -> Bool {
+        guard canGetStyles, let shown, let text = shown.item.text else { return false }
         let id = shown.item.id, original = FormattedText.plain(text)
         let changed = drafts[id].map { EditedText(EditedText(.plain($0)).paragraphs.map { .init($0.content, origin: nil) }) }
-        guard (changed ?? EditedText(original)).fits else { return NSSound.beep() }
+        guard (changed ?? EditedText(original)).fits else {
+            NSSound.beep()
+            return false
+        }
         if let changed {
             styledDrafts[id] = makeDraft(changed, of: original, shown.item, isPlain: true)
             drafts[id] = nil
         }
         firstStyled = id
         self.shown = ShownItem(item: shown.item, text: text, secrets: shown.secrets, formatting: formatting(.none, of: shown.item))
+        return true
     }
 
     /// What ⌘Z gives in a view that shows only the result of ⌘J
     func textBeforeConversion(_ id: UUID) -> String? { converted[id].flatMap { drafts[id]?.isExactly($0.after) == true ? $0.before : nil } }
+
+    /// The same in the other direction: what ⌘J made a formatted text of
+    func textBeforeFormatting(_ id: UUID) -> EditedText? { formattedFrom[id].map { EditedText(.plain($0)) } }
 
     func isEdited(_ id: UUID) -> Bool { drafts[id] != nil || styledDrafts[id] != nil }
 
@@ -986,9 +1009,7 @@ final class PanelModel {
         case .openTags:
             await waitForPreview()
             if shown != nil || shownGroup != nil { onOpenTags() }
-        case .copyImageText:
-            await waitForPreview()
-            if let item = shown?.item { await copyImageText(item) }
+        case .copyOtherForm: await copyOtherForm()
         case .closeImage: closeImage()
         case .nothing: break
         case .convert: await convert()
@@ -1001,6 +1022,10 @@ final class PanelModel {
         case .moveStyle(let offset): styles.move(by: offset)
         case .pressStyle: styles.pressCursor()
         case .leaveStyles: styles.leaveRow()
+        case .openLink: styles.openLink()
+        case .moveLink(let offset): styles.link?.move(by: offset)
+        case .confirmLink: styles.confirmLink()
+        case .pastePlain: NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: nil)
         case .escape: await escape()
         case .openSettings: openSettings()
         case .moveSettings(let offset): if let settingsSection { showSettings(settingsSection.moved(by: offset)) }
@@ -1063,8 +1088,16 @@ final class PanelModel {
     /// The same for a text that keeps its styles
     func edit(_ text: EditedText, of item: ClipItem, _ original: FormattedText) {
         let id = item.id
-        if text.isSame(as: original) {
+        if item.type.kind != .text, let source = formattedFrom[id], text.isSame(as: .plain(source)) {
+            // ⌘J was taken back, so the source has its own editor again.
             styledDrafts[id] = nil
+            drafts[id] = source.isExactly(item.text ?? "") ? nil : source
+            showSource(of: id)
+        } else if text.isSame(as: original) {
+            styledDrafts[id] = nil
+            if item.type.kind != .text, !original.hasStyles { showSource(of: id) }
+            // Nothing else looks at it again: the changes that were looked at are gone.
+            if !original.hasStyles, let text = item.text { Task { await findConversion(in: text, of: id) } }
         } else if let draft = styledDrafts[id] {
             draft.change(text)
             noteChange(of: id)
@@ -1072,6 +1105,13 @@ final class PanelModel {
             styledDrafts[id] = makeDraft(text, of: original, item, isPlain: firstStyled == id)
         }
         forgetReset()
+    }
+
+    private func showSource(of id: UUID) {
+        guard let shown, shown.item.id == id else { return }
+        self.shown = ShownItem(item: shown.item, text: shown.text, secrets: shown.secrets)
+        // The item may have a formatting of its own.
+        scheduleShow()
     }
 
     /// - Parameter isPlain: the item had no formatting that can be seen.
@@ -1202,7 +1242,15 @@ final class PanelModel {
     /// What the button under the text offers. An image can only be saved as a new item, so there is none while nothing is saved.
     var offeredConversion: TextConversion? {
         guard let conversion, conversion.id == shown?.item.id, conversion.kind != .decodeImage || recording == .on else { return nil }
-        return conversion.kind
+        // The signs in a text with styles are only letters.
+        return conversion.kind == .formatMarkdown && isStyled ? nil : conversion.kind
+    }
+
+    /// Whether what the preview shows has some style
+    var isStyled: Bool {
+        if case .text(_, .text(let text, _))? = shownGroup?.result { return text.hasStyles }
+        guard shownGroup == nil, case .text(let text, _) = formatting else { return false }
+        return styledDraft?.hasStyles ?? text.hasStyles
     }
 
     /// The type that the text in the preview is shown as.
@@ -1210,7 +1258,8 @@ final class PanelModel {
 
     /// The text was typed or taken back, so something else may be possible with it.
     func findConversion(in text: String, of id: UUID) async {
-        let found = await Task.detached { TextConversion.offered(for: text) }.value
+        let isMarkdown = shown.map { $0.item.id == id && shownType(of: $0.item) == .code(.markdown) } ?? false
+        let found = await Task.detached { TextConversion.offered(for: text, isMarkdown: isMarkdown) }.value
         if !Task.isCancelled, shown?.item.id == id { conversion = (id, found) }
     }
 
@@ -1228,15 +1277,18 @@ final class PanelModel {
         }
         await waitForPreview()
         guard shownGroup == nil, let shown, let original = shown.item.text else { return }
-        let item = shown.item, id = item.id, text = editedText(id) ?? original, savesImages = recording == .on
+        let item = shown.item, id = item.id, text = editedText(id) ?? original, savesImages = recording == .on, isMarkdown = shownType(of: item) == .code(.markdown)
         let work = await Task.detached { () -> (result: TextConversion.Result, secrets: [NSRange], next: TextConversion?)? in
-            guard let kind = TextConversion.offered(for: text), kind != .decodeImage || savesImages, let result = kind.result(of: text) else { return nil }
+            guard let kind = TextConversion.offered(for: text, isMarkdown: isMarkdown), kind != .decodeImage || savesImages, let result = kind.result(of: text) else { return nil }
             guard case .text(let new, _) = result else { return (result, [], nil) }
             return (result, SecretFinder.ranges(in: new, isConcealed: item.isConcealed), TextConversion.offered(for: new))
         }.value
         // The user may have typed or gone to another item meanwhile.
         guard let work, let now = self.shown, now.item.id == id, (editedText(id) ?? original).isExactly(text) else { return }
         switch work.result {
+        case .styled(let new):
+            guard !isStyled else { return }
+            format(now, original, from: text, as: new)
         case .text(let new, let isJSON):
             let hadStyles = showsFormatting
             // ⌘Z brings the styles back.
@@ -1256,6 +1308,25 @@ final class PanelModel {
             }
             await showSaved(new)
         }
+    }
+
+    /// ⌘J for Markdown. With the cursor in a formatted view it is one step among the others there.
+    private func format(_ now: ShownItem, _ original: String, from source: String, as new: FormattedText) {
+        let id = now.item.id
+        if let isDone = styles.replaceAll(with: new, name: "Format Markdown") {
+            if isDone { conversion = (id, nil) }
+            return
+        }
+        guard let text = EditedText.new(new) else { return NSSound.beep() }
+        styledDrafts[id] = makeDraft(text, of: .plain(original), now.item, isPlain: true)
+        drafts[id] = nil
+        formattedFrom[id] = source
+        cursors[id] = nil
+        if now.item.type.kind == .text { firstStyled = id }
+        noteChange(of: id)
+        forgetReset()
+        conversion = (id, nil)
+        shown = ShownItem(item: now.item, text: now.text, secrets: now.secrets, formatting: formatting(.none, of: now.item))
     }
 
     /// Selects a new item. The section or the search may not have it, then the whole history is shown.
@@ -1297,6 +1368,34 @@ final class PanelModel {
         // The new item is the first one next time, and ⌘E returns to the same place.
         cursors[new] = cursors.removeValue(forKey: id)
         styledDrafts[id] = nil
+    }
+
+    /// ⇧⌘C: the text of an image or the Markdown of what is visible. Neither is a new item.
+    private func copyOtherForm() async {
+        await waitForPreview()
+        if shownGroup == nil, let item = shown?.item, item.text == nil { return await copyImageText(item) }
+        guard isStyled else { return }
+        // The panel stays open after copying a part.
+        if focus == .text || focus == .preview, let part = textView?.selectedPart {
+            if onWrite(.text(part.markdown)) != .written { copyProblem = .copyFailed }
+            return
+        }
+        let markdown: String, ids: [UUID]
+        if let shownGroup, case .text(_, .text(let text, _)) = shownGroup.result {
+            (markdown, ids) = (text.markdown, shownGroup.ids)
+        } else if let shown, case .text(let text, _) = formatting {
+            (markdown, ids) = (styledDraft?.text.markdown ?? text.markdown, [shown.item.id])
+        } else { return }
+        hint = .markdown
+        defer { hint = .copied }
+        if await write(.copy, { onWrite(.text(markdown)) }) { try? await history().markUsed(ids, at: Date()) }
+    }
+
+    /// From the menu of a row, where nothing is selected in the text
+    func copyMarkdown(of id: UUID) async {
+        select(id)
+        if focus == .text || focus == .preview { focus = .list }
+        await copyOtherForm()
     }
 
     /// Copies the text found in the image instead of the image.
@@ -1566,6 +1665,7 @@ final class PanelModel {
 
     /// The columns give the focus away until everything on top of them is closed.
     private func takeFocus() {
+        styles.closeLink()
         closePicker()
         isImageEnlarged = false
         guard focus != .elsewhere else { return }
@@ -1587,12 +1687,13 @@ final class PanelModel {
 
     private func escape() async {
         switch EscapeAction.resolve(
-            hasQuestion: question != nil, hasEditor: editor != nil, hasSettings: settingsSection != nil, hasPicker: picker != nil,
+            hasQuestion: question != nil, hasEditor: editor != nil, hasSettings: settingsSection != nil, hasLink: styles.link != nil, hasPicker: picker != nil,
             hasImage: isImageEnlarged, isEditing: focus == .text, hasCalendar: isCalendarOpen, hasChoice: !choice.isEmpty, queryText: query.text
         ) {
         case .cancelQuestion: cancelQuestion()
         case .closeEditor: closeEditor()
         case .closeSettings: closeSettings()
+        case .closeLink: styles.closeLink()
         case .closePicker: closePicker()
         case .closeImage: closeImage()
         case .leaveText: leaveText()
@@ -1710,7 +1811,28 @@ final class PanelModel {
 
     // MARK: Pictures of formatted texts
 
-    var shownPictures: ShownPictures { shownGroup?.pictures ?? shown?.pictures ?? ShownPictures() }
+    var shownPictures: ShownPictures {
+        var pictures = shownGroup?.pictures ?? shown?.pictures ?? ShownPictures()
+        // The ones that were pasted into the text
+        if shownGroup == nil, let draft = styledDraft { pictures.facts.merge(draft.pictures) { first, _ in first } }
+        return pictures
+    }
+
+    /// The field of a link has appeared or is gone.
+    private func linkChanged(_ link: LinkField?) {
+        guard let link else {
+            if focus == .link { focus = .text }
+            return
+        }
+        focus = .link
+        guard link.isNew else { return }
+        guard let repository else { return link.offer([]) }
+        Task { link.offer(await LinkField.recent(in: repository)) }
+        Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            link.appear()
+        }
+    }
 
     private func pictures(of text: FormattedText, in items: [ClipItem]) async -> ShownPictures {
         let all = text.pictures
@@ -1729,7 +1851,7 @@ final class PanelModel {
             } else {
                 result.isIncomplete = true
                 if let own = text.embedded[key] {
-                    result.facts[key] = PictureFacts(width: own.size.width, height: own.size.height, secretAreas: isConcealed ? [.whole] : [])
+                    result.facts[key] = PictureFacts(own, isConcealed: isConcealed)
                 } else {
                     result.hasMissing = true
                 }
@@ -1825,7 +1947,7 @@ final class PanelModel {
             if case .text(_, .text(let text, _)) = shownGroup.result { own = text.embedded[key]?.data }
             ids = shownGroup.items.filter(\.hasFormats).map(\.id)
         } else {
-            if case .text(let text, _) = shown?.formatting { own = text.embedded[key]?.data }
+            if case .text(let text, _) = shown?.formatting { own = (text.embedded[key] ?? styledDraft?.text.embedded[key])?.data }
             ids = shown.map { [$0.item.id] } ?? []
         }
         if own == nil {

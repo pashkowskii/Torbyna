@@ -13,12 +13,19 @@ final class StyleControls {
     @ObservationIgnored var visible: [StyleControl] = []
     /// What a control does when it is pressed. The row knows where its menus open.
     @ObservationIgnored var press: (StyleControl) -> Void = { _ in }
-    /// A plain text needs a view that can show styles.
-    @ObservationIgnored var onFirstStyle: () -> Void = {}
+    /// The field for the address of a link
+    private(set) var link: LinkField?
+    /// The keys go to the field of a link or come back.
+    @ObservationIgnored var onLink: (LinkField?) -> Void = { _ in }
+    @ObservationIgnored var hidesSecrets: () -> Bool = { true }
+    /// A plain text needs a view that can show styles. `false` if it cannot get one.
+    @ObservationIgnored var onFirstStyle: () -> Bool = { false }
 
     @ObservationIgnored private weak var editor: FormattedEditor?
     @ObservationIgnored private weak var plain: NSTextView?
-    @ObservationIgnored private var waiting: (command: TextCommand, selection: NSRange)?
+    /// What a plain text gets as soon as another view shows it
+    private enum FirstStyle { case command(TextCommand), link, address(String), content(PastedContent) }
+    @ObservationIgnored private var waiting: (action: FirstStyle, selection: NSRange)?
 
     // MARK: Views
 
@@ -30,11 +37,16 @@ final class StyleControls {
         if let waiting {
             self.waiting = nil
             // The view is in the middle of its update.
-            Task { @MainActor [weak view] in
-                guard let view else { return }
+            Task { @MainActor [weak self, weak view] in
+                guard let self, let view else { return }
                 view.setSelectedRange(waiting.selection)
                 view.startStep()
-                view.perform(waiting.command)
+                switch waiting.action {
+                case .command(let command): view.perform(command)
+                case .link: openLink()
+                case .address(let address): view.setLink(address, at: .init(selection: view.textSelection), name: "Add Link", isPasted: true)
+                case .content(let content): view.insert(content)
+                }
             }
         } else {
             view.announce([view.l10n("Styles"), state.spoken(view.l10n)].joined(separator: ": "))
@@ -50,6 +62,7 @@ final class StyleControls {
 
     func disconnect() {
         (editor, plain, waiting) = (nil, nil, nil)
+        forgetLink()
         if cursor != nil { cursor = nil }
     }
 
@@ -69,14 +82,92 @@ final class StyleControls {
         // Nothing of it changes a text that is plain already.
         switch command {
         case .clear, .body, .noList, .indent, .outdent, .done, .align(.natural), .color(nil), .highlight(nil): return
-        default: break
+        default: wait(with: .command(command), for: plain)
         }
+    }
+
+    private func wait(with action: FirstStyle, for plain: NSTextView) {
         // The other view has one letter for a line break of Windows.
         let text = plain.string as NSString, range = plain.selectedRange()
         func place(_ location: Int) -> Int { location - text.substring(to: min(location, text.length)).utf16Count(of: "\r\n") }
-        waiting = (command, NSRange(location: place(range.location), length: place(NSMaxRange(range)) - place(range.location)))
-        onFirstStyle()
+        waiting = (action, NSRange(location: place(range.location), length: place(NSMaxRange(range)) - place(range.location)))
+        if !onFirstStyle() { waiting = nil }
     }
+
+    /// ⌘V in a plain text. Only something with styles makes a formatted text out of it.
+    /// - Returns: `false` if it has to be pasted the usual way.
+    func paste(_ pasteboard: NSPasteboard) -> Bool {
+        guard let plain, !plain.hasMarkedText(), waiting == nil else { return false }
+        let selected = (plain.string as NSString).substring(with: plain.selectedRange())
+        if selected.contains(where: { !$0.isWhitespace }), LinkAddress.pasted(selected) == nil, let address = PastedContent.address(in: pasteboard) {
+            wait(with: .address(address), for: plain)
+            return true
+        }
+        switch PastedContent.read(pasteboard, isPlain: false) {
+        case .styled(let text):
+            wait(with: .content(.styled(text)), for: plain)
+            return waiting != nil
+        // Names of files are not always on the pasteboard as a text.
+        case .plain(let text) where pasteboard.string(forType: .string) == nil:
+            plain.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+            return true
+        case .plain, .refused, nil: return false
+        }
+    }
+
+    /// ⌘J in a formatted view. `false` if there is none with the cursor.
+    func replaceAll(with text: FormattedText, name: LocalizedStringResource) -> Bool? { editor.map { $0.replaceAll(with: text, name: $0.l10n(name)) } }
+
+    // MARK: Link
+
+    func openLink() {
+        guard link == nil else { return }
+        guard let editor else {
+            if let plain, !plain.hasMarkedText(), waiting == nil { wait(with: .link, for: plain) }
+            return
+        }
+        guard let (place, line) = editor.findLink() else { return NSSound.beep() }
+        // It is seen what becomes a link.
+        if place.address == nil { editor.showLinkWords(place) }
+        leaveRow()
+        link = LinkField(place, line: line, hidesSecrets: hidesSecrets(), isConcealed: editor.isConcealed)
+        onLink(link)
+    }
+
+    /// Enter in the field
+    func confirmLink() {
+        guard let link else { return }
+        switch link.answer() {
+        case .close: closeLink()
+        case .remove: removeLink()
+        case .link(let address):
+            closeLink()
+            editor?.setLink(address, at: link.place, name: link.isNew ? "Add Link" : "Edit Link")
+        case .wrong: if let editor { editor.announce(editor.l10n("This is not an address")) }
+        }
+    }
+
+    func chooseLink(_ index: Int) {
+        guard let link, link.recent.indices.contains(index) else { return }
+        closeLink()
+        editor?.setLink(link.recent[index].address, at: link.place, name: "Add Link")
+    }
+
+    func removeLink() {
+        guard let link else { return }
+        closeLink()
+        editor?.setLink(nil, at: link.place, name: "Remove Link")
+    }
+
+    func closeLink() {
+        guard link != nil else { return }
+        editor?.hideLinkWords()
+        link = nil
+        onLink(nil)
+    }
+
+    /// The text of the link is gone.
+    func forgetLink() { if link != nil { link = nil } }
 
     var canUndo: Bool { editor?.canUndo ?? plain?.undoManager?.canUndo ?? false }
     var canRedo: Bool { editor?.canRedo ?? plain?.undoManager?.canRedo ?? false }
@@ -103,7 +194,7 @@ private extension String {
 /// Everything that can be in the row
 enum StyleControl: Hashable {
     case paragraph
-    case mark(TextMark), highlight, colors
+    case mark(TextMark), link, highlight, colors
     case list(ListKind), lists
     case alignment, clear, more
 }
@@ -113,7 +204,7 @@ extension StyleControl {
     /// - Parameter paragraphWidth: the first control with the longest name
     static func fitting(_ width: CGFloat, paragraphWidth: CGFloat) -> (controls: [StyleControl], hasName: Bool) {
         let lists: [StyleControl] = [.list(.dots), .list(.numbers), .list(.tasks)]
-        var controls: [StyleControl] = [.paragraph, .mark(.bold), .mark(.italic), .mark(.underlined), .mark(.struck), .mark(.code), .highlight, .colors] + lists + [.alignment, .clear, .more], hasName = true
+        var controls: [StyleControl] = [.paragraph, .mark(.bold), .mark(.italic), .mark(.underlined), .mark(.struck), .mark(.code), .link, .highlight, .colors] + lists + [.alignment, .clear, .more], hasName = true
         func isEnough() -> Bool { Self.width(controls, hasName ? paragraphWidth : signWidth) <= width }
         // What gives way first
         let steps: [() -> Void] = [
@@ -129,7 +220,7 @@ extension StyleControl {
     var group: Int {
         switch self {
         case .paragraph: 0
-        case .mark, .highlight, .colors: 1
+        case .mark, .link, .highlight, .colors: 1
         case .list, .lists, .alignment: 2
         case .clear, .more: 3
         }

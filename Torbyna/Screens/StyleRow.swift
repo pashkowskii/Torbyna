@@ -52,15 +52,18 @@ struct StyleRow: View {
 
     @ViewBuilder private func button(_ control: StyleControl, hasName: Bool) -> some View {
         let isActive = isActive(control), isEnabled = isEnabled(control)
-        Button { press(control) } label: { label(control, hasName: hasName).foregroundStyle(isActive || opened == control ? Theme.accent : Theme.text) }
-            .buttonStyle(QuietButtonStyle(fill: opened == control ? PanelFill(Theme.pressed) : isActive ? Theme.selection : .clear, radius: .capsule(height: 28, solid: 6)))
+        Button { press(control) } label: { label(control, hasName: hasName).foregroundStyle(isActive || isOpened(control) ? Theme.accent : Theme.text) }
+            .buttonStyle(QuietButtonStyle(fill: isOpened(control) ? PanelFill(Theme.pressed) : isActive ? Theme.selection : .clear, radius: .capsule(height: 28, solid: 6)))
             .focusRing(styles.cursor == control, radius: .capsule(height: 28, solid: 6))
             .disabled(!isEnabled)
             .background { if let anchor = anchor(control) { MenuAnchorView(anchor: anchor) } }
-            .help(Text(verbatim: [title(control), command(control)?.key?.title].compactMap(\.self).joined(separator: " ")))
+            .help(Text(verbatim: [title(control), key(control)].compactMap(\.self).joined(separator: " ")))
             .accessibilityLabel(Text(verbatim: control == .paragraph ? l10n(state.kind.name) : title(control)))
             .accessibilityAddTraits(isActive ? .isSelected : [])
     }
+
+    private func key(_ control: StyleControl) -> String? { control == .link ? "⌘K" : command(control)?.key?.title }
+    private func isOpened(_ control: StyleControl) -> Bool { opened == control || control == .link && styles.link != nil }
 
     @ViewBuilder private func label(_ control: StyleControl, hasName: Bool) -> some View {
         switch control {
@@ -111,6 +114,7 @@ struct StyleRow: View {
     private func symbol(_ control: StyleControl) -> String {
         switch control {
         case .mark(let mark): mark.symbol
+        case .link: "link"
         case .highlight: "highlighter"
         case .list(let kind): kind.symbol
         case .alignment: state.alignment.symbol
@@ -122,6 +126,7 @@ struct StyleRow: View {
     private func title(_ control: StyleControl) -> String {
         switch control {
         case .paragraph: l10n("Paragraph Style")
+        case .link: l10n(state.isLink ? "Edit Link" : "Add Link")
         case .lists: l10n("List")
         case .colors: l10n("Colors")
         case .alignment: l10n("Alignment")
@@ -144,6 +149,7 @@ struct StyleRow: View {
     private func isActive(_ control: StyleControl) -> Bool {
         switch control {
         case .mark(let mark): state.marks.contains(mark)
+        case .link: state.isLink
         case .highlight: state.highlight != nil
         case .list(let kind): state.list == kind
         case .lists: state.list != nil
@@ -156,7 +162,7 @@ struct StyleRow: View {
     private func isEnabled(_ control: StyleControl) -> Bool {
         switch control {
         case .mark(.bold): state.hasStyles && state.canBeBold
-        case .mark, .highlight, .colors, .alignment: state.hasStyles
+        case .mark, .link, .highlight, .colors, .alignment: state.hasStyles
         case .list, .lists: state.canBeBlock && state.kind != .code && state.kind != .line
         case .paragraph, .clear, .more: true
         }
@@ -175,6 +181,7 @@ struct StyleRow: View {
 
     private func press(_ control: StyleControl) {
         guard isEnabled(control) else { return }
+        if control == .link { return styles.openLink() }
         if let command = command(control) { return styles.perform(command) }
         guard let anchor = anchor(control) else { return }
         opened = control
@@ -283,10 +290,9 @@ struct StyleRow: View {
         add(.line, to: menu, isEnabled: state.canBeBlock)
         add(.moveUp, to: menu)
         add(.moveDown, to: menu)
-        if !visible.contains(.clear) {
-            menu.addItem(.separator())
-            add(.clear, to: menu)
-        }
+        menu.addItem(.separator())
+        if !visible.contains(.clear) { add(.clear, to: menu) }
+        menu.add(l10n("Copy as Markdown"), key: "c", modifiers: [.shift, .command], isEnabled: model.isStyled) { Task { await model.perform(.copyOtherForm) } }
         return menu
     }
 }

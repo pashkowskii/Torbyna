@@ -131,7 +131,7 @@ struct PanelKeyMapTests {
     }
 
     @Test func textOfAnImage() {
-        for focus in everywhere { #expect(command(8, "c", [.command, .shift], at(focus)) == .copyImageText) }
+        for focus in everywhere { #expect(command(8, "c", [.command, .shift], at(focus)) == .copyOtherForm) }
         #expect(command(8, "c", .command, at(.list)) == nil && command(8, "c", [.command, .shift], .picker) == nil && command(8, "c", [.command, .shift], .other) == nil)
     }
 

@@ -12,22 +12,22 @@ final class CopyHintController {
     private var panel: NSPanel?
     private var hideTask: Task<Void, Never>?
 
-    func show(under button: NSStatusBarButton, l10n: L10n, appearance: NSAppearance?) {
+    func show(under button: NSStatusBarButton, _ hint: PanelModel.CopyHint = .copied, l10n: L10n, appearance: NSAppearance?) {
         guard let window = button.window, let screen = window.screen else { return }
         let icon = window.convertToScreen(button.convert(button.bounds, to: nil))
         let bounds = screen.visibleFrame.insetBy(dx: 8, dy: 0)
-        show(l10n, appearance) { size in
+        show(hint, l10n, appearance) { size in
             NSPoint(x: min(max(icon.midX - size.width / 2, bounds.minX), bounds.maxX - size.width), y: icon.minY - 10 - size.height)
         }
     }
 
-    func show(on screen: NSScreen, l10n: L10n, appearance: NSAppearance?) {
-        show(l10n, appearance) { CenterPanel.frame($0, in: screen.visibleFrame).origin }
+    func show(on screen: NSScreen, _ hint: PanelModel.CopyHint = .copied, l10n: L10n, appearance: NSAppearance?) {
+        show(hint, l10n, appearance) { CenterPanel.frame($0, in: screen.visibleFrame).origin }
     }
 
-    private func show(_ l10n: L10n, _ appearance: NSAppearance?, at origin: (NSSize) -> NSPoint) {
+    private func show(_ hint: PanelModel.CopyHint, _ l10n: L10n, _ appearance: NSAppearance?, at origin: (NSSize) -> NSPoint) {
         hide()
-        let content = NSHostingView(rootView: HintView().environment(\.locale, l10n.locale))
+        let content = NSHostingView(rootView: HintView(hint: hint).environment(\.locale, l10n.locale))
         let size = content.fittingSize
         let panel = HintPanel(
             contentRect: NSRect(origin: origin(size), size: size),
@@ -50,7 +50,7 @@ final class CopyHintController {
         panel.orderFrontRegardless()
         if animates { fade(panel, to: 1) }
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
-            .announcement: l10n("Copied. Press ⌘V where you need it"),
+            .announcement: l10n(hint.text),
             .priority: NSAccessibilityPriorityLevel.high.rawValue,
         ])
 
@@ -102,11 +102,17 @@ private struct HintBackground: ViewModifier {
     }
 }
 
+extension PanelModel.CopyHint {
+    var text: LocalizedStringResource { self == .markdown ? "Copied as Markdown. Press ⌘V where you need it" : "Copied. Press ⌘V where you need it" }
+}
+
 struct HintView: View {
+    var hint = PanelModel.CopyHint.copied
+
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "checkmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
-            Text("Copied. Press ⌘V where you need it").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+            Text(hint.text).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
         }
         .padding(.horizontal, 14)
         .frame(height: 36)

@@ -39,6 +39,8 @@ public struct StyleState: Equatable, Sendable {
     /// How deep the item is
     public var level = 0
     public var alignment = FormattedText.Alignment.natural
+    /// All of it is in a link.
+    public var isLink = false
     /// Letters can get a style. In a code block they cannot.
     public var hasStyles = true
     /// A heading is always bold.
@@ -137,6 +139,7 @@ extension EditedText {
         if let style = styles.first {
             result.marks = Set(TextMark.allCases.filter { mark in styles.allSatisfy { $0[mark] } })
             if let isBold { if isBold { result.marks.insert(.bold) } else { result.marks.remove(.bold) } }
+            result.isLink = selection.isEmpty ? linkPlace(selection)?.address != nil : styles.allSatisfy { $0.link != nil }
             if styles.allSatisfy({ $0.color == style.color }) { result.color = style.color }
             if styles.allSatisfy({ $0.highlight == style.highlight }) { result.highlight = style.highlight }
         }

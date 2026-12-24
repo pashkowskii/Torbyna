@@ -21,10 +21,10 @@ The build is signed for development and is not notarized by Apple, so macOS bloc
 ## Use
 
 - A click on the icon opens the panel: sections, the list, the selected item. ↑ and ↓ choose, Enter copies, or pastes if automatic paste is on. Typing searches at once.
-- ⌘1–⌘9 take one of the first items, Space widens the preview, ⌘E edits a copy of the text and gives it styles, lists and tasks, ⌘J formats JSON or decodes Base64, ⌘Z brings a deleted item back.
+- ⌘1–⌘9 take one of the first items, Space widens the preview, ⌘E edits a copy of the text and gives it styles, lists, tasks and links, ⌘J formats JSON and Markdown or decodes Base64, ⇧⌘C copies a formatted text as Markdown, ⌘Z brings a deleted item back.
 - Passwords are blurred. The button **Passwords** at the bottom of the preview shows them and hides them again.
 - Several items can be chosen with ⇧ and ⌘ and pasted together in this order.
-- A text copied with formatting is pasted with it: styles, links, tables. The preview shows it the way it was copied. ⇧Enter pastes only the text, and **Clear Styles** in the editor takes the styles off. Its images are in their places, and a click enlarges them. A click into the words or ⌘E changes them right there; the result keeps its styles and becomes a new item.
+- A text copied with formatting is pasted with it: styles, links, tables. The preview shows it the way it was copied. ⇧Enter pastes only the text, and **Clear Styles** in the editor takes the styles off. Its images are in their places, and a click enlarges them. A click into the words or ⌘E changes them right there; the result keeps its styles and becomes a new item. ⌘V in the text pastes with styles and images, ⌥⇧⌘V without them.
 - ⌃⌘V opens the panel from any app in the middle of the screen, and closes it. The settings change this shortcut or turn it off.
 - A right click on the icon pauses recording, opens the settings or quits the app.
 - The interface follows the language, the theme and the accessibility settings of the system: "Reduce Transparency", "Increase Contrast", "Reduce Motion". On macOS 26 the panel is glass, on macOS 15 it has solid colors.

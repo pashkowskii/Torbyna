@@ -19,6 +19,8 @@ final class FormattedDraft {
     private(set) var hasSecrets: Bool
     /// The size of the plain text, as in the header of the preview. It is counted when the text rests.
     private(set) var byteCount: Int
+    /// All pictures that are in the text itself, also the pasted ones
+    private(set) var pictures: [String: PictureFacts] = [:]
     private(set) var isWrittenAnew = false
     private(set) var losesMacros = false
     private(set) var losesPrivateData = false
@@ -52,6 +54,7 @@ final class FormattedDraft {
     func change(_ new: EditedText) {
         text = new
         version += 1
+        if pictures.count != new.embedded.count { pictures = new.embedded.mapValues { PictureFacts($0, isConcealed: isConcealed) } }
         if hasLetters != new.hasLetters { hasLetters.toggle() }
         if hasStyles != new.isStyled { hasStyles.toggle() }
         pause?.cancel()

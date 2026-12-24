@@ -26,6 +26,7 @@ final class AppController {
         // A debug build must not start at login next to the daily one.
         model.loginItem = (LoginItem.state, LoginItem.set)
         #endif
+        model.pasteboard = pasteboard
         self.model = model
         let history = HistoryStore(folder: folder, keys: keys, limits: { model.settings.limits })
         self.history = history

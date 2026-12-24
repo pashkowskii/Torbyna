@@ -124,6 +124,17 @@ struct HistoryView: View {
                         .offset(x: calendar.left, y: calendar.coversList ? 54 : 12)
                         .transition(appearing)
                 }
+                if let link = model.styles.link, link.isReady {
+                    let height = LinkFieldView.height(of: link), block = place(0, 0).left
+                    ClickShield(isActive: { model.styles.link != nil }, onClick: { model.styles.closeLink() }).transition(.identity).accessibilityHidden(true)
+                    LinkFieldView(model: model, field: link)
+                        .offset(
+                            // Its right edge is not further than the one of the text.
+                            x: min(place(LinkFieldView.width, max(0, link.line.minX - 9)).left, panel.size.width - 12 - LinkFieldView.width),
+                            y: LinkFieldView.top(for: link.line.offsetBy(dx: block, dy: PreviewColumn.blockTop), height: height, panelHeight: panel.size.height)
+                        )
+                        .transition(appearing)
+                }
                 if let picker = model.picker {
                     ClickShield(isActive: { model.picker != nil }, onClick: { model.closePicker() }).transition(.identity).accessibilityHidden(true)
                     TypePickerView(model: model, picker: picker, content: model.shown?.item.text ?? "")
@@ -135,6 +146,7 @@ struct HistoryView: View {
         }
         .animation(.easeOut(duration: 0.15), value: model.isCalendarOpen)
         .animation(.easeOut(duration: 0.15), value: model.picker == nil)
+        .animation(.easeOut(duration: 0.15), value: model.styles.link?.isReady == true)
     }
 
     private var appearing: AnyTransition { reducesMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)) }

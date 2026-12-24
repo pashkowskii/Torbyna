@@ -176,14 +176,14 @@ struct FoundWordsViewTests {
         var written: [ClipCapture.Payload] = [], chosen: [PrimaryAction] = []
         model.onWrite = { written.append($0); return .written }
         model.onChoose = { chosen.append($0) }
-        await model.perform(.copyImageText)
+        await model.perform(.copyOtherForm)
         #expect(written == [.text("Failed\nto update")] && chosen == [.copy])
         // A text item and an image without text have nothing to copy this way.
         await model.perform(.move(1))
-        await model.perform(.copyImageText)
+        await model.perform(.copyOtherForm)
         let silent = try await makeModel(imageText: nil)
         silent.onWrite = { written.append($0); return .written }
-        await silent.perform(.copyImageText)
+        await silent.perform(.copyOtherForm)
         #expect(written.count == 1 && chosen.count == 1)
     }
 

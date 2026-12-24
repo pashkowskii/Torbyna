@@ -43,7 +43,7 @@ enum PasteboardReader {
     }
 
     /// Password managers mark their copies with this type, see nspasteboard.org.
-    static func isConcealed(_ pasteboard: NSPasteboard) -> Bool { pasteboard.types?.contains(.init("org.nspasteboard.ConcealedType")) == true }
+    static func isConcealed(_ pasteboard: NSPasteboard) -> Bool { pasteboard.types?.contains(.concealed) == true }
 
     /// VS Code and editors made from it put the language of the text next to it. `nil` if nobody did.
     static func editorLanguage(_ pasteboard: NSPasteboard) -> String? {
@@ -77,4 +77,8 @@ enum PasteboardReader {
     private static func isLink(_ text: String) -> Bool {
         text.range(of: #"^\s*(https?|file|data|blob):\S+\s*$"#, options: .regularExpression) != nil
     }
+}
+
+extension NSPasteboard.PasteboardType {
+    static let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
 }

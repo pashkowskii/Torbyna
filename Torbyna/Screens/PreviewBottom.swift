@@ -462,6 +462,7 @@ private extension TextConversion {
         case .formatJSON: "Format JSON"
         case .compactJSON: "In One Line"
         case .decodeText, .decodeImage: "Decode Base64"
+        case .formatMarkdown: "Format Markdown"
         }
     }
 
@@ -470,6 +471,7 @@ private extension TextConversion {
         case .formatJSON: "Format"
         case .compactJSON: "In One Line"
         case .decodeText, .decodeImage: "Decode"
+        case .formatMarkdown: LocalizedStringResource("Format (Markdown)", defaultValue: "Format", comment: "Turns the signs of Markdown into styles. The same word for JSON has another translation.")
         }
     }
 
@@ -477,6 +479,7 @@ private extension TextConversion {
         switch self {
         case .formatJSON, .compactJSON: "curlybraces"
         case .decodeText, .decodeImage: "textformat.abc"
+        case .formatMarkdown: "doc.richtext"
         }
     }
 }

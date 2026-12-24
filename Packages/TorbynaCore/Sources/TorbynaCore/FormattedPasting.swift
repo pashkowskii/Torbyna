@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// A part of a formatted text that is copied or pasted
 extension EditedText {
@@ -161,6 +162,24 @@ extension EditedText {
         return Insertion(edit: edit, embedded: pictures)
     }
 
+    /// Another text in the place of all of this one. The cursor is at its beginning, so what has changed is in sight.
+    public func replacingAll(with text: FormattedText, _ lists: NumberedLists) -> Insertion? {
+        guard let last = paragraphs.last, let new = inserting(text, TextPlace(0, 0), TextPlace(paragraphs.count - 1, last.content.count), lists) else { return nil }
+        var edit = new.edit
+        edit.cursor = TextPlace(0, 0)
+        return Insertion(edit: edit, embedded: new.embedded)
+    }
+
+    /// A text that did not come from any copy. `nil` if it is too large.
+    public static func new(_ text: FormattedText) -> EditedText? {
+        var result = EditedText(FormattedText.plain(""))
+        let lists = NumberedLists(.plain(""))
+        guard let insertion = result.replacingAll(with: text, lists) else { return nil }
+        _ = result.apply(insertion.edit, lists)
+        result.add(insertion.embedded)
+        return EditedText(result.paragraphs.map { Paragraph($0.content, origin: nil, list: $0.list) }, embedded: result.embedded)
+    }
+
     private var fitsCells: Bool { paragraphs.allSatisfy { ($0.content.cell?.column ?? 0) < FormattedText.limits.columns } }
 
     /// One change that makes the other text out of this one
@@ -237,6 +256,8 @@ extension EditedText {
         public let selection: TextSelection
         /// `nil` if there is no link yet. Empty if the preview does not know the address.
         public let address: String?
+
+        public init(selection: TextSelection, address: String? = nil) { (self.selection, self.address) = (selection, address) }
     }
 
     /// The whole link at the cursor, otherwise the selection or the word under the cursor
@@ -333,6 +354,29 @@ extension EditedText.Paragraph {
 }
 
 extension FormattedText {
+    /// Several texts under each other
+    public static func lines(_ texts: [FormattedText]) -> FormattedText {
+        FormattedText(texts.flatMap(\.paragraphs), embedded: texts.reduce(into: [:]) { $0.merge($1.embedded) { first, _ in first } })
+    }
+
+    /// A few words with an address
+    public static func link(_ text: String, to address: String) -> FormattedText {
+        var paragraph = Paragraph(), style = Style()
+        style.link = address
+        paragraph.append(Run(text, style: style))
+        return FormattedText([paragraph])
+    }
+
+    /// Whether something in it differs from a plain text
+    public var hasStyles: Bool { EditedText(self).isStyled }
+
+    /// The picture in a file with the name of the file. `nil` if the file is something else.
+    public static func picture(at url: URL) -> FormattedText? {
+        guard FileTextReader.isLocalFile(url), let facts = try? url.resourceValues(forKeys: [.contentTypeKey, .fileSizeKey]), facts.contentType?.conforms(to: .image) == true, let size = facts.fileSize, size <= PictureDecoder.largestFile,
+              let data = try? Data(contentsOf: url) else { return nil }
+        return picture(data, name: url.lastPathComponent)
+    }
+
     /// A picture as a text of its own. `nil` if it cannot be shown.
     public static func picture(_ data: Data, name: String?) -> FormattedText? {
         let pictures = PictureCollector()

@@ -54,6 +54,9 @@ public struct PictureFacts: Hashable, Sendable {
     public let secretAreas: [ImageArea]
 
     public init(width: Double, height: Double, secretAreas: [ImageArea] = []) { (self.width, self.height, self.secretAreas) = (width, height, secretAreas) }
+
+    /// A picture in a copy that was not checked yet
+    public init(_ picture: EmbeddedPicture, isConcealed: Bool) { self.init(width: picture.size.width, height: picture.size.height, secretAreas: isConcealed ? [.whole] : []) }
 }
 
 /// The only way for the interface to reach the history. Database types and storage paths stay out of it.

@@ -16,6 +16,8 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
     var onSelect: ((NSRange) -> Void)?
     /// The styles at the cursor or the steps of undo may be others now.
     var onState: (() -> Void)?
+    /// ⌘K from the menu of the text
+    var onLink: () -> Void = {}
     /// A text without formatting keeps its tabs.
     var takesTabs = false
     var l10n = L10n(.english)
@@ -25,6 +27,8 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
     /// A sign of Markdown has just become a style. Backspace brings the sign back.
     private(set) var hasJustConverted = false
     private var isPasting = false
+    /// Where the cursor was before the field of a link
+    private var beforeLink: NSRange?
 
     private let holder = UndoHolder()
     /// The view changes its letters by itself.
@@ -328,7 +332,8 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
 
     // MARK: Styles
 
-    private var textSelection: TextSelection { TextSelection(place(selectedRange().location), place(NSMaxRange(selectedRange()))) }
+    var textSelection: TextSelection { textSelection(selectedRange()) }
+    func textSelection(_ range: NSRange) -> TextSelection { TextSelection(place(range.location), place(NSMaxRange(range))) }
 
     /// What the row of styles shows
     var styleState: StyleState { lengths.isEmpty ? StyleState() : edited.state(of: textSelection, typing: typingStyle) }
@@ -418,6 +423,67 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
         NSAccessibility.post(element: self, notification: .announcementRequested, userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
     }
 
+    // MARK: Links
+
+    /// What ⌘K is about and the line of its words in the visible part of the text. `nil` in a code block.
+    func findLink() -> (place: EditedText.LinkPlace, line: NSRect)? {
+        guard isEditable, !edited.paragraphs.isEmpty, !hasMarkedText(), let place = edited.linkPlace(textSelection) else { return nil }
+        let range = NSRange(location: location(place.selection.start), length: location(place.selection.end) - location(place.selection.start))
+        scrollRangeToVisible(NSRange(location: NSMaxRange(range), length: 0))
+        return (place, line(of: range))
+    }
+
+    /// The words that become a link are selected while its address is typed. Then the cursor goes back.
+    func showLinkWords(_ place: EditedText.LinkPlace) {
+        guard textSelection.isEmpty, !place.selection.isEmpty else { return }
+        beforeLink = selectedRange()
+        setSelectedRange(NSRange(location: location(place.selection.start), length: location(place.selection.end) - location(place.selection.start)))
+    }
+
+    func hideLinkWords() {
+        if let beforeLink { setSelectedRange(beforeLink) }
+        beforeLink = nil
+    }
+
+    /// The last line of these letters. If they begin in it, it begins with them.
+    private func line(of range: NSRange) -> NSRect {
+        guard let layoutManager, let textContainer, let scroll = enclosingScrollView, layoutManager.numberOfGlyphs > 0 else { return .zero }
+        let last = layoutManager.glyphIndexForCharacter(at: max(NSMaxRange(range) - (range.length > 0 ? 1 : 0), range.location))
+        var glyphs = NSRange()
+        var line = layoutManager.lineFragmentUsedRect(forGlyphAt: last, effectiveRange: &glyphs)
+        let own = NSIntersectionRange(layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil), glyphs), letters = layoutManager.boundingRect(forGlyphRange: own.length > 0 ? own : NSRange(location: last, length: 0), in: textContainer)
+        (line.origin.x, line.size.width) = (letters.minX, letters.width)
+        let visible = scroll.contentView.bounds
+        return line.offsetBy(dx: textContainerOrigin.x - visible.minX, dy: textContainerOrigin.y - visible.minY)
+    }
+
+    /// - Parameter address: `nil` takes the link away.
+    func setLink(_ address: String?, at place: EditedText.LinkPlace, name: LocalizedStringResource, isPasted: Bool = false) {
+        guard isEditable, var edit = edited.linking(place, to: address) else { return }
+        // Without a selection the cursor stays where it was, and after pasting it goes on after the words.
+        if isPasted { (edit.start, edit.cursor) = (nil, place.selection.end) } else if textSelection.isEmpty, !place.selection.isEmpty { (edit.start, edit.cursor) = (nil, textSelection.start) }
+        startStep()
+        perform(edit, name: l10n(name))
+    }
+
+    private func addLinkLines(to menu: ActionMenu) {
+        guard let place = edited.linkPlace(textSelection) else { return }
+        guard let address = place.address else {
+            if isEditable { menu.add(l10n("Add Link"), key: "k", modifiers: .command) { [weak self] in self?.onLink() } }
+            return
+        }
+        if isEditable { menu.add(l10n("Edit Link"), key: "k", modifiers: .command) { [weak self] in self?.onLink() } }
+        if !address.isEmpty {
+            menu.add(l10n("Copy Address")) { [weak self] in
+                guard let self else { return }
+                pasteboard.clearContents()
+                pasteboard.setString(address, forType: .string)
+                if isConcealed { markAsConcealed() }
+            }
+        }
+        if isEditable { menu.add(l10n("Remove Link")) { [weak self] in self?.setLink(nil, at: place, name: "Remove Link") } }
+    }
+
     // MARK: Menu
 
     /// The one of the system offers fonts, substitutions and a search on the internet.
@@ -427,26 +493,85 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate {
         let menu = ActionMenu(), hasSelection = selectedRange().length > 0
         if isEditable { menu.add(l10n("Cut"), key: "x", modifiers: .command, isEnabled: hasSelection) { [weak self] in self?.cut(nil) } }
         menu.add(l10n("Copy"), key: "c", modifiers: .command, isEnabled: hasSelection) { [weak self] in self?.copy(nil) }
-        if isEditable { menu.add(l10n("Paste"), key: "v", modifiers: .command) { [weak self] in self?.paste(nil) } }
+        if isEditable {
+            menu.add(l10n("Paste"), key: "v", modifiers: .command) { [weak self] in self?.paste(nil) }
+            menu.add(l10n("Paste Here Without Styles"), key: "v", modifiers: [.option, .shift, .command]) { [weak self] in self?.pasteAsPlainText(nil) }
+        }
         menu.addItem(.separator())
+        addLinkLines(to: menu)
+        if menu.items.last?.isSeparatorItem == false { menu.addItem(.separator()) }
         menu.add(l10n("Select All"), key: "a", modifiers: .command) { [weak self] in self?.selectAll(nil) }
         return menu
     }
 
     // MARK: Pasting
 
-    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
-    override var acceptableDragTypes: [NSPasteboard.PasteboardType] { isEditable ? [.string] : [] }
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.fileURL, .html, .rtfd, .rtf, .string, .png, .tiff] }
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] { isEditable ? readablePasteboardTypes : [] }
 
-    override func readSelection(from pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
-        guard type == .string, let text = pasteboard.string(forType: .string) else { return false }
-        breakUndoCoalescing()
-        isPasting = true
-        defer { isPasting = false }
-        insertText(text.replacing("\u{FFFC}", with: ""), replacementRange: NSRange(location: NSNotFound, length: 0))
-        breakUndoCoalescing()
+    override func paste(_ sender: Any?) { insert(from: pasteboard, isPlain: false) }
+    override func pasteAsPlainText(_ sender: Any?) { insert(from: pasteboard, isPlain: true) }
+    /// Something is dropped. What it is in does not matter, the best form is found anyway.
+    override func readSelection(from pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool { insert(from: pasteboard, isPlain: false) }
+
+    @discardableResult private func insert(from pasteboard: NSPasteboard, isPlain: Bool) -> Bool {
+        guard isEditable, !hasMarkedText(), !edited.paragraphs.isEmpty else { return false }
+        let selection = textSelection, isPlain = isPlain || edited.isPlainPlace(selection.start)
+        if !isPlain, edited.takesLink(selection), let address = PastedContent.address(in: pasteboard) {
+            let isAddress = LinkAddress.pasted(edited.part(selection).plainText) != nil
+            if !isAddress {
+                setLink(address, at: .init(selection: selection), name: "Add Link", isPasted: true)
+                return true
+            }
+            // An address in the place of another one. The words of a link are its address here, so both change.
+            if edited.linkPlace(selection)?.address != nil {
+                insert(.styled(.link(address, to: address)))
+                return true
+            }
+        }
+        guard let content = PastedContent.read(pasteboard, isPlain: isPlain) else { return false }
+        insert(content)
         return true
     }
+
+    func insert(_ content: PastedContent) {
+        breakUndoCoalescing()
+        switch content {
+        case .plain(let text):
+            isPasting = true
+            defer { isPasting = false }
+            insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        case .styled(let text):
+            let selection = textSelection
+            guard let insertion = edited.inserting(text, selection.start, selection.end, lists) else { return NSSound.beep() }
+            add(insertion.embedded)
+            perform(insertion.edit, name: l10n("Paste"))
+        case .refused: NSSound.beep()
+        }
+        breakUndoCoalescing()
+    }
+
+    /// The whole text becomes another one. ⌘Z brings the old one back.
+    /// - Returns: `false` if it would be too large.
+    func replaceAll(with text: FormattedText, name: String) -> Bool {
+        guard isEditable, !hasMarkedText(), !edited.paragraphs.isEmpty, let insertion = edited.replacingAll(with: text, lists) else {
+            NSSound.beep()
+            return false
+        }
+        startStep()
+        add(insertion.embedded)
+        perform(insertion.edit, name: name)
+        return true
+    }
+
+    private func add(_ embedded: [String: EmbeddedPicture]) {
+        guard !embedded.isEmpty else { return }
+        edited.add(embedded)
+        picturesAdded(embedded)
+    }
+
+    /// They have to be known before the letters around them are laid out.
+    func picturesAdded(_ embedded: [String: EmbeddedPicture]) {}
 
     // MARK: Changes of paragraphs
 

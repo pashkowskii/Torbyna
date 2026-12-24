@@ -2,8 +2,9 @@ import AppKit
 import TorbynaCore
 
 /// `preview` is the whole column, `text` is the cursor in its text. `picker` is the search field of the type picker.
+/// `link` is the field for an address over the text.
 /// `elsewhere` is the settings, an editor or a question: nothing in the columns has the focus.
-enum PanelFocus: Hashable { case search, sections, calendar, list, preview, text, picker, elsewhere }
+enum PanelFocus: Hashable { case search, sections, calendar, list, preview, text, link, picker, elsewhere }
 
 enum PanelCommand: Equatable {
     case focusSearch, focusNext, focusPrevious
@@ -20,7 +21,11 @@ enum PanelCommand: Equatable {
     case togglePin, openTags, edit, convert, delete, undoDeletion, undoReset
     /// Only with the cursor in a text that has the row of styles
     case style(TextCommand), enterStyles, moveStyle(Int), pressStyle, leaveStyles
-    case copyImageText, closeImage
+    case openLink, moveLink(Int), confirmLink
+    case pastePlain
+    /// The text of an image, the Markdown of a formatted text
+    case copyOtherForm
+    case closeImage
     /// A key that must not reach the search field under the enlarged image.
     case nothing
     case escape, openSettings, moveSettings(Int)
@@ -31,6 +36,8 @@ enum PanelKeyMap {
     enum Place: Equatable {
         /// The three columns.
         case history(PanelFocus, hasQuery: Bool, canUndoDeletion: Bool = false, canUndoReset: Bool = false, canStyle: Bool = false, isInRow: Bool = false)
+        /// The field of a link is open. It takes all other keys.
+        case link
         /// The type picker is open. Its field takes all other keys.
         case picker
         /// The image covers the whole panel.
@@ -54,12 +61,13 @@ enum PanelKeyMap {
         case .editor: return nil
         case .settings: return modifiers.isEmpty ? [125: .moveSettings(1), 126: .moveSettings(-1)][keyCode] : nil
         case .image: return imageCommand(keyCode, character, isReturn: isReturn, modifiers)
+        case .link: return linkCommand(keyCode, character, isReturn: isReturn, modifiers)
         case .history, .picker, .other: break
         }
         if modifiers == .command, character == "," { return .openSettings }
         guard place != .other else { return nil }
         if modifiers == [.command, .control], character == "s" { return .toggleSidebar }
-        if modifiers == [.command, .shift], character == "c", place != .picker { return .copyImageText }
+        if modifiers == [.command, .shift], character == "c", place != .picker { return .copyOtherForm }
         if modifiers == .command, character == "f" { return .focusSearch }
         if modifiers == .command, character == "d" { return .toggleCalendar }
         guard case .history(let focus, let hasQuery, let canUndoDeletion, let canUndoReset, _, _) = place else { return pickerCommand(keyCode, isReturn: isReturn, modifiers) }
@@ -88,6 +96,7 @@ enum PanelKeyMap {
             }
         }
         if isReturn, modifiers.isEmpty { return .primary }
+        if focus == .text, modifiers == [.command, .option, .shift], character == "v" { return .pastePlain }
         // Everything else belongs to the text.
         guard focus != .text else { return nil }
         if isReturn, modifiers == .shift, focus != .calendar { return .primaryPlain }
@@ -116,6 +125,7 @@ enum PanelKeyMap {
                 return isReturn || keyCode == 49 || keyCode == 125 ? .pressStyle : .leaveStyles
             }
         } else if keyCode == 48, modifiers == .control { return .enterStyles }
+        if modifiers == .command, character == "k" { return .openLink }
         let command: TextCommand? = switch modifiers {
         case .command: ["b": .mark(.bold), "i": .mark(.italic), "u": .mark(.underlined)][character]
         case [.command, .shift]:
@@ -125,6 +135,19 @@ enum PanelKeyMap {
         default: nil
         }
         return command.map(PanelCommand.style)
+    }
+
+    /// Enter never pastes from here.
+    private static func linkCommand(_ keyCode: UInt16, _ character: String, isReturn: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
+        if modifiers == .command, character == "k" { return .escape }
+        if isReturn { return modifiers.isEmpty ? .confirmLink : .nothing }
+        guard modifiers.isEmpty || modifiers == .shift && keyCode == 48 else { return nil }
+        return switch keyCode {
+        case 125: .moveLink(1)
+        case 126: .moveLink(-1)
+        case 48: .moveLink(modifiers == .shift ? -1 : 1)
+        default: nil
+        }
     }
 
     private static func imageCommand(_ keyCode: UInt16, _ character: String, isReturn: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
@@ -165,6 +188,7 @@ enum PanelKeyMap {
         case 6: "z"
         case 7: "x"
         case 8: "c"
+        case 9: "v"
         case 11: "b"
         case 12: "q"
         case 14: "e"
@@ -173,6 +197,7 @@ enum PanelKeyMap {
         case 34: "i"
         case 35: "p"
         case 38: "j"
+        case 40: "k"
         case 43: ","
         case 46: "m"
         default: character

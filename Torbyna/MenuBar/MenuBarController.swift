@@ -38,19 +38,19 @@ final class MenuBarController: NSObject {
         Task { await panel.show(from: button, afterPreparing: setUp) }
     }
 
-    func showHint() {
+    func showHint(_ text: PanelModel.CopyHint = .copied) {
         let l10n = model.l10n, appearance = model.settings.theme.appearance
         // Over a full-screen app the icon is not visible, so the hint is where the panel was.
-        if let screen = panel.centerScreen { return hint.show(on: screen, l10n: l10n, appearance: appearance) }
+        if let screen = panel.centerScreen { return hint.show(on: screen, text, l10n: l10n, appearance: appearance) }
         guard let button = statusItem.button else { return }
-        hint.show(under: button, l10n: l10n, appearance: appearance)
+        hint.show(under: button, text, l10n: l10n, appearance: appearance)
     }
 
     /// The content is already on the pasteboard. If it cannot be pasted safely, the hint tells to press ⌘V.
     private func finishChoice(_ action: PrimaryAction) {
         let target = panel.pasteTarget
         panel.close(returningFocus: true)
-        guard action == .paste, let target else { return showHint() }
+        guard action == .paste, let target else { return showHint(model.hint) }
         Task {
             if await !paster.paste(into: target) { showHint() }
         }

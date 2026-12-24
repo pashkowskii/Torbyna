@@ -18,6 +18,8 @@ struct FormattedTextPreview: NSViewRepresentable {
         var styles: StyleControls?
         /// The text had no formatting until now.
         var isPlain = false
+        /// What ⌘J made this text of
+        var previous: EditedText?
     }
 
     /// The text of the item, also while it is edited
@@ -33,6 +35,10 @@ struct FormattedTextPreview: NSViewRepresentable {
     var onFocus: () -> Void = {}
     /// `nil` if the text can only be read
     var editing: Editing?
+    /// Where the copied parts go
+    var pasteboard = NSPasteboard.general
+    var isConcealed = false
+    var onView: (FormattedTextView) -> Void = { _ in }
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = FormattedTextView.scrollableTextView()
@@ -47,6 +53,11 @@ struct FormattedTextPreview: NSViewRepresentable {
         guard let view = scroll.documentView as? FormattedTextView else { return }
         view.setAccessibilityLabel(l10n("Item content"))
         view.onFocus = onFocus
+        view.pasteboard = pasteboard
+        view.isConcealed = isConcealed
+        view.onLink = { [weak styles = editing?.styles] in styles?.openLink() }
+        view.previous = editing?.previous
+        onView(view)
         view.isCovered = !context.environment.isEnabled
         view.parts = parts
         view.onStart = editing?.onStart
@@ -115,7 +126,7 @@ final class FormattedTextView: FormattedEditor {
             load(newDraft?.text ?? EditedText(original), original: original)
             layoutText()
             scroll(.zero)
-            if takesTabs { rememberOriginal(EditedText(original)) }
+            if let previous { rememberOriginal(previous) } else if takesTabs { rememberOriginal(EditedText(original)) }
         } else if old?.l10n != new.l10n {
             layoutText()
         }
@@ -132,6 +143,8 @@ final class FormattedTextView: FormattedEditor {
     // MARK: Editing
 
     var onStart: (() -> Void)?
+    /// The text before another view made this one out of it
+    var previous: EditedText?
     var onClick: () -> Void = {}
 
     /// - Parameter cursor: where it stood when the user left the text
@@ -304,6 +317,11 @@ final class FormattedTextView: FormattedEditor {
             restyle(FormattedLayout.neighbors(of: index..<index + 1, in: edited.paragraphs))
         }
         if let place { restore(place) }
+    }
+
+    override func picturesAdded(_ embedded: [String: EmbeddedPicture]) {
+        for (key, picture) in embedded where pictures.shown.facts[key] == nil { pictures.shown.facts[key] = PictureFacts(picture, isConcealed: isConcealed) }
+        formattedLayout?.setPictures(pictures.shown.facts)
     }
 
     private func readingPlace() -> (letter: Int, distance: CGFloat)? {
@@ -486,17 +504,26 @@ final class FormattedTextView: FormattedEditor {
 
     // MARK: Copying
 
-    /// A selected part is copied as a plain text, cells of a row are separated by tabs.
-    override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
-
-    override func writeSelection(to pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
-        guard type == .string, let content else { return false }
-        return pasteboard.setString(selectedPlainText(isChanged ? edited.formatted : content.text), forType: .string)
+    /// The selected part with its styles, `nil` if nothing is selected
+    var selectedPart: EditedText? {
+        let parts = selectedRanges.map(\.rangeValue).filter { $0.length > 0 }.map { edited.part(textSelection($0)) }
+        guard let first = parts.first else { return nil }
+        return parts.count == 1 ? first : EditedText(parts.flatMap(\.paragraphs), embedded: first.embedded)
     }
 
-    private func selectedPlainText(_ text: FormattedText) -> String {
-        let plain = text.plainString as NSString
-        return selectedRanges.map(\.rangeValue).filter { NSMaxRange($0) <= plain.length }.map(plain.substring).joined(separator: "\n").replacingOccurrences(of: "\u{FFFC}", with: "")
+    /// A selected part is copied with its styles and as a plain text.
+    override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [.html, .string] }
+
+    override func writeSelection(to pasteboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
+        guard let part = selectedPart else { return false }
+        let (formats, text) = part.formats
+        return (formats.map { PasteboardWriter.write($0, to: pasteboard) } ?? PasteboardWriter.write(.text(text), to: pasteboard)) == .written
+    }
+
+    override func writeSelection(to pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        guard let (formats, text) = selectedPart?.formats else { return false }
+        if type == .string { return pasteboard.setString(text, forType: .string) }
+        return formats?.items.first?.first { $0.type == type.rawValue }.map { pasteboard.setData($0.data, forType: type) } ?? false
     }
 
     // MARK: Screen readers

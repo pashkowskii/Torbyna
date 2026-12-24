@@ -417,12 +417,32 @@
         }
       }
     },
+    "Add Link" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додати посилання"
+          }
+        }
+      }
+    },
     "Add to Chosen" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Додати до вибраних"
+          }
+        }
+      }
+    },
+    "Address" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адреса"
           }
         }
       }
@@ -767,6 +787,16 @@
         }
       }
     },
+    "Copied as Markdown. Press ⌘V where you need it" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопійовано як Markdown. Натисніть ⌘V, де потрібно"
+          }
+        }
+      }
+    },
     "Copied. Press ⌘V where you need it" : {
       "localizations" : {
         "uk" : {
@@ -803,6 +833,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Копіювати %lld ↵"
+          }
+        }
+      }
+    },
+    "Copy Address" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіювати адресу"
+          }
+        }
+      }
+    },
+    "Copy as Markdown" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копіювати як Markdown"
           }
         }
       }
@@ -1037,6 +1087,16 @@
         }
       }
     },
+    "Edit Link" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Змінити посилання"
+          }
+        }
+      }
+    },
     "Edited" : {
       "localizations" : {
         "uk" : {
@@ -1227,12 +1287,40 @@
         }
       }
     },
+    "Format (Markdown)" : {
+      "comment" : "Turns the signs of Markdown into styles. The same word for JSON has another translation.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Format"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оформити"
+          }
+        }
+      }
+    },
     "Format JSON" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Форматувати JSON"
+          }
+        }
+      }
+    },
+    "Format Markdown" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оформити Markdown"
           }
         }
       }
@@ -1787,6 +1875,16 @@
         }
       }
     },
+    "Paste Here Without Styles" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставити сюди без стилів"
+          }
+        }
+      }
+    },
     "PDF, Word and text files that you copied." : {
       "localizations" : {
         "uk" : {
@@ -1987,6 +2085,16 @@
         }
       }
     },
+    "Recent links" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Останні посилання"
+          }
+        }
+      }
+    },
     "Record history" : {
       "localizations" : {
         "uk" : {
@@ -2043,6 +2151,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Прибрати з вибраних"
+          }
+        }
+      }
+    },
+    "Remove Link" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибрати посилання"
           }
         }
       }
@@ -2525,6 +2643,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Лише розмиваються на екрані. Вставлення працює як завжди."
+          }
+        }
+      }
+    },
+    "This is not an address" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це не адреса"
           }
         }
       }

@@ -27,15 +27,16 @@ public enum PanelQuestion: Hashable, Sendable {
 }
 
 public enum EscapeAction: Equatable, Sendable {
-    case cancelQuestion, closeEditor, closeSettings, closePicker, closeImage, leaveText, closeCalendar, clearChoice, clearQuery, close
+    case cancelQuestion, closeEditor, closeSettings, closeLink, closePicker, closeImage, leaveText, closeCalendar, clearChoice, clearQuery, close
 
     public static func resolve(
-        hasQuestion: Bool = false, hasEditor: Bool = false, hasSettings: Bool = false, hasPicker: Bool = false,
+        hasQuestion: Bool = false, hasEditor: Bool = false, hasSettings: Bool = false, hasLink: Bool = false, hasPicker: Bool = false,
         hasImage: Bool = false, isEditing: Bool = false, hasCalendar: Bool = false, hasChoice: Bool = false, queryText: String
     ) -> EscapeAction {
         if hasQuestion { return .cancelQuestion }
         if hasEditor { return .closeEditor }
         if hasSettings { return .closeSettings }
+        if hasLink { return .closeLink }
         if hasPicker { return .closePicker }
         if hasImage { return .closeImage }
         if isEditing { return .leaveText }

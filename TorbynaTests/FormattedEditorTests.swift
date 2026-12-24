@@ -218,7 +218,7 @@ struct FormattedEditorTests {
         #expect(Self.check(field, "tables"))
     }
 
-    /// Only the letters come from the pasteboard. A tab in the text is typed by nobody.
+    /// Without styles only the letters come from the pasteboard. A tab in the text is typed by nobody.
     @Test func pastingIsPlainAndHasALimit() throws {
         let field = try Field(Self.read("<p>one <b>bold</b> two</p>")), pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
@@ -226,8 +226,8 @@ struct FormattedEditorTests {
         pasteboard.setData(NSAttributedString(string: "red", attributes: [.foregroundColor: NSColor.red]).rtf(from: NSRange(location: 0, length: 3)), forType: .rtf)
         pasteboard.setString("red\u{FFFC}", forType: .string)
         field.put(after: "bol")
-        #expect(field.view.readablePasteboardTypes == [.string])
-        field.step { _ = field.view.readSelection(from: pasteboard, type: .string) }
+        field.view.pasteboard = pasteboard
+        field.step { field.view.pasteAsPlainText(nil) }
         #expect(field.lines == ["one bolredd two"] && field.view.edited.paragraphs[0].content.runs.map(\.text) == ["one ", "bolredd", " two"])
         let before = field.view.edited
         field.type(String(repeating: "a", count: FormattedText.mostLetters))

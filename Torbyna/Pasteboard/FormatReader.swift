@@ -55,13 +55,7 @@ final class FormatReader {
 
     private func ask() {
         process?.terminate()
-        let process = Process(), answer = Pipe()
-        process.executableURL = Bundle.main.executableURL
-        process.arguments = [Self.argument, pasteboard.name.rawValue, String(count), String(limit)]
-        process.environment = [:]
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = answer
-        process.standardError = FileHandle.nullDevice
+        let answer = Pipe(), process = Self.process(for: pasteboard, count: count, limit: limit, answer)
         guard (try? process.run()) != nil else { return }
         self.process = process
         let file = answer.fileHandleForReading, id = process.processIdentifier
@@ -78,6 +72,37 @@ final class FormatReader {
             if let formats { output.yield(formats) }
             check()
         }
+    }
+
+    /// The same for ⌘V in the preview, which cannot go on without an answer. It waits no longer than this, whatever the source app does.
+    static func readNow(_ pasteboard: NSPasteboard, limit: Duration) -> ClipFormats? {
+        guard ClipFormats.areFormatted((pasteboard.types ?? []).map(\.rawValue)) else { return nil }
+        let answer = Pipe(), process = process(for: pasteboard, count: pasteboard.changeCount, limit: 2, answer)
+        guard (try? process.run()) != nil else { return nil }
+        let box = AnswerBox(), isDone = DispatchSemaphore(value: 0), file = answer.fileHandleForReading
+        DispatchQueue.global(qos: .userInteractive).async {
+            box.data = try? file.readToEnd()
+            isDone.signal()
+        }
+        guard isDone.wait(timeout: .now() + .milliseconds(Int(limit / .milliseconds(1)))) == .success else {
+            process.terminate()
+            return nil
+        }
+        return box.data.flatMap { try? ClipFormats.decoded($0) }
+    }
+
+    /// The semaphore keeps its two sides apart.
+    private final class AnswerBox: @unchecked Sendable { var data: Data? }
+
+    private static func process(for pasteboard: NSPasteboard, count: Int, limit: Int, _ answer: Pipe) -> Process {
+        let process = Process()
+        process.executableURL = Bundle.main.executableURL
+        process.arguments = [argument, pasteboard.name.rawValue, String(count), String(limit)]
+        process.environment = [:]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = answer
+        process.standardError = FileHandle.nullDevice
+        return process
     }
 
     // MARK: Inside the short process

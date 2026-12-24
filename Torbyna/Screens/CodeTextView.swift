@@ -107,6 +107,43 @@ class CodeTextView: NSTextView {
         return content.hitTest(container.convert(event.locationInWindow, from: nil))?.isDescendant(of: enclosingScrollView ?? self) == true
     }
 
+    // MARK: Copying and pasting
+
+    /// The one that the app watches. The tests and the runs for checks have their own.
+    var pasteboard = NSPasteboard.general
+    /// The text came from a password manager, so its parts stay marked as confidential too.
+    var isConcealed = false
+    /// May take what is pasted, if the text can become a formatted one.
+    var onPaste: ((NSPasteboard) -> Bool)?
+
+    override func copy(_ sender: Any?) {
+        guard selectedRanges.contains(where: { $0.rangeValue.length > 0 }), writeSelection(to: pasteboard, types: writablePasteboardTypes) else { return }
+        if isConcealed { markAsConcealed() }
+    }
+
+    func markAsConcealed() {
+        pasteboard.addTypes([.concealed], owner: nil)
+        pasteboard.setData(Data(), forType: .concealed)
+    }
+
+    override func cut(_ sender: Any?) {
+        guard isEditable, !hasMarkedText(), selectedRange().length > 0 else { return }
+        copy(sender)
+        breakUndoCoalescing()
+        delete(sender)
+        breakUndoCoalescing()
+    }
+
+    override func paste(_ sender: Any?) {
+        guard isEditable else { return }
+        if onPaste?(pasteboard) != true { pasteAsPlainText(sender) }
+    }
+
+    override func pasteAsPlainText(_ sender: Any?) {
+        guard isEditable, let type = pasteboard.availableType(from: readablePasteboardTypes) else { return }
+        _ = readSelection(from: pasteboard, type: type)
+    }
+
     // MARK: Brackets, quotes and new lines
 
     /// Marks a closing bracket or quote that was added without the user. The mark moves with the letter and disappears with it.

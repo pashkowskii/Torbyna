@@ -181,6 +181,7 @@ private struct ClipRow: View, @MainActor Equatable {
             Button("Show Preview") { model.select(item.id) }
             Button(chosenNumber == nil ? "Add to Chosen" : "Remove from Chosen") { model.addToChoice(item.id) }
             if offersPlain { Button(model.l10n(plainTitle)) { Task { await model.choose(item.id, model.primaryAction, isPlain: true) } } }
+            if offersMarkdown { Button("Copy as Markdown") { Task { await model.copyMarkdown(of: item.id) } } }
             if item.isEditable { Button("Edit") { Task { await model.startEditing(item.id) } } }
             if item.type.isChangeable { Button("Change Type or Language…") { Task { await model.openPicker(item.id) } } }
             Button(item.isPinned ? "Unpin" : "Pin") { Task { await model.togglePin(item.id) } }
@@ -231,6 +232,11 @@ private struct ClipRow: View, @MainActor Equatable {
     }
 
     private var offersPlain: Bool { item.hasFormats && !isPlain }
+    /// A draft tells whether there are styles, for other rows it is known only that their copy had them.
+    private var offersMarkdown: Bool {
+        if let draft = model.styledDrafts[item.id] { return draft.hasStyles }
+        return item.type.kind == .text && item.hasFormats && model.drafts[item.id] == nil
+    }
     private var plainTitle: LocalizedStringResource { model.primaryAction == .paste ? "Paste Without Styles" : "Copy Without Styles" }
 
     private func groupMenu(_ group: ShownGroup) -> ActionMenu {
@@ -238,6 +244,7 @@ private struct ClipRow: View, @MainActor Equatable {
         if !group.isMixed {
             menu.add(model.l10n("Copy \(group.items.count)"), key: "\r", modifiers: .command) { Task { await model.perform(.copy) } }
             if group.hasFormats { menu.add(model.l10n(plainTitle), key: "\r", modifiers: .shift) { Task { await model.perform(.primaryPlain) } } }
+            if model.isStyled { menu.add(model.l10n("Copy as Markdown"), key: "c", modifiers: [.shift, .command]) { Task { await model.perform(.copyOtherForm) } } }
         }
         return menu
             .add(model.l10n("Tags"), submenu: model.tagMenu(for: group.ids, current: group.items.map(\.tags)))
@@ -252,6 +259,7 @@ private struct ClipRow: View, @MainActor Equatable {
         if offersPlain {
             menu.add(model.l10n(plainTitle), key: "\r", modifiers: .shift) { Task { await model.choose(id, model.primaryAction, isPlain: true) } }
         }
+        if offersMarkdown { menu.add(model.l10n("Copy as Markdown"), key: "c", modifiers: [.shift, .command]) { Task { await model.copyMarkdown(of: id) } } }
         if item.isEditable { menu.add(model.l10n("Edit"), key: "e", modifiers: .command) { Task { await model.startEditing(id) } } }
         if item.type.isChangeable {
             menu.add(model.l10n("Change Type or Language…")) { Task { await model.openPicker(id) } }

@@ -5,6 +5,8 @@ import SwiftUI
 /// The selected item: what it is, its content and what can be done with it.
 struct PreviewColumn: View {
     let model: PanelModel
+    /// The distance from the top of the panel to the block with the text
+    static let blockTop: CGFloat = 60
 
     var body: some View {
         Group {
@@ -19,7 +21,7 @@ struct PreviewColumn: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .fieldBox(radius: ItemPreview.radius, fill: Theme.block, isRaised: false)
                 .focusRing(model.focus == .preview, radius: ItemPreview.radius)
-                .padding(.top, 60)
+                .padding(.top, Self.blockTop)
                 .padding(.bottom, 52)
             }
         }
@@ -148,8 +150,9 @@ private struct ItemPreview: View {
                     editing: .init(
                         isOn: model.isEditing, draft: draft, cursor: model.cursors[item.id], onStart: { model.focus = .text },
                         onEdit: { model.edit($0, of: item, draft?.original ?? text) }, onSelect: { model.rememberCursor($0, of: item.id) },
-                        styles: model.styles, isPlain: model.isPlainOriginal
-                    )
+                        styles: model.styles, isPlain: model.isPlainOriginal, previous: model.textBeforeFormatting(item.id)
+                    ),
+                    pasteboard: model.pasteboard, isConcealed: item.isConcealed, onView: { model.textView = $0 }
                 )
                 .id(item.id)
             } else {
@@ -194,7 +197,7 @@ private struct ItemPreview: View {
             .padding(.top, 8)
             ExactTextView(
                 text: text, isMonospaced: false, label: model.l10n("Text in the image"), secrets: secrets, known: shown.known, words: model.foundWords, topMargin: 6,
-                isFocused: model.focus == .preview, onFocus: { model.focus = .preview }, onHeight: { imageTextHeight = $0 }
+                isFocused: model.focus == .preview, onFocus: { model.focus = .preview }, onHeight: { imageTextHeight = $0 }, pasteboard: model.pasteboard
             )
             .id(item.id)
         }
@@ -262,7 +265,7 @@ private struct TextPreview: View {
             text: source.text, runs: colors?.source == source ? colors?.runs : nil, isMonospaced: ClipPresentation(type).isMonospaced,
             growsIfFits: model.isSidebarCollapsed, label: model.l10n("Item content"), secrets: secrets, known: shown.known, words: model.foundWords,
             style: CodeStyle(type), isFocused: model.focus == .text, isDraft: model.isEdited(item.id), previous: model.textBeforeConversion(item.id),
-            onFocus: { model.focus = .text }, onEdit: { model.edit($0, of: item) }, styles: model.showsStyleRow ? model.styles : nil
+            onFocus: { model.focus = .text }, onEdit: { model.edit($0, of: item) }, styles: model.showsStyleRow ? model.styles : nil, pasteboard: model.pasteboard
         )
         .id(item.id)
         .task(id: source) {
@@ -371,6 +374,8 @@ struct ExactTextView: NSViewRepresentable {
     var onEdit: ((String) -> Void)?
     /// The text may get its first style.
     var styles: StyleControls?
+    /// Where the copied parts go
+    var pasteboard = NSPasteboard.general
 
     /// What the view shows now. An update without changes keeps the selection.
     @MainActor
@@ -477,6 +482,9 @@ struct ExactTextView: NSViewRepresentable {
         // Tab does not get under an editor.
         view.isCovered = !context.environment.isEnabled
         view.wantsFocus = isFocused
+        view.pasteboard = pasteboard
+        view.isConcealed = known?.isConcealed == true || secrets == .allHidden
+        view.onPaste = styles.map { styles in { [weak styles] in styles?.paste($0) ?? false } }
         styles?.connect(plain: view)
         if shown.text?.isExactly(text) != true || shown.isMonospaced != isMonospaced {
             let old = shown.text, isNew = old?.isExactly(text) != true, hidden = shown.secrets == .shown ? nil : view.hiddenRanges
