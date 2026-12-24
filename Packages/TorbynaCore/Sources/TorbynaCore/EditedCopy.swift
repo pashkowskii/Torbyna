@@ -18,10 +18,19 @@ public struct EditedCopy: Sendable {
     /// How many macros and mentions the HTML has, and whether their app reads them from there
     private let macros: Int, areMacrosInHTML: Bool
     private let html: HTMLWriter?, rtf: [(type: String, writer: RTFWriter)]
+    /// The line breaks of a text that had no formatting. `nil` if it had some.
+    private let lineEnd: String?
+
+    /// A text without formatting that gets its first styles
+    public init(plain text: String) {
+        (shown, losesPrivateData, macros, areMacrosInHTML, html, rtf) = (.plain(text), false, 0, false, nil, [])
+        lineEnd = text.contains("\r\n") ? "\r\n" : "\n"
+    }
 
     /// - Parameter shown: how the preview reads the copy
     public init(_ formats: ClipFormats, shown: FormattedText) {
         self.shown = shown
+        lineEnd = nil
         losesPrivateData = formats.items.joined().contains { !Self.known.contains($0.type) }
         let own = formats.items.compactMap(FormattedText.htmlData).map(HTMLReader.text)
         (macros, areMacrosInHTML) = (own.reduce(0) { $0 + Self.macros(in: $1) }, own.contains { $0.contains("data-pm-slice") })
@@ -59,13 +68,13 @@ public struct EditedCopy: Sendable {
     }
 
     public func write(_ text: EditedText) -> Result {
-        let plain = text.plainText
+        let plain = lineEnd == "\r\n" ? text.plainText.replacingOccurrences(of: "\n", with: "\r\n") : text.plainText
         let page = html?.write(text) ?? HTMLWriter.whole(text)
         var entries = [ClipFormats.Entry(type: "public.html", data: Data(page.html.utf8))]
         for (type, writer) in rtf { if let data = writer.write(text) { entries.append(.init(type: type, data: data)) } }
         // The HTML is always there, so these are formats.
         entries.append(.init(type: "public.utf8-plain-text", data: Data(plain.utf8)))
-        return Result(formats: ClipFormats([entries])!, text: plain, isWrittenAnew: page.isWrittenAnew, losesMacros: macros > 0 && (!areMacrosInHTML || Self.macros(in: page.html) < macros))
+        return Result(formats: ClipFormats([entries])!, text: plain, isWrittenAnew: page.isWrittenAnew && lineEnd == nil, losesMacros: macros > 0 && (!areMacrosInHTML || Self.macros(in: page.html) < macros))
     }
 }
 

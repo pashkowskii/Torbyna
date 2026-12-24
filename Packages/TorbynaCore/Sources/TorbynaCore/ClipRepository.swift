@@ -93,6 +93,10 @@ public protocol ClipRepository: Sendable {
     func enforce(_ limits: RetentionLimits, at date: Date) async throws
     /// The limits do not remove these items while the user changes them. Every call replaces the earlier ones.
     func keep(_ ids: Set<UUID>) async
+    /// The changes that were not used before the last quit
+    func drafts() async throws -> [UUID: ItemDraft]
+    /// `nil` forgets the changes of the item. Skips the items that have been deleted meanwhile.
+    func saveDrafts(_ drafts: [UUID: ItemDraft?], at date: Date) async throws
 
     /// Detects the types of saved texts once after the rules have changed. Manual corrections stay.
     /// Returns whether anything changed.

@@ -218,6 +218,17 @@ enum Migrations {
                 WHERE instr(searchText, char(0x2019)) OR instr(searchText, char(0x02BC)) OR instr(searchText, char(0x2018))
                 """)
         }
+        migrator.registerMigration("15-drafts") { db in
+            // Changes of a text that are not used yet, see `ItemDraft`. `content` is JSON with the letters and the styles.
+            // The item itself stays as it is, and the limits of the history do not remove it.
+            try db.execute(sql: """
+                CREATE TABLE item_drafts (
+                    itemID TEXT PRIMARY KEY NOT NULL REFERENCES clipboard_items(id) ON DELETE CASCADE,
+                    content BLOB NOT NULL,
+                    changedAt DATETIME NOT NULL
+                );
+                """)
+        }
         return migrator
     }
 }

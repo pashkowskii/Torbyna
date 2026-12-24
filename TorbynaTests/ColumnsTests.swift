@@ -190,10 +190,12 @@ actor SlowRepository: ClipRepository {
     private var delays: [UUID: Duration] = [:]
     private(set) var loads = 0
     private var failsToDelete = false
+    private var failsToSaveDrafts = false
 
     init(_ base: DatabaseClipRepository) { self.base = base }
 
     func failToDelete(_ fails: Bool) { failsToDelete = fails }
+    func failToSaveDrafts(_ fails: Bool) { failsToSaveDrafts = fails }
     func delay(_ id: UUID, _ duration: Duration) { delays[id] = duration }
 
     func item(_ id: UUID) async throws -> ClipItem {
@@ -211,6 +213,11 @@ actor SlowRepository: ClipRepository {
     func payload(_ id: UUID) async throws -> ClipCapture.Payload { try await base.payload(id) }
     func formats(_ id: UUID) async throws -> ClipFormats? { try await base.formats(id) }
     func keep(_ ids: Set<UUID>) async { await base.keep(ids) }
+    func drafts() async throws -> [UUID: ItemDraft] { try await base.drafts() }
+    func saveDrafts(_ drafts: [UUID: ItemDraft?], at date: Date) async throws {
+        if failsToSaveDrafts { throw CocoaError(.fileWriteOutOfSpace) }
+        try await base.saveDrafts(drafts, at: date)
+    }
     func setFormats(_ formats: ClipFormats, id: UUID) async throws { try await base.setFormats(formats, id: id) }
     func thumbnail(_ id: UUID, maxPixelSize: Int) async throws -> CGImage { try await base.thumbnail(id, maxPixelSize: maxPixelSize) }
     func pictures(_ id: UUID) async throws -> [String: PictureFacts] { try await base.pictures(id) }

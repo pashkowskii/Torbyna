@@ -814,6 +814,40 @@ public actor DatabaseClipRepository: ClipRepository {
 
     public func keep(_ ids: Set<UUID>) { changing.withLock { $0 = ids } }
 
+    // MARK: Unfinished changes
+
+    nonisolated public func drafts() async throws -> [UUID: ItemDraft] {
+        let rows = try await writer.read { db in
+            try Row.fetchAll(db, sql: "SELECT itemID, content, (SELECT content FROM clipboard_items WHERE id = itemID) AS text FROM item_drafts")
+                .map { (id: $0["itemID"] as String, content: $0["content"] as Data, text: $0["text"] as String?) }
+        }
+        var result: [UUID: ItemDraft] = [:]
+        for row in rows {
+            // What cannot be read stays, a newer version may understand it.
+            guard let id = UUID(uuidString: row.id), let saved = try? JSONDecoder().decode(SavedDraft.self, from: row.content) else { continue }
+            var embedded: [String: EmbeddedPicture] = [:]
+            if saved.hasPictures, let text = row.text, let formats = try? await formats(id), case .formatted(let formatted) = FormattedText.read(formats, text: text) { embedded = formatted.embedded }
+            result[id] = saved.draft(embedded)
+        }
+        return result
+    }
+
+    nonisolated public func saveDrafts(_ drafts: [UUID: ItemDraft?], at date: Date) async throws {
+        let data = try drafts.mapValues { try $0.map { try JSONEncoder().encode(SavedDraft($0)) } }
+        try await writer.write { db in
+            for (id, content) in data {
+                guard let content else {
+                    try db.execute(sql: "DELETE FROM item_drafts WHERE itemID = ?", arguments: [id.uuidString])
+                    continue
+                }
+                try db.execute(sql: """
+                    INSERT INTO item_drafts (itemID, content, changedAt) SELECT id, ?, ? FROM clipboard_items WHERE id = ?
+                    ON CONFLICT (itemID) DO UPDATE SET content = excluded.content, changedAt = excluded.changedAt
+                    """, arguments: [content, date, id.uuidString])
+            }
+        }
+    }
+
     private func update(_ ids: [UUID], _ assignments: String, _ arguments: StatementArguments) throws {
         try writeSync { db in
             try db.execute(sql: "UPDATE clipboard_items SET \(assignments) WHERE id \(Self.isOneOf)", arguments: arguments + [Self.list(ids)])
@@ -827,7 +861,7 @@ public actor DatabaseClipRepository: ClipRepository {
     /// - Parameter deleted: the items that wait for their deletion or are changed now. They neither count nor disappear, so they can be brought back.
     private static func enforce(_ limits: RetentionLimits, at date: Date, except deleted: String, _ db: Database) throws -> [String] {
         var hashes: [String] = []
-        let isRegular = "\(isRegular) AND id \(isNotOneOf)"
+        let isRegular = "\(isRegular) AND id \(isNotOneOf) AND id NOT IN (SELECT itemID FROM item_drafts)"
         if let days = limits.days {
             let oldest = date.addingTimeInterval(-Double(days) * 86_400)
             hashes += try deleteItems(where: "\(isRegular) AND lastCopiedAt < ?", [deleted, oldest], db).hashes
