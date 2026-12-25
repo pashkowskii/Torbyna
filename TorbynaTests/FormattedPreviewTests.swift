@@ -195,7 +195,7 @@ struct FormattedPreviewTests {
             guard case .formatted(let text) = FormattedText.read(try #require(ClipFormats([[entry]])), text: "text") else { Issue.record("not formatted"); continue }
             let (window, view) = try makeView(text)
             view.cacheDisplay(in: view.bounds, to: try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds)))
-            try await Task.sleep(for: .milliseconds(300))
+            try await settle(.milliseconds(300))
             withExtendedLifetime(window) {}
         }
         #expect(accept(server, nil, nil) == -1 && errno == EWOULDBLOCK)

@@ -46,17 +46,17 @@ struct SyntaxHighlighterTests {
     /// Code that has only calls and fields: highlight.js finds nothing in it.
     @Test func callsAndFieldsHaveColors() async throws {
         let text = "\tgarden, err := flowers.NewGarden(flowers.Options{\n\t\tSeeds:    seeds,\n\t\tOwnerName: cfg.Garden.OwnerName,\n\t}, svc, logger)\n"
-        let runs = await SyntaxHighlighter.runs(of: text, type: .code(.go))
+        let runs = await SyntaxHighlighter.runs(of: text, type: .code(.go), limit: 60)
         #expect(runs.map { (text as NSString).substring(with: $0.range) } == ["NewGarden", "Options", "Seeds", "OwnerName"])
         #expect(runs.map(\.role) == [.function, .name, .name, .name])
         // What already has a color keeps it.
         let other = "if (ready) { grow(\"seed(1)\") } // water(2)"
-        let parts = await SyntaxHighlighter.runs(of: other, type: .code(.java))
+        let parts = await SyntaxHighlighter.runs(of: other, type: .code(.java), limit: 60)
         #expect(parts.map { (other as NSString).substring(with: $0.range) } == ["if", "grow", "\"seed(1)\"", "// water(2)"])
         #expect(parts.map(\.role) == [.keyword, .function, .string, .comment])
         #expect(SyntaxHighlighter.withCalls([], in: "grow(1)", language: "yaml").isEmpty)
         for sample in Self.samples {
-            let runs = await SyntaxHighlighter.runs(of: sample.text, type: sample.type)
+            let runs = await SyntaxHighlighter.runs(of: sample.text, type: sample.type, limit: 60)
             #expect(zip(runs, runs.dropFirst()).allSatisfy { NSMaxRange($0.range) <= $1.range.location })
         }
     }
@@ -77,11 +77,11 @@ struct SyntaxHighlighterTests {
         #expect(await SyntaxHighlighter.runs(of: long, type: .code(.swift)).isEmpty)
     }
 
-    /// Through the real short process.
+    /// Through the real short process. The other tests keep the processor busy, so only the last text has the real limit.
     @Test func processAnswersAndIsStoppedInTime() async {
-        #expect(await SyntaxHighlighter.runs(of: "{\"a\": 1, \"b\": null}", type: ClipType(.json)).map(\.role) == [.name, .number, .name, .number])
+        #expect(await SyntaxHighlighter.runs(of: "{\"a\": 1, \"b\": null}", type: ClipType(.json), limit: 60).map(\.role) == [.name, .number, .name, .number])
         let big = String(repeating: "let total = 1 // ok\n", count: SyntaxHighlighter.sizeLimit / 20)
-        #expect(await SyntaxHighlighter.runs(of: big, type: .code(.swift)).count >= SyntaxHighlighter.sizeLimit / 20 * 3)
+        #expect(await SyntaxHighlighter.runs(of: big, type: .code(.swift), limit: 60).count >= SyntaxHighlighter.sizeLimit / 20 * 3)
         let start = ContinuousClock.now
         #expect(await SyntaxHighlighter.runs(of: String(repeating: "a", count: SyntaxHighlighter.sizeLimit), type: .code(.cpp)).isEmpty)
         #expect(ContinuousClock.now - start < allowed(.seconds(5)))
@@ -94,7 +94,7 @@ struct SyntaxHighlighterTests {
         host.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
         host.layoutSubtreeIfNeeded()
         func find(_ view: NSView) -> NSTextView? { view as? NSTextView ?? view.subviews.lazy.compactMap(find).first }
-        let field = try #require(find(host))
+        let field = try await found { find(host) }
         field.setSelectedRange(NSRange(location: 0, length: 9))
         host.rootView = view([run])
         host.layoutSubtreeIfNeeded()

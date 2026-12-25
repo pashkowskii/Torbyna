@@ -39,7 +39,7 @@ struct TextSearchTests {
         }
 
         func rest() async {
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await settle(.milliseconds(350))
             window.contentView?.layoutSubtreeIfNeeded()
         }
 

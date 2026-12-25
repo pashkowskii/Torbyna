@@ -206,7 +206,7 @@ struct PreviewBottomTests {
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         func find(_ view: NSView) -> CodeTextView? { view as? CodeTextView ?? view.subviews.lazy.compactMap(find).first }
-        let view = try #require(find(host)), scroll = try #require(view.enclosingScrollView), height = scroll.frame.height
+        let view = try await found { find(host) }, scroll = try #require(view.enclosingScrollView), height = scroll.frame.height
         window.makeFirstResponder(view)
         // The last line that is whole at the bottom
         let layout = try #require(view.layoutManager), container = try #require(view.textContainer)

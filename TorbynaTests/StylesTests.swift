@@ -253,7 +253,7 @@ extension FormattedEditorTests {
         #expect(find(window) == nil && !model.isEdited(item.id))
         await model.perform(.style(.heading(1)))
         try await settle()
-        let view = try #require(find(window))
+        let view = try await found { find(window) }
         #expect(view.edited.isStyled && model.isEdited(item.id) && view.string == "water the garden\nbuy seeds\n" && model.styles.state.kind == .heading(1))
         // Without the style it is the plain text again.
         view.perform(.body)
@@ -339,7 +339,7 @@ extension FormattedEditorTests {
         model.draftSavingTime = .milliseconds(30)
         model.rememberCursor(NSRange(location: 2, length: 0), of: styled.id)
         try change(model, "one", "two")
-        try await Task.sleep(for: .milliseconds(400))
+        try await settle(.milliseconds(400))
         #expect(try await repository.drafts().count == 1 && !model.diskError)
 
         let next = await reopened(repository)
