@@ -34,7 +34,7 @@ body:
     attributes:
       label: Version of Torbyna
       description: Finder → Applications → Torbyna → Get Info. If you built `main`, add the commit.
-      placeholder: "1.0.0"
+      placeholder: "1.0.1"
     validations:
       required: true
   - type: input

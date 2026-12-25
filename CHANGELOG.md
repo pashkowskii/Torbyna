@@ -2,7 +2,7 @@
 
 All notable changes of this project are written here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.1] – 2026-12-25
 
 ### Installation
 
@@ -42,5 +42,5 @@ All notable changes of this project are written here. The format follows [Keep a
 
 - English and Ukrainian, light and dark, Liquid Glass on macOS 26, VoiceOver labels.
 
-[Unreleased]: https://github.com/pashkowskii/Torbyna/compare/v1.0.0...main
+[1.0.1]: https://github.com/pashkowskii/Torbyna/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/pashkowskii/Torbyna/releases/tag/v1.0.0
