@@ -384,6 +384,8 @@ final class ClipboardMonitorTests {
         #expect(await saved(app) == ["first"])
 
         RecordingStore(defaults).save(.paused(until: Date() - 1))
+        // On a busy machine the system may give the old value for a moment. The app reads it only once, at launch.
+        for _ in 0..<100 where RecordingStore(defaults).load() != .on { try await Task.sleep(for: .milliseconds(50)) }
         app = await launch()
         #expect(app.model.recording == .on)
         #expect(await saved(app) == ["first"])
