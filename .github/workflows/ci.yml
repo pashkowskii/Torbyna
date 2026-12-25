@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  logic:
+    name: Logic
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift test --package-path Packages/TorbynaCore
+
+  app:
+    name: App
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      # xcodebuild passes it to the tests as CI.
+      TEST_RUNNER_CI: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test
+        run: >
+          xcodebuild -project Torbyna.xcodeproj -scheme Torbyna -destination 'platform=macOS'
+          -derivedDataPath build -resultBundlePath build/Tests.xcresult -quiet test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: test-results
+          path: build/Tests.xcresult
+          retention-days: 7
+
+  oldest:
+    name: Oldest Xcode
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.3.app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the app and its tests
+        run: >
+          xcodebuild -project Torbyna.xcodeproj -scheme Torbyna -destination 'platform=macOS'
+          -derivedDataPath build -quiet build-for-testing
