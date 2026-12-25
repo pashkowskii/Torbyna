@@ -39,11 +39,12 @@ macOS remembers one copy. Torbyna (Ukrainian *торбина*, “a small bag”
 
 There is no ready-made download yet: an app that Apple has not notarized is blocked on other computers, and notarization needs a paid account. So you build Torbyna yourself, with one command.
 
-You need macOS 15.4, [Xcode](https://apps.apple.com/app/xcode/id497799835) 16.3, or newer, and a certificate of your own. A free Apple Account is enough:
+**New to Terminal? Follow the [step by step guide](docs/INSTALL.md).** It explains every step, every window and what to do if something goes wrong.
 
-1. In Xcode open **Settings → Accounts** and add your Apple Account.
-2. Choose your team, then **Manage Certificates → + → Apple Development**.
-3. Run in Terminal:
+In short:
+
+1. Have macOS 15.4 and [Xcode](https://apps.apple.com/app/xcode/id497799835) 16.3, or newer. Open Xcode once after its installation. You do not need a developer account.
+2. Run in Terminal:
 
 ```bash
 git clone https://github.com/pashkowskii/Torbyna.git
@@ -51,9 +52,12 @@ cd Torbyna
 ./scripts/install.sh
 ```
 
-The script finds your certificate, builds the app, checks its signature, puts it into `/Applications/Torbyna.app` and starts it. The first build also downloads SQLCipher and takes a few minutes. Then click the icon in the menu bar and choose **Turn On History**. Nothing is read from the clipboard before that.
+3. If macOS asks for the password of the keychain, enter the password of your Mac and choose **Always Allow**.
+4. Click the icon in the menu bar and choose **Turn On History**. Nothing is read from the clipboard before that.
 
-To update, run `git pull` and the script again. The history, the settings and the permissions stay. After the certificate is renewed, macOS may ask for the permissions once more.
+The script checks that everything needed is there, builds and signs the app, and puts it into `/Applications/Torbyna.app`. It uses your "Apple Development" certificate if you have one, otherwise it makes its own in your login keychain. [What is the difference](docs/INSTALL.md#why-macos-asks-for-the-password).
+
+To update, run `git pull` and the script again. The history and the settings stay.
 
 ## Main keys
 
@@ -125,6 +129,7 @@ macOS 26 has its own clipboard history in Spotlight, which keeps copies for up t
 |---|---|
 | History | `~/Library/Application Support/Torbyna/` |
 | Encryption key | Keychain Access → login → "Torbyna history key" |
+| Certificate, if the script made one | Keychain Access → login → "Torbyna local signing" |
 | Settings | `~/Library/Preferences/io.github.pashkowskii.Torbyna.plist` |
 
 - **The key is the only way to read the history.** If the keychain item is deleted, the history cannot be recovered.
@@ -144,13 +149,19 @@ To delete the whole history, quit the app and move the folder `~/Library/Applica
 To uninstall the app:
 
 1. Turn off **Launch at login** in settings, then quit the app with a right click on its icon.
-2. Move `/Applications/Torbyna.app` and the folder of the history to the Trash.
+2. Move `/Applications/Torbyna.app`, the folder of the history and the folder with the source code to the Trash. The files of the build are in `~/Library/Caches/io.github.pashkowskii.Torbyna.build`, delete them too.
 3. Remove the encryption key, the settings and the permissions. Without the key a copy of the history can no longer be opened:
 
 ```bash
 security delete-generic-password -s io.github.pashkowskii.Torbyna.history
 defaults delete io.github.pashkowskii.Torbyna
 tccutil reset All io.github.pashkowskii.Torbyna
+```
+
+4. If the script made a certificate, delete it together with its private key:
+
+```bash
+security delete-identity -c "Torbyna local signing"
 ```
 
 ## Development
@@ -165,6 +176,7 @@ xcodebuild -project Torbyna.xcodeproj -scheme Torbyna -destination 'platform=mac
 
 No certificate is needed for this. Debug builds keep their own history, key and settings, but read the real clipboard, so do not run one next to the installed app. With the argument `-testRun <name>` a debug build has a separate history filled with made-up items and its own pasteboard.
 
+- [Installation](docs/INSTALL.md) – step by step, with the possible problems
 - [Contributing](CONTRIBUTING.md) – how to report, build and send a change
 - [Architecture](docs/ARCHITECTURE.md) – modules, storage, encryption and the rules of the project
 - [Changelog](CHANGELOG.md)

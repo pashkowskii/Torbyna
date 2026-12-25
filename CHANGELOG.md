@@ -2,6 +2,14 @@
 
 All notable changes of this project are written here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Installation
+
+- `install.sh` works without an "Apple Development" certificate: it makes its own one, once for each Mac. macOS then asks for the access to the encryption key after every update. An Apple certificate is still used if there is one.
+- The script checks macOS, Xcode, the free space and the rights before it changes anything, and says what to do. If an update fails, the old version stays.
+- A step by step guide for people who have never used Terminal.
+
 ## [1.0.0] – 2026-12-25
 
 ### History
@@ -34,4 +42,5 @@ All notable changes of this project are written here. The format follows [Keep a
 
 - English and Ukrainian, light and dark, Liquid Glass on macOS 26, VoiceOver labels.
 
+[Unreleased]: https://github.com/pashkowskii/Torbyna/compare/v1.0.0...main
 [1.0.0]: https://github.com/pashkowskii/Torbyna/releases/tag/v1.0.0
