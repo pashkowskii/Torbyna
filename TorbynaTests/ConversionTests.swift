@@ -137,11 +137,10 @@ struct ConversionTests {
         window.contentView = host
         window.orderFrontRegardless()
         func find(_ view: NSView) -> CodeTextView? { view as? CodeTextView ?? view.subviews.lazy.compactMap(find).first }
-        func settle() async throws { try await Task.sleep(for: .milliseconds(150)) }
         try await settle()
         await model.perform(.edit)
         try await settle()
-        let field = try #require(find(host))
+        let field = try await found { find(host) }
         await model.perform(.convert)
         try await settle()
         await model.perform(.convert)

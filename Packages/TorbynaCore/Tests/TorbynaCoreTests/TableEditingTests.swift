@@ -301,7 +301,7 @@ struct TableEditingTests {
         let lists = NumberedLists(original), start = ContinuousClock.now
         #expect(text.applying(.rowBelow, at: TextPlace(0, 0), lists) == nil)
         for action in [TableAction.deleteRow, .rowAbove, .moveRight, .sort(isRising: false), .headerRow] { _ = text.apply(try #require(text.applying(action, at: TextPlace(500, 0), lists)), lists) }
-        #expect(ContinuousClock.now - start < .milliseconds(1_000))
+        #expect(ContinuousClock.now - start < allowed(.milliseconds(1_000)))
         let result = check(text, try #require(HTMLWriter(html, shown: original)), "large")
         #expect(result.level == 0)
     }

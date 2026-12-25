@@ -248,7 +248,7 @@ struct RowTitleTests {
         let (_, repository) = try await oldHistory(5_000)
         let time = try await ContinuousClock().measure { _ = try await repository.updateTitles() }
         print("TIME titles", time)
-        #expect(time < .seconds(60))
+        #expect(time < allowed(.seconds(60)))
         #expect(try await repository.list(ClipQuery(), after: nil, limit: 1).items.first?.snippet == "let value = call(first, second)")
     }
 }

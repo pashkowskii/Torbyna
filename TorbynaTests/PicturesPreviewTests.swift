@@ -290,7 +290,7 @@ struct PicturesPreviewTests {
     }
 
     @Test func settingIsSavedAndOnAtFirst() throws {
-        let name = "PicturesPreviewTests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        let name = temporarySuite(), defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         #expect(PanelSettings.load(from: defaults).loadsPictures)
         PanelSettings(loadsPictures: false).save(to: defaults)

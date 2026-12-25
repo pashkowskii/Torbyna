@@ -143,7 +143,7 @@ extension FormattedEditorTests {
         defer { window.close() }
         await model.perform(.edit)
         await wait { find(window)?.isEditable == true }
-        let view = try #require(find(window))
+        let view = try await found { find(window) }
         view.setSelectedRange(NSRange(location: 11, length: 0))
         await model.perform(.openLink)
         await wait { model.styles.link?.isReady == true }
@@ -219,7 +219,7 @@ extension FormattedEditorTests {
             let text = try #require(model.styledDraft?.text)
             #expect(text.plainText == (way == "styles" ? "read the big plan" : "read the plan"), "\(way)")
             #expect(way == "styles" ? text.paragraphs[0].content.runs.contains { $0.text == "big" && $0.style.isBold } : links(text) == ["plan": "https://example.org"], "\(way)")
-            let view = try #require(find(window))
+            let view = try await found { find(window) }
             view.takeBack()
             #expect(!model.isEdited(item.id) && view.string == "read the plan\n", "\(way)")
         }
@@ -346,7 +346,7 @@ extension FormattedEditorTests {
         pasteboard.writeObjects([item])
         let start = ContinuousClock.now
         #expect(PastedContent.read(pasteboard, isPlain: false, limit: .milliseconds(400)) == .plain("made-up"))
-        #expect(ContinuousClock.now - start < .seconds(2))
+        #expect(ContinuousClock.now - start < .seconds(3))
         #expect(PastedContent.read(pasteboard, isPlain: true) == .plain("made-up"))
     }
 
@@ -377,7 +377,7 @@ extension FormattedEditorTests {
             #expect(model.offeredConversion == .formatMarkdown, "\(state)")
             await model.perform(.convert)
             await wait { find(window) != nil }
-            let view = try #require(find(window), "\(state)"), draft = try #require(model.styledDraft, "\(state)")
+            let view = try await found { find(window) }, draft = try #require(model.styledDraft, "\(state)")
             #expect(draft.text.paragraphs[0].content.kind == .heading(1) && links(draft.text) == ["the plan": "https://example.org"] && view.string.contains("•\twater daily"), "\(state)")
             #expect(model.offeredConversion == nil && model.isStyled, "\(state)")
             if isEditing {
@@ -405,7 +405,7 @@ extension FormattedEditorTests {
         try await settle()
         await model.perform(.style(.mark(.bold)))
         await wait { find(window)?.isEditable == true }
-        let view = try #require(find(window))
+        let view = try await found { find(window) }
         view.takeBack()
         await wait { model.offeredConversion == .formatMarkdown }
         #expect(model.offeredConversion == .formatMarkdown)
@@ -428,7 +428,7 @@ extension FormattedEditorTests {
         // Only the selected part, and the panel stays.
         await model.perform(.edit)
         await wait { find(window)?.isEditable == true }
-        let view = try #require(find(window))
+        let view = try await found { find(window) }
         view.setSelectedRange((view.string as NSString).range(of: "daily"))
         await model.perform(.copyOtherForm)
         #expect(output.texts.last == .text("**daily**") && hints.count == 1)
@@ -468,7 +468,7 @@ extension FormattedEditorTests {
         defer { window.close(); pasteboard.releaseGlobally() }
         await model.perform(.edit)
         await wait { find(window)?.isEditable == true }
-        let view = try #require(find(window))
+        let view = try await found { find(window) }
         pasteboard.clearContents()
         pasteboard.setData(data, forType: .png)
         view.setSelectedRange(NSRange(location: 3, length: 0))

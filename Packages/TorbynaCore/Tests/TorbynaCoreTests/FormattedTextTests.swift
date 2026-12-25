@@ -182,7 +182,7 @@ struct FormattedTextTests {
             var result = FormattedText.Reading.plain
             let time = try clock.measure { result = try read(html, text: "a") }
             #expect(result == .tooLarge)
-            #expect(time < .seconds(5))
+            #expect(time < allowed(.seconds(5)))
         }
         // Deep, endless and crossed tags
         for html in [
@@ -190,7 +190,7 @@ struct FormattedTextTests {
             big(300_000, "<"), "<b style='" + big(300_000, "a:b;") + "'>x", "<style>" + big(100_000, "a{b:c}") + "</style>x"
         ] {
             let time = clock.measure { _ = try? HTMLReader.paragraphs(html) }
-            #expect(time < .seconds(5))
+            #expect(time < allowed(.seconds(5)))
         }
         #expect(try read("<b>a</b>", text: big(500_000, "a")) == .tooLarge)
     }

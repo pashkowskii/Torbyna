@@ -269,7 +269,7 @@ struct PictureTests {
         let task = Task { await PictureDownloader(allowsLocal: true, timeout: 30).download(url) }
         try await Task.sleep(for: .milliseconds(100))
         task.cancel()
-        #expect(await task.value == nil && start.duration(to: .now) < .seconds(10))
+        #expect(await task.value == nil && start.duration(to: .now) < allowed(.seconds(10)))
     }
 }
 

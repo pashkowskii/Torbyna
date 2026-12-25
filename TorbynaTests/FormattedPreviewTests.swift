@@ -53,7 +53,7 @@ struct FormattedPreviewTests {
 
     /// The choice is not saved. A document must not lose its styles because of it.
     @Test func savedChoiceIsNotUsed() async throws {
-        let name = "FormattedPreviewTests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        let name = temporarySuite(), defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set(false, forKey: "showsFormatting")
         let model = try await makeModel(ClipItem(content: .text("bold word"), type: ClipType(.text), lastCopiedAt: now), "<b>bold</b> word")
@@ -195,7 +195,7 @@ struct FormattedPreviewTests {
             guard case .formatted(let text) = FormattedText.read(try #require(ClipFormats([[entry]])), text: "text") else { Issue.record("not formatted"); continue }
             let (window, view) = try makeView(text)
             view.cacheDisplay(in: view.bounds, to: try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds)))
-            try await Task.sleep(for: .milliseconds(300))
+            try await settle(.milliseconds(300))
             withExtendedLifetime(window) {}
         }
         #expect(accept(server, nil, nil) == -1 && errno == EWOULDBLOCK)

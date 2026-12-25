@@ -49,7 +49,7 @@ struct WholePanelTests {
         }
 
         func rest() async {
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await settle(.milliseconds(350))
             window?.contentView?.layoutSubtreeIfNeeded()
         }
 
@@ -174,6 +174,7 @@ struct WholePanelTests {
         panel.model.select(panel.item.id)
         await panel.model.perform(.toggleWholePanel)
         await panel.rest()
+        try await panel.wait { try isInTheMiddle(panel.view) }
         let view = try panel.view
         #expect(panel.model.isWholePanel && panel.model.focus == .text && !(view is FormattedTextView) && view.isEditable)
         #expect(isInTheMiddle(view))

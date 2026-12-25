@@ -33,7 +33,8 @@ enum SyntaxHighlighter {
     static let argument = "--highlight-syntax"
     /// In UTF-16 units. Longer texts stay without colors.
     static let sizeLimit = 100_000
-    private static let timeLimit: UInt32 = 2
+    /// In seconds.
+    static let timeLimit: UInt32 = 2
 
     private struct Request: Codable {
         let text: String
@@ -64,11 +65,11 @@ enum SyntaxHighlighter {
     }
 
     /// Empty if the text has no colors or they could not be found in time.
-    static func runs(of text: String, type: ClipType) async -> [SyntaxRun] {
+    static func runs(of text: String, type: ClipType, limit: UInt32 = timeLimit) async -> [SyntaxRun] {
         guard let language = language(of: type), text.utf16.count <= sizeLimit, let program = Bundle.main.executableURL,
               let request = try? JSONEncoder().encode(Request(text: text, language: language)) else { return [] }
         let answer = await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: ask(program, request)) }
+            DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: ask(program, request, limit)) }
         }
         guard let numbers = try? JSONDecoder().decode([Int].self, from: answer), numbers.count % 3 == 0 else { return [] }
         return stride(from: 0, to: numbers.count, by: 3).compactMap { index in
@@ -76,10 +77,10 @@ enum SyntaxHighlighter {
         }
     }
 
-    private static func ask(_ program: URL, _ request: Data) -> Data {
+    private static func ask(_ program: URL, _ request: Data, _ limit: UInt32) -> Data {
         let process = Process(), input = Pipe(), output = Pipe()
         process.executableURL = program
-        process.arguments = [argument]
+        process.arguments = [argument, String(limit)]
         process.environment = [:]
         process.standardInput = input
         process.standardOutput = output
@@ -101,7 +102,7 @@ enum SyntaxHighlighter {
     /// Reads one request, writes start, length and role of every colored part, and ends.
     static func answerAndExit() -> Never {
         // The default action of this signal ends the process even in the middle of a script.
-        alarm(timeLimit)
+        alarm(CommandLine.arguments.last.flatMap { UInt32($0) } ?? timeLimit)
         if let request = try? JSONDecoder().decode(Request.self, from: FileHandle.standardInput.readDataToEndOfFile()),
            let html = html(of: request.text, language: request.language), let runs = runs(in: html, of: request.text),
            let answer = try? JSONEncoder().encode(withCalls(runs, in: request.text, language: request.language).flatMap { [$0.range.location, $0.range.length, $0.role.rawValue] }) {

@@ -47,7 +47,7 @@ final class FormatsTests {
 
     @Test func formatsReturnToThePasteboardUnchanged() async throws {
         copy("\tмейд-ап\r\n", [(.html, html), (.rtf, rtf), (own, Data(0...255)), (.init("org.chromium.web-custom-data"), Data([0, 255]))])
-        let formats = try #require(await read(FormatReader(pasteboard, count: pasteboard.changeCount)).first)
+        let formats = try #require(await read(FormatReader(pasteboard, count: pasteboard.changeCount, limit: 60)).first)
         let types = pasteboard.types
         let other = NSPasteboard.withUniqueName()
         defer { other.releaseGlobally() }
@@ -64,7 +64,7 @@ final class FormatsTests {
         }
         pasteboard.clearContents()
         pasteboard.writeObjects(parts)
-        let both = try #require(await read(FormatReader(pasteboard, count: pasteboard.changeCount)).first)
+        let both = try #require(await read(FormatReader(pasteboard, count: pasteboard.changeCount, limit: 60)).first)
         #expect(PasteboardWriter.write(both, to: other) == .written)
         #expect(other.pasteboardItems?.count == 2 && other.string(forType: .string) == "one\ntwo")
     }
@@ -117,7 +117,9 @@ final class FormatsTests {
     @Test func pauseExclusionAndNewCopyStopReading() async throws {
         var isRecording = true, active = "com.example.editor", captured: [ClipCapture] = []
         let monitor = ClipboardMonitor(
-            pasteboard: pasteboard, isRecording: { isRecording }, isExcluded: { $0 == "com.example.secrets" }, activeApp: { .init(bundleID: active, name: "Made-up app") }
+            pasteboard: pasteboard, isRecording: { isRecording }, isExcluded: { $0 == "com.example.secrets" }, activeApp: { .init(bundleID: active, name: "Made-up app") },
+            // The other tests keep the processor busy.
+            formatLimit: 60
         ) { captured.append($0) }
         func result(_ change: () -> Void) async throws -> [ClipFormats] {
             copy("made-up", [(.html, html), (.rtf, rtf)])
@@ -152,7 +154,7 @@ final class FormatsTests {
     /// The path of a formatted copy through the real parts: pasteboard, database, Enter and ⇧Enter.
     @Test func enterReturnsFormattingAndShiftEnterDoesNot() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)")
-        let suite = "TorbynaTests.formats"
+        let suite = temporarySuite()
         let defaults = try #require(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
         defer {

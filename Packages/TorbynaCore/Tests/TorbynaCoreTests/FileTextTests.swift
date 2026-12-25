@@ -250,7 +250,7 @@ struct FileTextTests {
             let time = try await ContinuousClock().measure { items = try await repository.list(ClipQuery(text: query), after: nil, limit: 50).items }
             #expect(items.count == 50 && items.allSatisfy { $0.match == "The Target line" })
             print("TIME", query, time)
-            #expect(time < .seconds(2), "\(query)")
+            #expect(time < allowed(.seconds(2)), "\(query)")
         }
     }
 }

@@ -66,7 +66,7 @@ struct TextConversionTests {
         let start = ContinuousClock.now
         let formatted = try #require(text(.formatJSON, source))
         #expect(text(.compactJSON, formatted) == source)
-        #expect(ContinuousClock.now - start < .seconds(10))
+        #expect(ContinuousClock.now - start < allowed(.seconds(10)))
         func nested(_ depth: Int) -> String { String(repeating: "[", count: depth) + "1" + String(repeating: "]", count: depth) }
         #expect(TextConversion.offered(for: nested(500)) == .formatJSON)
         // A million levels must not stop the app.

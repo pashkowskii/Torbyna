@@ -348,7 +348,7 @@ final class ClipboardMonitorTests {
     /// The path of a copy through the real parts: pasteboard, pause, database, restart.
     @Test func pauseSurvivesRestartAndHidesCopies() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)")
-        let suite = "TorbynaTests.flow"
+        let suite = temporarySuite()
         let defaults = try #require(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
         defer {

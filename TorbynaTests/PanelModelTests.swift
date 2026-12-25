@@ -252,7 +252,7 @@ struct PanelModelTests {
     }
 
     @Test func autoPasteIsSavedAndOffByDefault() throws {
-        let name = "TorbynaTests-\(UUID().uuidString)"
+        let name = temporarySuite()
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         #expect(!PanelSettings.loadAutoPaste(from: defaults))
@@ -296,7 +296,7 @@ struct PanelModelTests {
     }
 
     @Test func allSettingsAreKeptAfterRestart() throws {
-        let name = "TorbynaTests-\(UUID().uuidString)"
+        let name = temporarySuite()
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         #expect(PanelSettings.load(from: defaults) == PanelSettings())

@@ -70,6 +70,6 @@ struct IndentGuidesTests {
 
     @Test func longTextIsFast() {
         let text = String(repeating: "\tlet a = \"ї🙂\"\n", count: 50_000)
-        #expect(ContinuousClock().measure { _ = IndentGuides(text) } < .seconds(1))
+        #expect(ContinuousClock().measure { _ = IndentGuides(text) } < allowed(.seconds(1)))
     }
 }

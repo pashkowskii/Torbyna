@@ -142,7 +142,7 @@ struct FoundWordsViewTests {
         #expect(field?.view.marks.isEmpty == false)
         let drawing = clock.measure { _ = field.map { $0.view.markRects(in: $0.visible) } }
         print("TIME long", query, plain, marked, drawing)
-        #expect(marked < .seconds(12) && drawing < .seconds(1))
+        #expect(marked < allowed(.seconds(12)) && drawing < allowed(.seconds(1)))
     }
 
     // MARK: The panel

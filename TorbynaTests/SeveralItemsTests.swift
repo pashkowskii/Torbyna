@@ -207,7 +207,7 @@ struct SeveralItemsTests {
             await model.waitForPreview()
             #expect(joined(model) == text)
         }
-        let name = "SeveralItemsTests.\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        let name = temporarySuite(), defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         #expect(PanelSettings.load(from: defaults).separator == .newLine)
         PanelSettings(separator: .comma).save(to: defaults)
@@ -349,7 +349,7 @@ struct SeveralItemsTests {
         await model.perform(.extendChoice(1))
         await model.perform(.extendChoice(1))
         let clock = ContinuousClock(), time = await clock.measure { await model.perform(.primary) }
-        #expect(output.written == [.text(long + "\n" + long + "2\nend")] && time < .seconds(10))
+        #expect(output.written == [.text(long + "\n" + long + "2\nend")] && time < allowed(.seconds(10)))
     }
 
     // MARK: The numbers in the preview

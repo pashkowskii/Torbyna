@@ -359,13 +359,13 @@ struct FormattedEditorTests {
         view.insertText(" with a long name", replacementRange: NSRange(location: NSNotFound, length: 0))
         view.scrollRangeToVisible(view.selectedRange())
         let before = line(cell)
-        try await Task.sleep(for: .milliseconds(600))
+        try await settle(.milliseconds(600))
         #expect(abs(line(cell) - before) < 60 && isInSight(cell), "\(before) \(line(cell))")
         view.setSelectedRange(NSRange(location: (view.string as NSString).length, length: 0))
         view.scrollRangeToVisible(view.selectedRange())
         try await settle()
         view.undoManager?.undo()
-        try await Task.sleep(for: .milliseconds(600))
+        try await settle(.milliseconds(600))
         #expect(view.string == string && isInSight(cell) && scroll.contentView.bounds.maxY <= view.frame.maxY + 1, "\(line(cell)) \(scroll.contentView.bounds) \(view.frame)")
     }
 
@@ -375,7 +375,6 @@ struct FormattedEditorTests {
         var formats: [ClipFormats] = [], texts: [ClipCapture.Payload] = [], saved: [ClipCapture] = []
     }
 
-    func settle() async throws { try await Task.sleep(for: .milliseconds(150)) }
     func find(_ window: NSWindow) -> FormattedTextView? {
         func find(_ view: NSView) -> FormattedTextView? { view as? FormattedTextView ?? view.subviews.lazy.compactMap(find).first }
         return window.contentView.flatMap(find)
@@ -401,7 +400,7 @@ struct FormattedEditorTests {
         window.contentView = host
         window.orderFrontRegardless()
         try await settle()
-        return (model, repository, window, try #require(find(window)))
+        return (model, repository, window, try await found { find(window) })
     }
 
     func change(_ model: PanelModel, _ word: String, _ new: String) throws {
@@ -490,7 +489,7 @@ struct FormattedEditorTests {
         let item = ClipItem(content: .text("Ask @gardener now"), type: ClipType(.text), lastCopiedAt: Date())
         let (model, _, _) = try await make(item, "<p>Ask <span data-node-type=\"mention\">@gardener</span> <b>now</b></p>")
         try change(model, "now", "later")
-        try await Task.sleep(for: FormattedDraft.pauseTime + .milliseconds(400))
+        try await settle(FormattedDraft.pauseTime + .milliseconds(400))
         guard case .edited(let edited) = model.previewStates.first else { Issue.record("not edited"); return }
         #expect(edited.losesMacros && !edited.mayChangeFonts && edited.isSaved)
         #expect(model.previewStates[0].explained(L10n(.ukrainian)) == "Новий запис, цей лишиться. Макроси стануть текстом")
@@ -509,7 +508,7 @@ struct FormattedEditorTests {
         let open = ClipItem(content: .text("one bold"), type: ClipType(.text), lastCopiedAt: Date())
         let (other, _, _) = try await make(open, "<p>one <b>bold</b></p>")
         try change(other, "one", "password: tulip-Garden7")
-        try await Task.sleep(for: FormattedDraft.pauseTime + .milliseconds(400))
+        try await settle(FormattedDraft.pauseTime + .milliseconds(400))
         let found = try #require(other.styledDraft), string = found.text.formatted.string as NSString
         #expect(found.hidden?.map(string.substring) == ["tulip-Garden7"] && other.previewStates.contains(.passwords(isShown: false)))
     }
@@ -533,7 +532,7 @@ struct FormattedEditorTests {
                 await model.perform(.edit)
                 try await settle()
                 view.insertText(" ", replacementRange: NSRange(location: 0, length: 0))
-                try await Task.sleep(for: FormattedDraft.pauseTime + .milliseconds(200))
+                try await settle(FormattedDraft.pauseTime + .milliseconds(200))
             }
             #expect(model.styledDrafts.count == (isChanged ? 1 : 0))
             await model.convert()
@@ -594,6 +593,6 @@ struct FormattedEditorTests {
         func text(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(1))) }
         let sorted = times.sorted(), average = times.reduce(0, +) / Double(times.count)
         print("Typing, \(kind), \(view.string.utf16.count) letters: average \(text(average)) ms, worst \(text(sorted.last!)) ms, 95% \(text(sorted[sorted.count * 95 / 100])) ms, first \(text(times[0])) ms, a pause \(text(pauses.max()!)) ms")
-        #expect(average < 50)
+        #expect(average < allowed(.milliseconds(50)) / .milliseconds(1))
     }
 }

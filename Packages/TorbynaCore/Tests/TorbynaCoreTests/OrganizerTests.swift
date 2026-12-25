@@ -206,7 +206,7 @@ struct OrganizerTests {
             // Other tests keep the processor busy, so one measurement may be mostly waiting.
             var best = Duration.seconds(60)
             for _ in 0..<3 { best = min(best, try await ContinuousClock().measure { _ = try await repository.sectionCounts(ClipQuery(text: text)) }) }
-            #expect(best < .milliseconds(200))
+            #expect(best < allowed(.milliseconds(200)))
         }
     }
 }

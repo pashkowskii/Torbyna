@@ -109,12 +109,12 @@ struct JoinedTextTests {
         let clock = ContinuousClock(), deep = String(repeating: "<div>", count: 200_000) + "x", crossed = String(repeating: "<b><i></b>", count: 100_000) + "x"
         var joined = JoinedText([], separator: .newLine)
         var time = clock.measure { joined = JoinedText([.init("x", formats: page(deep)), .init("y", formats: page("<b>y</b>"))], separator: .newLine) }
-        #expect(try html(joined) == "<div>x</div><div><b>y</b></div>" && time < .seconds(5))
+        #expect(try html(joined) == "<div>x</div><div><b>y</b></div>" && time < allowed(.seconds(5)))
         time = clock.measure { joined = JoinedText([.init("x", formats: page(crossed)), .init("y")], separator: .newLine) }
-        #expect(joined.formats != nil && time < .seconds(5))
+        #expect(joined.formats != nil && time < allowed(.seconds(5)))
         let many = (0..<500).map { JoinedText.Part("text \($0)", formats: page("<b>text \($0)</b>")) }
         time = clock.measure { joined = JoinedText(many, separator: .newLine) }
-        #expect(joined.starts.count == 500 && time < .seconds(5))
+        #expect(joined.starts.count == 500 && time < allowed(.seconds(5)))
     }
 }
 

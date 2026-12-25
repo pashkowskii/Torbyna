@@ -117,9 +117,7 @@ struct EditingTests {
         window.contentView = host
         window.orderFrontRegardless()
         func find(_ view: NSView) -> NSTextView? { (view as? NSTextView).flatMap { $0.isFieldEditor ? nil : $0 } ?? view.subviews.lazy.compactMap(find).first }
-        func settle() async throws { try await Task.sleep(for: .milliseconds(150)) }
-        try await settle()
-        let field = try #require(find(host))
+        let field = try await found { find(host) }
         // The selection only shows the text, ⌘E puts the cursor into it.
         #expect(window.firstResponder !== field && field.isEditable && field.string == original)
         await model.perform(.edit)

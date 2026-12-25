@@ -173,7 +173,7 @@ struct DeletionModelTests {
 
     @Test func quittingFinishesTheDeletion() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)")
-        let suite = "TorbynaTests-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: suite))
+        let suite = temporarySuite(), defaults = try #require(UserDefaults(suiteName: suite))
         let pasteboard = NSPasteboard(name: NSPasteboard.Name(suite)), keys = MemoryKeyStore()
         defer {
             defaults.removePersistentDomain(forName: suite)

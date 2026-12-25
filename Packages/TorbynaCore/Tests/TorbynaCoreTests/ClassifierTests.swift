@@ -88,6 +88,6 @@ struct ClassifierTests {
     func hugeTextIsFast(_ unit: String) {
         let text = String(repeating: unit, count: (3 << 20) / unit.utf8.count)
         let time = ContinuousClock().measure { _ = ClipClassifier.classify(text) }
-        #expect(time < .seconds(1))
+        #expect(time < allowed(.seconds(1)))
     }
 }
