@@ -5,9 +5,11 @@ import UniformTypeIdentifiers
 /// Reads the text of a copied file for the search. The file does not change.
 public enum FileTextReader {
     /// Increase it when more files can be read: all files are read again.
-    static let version = 1
+    static let version = 2
     /// The most characters of one file that can be found. More would make the history too large.
     public static let limit = 1_000_000
+    /// A page of a scan takes one or two seconds.
+    static let scannedPages = 50
 
     /// `nil` if the file has no text or cannot be read: a folder, a picture, a locked PDF, a file that is not on this Mac.
     public static func read(_ url: URL, limit: Int = limit) -> String? {
@@ -37,15 +39,30 @@ public enum FileTextReader {
 
     private static func pdf(_ url: URL, _ limit: Int) -> String? {
         guard let document = PDFDocument(url: url), !document.isLocked else { return nil }
-        var pages: [String] = [], count = 0
-        for index in 0..<document.pageCount where count < limit {
+        var pages: [String] = [], count = 0, scans = 0
+        for index in 0..<document.pageCount where count < limit && !Task.isCancelled {
             autoreleasepool {
-                guard let page = document.page(at: index)?.string, !page.isEmpty else { return }
-                pages.append(page)
-                count += page.utf16.count
+                guard let page = document.page(at: index) else { return }
+                var text = page.string ?? ""
+                if !text.contains(where: { !$0.isWhitespace }), scans < scannedPages {
+                    scans += 1
+                    text = scan(page) ?? ""
+                }
+                guard !text.isEmpty else { return }
+                pages.append(text)
+                count += text.utf16.count
             }
         }
         return pages.joined(separator: "\n")
+    }
+
+    /// The text of a page that is only a picture.
+    private static func scan(_ page: PDFPage) -> String? {
+        let size = page.bounds(for: .cropBox).size
+        // 200 dots per inch are enough for small print. A large poster is made smaller.
+        let scale = min(200.0 / 72, 3_000 / max(size.width, size.height, 1))
+        let picture = page.thumbnail(of: CGSize(width: size.width * scale, height: size.height * scale), for: .cropBox)
+        return picture.cgImage(forProposedRect: nil, context: nil, hints: nil).flatMap { try? TextRecognizer.recognize($0).text }
     }
 
     /// The type is given, so that a web page with another extension is not loaded.

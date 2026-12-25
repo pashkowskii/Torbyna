@@ -51,6 +51,8 @@ change of the pasteboard → recording state, exclusions, permission of macOS
 - The text is saved at once. Its original formats are read after it and may take a slow app up to 10 s.
 - An exact repeat updates the time and the source of the existing item. The comparison is by bytes, so other spaces or another case make another item.
 - The text of images and files is recognized later in the background, one at a time, and added to the search. Late results for a deleted item are dropped.
+- An image is read whole and in enlarged parts. `KnownWords` chooses between two readings of a line by the dictionaries of macOS, on this Mac. `PhotoSheet` makes a photographed sheet straight and brings the places of passwords back to the photo.
+- Pages of a PDF without a text are recognized like images, at most 50 in a file.
 
 `ClipClassifier` detects the type by the content. The language that the source editor writes to the pasteboard and the title of its window only help with an unclear text. The text is never run. A type chosen by the user is never replaced.
 

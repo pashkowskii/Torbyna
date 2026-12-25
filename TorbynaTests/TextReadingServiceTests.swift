@@ -100,6 +100,24 @@ struct TextReadingServiceTests {
         #expect(await count("words", repository) == 2)
     }
 
+    /// A long scan must not hold up the setting.
+    @Test func turningOffStopsALongFile() async throws {
+        let repository = try DatabaseClipRepository.temporary(), settings = Settings()
+        try await repository.add(ClipCapture(.files([URL(filePath: "/made-up/long.pdf")])), limits: .unlimited)
+        let (started, start) = AsyncStream<Void>.makeStream()
+        let service = TextReadingService(.files { _ in
+            start.yield()
+            for _ in 0..<1_000 where !Task.isCancelled { Thread.sleep(forTimeInterval: 0.01) }
+            return "made-up words"
+        }, isEnabled: { settings.isOn }, onChange: {})
+        service.start(repository)
+        for await _ in started { break }
+        settings.isOn = false
+        let clock = ContinuousClock(), time = await clock.measure { await service.settingChanged(repository) }
+        #expect(time < .seconds(5))
+        #expect(await count("made-up words", repository) == 0)
+    }
+
     @Test func readsPicturesAmongFiles() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

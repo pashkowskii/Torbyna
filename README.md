@@ -26,7 +26,7 @@ macOS remembers one copy. Torbyna (Ukrainian *торбина*, “a small bag”
 ## Features
 
 - **History** of texts, images and files with pinned items, tags, saved filters and a calendar.
-- **Search** by several words, also in the text of images, PDF, Word and text files. English and Ukrainian.
+- **Search** by several words, also in the text of images and photos, PDF with scans, Word and text files. English and Ukrainian.
 - **62 languages and file formats** are recognized, with syntax colors in the preview.
 - **Formatting is kept.** A copied text is pasted with its styles, links and tables, or as plain text.
 - **Editor** in the preview: styles, lists, tasks, tables, links, images, Markdown, find and replace. The original item never changes.

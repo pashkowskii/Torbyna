@@ -65,7 +65,7 @@ extension TextReadingService.Work {
     static func images(_ recognize: @escaping @Sendable (Data) throws -> RecognizedText = TextRecognizer.recognize) -> Self {
         Self(readNext: { repository in
             guard let image = try await repository.nextUnreadImage() else { return nil }
-            let result = await Task.detached(priority: .utility) { try? recognize(image.data) }.value
+            let result = await inBackground { try? recognize(image.data) }
             return { try await repository.saveImageText(result?.text, secretAreas: result?.secretAreas ?? [], for: image) }
         }, forgetAll: { try await $0.removeImageTexts() })
     }
@@ -73,7 +73,7 @@ extension TextReadingService.Work {
     static func files(_ read: @escaping @Sendable (URL) -> String? = { FileTextReader.read($0) }) -> Self {
         Self(readNext: { repository in
             guard let file = try await repository.nextUnreadFile() else { return nil }
-            let text = await Task.detached(priority: .utility) { read(file.url) }.value
+            let text = await inBackground { read(file.url) }
             return { try await repository.saveFileText(text, for: file) }
         }, forgetAll: { try await $0.removeFileTexts() })
     }
@@ -82,7 +82,7 @@ extension TextReadingService.Work {
     static func imageFiles(_ recognize: @escaping @Sendable (Data) throws -> RecognizedText = TextRecognizer.recognize) -> Self {
         Self(readNext: { repository in
             guard let file = try await repository.nextUnreadImageFile() else { return nil }
-            let result = await Task.detached(priority: .utility) { file.imageData().flatMap { try? recognize($0) } }.value
+            let result = await inBackground { file.imageData().flatMap { try? recognize($0) } }
             return { try await repository.saveImageFileText(result?.text, secretAreas: result?.secretAreas ?? [], for: file) }
         }, forgetAll: { try await $0.removeImageFileTexts() })
     }
@@ -91,8 +91,14 @@ extension TextReadingService.Work {
     static func pictures(_ recognize: @escaping @Sendable (Data) throws -> RecognizedText = TextRecognizer.recognize) -> Self {
         Self(readNext: { repository in
             guard let picture = try await repository.nextUnreadPicture() else { return nil }
-            let areas = await Task.detached(priority: .utility) { try? recognize(picture.data).secretAreas }.value
+            let areas = await inBackground { try? recognize(picture.data).secretAreas }
             return { try await repository.savePictureSecrets(areas ?? [], for: picture) }
         }, forgetAll: { _ in })
+    }
+
+    /// Turning the search off also stops a long file in the middle.
+    private static func inBackground<Result: Sendable>(_ work: @escaping @Sendable () -> Result) async -> Result {
+        let task = Task.detached(priority: .utility, operation: work)
+        return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 }

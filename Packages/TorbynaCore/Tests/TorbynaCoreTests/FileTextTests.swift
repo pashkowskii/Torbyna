@@ -1,6 +1,7 @@
 import AppKit
 import CoreText
 import GRDB
+import PDFKit
 import Testing
 @testable import TorbynaCore
 
@@ -61,6 +62,30 @@ struct FileTextTests {
             let link = folder.appending(path: "link.txt")
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder.appending(path: "main.go"))
             #expect(FileTextReader.read(link) == "func a() {}")
+        }
+    }
+
+    /// Pages that are only pictures. A page with a text is not recognized.
+    @Test func readsScannedPages() async throws {
+        try await withFolder { folder in
+            func scan(_ lines: [String]) throws -> PDFPage {
+                let picture = NSImage(size: NSSize(width: 595, height: 842), flipped: false) { frame in
+                    NSColor.white.setFill()
+                    frame.fill()
+                    for (index, line) in lines.enumerated() { (line as NSString).draw(at: NSPoint(x: 60, y: 740 - 30 * index), withAttributes: [.font: NSFont.systemFont(ofSize: 14)]) }
+                    return true
+                }
+                let tiff = try #require(picture.tiffRepresentation), data = try #require(NSBitmapImageRep(data: tiff)?.representation(using: .jpeg, properties: [:]))
+                let image = try #require(NSImage(data: data))
+                return try #require(PDFPage(image: image))
+            }
+            let document = try #require(PDFDocument(url: pdf(["typed page"], "typed.pdf", in: folder)))
+            document.insert(try scan(["Договір про садові роботи", "The garden of tulips"]), at: 1)
+            document.insert(try scan([]), at: 2)
+            document.insert(try scan(["The last page"]), at: 3)
+            let url = folder.appending(path: "scan.pdf")
+            try #require(document.write(to: url))
+            #expect(FileTextReader.read(url) == "typed page\nДоговір про садові роботи\nThe garden of tulips\nThe last page")
         }
     }
 
