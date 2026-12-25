@@ -16,6 +16,14 @@ if [ -e "$app" ] && [ "$(identifier "$app")" != "$bundle_id" ]; then
   fail "$app is a different app. Nothing was changed."
 fi
 
+# macOS ties the permissions to the certificate, so the app needs a stable one. A free Apple Account has it.
+if [ ! -e Config/Local.xcconfig ]; then
+  team="$({ security find-certificate -c "Apple Development" -p || true; } 2>/dev/null | openssl x509 -noout -subject 2>/dev/null | sed -nE 's/.*OU ?= ?([A-Z0-9]{10}).*/\1/p')"
+  [ -n "$team" ] || fail "There is no \"Apple Development\" certificate. Make one in Xcode → Settings → Accounts → Manage Certificates and run this again."
+  printf 'CODE_SIGN_IDENTITY = Apple Development\nDEVELOPMENT_TEAM = %s\n' "$team" > Config/Local.xcconfig
+  echo "The team $team is saved in Config/Local.xcconfig."
+fi
+
 echo "Building…"
 xcodebuild -project Torbyna.xcodeproj -scheme Torbyna -configuration Release \
   -destination 'platform=macOS' -derivedDataPath build -quiet build

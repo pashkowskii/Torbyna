@@ -3,3 +3,4 @@
 .swiftpm/
 build/
 xcuserdata/
+Config/Local.xcconfig
