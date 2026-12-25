@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Vulnerability
+    url: https://github.com/pashkowskii/Torbyna/security/advisories/new
+    about: Please report it privately, not in an issue.
