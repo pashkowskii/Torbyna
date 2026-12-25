@@ -192,6 +192,14 @@ struct WholePanelTests {
         #expect(view.enclosingScrollView?.contentView.bounds.minY == 0 && view.selectedRange().location == 3)
     }
 
+    /// A busy app may show the text for the first time when the panel is already whole.
+    @Test func plainTextThatWasNeverInTheColumn() async throws {
+        let panel = try await Panel("A letter that nobody has written yet")
+        await panel.model.openWholePanel(panel.item.id)
+        await panel.show()
+        #expect(try panel.model.isWholePanel && isInTheMiddle(panel.view))
+    }
+
     @Test func aWideTableTakesTheRoomBesideTheText() async throws {
         let row = "<tr>" + (1...9).map { "<td>Greenhouse\($0)</td>" }.joined() + "</tr>"
         let panel = try await Panel(html: "<p>Before</p><table>\(row)\(row)</table>")

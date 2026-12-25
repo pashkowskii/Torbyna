@@ -146,9 +146,12 @@ class CodeTextView: NSTextView {
         didSet {
             guard isOnWholePanel != oldValue else { return }
             keepPlace()
+            needsColumn = true
             needsLayout = true
         }
     }
+    /// The room changed. The text may be shown for the first time then, and there is no place to keep yet.
+    private var needsColumn = false
     /// The view changes its size by itself.
     var isFitting = false
     /// What was in sight before the width changed
@@ -166,7 +169,8 @@ class CodeTextView: NSTextView {
 
     /// Lines of a plain text break by themselves, only the margins follow the room. A formatted text does it in its own way.
     func fitColumn() {
-        guard !isHorizontallyResizable, let scroll = enclosingScrollView, scroll.contentSize.width > 0, keptPlace != nil else { return }
+        guard !isHorizontallyResizable, let scroll = enclosingScrollView, scroll.contentSize.width > 0, needsColumn else { return }
+        needsColumn = false
         isFitting = true
         setMargins(for: scroll.contentSize.width)
         textContainer?.size = NSSize(width: frame.width - 2 * textContainerInset.width, height: .greatestFiniteMagnitude)
@@ -178,6 +182,7 @@ class CodeTextView: NSTextView {
     override func setFrameSize(_ newSize: NSSize) {
         if newSize.width != frame.width, !isFitting, !isHorizontallyResizable {
             keepPlace()
+            needsColumn = true
             needsLayout = true
         }
         super.setFrameSize(newSize)
