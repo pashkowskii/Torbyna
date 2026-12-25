@@ -7,7 +7,7 @@ struct FirstRunView: View {
     var body: some View {
         MessageView(
             icon: nil, iconColor: Theme.accent, titleSize: 24,
-            title: "Save newly copied text on this Mac?",
+            title: "Save what you copy on this Mac?",
             details: "The history stays on this computer only. What is already on the clipboard is not read. You can pause recording at any time."
         ) {
             Button("Turn On History") { model.setRecording(.on) }.buttonStyle(PanelButtonStyle(kind: .primary, height: 34))
@@ -82,7 +82,7 @@ struct EmptyHistoryView: View {
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "clipboard").font(.system(size: 32)).foregroundStyle(Theme.textSecondary).accessibilityHidden(true)
-            Text("Copy text with ⌘C. It will appear here.").font(.system(size: 15))
+            Text("Copy something with ⌘C. It will appear here.").font(.system(size: 15))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

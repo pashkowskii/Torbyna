@@ -432,6 +432,10 @@ extension FormattedEditorTests {
         view.setSelectedRange((view.string as NSString).range(of: "daily"))
         await model.perform(.copyOtherForm)
         #expect(output.texts.last == .text("**daily**") && hints.count == 1)
+        // Nothing else on the screen says that it worked.
+        #expect(model.copiedPart != nil && model.focus == .text)
+        await wait { model.copiedPart == nil }
+        #expect(model.copiedPart == nil)
         // The changes too
         view.setSelectedRange(NSRange(location: 0, length: 0))
         view.insertText("My ", replacementRange: NSRange(location: NSNotFound, length: 0))

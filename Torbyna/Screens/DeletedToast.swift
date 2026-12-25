@@ -1,60 +1,62 @@
 import AppKit
 import SwiftUI
 
-/// "Item deleted" or "Changes reset" over the bottom of the list while it can be taken back.
+/// "Item deleted" or "Changes reset" over the bottom of the list while it can be taken back, and "Copied as Markdown" for a moment.
 struct DeletedToast: View {
     static let height: CGFloat = 38
     let model: PanelModel
-    /// While it fades out nothing is deleted any more.
-    @State private var count = 1
-    @State private var wasReset = false
+    private enum Note: Equatable { case deleted(Int), reset, copied }
+    /// Stays while it fades out.
+    @State private var last = Note.deleted(1)
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
         ZStack {
-            if isShown { content.transition(reducesMotion ? .opacity : .opacity.combined(with: .offset(y: 8))) }
+            if note != nil { content(note ?? last).transition(reducesMotion ? .opacity : .opacity.combined(with: .offset(y: 8))) }
         }
-        .animation(.easeOut(duration: 0.2), value: isShown)
+        .animation(.easeOut(duration: 0.2), value: note != nil)
         // While it fades out the next click belongs to the list.
-        .allowsHitTesting(isShown)
-        .onChange(of: model.deletedItems) { old, new in
-            count = new.isEmpty ? old.count : new.count
-            guard !new.isEmpty else { return }
-            wasReset = false
-            announce(model.l10n.deletedCount(new.count) + ". " + model.l10n("Undo ⌘Z"))
-        }
-        .onChange(of: model.resetChanges?.id) { _, new in
-            guard new != nil else { return }
-            wasReset = true
-            announce(model.l10n("Changes reset") + ". " + model.l10n("Bring Back ⌘Z"))
-        }
+        .allowsHitTesting(note != nil && note != .copied)
+        .onChange(of: note) { _, new in if let new { last = new } }
+        .onChange(of: model.deletedItems) { _, new in if !new.isEmpty { announce(model.l10n.deletedCount(new.count) + ". " + model.l10n("Undo ⌘Z")) } }
+        .onChange(of: model.resetChanges?.id) { _, new in if new != nil { announce(model.l10n("Changes reset") + ". " + model.l10n("Bring Back ⌘Z")) } }
+        .onChange(of: model.copiedPart) { _, new in if new != nil { announce(model.l10n("Copied as Markdown")) } }
     }
 
-    private var isReset: Bool { model.resetChanges != nil || wasReset && model.deletedItems.isEmpty }
-    private var isShown: Bool { !model.deletedItems.isEmpty || model.resetChanges != nil }
+    private var note: Note? {
+        if model.copiedPart != nil { return .copied }
+        if model.resetChanges != nil { return .reset }
+        return model.deletedItems.isEmpty ? nil : .deleted(model.deletedItems.count)
+    }
 
     private func announce(_ text: String) {
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
 
-    private var text: some View { Text(verbatim: isReset ? model.l10n("Changes reset") : model.l10n.deletedCount(model.deletedItems.isEmpty ? count : model.deletedItems.count)).lineLimit(1) }
-
-    private var content: some View {
-        HStack(spacing: 9) {
+    private func content(_ note: Note) -> some View {
+        let (sign, words) = switch note {
+        case .deleted(let count): ("trash", model.l10n.deletedCount(count))
+        case .reset: ("arrow.counterclockwise", model.l10n("Changes reset"))
+        case .copied: ("checkmark", model.l10n("Copied as Markdown"))
+        }
+        let text = Text(verbatim: words).lineLimit(1)
+        return HStack(spacing: 9) {
             // In a narrow list the words matter more than the symbol.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 9) {
-                    Image(systemName: isReset ? "arrow.counterclockwise" : "trash").font(.system(size: 12)).accessibilityHidden(true)
+                    Image(systemName: sign).font(.system(size: 12)).accessibilityHidden(true)
                     text
                 }
                 text
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button { Task { if isReset { await model.bringBackChanges() } else { await model.undoDeletion() } } } label: {
-                Text(isReset ? "Bring Back ⌘Z" : "Undo ⌘Z").fontWeight(.semibold).foregroundStyle(Theme.accent).fixedSize().padding(.horizontal, 8).frame(height: 28)
+            if note != .copied {
+                Button { Task { if note == .reset { await model.bringBackChanges() } else { await model.undoDeletion() } } } label: {
+                    Text(note == .reset ? "Bring Back ⌘Z" : "Undo ⌘Z").fontWeight(.semibold).foregroundStyle(Theme.accent).fixedSize().padding(.horizontal, 8).frame(height: 28)
+                }
+                .buttonStyle(QuietButtonStyle(radius: 7))
             }
-            .buttonStyle(QuietButtonStyle(radius: 7))
         }
         .font(.system(size: 13))
         .foregroundStyle(colorScheme == .dark ? Theme.text : .white)

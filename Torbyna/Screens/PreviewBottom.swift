@@ -162,7 +162,7 @@ struct Sentence: View {
                 Image(systemName: state.sign).font(.system(size: state == .tooLarge ? 11 : 13)).foregroundStyle(Theme.textSecondary)
                 if case .edited(let edited) = state {
                     (Text("Edited").fontWeight(.semibold) + Text(verbatim: " · ").foregroundStyle(Theme.textSecondary)
-                        + Text(!edited.isSaved ? "won’t be saved" : edited.losesMacros ? "macros will become text" : "will be a new item").foregroundStyle(Theme.textSecondary)).lineLimit(1)
+                        + Text(!edited.isSaved ? "won’t be a new item" : edited.losesMacros ? "macros will become text" : "will be a new item").foregroundStyle(Theme.textSecondary)).lineLimit(1)
                 } else {
                     Text(verbatim: model.l10n(state.sentence)).lineLimit(1)
                 }
@@ -236,7 +236,7 @@ extension PanelModel.PreviewState {
     /// The tooltip and VoiceOver have room for everything.
     func explained(_ l10n: L10n) -> String {
         guard case .edited(let edited) = self else { return l10n(sentence) }
-        var sentences: [LocalizedStringResource] = [edited.isSaved ? "Will be a new item, this one stays" : "Not recording, so it won’t be saved"]
+        var sentences: [LocalizedStringResource] = [edited.isSaved ? "Will be a new item, this one stays" : "Not recording, so it won’t be a new item. The changes stay here"]
         if edited.losesMacros { sentences.append("Macros will become text") }
         if edited.mayChangeFonts { sentences.append("Fonts and sizes may change") }
         if edited.losesPrivateData { sentences.append("What only its app understands will be lost") }
@@ -489,14 +489,15 @@ struct WholePanelLine: View {
     func line(_ room: Room) -> some View {
         let actions = ActionLine(model: model), tools = actions.tools
         return HStack(spacing: 4) {
-            Button { Task { await model.closeWholePanel() } } label: {
+            Button { Task { await model.toggleWholePanel() } } label: {
                 HStack(spacing: 6) {
                     Text("To Column")
-                    if room.hasKey { ActionLine.key("Esc") }
+                    if room.hasKey, !model.hasReturned { ActionLine.key("Esc") }
                 }
             }
             .buttonStyle(ToolButtonStyle())
-            .help(Text(verbatim: "\(model.l10n("Back to the Column")) Esc"))
+            // After a return Esc goes further, to the newest item.
+            .help(Text(verbatim: model.l10n("Back to the Column") + (model.hasReturned ? " ⌃⌘F" : " Esc")))
             .accessibilityLabel(Text("Back to the Column"))
             if let conversion = tools.conversion, room.conversion != .none { actions.conversionButton(conversion, room.conversion) }
             if room.hasHint { ActionLine.key(model.l10n("↵ New line")).padding(.horizontal, 8) }

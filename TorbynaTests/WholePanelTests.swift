@@ -332,6 +332,18 @@ struct WholePanelTests {
         #expect(!panel.model.isWholePanel)
     }
 
+    /// "To Column" and the round button keep the text in front of the user, Esc goes on to the newest item.
+    @Test func buttonAfterTheReturnKeepsTheText() async throws {
+        let panel = try await Panel(html: Self.long)
+        await panel.show()
+        await panel.model.openWholePanel(panel.item.id)
+        await panel.rest()
+        await panel.reopen()
+        #expect(panel.model.isWholePanel && panel.model.hasReturned)
+        await panel.model.toggleWholePanel()
+        #expect(!panel.model.isWholePanel && !panel.model.hasReturned && panel.model.selection == panel.item.id && panel.model.focus == .text)
+    }
+
     @Test func plainTextReturnsToItsPlace() async throws {
         let panel = try await Panel((1...120).map { "Line \($0)" }.joined(separator: "\n"))
         await panel.show()

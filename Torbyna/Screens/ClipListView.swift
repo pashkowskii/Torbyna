@@ -245,6 +245,7 @@ private struct ClipRow: View, @MainActor Equatable {
     private func groupMenu(_ group: ShownGroup) -> ActionMenu {
         let menu = ActionMenu()
         if !group.isMixed {
+            if model.primaryAction == .paste { menu.add(model.l10n("Paste \(group.items.count)"), key: "\r") { Task { await model.perform(.primary) } } }
             menu.add(model.l10n("Copy \(group.items.count)"), key: "\r", modifiers: .command) { Task { await model.perform(.copy) } }
             if group.hasFormats { menu.add(model.l10n(plainTitle), key: "\r", modifiers: .shift) { Task { await model.perform(.primaryPlain) } } }
             if model.isStyled { menu.add(model.l10n("Copy as Markdown"), key: "c", modifiers: [.shift, .command]) { Task { await model.perform(.copyOtherForm) } } }
@@ -263,6 +264,7 @@ private struct ClipRow: View, @MainActor Equatable {
             menu.add(model.l10n("Insert into the Text")) { Task { await model.insertIntoText(id) } }
             menu.addItem(.separator())
         }
+        if model.primaryAction == .paste { menu.add(model.l10n("Paste"), key: "\r") { Task { await model.choose(id, .paste) } } }
         menu.add(model.l10n("Copy"), key: "\r", modifiers: .command) { Task { await model.choose(id, .copy) } }
         if offersPlain {
             menu.add(model.l10n(plainTitle), key: "\r", modifiers: .shift) { Task { await model.choose(id, model.primaryAction, isPlain: true) } }

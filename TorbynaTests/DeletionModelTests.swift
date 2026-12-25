@@ -145,6 +145,32 @@ struct DeletionModelTests {
         #expect(model.drafts.isEmpty && model.content == .emptyHistory)
     }
 
+    @Test func lowerLimitAsksBeforeItDeletes() async throws {
+        let repository = try makeRepository((1...5).map { "item \($0)" }), model = await makeModel(repository)
+        model.settings.limits = .unlimited
+        // Nothing is over this limit.
+        await model.changeLimits(RetentionLimits(count: 5, days: nil))
+        #expect(model.settings.limits.count == 5 && model.question == nil)
+        let two = RetentionLimits(count: 2, days: nil)
+        await model.changeLimits(two)
+        #expect(model.question == .lowerLimits(two, count: 3) && model.settings.limits.count == 5)
+        await model.perform(.escape)
+        #expect(model.question == nil && model.settings.limits.count == 5 && texts(model).count == 5)
+        await model.changeLimits(two)
+        await model.confirm(try #require(model.question))
+        #expect(model.question == nil && model.settings.limits == two && texts(model) == ["item 1", "item 2"])
+        // A higher limit never asks.
+        await model.changeLimits(.unlimited)
+        #expect(model.question == nil && model.settings.limits == .unlimited)
+    }
+
+    @Test func iconTellsWhenNothingIsRecorded() {
+        let l10n = L10n(.english)
+        let labels = [RecordingState.on, .paused(until: nil), .off, .neverEnabled].map { MenuBarController.label($0, l10n) }
+        #expect(labels == ["Torbyna", "Torbyna, recording paused", "Torbyna, recording off", "Torbyna, recording off"])
+        #expect(MenuBarController.label(.off, L10n(.ukrainian)) == "Torbyna, запис вимкнено")
+    }
+
     @Test func quittingFinishesTheDeletion() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)")
         let suite = "TorbynaTests-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: suite))

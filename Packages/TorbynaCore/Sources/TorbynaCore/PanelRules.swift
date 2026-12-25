@@ -24,6 +24,8 @@ public enum PanelQuestion: Hashable, Sendable {
     case clearHistory
     case deleteTag(ClipTag)
     case deleteCollection(ClipCollection)
+    /// The history has more items than the new limits allow.
+    case lowerLimits(RetentionLimits, count: Int)
 }
 
 public enum EscapeAction: Equatable, Sendable {

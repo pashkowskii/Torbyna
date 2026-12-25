@@ -91,7 +91,8 @@ enum PanelKeyMap {
 
         if modifiers == .command {
             if isReturn { return .copy }
-            if keyCode == 51 { return focus == .list ? .delete : nil }
+            // In a field with text it deletes the text.
+            if keyCode == 51 { return focus == .list || focus == .preview || focus == .search && !hasQuery ? .delete : nil }
             if let number = Int(character), (1...9).contains(number) { return .primaryForShortcut(number) }
             return switch character {
             // "Changes reset" is about the text itself, so there it works too.

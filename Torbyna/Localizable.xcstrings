@@ -1039,6 +1039,16 @@
         }
       }
     },
+    "Copied as Markdown" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопійовано як Markdown"
+          }
+        }
+      }
+    },
     "Copied as Markdown. Press ⌘V where you need it" : {
       "localizations" : {
         "uk" : {
@@ -1119,6 +1129,16 @@
         }
       }
     },
+    "Copy something with ⌘C. It will appear here." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіюйте щось через ⌘C. Воно з’явиться тут."
+          }
+        }
+      }
+    },
     "Copy Text" : {
       "localizations" : {
         "uk" : {
@@ -1135,16 +1155,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Копіювати без стилів"
-          }
-        }
-      }
-    },
-    "Copy text with ⌘C. It will appear here." : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скопіюйте текст через ⌘C. Він з’явиться тут."
           }
         }
       }
@@ -1255,6 +1265,68 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Видалити %lld"
+          }
+        }
+      }
+    },
+    "Delete %lld older items?" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Delete %lld older item?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Delete %lld older items?"
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Видалити %lld старі записи?"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Видалити %lld старих записів?"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Видалити %lld старий запис?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Видалити %lld старого запису?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Delete all items?" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити всі записи?"
           }
         }
       }
@@ -2205,12 +2277,12 @@
         }
       }
     },
-    "Not recording, so it won’t be saved" : {
+    "Not recording, so it won’t be a new item. The changes stay here" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не потрапить в історію"
+            "value" : "Не стане новим записом, зміни лишаться тут"
           }
         }
       }
@@ -2369,6 +2441,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Панель"
+          }
+        }
+      }
+    },
+    "Paste %lld" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставити %lld"
           }
         }
       }
@@ -2913,12 +2995,12 @@
         }
       }
     },
-    "Save newly copied text on this Mac?" : {
+    "Save what you copy on this Mac?" : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Зберігати новий скопійований текст на цьому Mac?"
+            "value" : "Зберігати скопійоване на цьому Mac?"
           }
         }
       }
@@ -3009,6 +3091,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Переглянути"
+          }
+        }
+      }
+    },
+    "Torbyna, recording off" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Torbyna, запис вимкнено"
           }
         }
       }
@@ -3283,6 +3375,16 @@
         }
       }
     },
+    "They are over the new limit. Pinned and tagged items stay." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вони не вміщуються в новий ліміт. Закріплені записи й записи з тегами лишаться."
+          }
+        }
+      }
+    },
     "This is not an address" : {
       "localizations" : {
         "uk" : {
@@ -3501,6 +3603,16 @@
         }
       }
     },
+    "won’t be a new item" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "не стане новим записом"
+          }
+        }
+      }
+    },
     "Works in any app. Press it again to close the panel." : {
       "localizations" : {
         "uk" : {
@@ -3647,16 +3759,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Те, що розуміє лише програма, звідки скопійовано, буде втрачено"
-          }
-        }
-      }
-    },
-    "won’t be saved" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "не збережеться"
           }
         }
       }

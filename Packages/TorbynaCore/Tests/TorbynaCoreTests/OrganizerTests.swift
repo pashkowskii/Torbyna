@@ -70,6 +70,7 @@ struct OrganizerTests {
         // Without the tag the usual limits apply at the next cleanup.
         try await repository.setTag(tag.id, false, itemID: old)
         #expect(try await snippets(repository) == ["tagged"])
+        #expect(try await repository.count(over: limits, at: noon) == 1)
         try await repository.enforce(limits, at: noon)
         #expect(try await snippets(repository).isEmpty)
 
@@ -184,6 +185,18 @@ struct OrganizerTests {
         }
         let counts = try await repository.sectionCounts(ClipQuery())
         #expect(counts.all == 5 && counts.pinned == 1 && counts.tags == [work.id: 2] && counts.collections.count == 3 && counts.languages.values.reduce(0, +) == 2)
+    }
+
+    @Test func countsWhatTheLimitsWouldDelete() async throws {
+        let repository = try DatabaseClipRepository.temporary()
+        for number in 1...6 { _ = try await add("item \(number)", repository, daysAgo: Double(number * 10)) }
+        for limits in [RetentionLimits(count: 4, days: nil), .init(count: nil, days: 35), .init(count: 2, days: 35), .init(count: 5, days: 35), .init(count: 1, days: 1), .unlimited, .init(count: 6, days: 90)] {
+            let copy = try DatabaseClipRepository.temporary()
+            for number in 1...6 { _ = try await add("item \(number)", copy, daysAgo: Double(number * 10)) }
+            let count = try await repository.count(over: limits, at: noon)
+            try await copy.enforce(limits, at: noon)
+            #expect(try await count == 6 - snippets(copy).count)
+        }
     }
 
     @Test func countingFiveThousandItemsIsFast() async throws {

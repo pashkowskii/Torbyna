@@ -86,7 +86,7 @@ Terminals only get a copy, because a pasted text of several lines may run comman
 - `DatabaseManager` opens one `DatabasePool` in WAL mode with foreign keys and applies `Migrations`. A database made by a newer version of the app is not opened.
 - A released migration never changes. A new structure is a new migration.
 - Detection, titles and recognition have versions. After a change of their rules the saved items are processed again in the background.
-- The limits by number and age apply after a new copy and at launch. They skip pinned and tagged items and items with unfinished changes.
+- The limits by number and age apply after a new copy, at launch and when the user confirms a lower limit. They skip pinned and tagged items and items with unfinished changes.
 - A deleted item waits 5 s for an undo and only then leaves the database. An original is removed with its last item.
 
 ## Search

@@ -224,6 +224,7 @@ actor SlowRepository: ClipRepository {
     func picture(_ key: String, of id: UUID) async throws -> Data { try await base.picture(key, of: id) }
     func add(_ capture: ClipCapture, limits: RetentionLimits) async throws -> UUID? { try await base.add(capture, limits: limits) }
     func enforce(_ limits: RetentionLimits, at date: Date) async throws { try await base.enforce(limits, at: date) }
+    func count(over limits: RetentionLimits, at date: Date) async throws -> Int { try await base.count(over: limits, at: date) }
     func detectTypesAgain() async throws -> Bool { try await base.detectTypesAgain() }
     func updateTitles() async throws -> Bool { try await base.updateTitles() }
     func languages() async throws -> Set<ClipLanguage> { try await base.languages() }

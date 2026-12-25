@@ -812,6 +812,18 @@ public actor DatabaseClipRepository: ClipRepository {
         storage.remove(try writeSync { try Self.enforce(limits, at: date, except: Self.list(deleted.withLock(\.self).union(changing.withLock(\.self))), $0) })
     }
 
+    public func count(over limits: RetentionLimits, at date: Date) throws -> Int {
+        let waiting = Self.list(deleted.withLock(\.self).union(changing.withLock(\.self)))
+        return try writer.read { db in
+            let all = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM clipboard_items WHERE \(Self.isUnderLimits)", arguments: [waiting]) ?? 0
+            var recent = all
+            if let days = limits.days {
+                recent = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM clipboard_items WHERE \(Self.isUnderLimits) AND lastCopiedAt >= ?", arguments: [waiting, Self.oldest(days, date)]) ?? 0
+            }
+            return all - min(recent, limits.count ?? recent)
+        }
+    }
+
     public func keep(_ ids: Set<UUID>) { changing.withLock { $0 = ids } }
 
     // MARK: Unfinished changes
@@ -858,13 +870,16 @@ public actor DatabaseClipRepository: ClipRepository {
     /// Neither pinned nor tagged. Only such items are subject to the limits and the usual clearing.
     private static let isRegular = "pinnedAt IS NULL AND id NOT IN (SELECT itemID FROM clipboard_item_tags)"
 
+    /// Neither kept nor being changed. Its argument is the list of items that wait.
+    private static let isUnderLimits = "\(isRegular) AND id \(isNotOneOf) AND id NOT IN (SELECT itemID FROM item_drafts)"
+    private static func oldest(_ days: Int, _ date: Date) -> Date { date.addingTimeInterval(-Double(days) * 86_400) }
+
     /// - Parameter deleted: the items that wait for their deletion or are changed now. They neither count nor disappear, so they can be brought back.
     private static func enforce(_ limits: RetentionLimits, at date: Date, except deleted: String, _ db: Database) throws -> [String] {
         var hashes: [String] = []
-        let isRegular = "\(isRegular) AND id \(isNotOneOf) AND id NOT IN (SELECT itemID FROM item_drafts)"
+        let isRegular = isUnderLimits
         if let days = limits.days {
-            let oldest = date.addingTimeInterval(-Double(days) * 86_400)
-            hashes += try deleteItems(where: "\(isRegular) AND lastCopiedAt < ?", [deleted, oldest], db).hashes
+            hashes += try deleteItems(where: "\(isRegular) AND lastCopiedAt < ?", [deleted, oldest(days, date)], db).hashes
         }
         if let count = limits.count {
             hashes += try deleteItems(where: """

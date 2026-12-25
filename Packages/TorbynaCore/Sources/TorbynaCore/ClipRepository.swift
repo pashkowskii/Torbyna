@@ -94,6 +94,8 @@ public protocol ClipRepository: Sendable {
     /// Saves the formats of a text in place of its earlier ones. Does nothing if the item has been deleted meanwhile.
     func setFormats(_ formats: ClipFormats, id: UUID) async throws
     func enforce(_ limits: RetentionLimits, at date: Date) async throws
+    /// How many items `enforce` would delete now
+    func count(over limits: RetentionLimits, at date: Date) async throws -> Int
     /// The limits do not remove these items while the user changes them. Every call replaces the earlier ones.
     func keep(_ ids: Set<UUID>) async
     /// The changes that were not used before the last quit

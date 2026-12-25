@@ -198,8 +198,8 @@ private struct HistorySettings: View {
 
     var body: some View {
         SettingsGroup("Keep regular items", footnote: "Pinned and tagged items have no limit.") {
-            SettingsRow("Number of items") { ChoiceButton(label: "Number of items", options: PanelSettings.countLimits, title: countTitle, selection: $model.settings.limits.count) }
-            SettingsRow("Storage period") { ChoiceButton(label: "Storage period", options: PanelSettings.dayLimits, title: dayTitle, selection: $model.settings.limits.days) }
+            SettingsRow("Number of items") { ChoiceButton(label: "Number of items", options: PanelSettings.countLimits, title: countTitle, selection: limit(\.count)) }
+            SettingsRow("Storage period") { ChoiceButton(label: "Storage period", options: PanelSettings.dayLimits, title: dayTitle, selection: limit(\.days)) }
         }
         SettingsGroup("Search") {
             SettingsRow(
@@ -212,6 +212,14 @@ private struct HistorySettings: View {
             )
         }
         Button("Clear History…") { model.ask(.clearHistory) }.buttonStyle(PanelButtonStyle(kind: .destructive, height: 30)).padding(.top, 17)
+    }
+
+    private func limit(_ part: WritableKeyPath<RetentionLimits, Int?>) -> Binding<Int?> {
+        Binding(get: { model.settings.limits[keyPath: part] }, set: { new in
+            var limits = model.settings.limits
+            limits[keyPath: part] = new
+            Task { await model.changeLimits(limits) }
+        })
     }
 
     private func countTitle(_ count: Int?) -> String { count.map { model.l10n("up to \($0)") } ?? model.l10n("Unlimited") }

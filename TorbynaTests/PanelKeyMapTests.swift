@@ -80,8 +80,9 @@ struct PanelKeyMapTests {
     }
 
     @Test func deleteWorksOnlyInList() {
-        #expect(command(51, "", .command, at(.list)) == .delete)
-        for focus in everywhere where focus != .list { #expect(command(51, "", .command, at(focus)) == nil) }
+        for focus in everywhere { #expect(command(51, "", .command, at(focus)) == ([.search, .list, .preview].contains(focus) ? .delete : nil)) }
+        // There it deletes what was typed.
+        #expect(command(51, "", .command, at(.search, hasQuery: true)) == nil && command(51, "", .command, at(.list, hasQuery: true)) == .delete)
     }
 
     @Test func undoBringsTheItemBackExceptInATextOrAPicker() {

@@ -80,9 +80,10 @@ private struct QuestionBox: View {
 
     private var title: Text {
         switch question {
-        case .clearHistory: Text("Delete regular items?")
+        case .clearHistory: Text(includesKept ? "Delete all items?" : "Delete regular items?")
         case .deleteTag(let tag): Text("Delete the tag “\(tag.name)”?")
         case .deleteCollection(let collection): Text("Delete the collection “\(collection.name)”?")
+        case .lowerLimits(_, let count): Text("Delete \(count) older items?")
         }
     }
 
@@ -91,6 +92,7 @@ private struct QuestionBox: View {
         case .clearHistory: Text("The system clipboard won’t change.") + Text(verbatim: " ") + Text("This can’t be undone.")
         case .deleteTag: Text("Its items stay in the history, but the history limits apply to them again. Collections with this tag are deleted.")
         case .deleteCollection: Text("Its items stay in the history.")
+        case .lowerLimits: Text("They are over the new limit. Pinned and tagged items stay.") + Text(verbatim: " ") + Text("This can’t be undone.")
         }
     }
 }

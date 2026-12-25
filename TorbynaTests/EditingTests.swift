@@ -166,8 +166,8 @@ struct EditingTests {
         #expect(window.firstResponder !== field)
     }
 
-    /// Enter takes what the preview shows, ⌘1–⌘9 of another item its original.
-    @Test func changesOfAnotherItemAreNotTaken() async throws {
+    /// The row says "Edited", so ⌘1–⌘9 takes the changes of an item that is not selected too.
+    @Test func numbersTakeTheChangesOfAnotherItem() async throws {
         let (model, repository, item, output) = try await makeModel()
         try await repository.add(ClipCapture(.text("another one")), limits: .unlimited)
         await model.historyChanged()
@@ -176,10 +176,8 @@ struct EditingTests {
         model.select(other)
         await model.perform(.primary)
         await model.perform(.primaryForShortcut(1))
-        #expect(output.written == [.text("another one"), .text(original)] && model.drafts[item.id] == "made up" && output.saved.isEmpty)
-        // The last shortcut has selected the edited item, so now it is visible.
-        await model.perform(.primary)
-        #expect(output.written.last == .text("made up") && output.saved.count == 1)
+        #expect(output.written == [.text("another one"), .text("made up")] && model.selection == item.id)
+        #expect(output.saved.count == 1 && model.drafts[item.id] == nil)
     }
 
     /// The guides follow the text while typing and never get into it.

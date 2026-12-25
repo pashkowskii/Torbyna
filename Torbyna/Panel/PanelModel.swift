@@ -110,6 +110,9 @@ final class PanelModel {
     /// "Changes reset" can be taken back for a moment.
     private(set) var resetChanges: ResetChanges?
     @ObservationIgnored private var resetTask: Task<Void, Never>?
+    /// A part was just copied as Markdown. The panel stays open, so a note says it for a moment. New for every copy.
+    private(set) var copiedPart: UUID?
+    @ObservationIgnored private var copiedPartTask: Task<Void, Never>?
 
     struct ResetChanges {
         let id: UUID
@@ -175,7 +178,7 @@ final class PanelModel {
     /// The content is on the pasteboard, so the panel closes for good.
     @ObservationIgnored private var hasChosen = false
     /// The panel opened on the whole panel by itself.
-    @ObservationIgnored private var hasReturned = false
+    @ObservationIgnored private(set) var hasReturned = false
     /// What the text view has to bring back after such an opening
     private(set) var textReturn: TextReturn?
     /// The user asked for the pictures of these texts.
@@ -1119,9 +1122,10 @@ final class PanelModel {
     /// The panel closes only after the content is really on the pasteboard.
     /// - Parameter isPlain: only the text, without the formatting it was copied with.
     func choose(_ id: UUID, _ action: PrimaryAction, isPlain: Bool = false) async {
-        // Changes of another item are not visible at this moment, so its original is taken.
-        if id == current, let draft = drafts[id] { return await chooseEdited(draft, of: id, action) }
-        if id == current, let draft = styledDrafts[id] { return await chooseEdited(draft, of: id, action, isPlain: isPlain) }
+        // An item with the mark "Edited" gives its changes, whichever way it is taken.
+        if isEdited(id) { selectOnly(id) }
+        if let draft = drafts[id] { return await chooseEdited(draft, of: id, action) }
+        if let draft = styledDrafts[id] { return await chooseEdited(draft, of: id, action, isPlain: isPlain) }
         // Lost formats must not stop the text.
         let formats = isPlain ? nil : try? await history().formats(id)
         selectOnly(id)
@@ -1524,6 +1528,15 @@ final class PanelModel {
         forgetInserted(id)
     }
 
+    private func noteCopiedPart() {
+        copiedPartTask?.cancel()
+        copiedPart = UUID()
+        copiedPartTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { self?.copiedPart = nil }
+        }
+    }
+
     /// ⇧⌘C: the text of an image or the Markdown of what is visible. Neither is a new item.
     private func copyOtherForm() async {
         await waitForPreview()
@@ -1531,7 +1544,7 @@ final class PanelModel {
         guard isStyled else { return }
         // The panel stays open after copying a part.
         if focus == .text || focus == .preview, let part = textView?.selectedPart {
-            if onWrite(.text(part.markdown)) != .written { copyProblem = .copyFailed }
+            if onWrite(.text(part.markdown)) == .written { noteCopiedPart() } else { copyProblem = .copyFailed }
             return
         }
         let markdown: String, ids: [UUID]
@@ -1817,7 +1830,19 @@ final class PanelModel {
         case .clearHistory: await clearHistory(includingKept: includingKept)
         case .deleteTag(let tag): await deleteTag(tag.id)
         case .deleteCollection(let collection): await deleteCollection(collection.id)
+        case .lowerLimits(let limits, _):
+            cancelQuestion()
+            settings.limits = limits
+            _ = await change { try await self.history().enforce(limits, at: Date()) }
+            await historyChanged()
         }
+    }
+
+    /// A lower limit deletes older items for good, so it asks first if there are any.
+    func changeLimits(_ new: RetentionLimits) async {
+        let now = Date(), old = settings.limits
+        let count = (try? await history().count(over: new, at: now)) ?? 0, before = (try? await history().count(over: old, at: now)) ?? 0
+        if count > before { ask(.lowerLimits(new, count: count)) } else { settings.limits = new }
     }
 
     /// The columns give the focus away until everything on top of them is closed.
@@ -1876,7 +1901,7 @@ final class PanelModel {
 
     // MARK: The whole panel
 
-    /// ⌃⌘F and the round button. The cursor stays in the text in both directions.
+    /// ⌃⌘F, the round button and "To Column". The cursor stays in the text in both directions.
     func toggleWholePanel() async {
         // An old item may be only in the preview after a return, and the columns would show another one soon.
         asksForWholePanel = true
@@ -1901,7 +1926,7 @@ final class PanelModel {
         wantsWholePanel = true
     }
 
-    /// Esc and "To Column". After a return the columns look as at a usual opening, and the changes wait in their item.
+    /// Esc. After a return the columns look as at a usual opening, and the changes wait in their item.
     func closeWholePanel() async {
         guard isWholePanel else { return }
         asksForWholePanel = true
