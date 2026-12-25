@@ -2,6 +2,7 @@ import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
+import os
 import Testing
 @testable import TorbynaCore
 
@@ -79,7 +80,21 @@ import Testing
         #expect(try TextRecognizer.recognize(photo).text.components(separatedBy: "\n") == lines)
     }
 
-    @Test func knownWords() {
+    /// A dictionary that never answers must not hold up the reading.
+    @Test func silentDictionary() {
+        let asked = OSAllocatedUnfairLock(initialState: 0), end = DispatchSemaphore(value: 0)
+        let checker = WordChecker(limit: .milliseconds(100)) { word in
+            asked.withLock { $0 += 1 }
+            if word == "tulip" { end.wait() }
+            return word != "gadren"
+        }
+        #expect(checker.known(["garden", "gadren"]) == ["garden"])
+        #expect(checker.known(["tulip"]) == nil && checker.known(["garden"]) == nil)
+        #expect(asked.withLock { $0 } == 3)
+        end.signal()
+    }
+
+    @Test(.enabled(if: KnownWords.isAvailable)) func knownWords() {
         #expect(KnownWords.share(in: "Протокол зборів") == 1 && KnownWords.share(in: "The garden") == 1)
         #expect(KnownWords.share(in: "Протокол зворін") < 1 && KnownWords.share(in: "The gadren") < 1)
         // Numbers and short words say nothing.

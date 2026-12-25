@@ -10,7 +10,7 @@ All notable changes of this project are written here. The format follows [Keep a
 - A password in such a window is blurred also when a piece of the text behind it lies between the name and the value.
 - Small text is read with fewer mistakes, and quotes and brackets are lost less often. Saved images are read again once in the background.
 - A sheet of paper photographed at an angle is made straight and evenly lit before it is read, so small and distant letters are found more often. Screenshots are not changed.
-- When two readings of a line differ, the one with real words is taken, by the dictionaries of macOS.
+- When two readings of a line differ, the one with real words is taken, by the English and Ukrainian dictionaries of macOS if the Mac has both.
 - "№7" in a Ukrainian line is no longer read as "Nº7".
 
 ### Files
