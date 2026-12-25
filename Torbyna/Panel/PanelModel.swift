@@ -1193,6 +1193,13 @@ final class PanelModel {
         (drafts[id], styledDrafts[id]) = (nil, nil)
         forgetInserted(id)
     }
+    /// Pinned and tagged items stay after the history is cleared, and their changes stay with them.
+    private func forgetEditsOfMissingItems() async {
+        forgetReset()
+        for id in Set(drafts.keys).union(styledDrafts.keys) {
+            do { _ = try await history().item(id) } catch ClipRepositoryError.itemNotFound { forgetEdit(of: id) } catch {}
+        }
+    }
     private func forgetInserted(_ id: UUID) { if inserted[id] != nil { (inserted[id], insertedPictures[id]) = (nil, nil) } }
     private func forgetAllEdits() {
         (drafts, styledDrafts, cursors) = ([:], [:], [:])
@@ -1684,7 +1691,7 @@ final class PanelModel {
         cancelQuestion()
         forgetDeletion()
         guard await change({ try await self.history().clear(includingKept: includingKept) }) else { return await reload(.keep) }
-        forgetAllEdits()
+        if includingKept { forgetAllEdits() } else { await forgetEditsOfMissingItems() }
         choice.clear()
         query = ClipQuery()
         selectedDays = nil
@@ -1936,6 +1943,14 @@ final class PanelModel {
         guard shown?.item.id == current, shown?.item.type.kind == .image else { return }
         closePicker()
         (isImageEnlarged, enlargedPicture, enlargedTile) = (true, nil, nil)
+    }
+
+    /// From the menu of a row
+    func enlargeImage(of id: UUID) async {
+        selectOnly(id)
+        await waitForPreview()
+        guard current == id else { return }
+        enlargeImage()
     }
 
     func enlarge(_ tile: ImageTile) {

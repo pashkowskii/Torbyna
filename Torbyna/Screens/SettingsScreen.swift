@@ -111,7 +111,10 @@ private struct GeneralSettings: View {
 
     var body: some View {
         SettingsGroup {
-            SettingsRow("Record history", isOn: Binding(get: { model.recording == .on || model.recording.isPaused }, set: { model.setRecording($0 ? .on : .off) }))
+            VStack(spacing: 0) {
+                SettingsRow("Record history", isOn: Binding(get: { model.recording == .on || model.recording.isPaused }, set: { model.setRecording($0 ? .on : .off) }))
+                if model.recording.isPaused { notice("Recording is paused", button: "Resume") { model.resume() } }
+            }
             VStack(spacing: 0) {
                 SettingsRow("Launch at login", isOn: Binding(get: { model.loginState != .off }, set: { model.setLaunchAtLogin($0) }))
                     .disabled(model.loginItem == nil)
@@ -166,11 +169,11 @@ private struct GeneralSettings: View {
         }
     }
 
-    private func notice(_ text: LocalizedStringKey, action: (() -> Void)? = nil) -> some View {
+    private func notice(_ text: LocalizedStringKey, button: LocalizedStringKey = "Open System Settings", action: (() -> Void)? = nil) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 13)).accessibilityHidden(true)
             Text(text).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
-            if let action { Button("Open System Settings", action: action).buttonStyle(PanelButtonStyle(kind: .warning, height: 28)).fixedSize() }
+            if let action { Button(button, action: action).buttonStyle(PanelButtonStyle(kind: .warning, height: 28)).fixedSize() }
         }
         .foregroundStyle(Theme.onWarning)
         .padding(.leading, 12)

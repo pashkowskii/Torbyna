@@ -95,19 +95,22 @@ struct WholePanelTests {
         await panel.show()
         _ = try await panel.edit()
         for _ in 0..<2 {
-            try expectMenusHavePlaces(panel, count: 3)
+            try await expectMenusHavePlaces(panel, count: 3)
             await panel.model.toggleWholePanel()
             await panel.rest()
             #expect(panel.model.isWholePanel)
-            try expectMenusHavePlaces(panel, count: 4)
+            try await expectMenusHavePlaces(panel, count: 4)
             await panel.model.toggleWholePanel()
             await panel.rest()
         }
     }
 
-    private func expectMenusHavePlaces(_ panel: Panel, count: Int) throws {
+    private func expectMenusHavePlaces(_ panel: Panel, count: Int) async throws {
         func places(_ view: NSView) -> [MenuAnchorView.PlaceView] { (view as? MenuAnchorView.PlaceView).map { [$0] } ?? view.subviews.flatMap(places) }
-        let content = try #require(panel.window?.contentView), found = places(content)
+        let content = try #require(panel.window?.contentView)
+        // A button that is fading out has no menu of its own any more.
+        await panel.wait { places(content).allSatisfy { $0.anchor.view === $0 } }
+        let found = places(content)
         #expect(found.count >= count)
         for place in found { #expect(place.anchor.view === place) }
     }

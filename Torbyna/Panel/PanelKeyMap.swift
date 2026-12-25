@@ -234,6 +234,18 @@ enum PanelKeyMap {
         }
     }
 
+    /// A letter, a digit or a sign that a field would take. Arrows and the like have letters of their own in the private area.
+    static func isTyping(_ characters: String, _ modifiers: NSEvent.ModifierFlags) -> Bool {
+        guard modifiers.isDisjoint(with: [.command, .control]), let first = characters.unicodeScalars.first else { return false }
+        return !CharacterSet.controlCharacters.contains(first) && !(0xF700...0xF8FF).contains(first.value)
+    }
+
+    /// In the list and the sidebar letters have no other meaning, so they go to the search field.
+    static func startsSearch(_ characters: String, _ modifiers: NSEvent.ModifierFlags, place: Place) -> Bool {
+        guard case .history(let focus, _, _, _, _, _) = place, [.list, .sections, .calendar].contains(focus) else { return false }
+        return isTyping(characters, modifiers)
+    }
+
     static func command(for event: NSEvent, place: Place) -> PanelCommand? {
         command(keyCode: event.keyCode, character: latinCharacter(of: event), modifiers: event.modifierFlags, place: place)
     }

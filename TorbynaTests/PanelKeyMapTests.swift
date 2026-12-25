@@ -1,4 +1,6 @@
 import AppKit
+import TorbynaCore
+import SwiftUI
 import Testing
 @testable import Torbyna
 
@@ -25,6 +27,39 @@ struct PanelKeyMapTests {
         }
         #expect(command(1, "s", [.command, .control], .other) == nil && command(14, "e", .command, .other) == nil)
         #expect(command(1, "s", .command, at(.list)) == nil)
+    }
+
+    @Test func lettersInTheListStartTheSearch() {
+        for focus in [PanelFocus.list, .sections, .calendar] {
+            for typed in ["a", "Є", "7", "«"] { #expect(PanelKeyMap.startsSearch(typed, [], place: at(focus))) }
+            #expect(PanelKeyMap.startsSearch("A", .shift, place: at(focus, hasQuery: true)))
+            #expect(!PanelKeyMap.startsSearch("a", .command, place: at(focus)) && !PanelKeyMap.startsSearch("a", .control, place: at(focus)))
+            // Backspace, the forward delete and an arrow
+            for typed in ["\u{7F}", "\u{F728}", "\u{F702}", ""] { #expect(!PanelKeyMap.startsSearch(typed, [], place: at(focus))) }
+        }
+        for place in [at(.search), at(.text), at(.preview), .picker, .question, .settings, .wholePanel()] { #expect(!PanelKeyMap.startsSearch("a", [], place: place)) }
+    }
+
+    @Test func typingInTheListGoesToTheSearchField() async throws {
+        let now = Date(), items = ["garden", "kitchen"].map { ClipItem(content: .text($0), type: ClipType(.text), lastCopiedAt: now - 60) }
+        let model = PanelModel(repository: try DatabaseClipRepository.temporary(items), recording: .on)
+        await model.prepareForOpening(targetIsTerminal: false)
+        let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 880, height: 560), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: PanelView(model: model))
+        window.orderFrontRegardless()
+        func wait(_ condition: () -> Bool) async { for _ in 0..<60 where !condition() { try? await Task.sleep(for: .milliseconds(50)) } }
+        await wait { window.firstResponder is NSTextView }
+        await model.search("ga")
+        model.select(try #require(model.selection))
+        await wait { !(window.firstResponder is NSTextView) }
+        #expect(model.focus == .list && !(window.firstResponder is NSTextView))
+        model.focus = .search
+        SearchField.takeKeys(in: window)
+        (window.firstResponder as? NSTextView)?.insertText("r", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await wait { model.focus == .search && model.query.text == "gar" }
+        #expect(model.focus == .search && model.query.text == "gar")
     }
 
     @Test func arrowsInSections() {

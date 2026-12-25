@@ -184,6 +184,7 @@ private struct ClipRow: View, @MainActor Equatable {
             Button(chosenNumber == nil ? "Add to Chosen" : "Remove from Chosen") { model.addToChoice(item.id) }
             if offersPlain { Button(model.l10n(plainTitle)) { Task { await model.choose(item.id, model.primaryAction, isPlain: true) } } }
             if offersMarkdown { Button("Copy as Markdown") { Task { await model.copyMarkdown(of: item.id) } } }
+            if item.type.kind == .image { Button("Enlarge") { Task { await model.enlargeImage(of: item.id) } } }
             if item.isEditable { Button("Edit") { Task { await model.startEditing(item.id) } } }
             if item.type.isChangeable { Button("Change Type or Language…") { Task { await model.openPicker(item.id) } } }
             Button(item.isPinned ? "Unpin" : "Pin") { Task { await model.togglePin(item.id) } }
@@ -267,6 +268,7 @@ private struct ClipRow: View, @MainActor Equatable {
             menu.add(model.l10n(plainTitle), key: "\r", modifiers: .shift) { Task { await model.choose(id, model.primaryAction, isPlain: true) } }
         }
         if offersMarkdown { menu.add(model.l10n("Copy as Markdown"), key: "c", modifiers: [.shift, .command]) { Task { await model.copyMarkdown(of: id) } } }
+        if item.type.kind == .image { menu.add(model.l10n("Enlarge")) { Task { await model.enlargeImage(of: id) } } }
         if item.isEditable { menu.add(model.l10n("Edit"), key: "e", modifiers: .command) { Task { await model.startEditing(id) } } }
         if model.offersWholePanel(item) { menu.add(model.l10n("Edit on the Whole Panel"), key: "f", modifiers: [.control, .command]) { Task { await model.openWholePanel(id) } } }
         if item.type.isChangeable {

@@ -72,7 +72,17 @@ private final class ActionMenuItem: NSMenuItem, NSMenuItemValidation {
 /// A place in SwiftUI that a menu opens under.
 @MainActor
 final class MenuAnchor {
-    fileprivate(set) weak var view: NSView?
+    /// SwiftUI may show a new button before the one it replaces has faded out, so there can be several for a moment.
+    private var places: [Weak] = []
+    private struct Weak { weak var view: NSView? }
+
+    /// The newest button that is on the screen
+    var view: NSView? { places.last { $0.view?.window != nil }?.view }
+
+    fileprivate func add(_ view: NSView) {
+        places.removeAll { $0.view == nil || $0.view === view }
+        places.append(Weak(view: view))
+    }
 
     func open(_ menu: ActionMenu) {
         guard let view else { return }
@@ -86,9 +96,8 @@ struct MenuAnchorView: NSViewRepresentable {
     func makeNSView(context: Context) -> PlaceView { PlaceView(anchor: anchor) }
     func updateNSView(_ view: PlaceView, context: Context) { view.anchor = anchor }
 
-    /// SwiftUI may still update a button that a new one has replaced, so only the place that comes into the window last counts.
     final class PlaceView: NSView {
-        var anchor: MenuAnchor { didSet { if anchor !== oldValue { takePlace() } } }
+        var anchor: MenuAnchor { didSet { if anchor !== oldValue, window != nil { anchor.add(self) } } }
 
         init(anchor: MenuAnchor) {
             self.anchor = anchor
@@ -100,11 +109,7 @@ struct MenuAnchorView: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            takePlace()
-        }
-
-        private func takePlace() {
-            if window != nil { anchor.view = self } else if anchor.view === self { anchor.view = nil }
+            if window != nil { anchor.add(self) }
         }
     }
 }

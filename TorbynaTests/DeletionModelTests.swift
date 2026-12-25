@@ -127,6 +127,24 @@ struct DeletionModelTests {
         #expect(model.deletedItems.isEmpty && model.content == .emptyHistory)
     }
 
+    @Test func clearingKeepsTheChangesOfPinnedItems() async throws {
+        let repository = try makeRepository(), model = await makeModel(repository)
+        let pinned = try #require(model.selection)
+        try await repository.setPinned(true, id: pinned, at: Date())
+        await model.waitForPreview()
+        model.edit("one, edited", of: try #require(model.shown?.item))
+        await model.perform(.move(1))
+        await model.waitForPreview()
+        let other = try #require(model.shown?.item)
+        model.edit("two, edited", of: other)
+        await model.clearHistory(includingKept: false)
+        #expect(texts(model) == ["one"] && model.drafts == [pinned: "one, edited"])
+        await model.saveDrafts()
+        #expect(try await repository.drafts().keys.map(\.self) == [pinned])
+        await model.clearHistory(includingKept: true)
+        #expect(model.drafts.isEmpty && model.content == .emptyHistory)
+    }
+
     @Test func quittingFinishesTheDeletion() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)")
         let suite = "TorbynaTests-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: suite))

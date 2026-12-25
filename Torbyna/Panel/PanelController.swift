@@ -282,7 +282,15 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         }
         // Unfinished input method composition belongs to the field.
         if (window.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
-        guard let command = PanelKeyMap.command(for: event, place: model.keyPlace) else { return false }
+        let typed = event.characters ?? ""
+        guard let command = PanelKeyMap.command(for: event, place: model.keyPlace) else {
+            // The field takes this key itself, so input methods work too.
+            if PanelKeyMap.startsSearch(typed, event.modifierFlags, place: model.keyPlace) {
+                model.focus = .search
+                SearchField.takeKeys(in: window)
+            }
+            return false
+        }
         // A key that is still held after choosing a type would copy the item too.
         if event.isARepeat, [.primary, .primaryPlain, .copy, .chooseType, .chooseDay].contains(command) { return true }
         // The next letter must already have the style.
@@ -294,6 +302,9 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         switch command {
         case .openLink: model.styles.openLink()
         case .lineBreak: model.styles.breakLine()
+        case .leaveStyles where PanelKeyMap.isTyping(typed, event.modifierFlags):
+            model.styles.leaveRow()
+            return false
         case .pastePlain: NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: nil)
         default: return perform(command)
         }

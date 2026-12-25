@@ -177,6 +177,7 @@ struct HistoryView: View {
                 placeholder: model.l10n("Search history…"),
                 text: model.query.text,
                 isFocused: model.focus == .search,
+                isMain: true,
                 onChange: { model.type($0) },
                 onFocus: { model.focus = .search }
             )

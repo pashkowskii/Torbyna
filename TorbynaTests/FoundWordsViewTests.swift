@@ -220,5 +220,14 @@ struct FoundWordsViewTests {
         #expect(!model.isImageEnlarged)
         model.enlargeImage()
         #expect(!model.isImageEnlarged)
+
+        // The menu of a row works also for an item that is not selected.
+        let image = try #require(model.list.items.first { $0.type.kind == .image }), text = try #require(model.list.items.first { $0.type.kind == .text })
+        #expect(model.selection == text.id)
+        await model.enlargeImage(of: image.id)
+        #expect(model.isImageEnlarged && model.selection == image.id)
+        await model.perform(.closeImage)
+        await model.enlargeImage(of: text.id)
+        #expect(!model.isImageEnlarged)
     }
 }

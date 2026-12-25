@@ -7,6 +7,8 @@ struct SearchField: NSViewRepresentable {
     let text: String
     let isFocused: Bool
     var size: CGFloat = 14
+    /// The search field of the history. Typing in the list goes there.
+    var isMain = false
     let onChange: (String) -> Void
     let onFocus: () -> Void
     /// Return in the field. The panel shortcuts handle it in the search field.
@@ -24,7 +26,17 @@ struct SearchField: NSViewRepresentable {
         field.font = .systemFont(ofSize: size)
         field.textColor = NSColor(named: "text")
         field.delegate = context.coordinator
+        if isMain { field.identifier = Self.main }
         return field
+    }
+
+    private static let main = NSUserInterfaceItemIdentifier("search")
+
+    /// The next key goes to the search field of the history, after what is already there.
+    static func takeKeys(in window: NSWindow) {
+        func find(_ view: NSView) -> NSTextField? { view.identifier == main ? view as? NSTextField : view.subviews.lazy.compactMap(find).first }
+        guard let field = window.contentView.flatMap(find), field.currentEditor() == nil, window.makeFirstResponder(field) else { return }
+        field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
     }
 
     func updateNSView(_ field: FocusableTextField, context: Context) {
