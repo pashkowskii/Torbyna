@@ -43,6 +43,9 @@ struct TextSearchTests {
             window.contentView?.layoutSubtreeIfNeeded()
         }
 
+        /// Many tests at once make the app slower than any fixed pause.
+        func wait(_ condition: () throws -> Bool) async rethrows { for _ in 0..<40 where try !condition() { await rest() } }
+
         func edit(_ index: Int = 0) async throws -> CodeTextView {
             await model.startEditing(ids[index])
             await rest()
@@ -340,11 +343,10 @@ struct TextSearchTests {
         let styles = panel.model.styles
         #expect(styles.countNow() == .init(text: .init("Three little tulips\none more"), selected: nil))
         await panel.model.perform(.toggleWholePanel)
-        await panel.rest()
-        await panel.rest()
+        await panel.wait { styles.lengths != nil }
         #expect(styles.lengths?.text.words == 5 && styles.lengths?.text.letters == 27)
         view.setSelectedRange((view.string as NSString).range(of: "little tulips"))
-        await panel.rest()
+        await panel.wait { styles.lengths?.selected != nil }
         #expect(styles.lengths?.selected?.words == 2)
         let lengths = try #require(styles.lengths)
         #expect(L10n(.english).lengths(lengths) == "2 of 5 words" && L10n(.ukrainian).lengths(lengths) == "2 з 5 слів")

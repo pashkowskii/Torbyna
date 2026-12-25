@@ -53,6 +53,9 @@ struct WholePanelTests {
             window?.contentView?.layoutSubtreeIfNeeded()
         }
 
+        /// Many tests at once make the app slower than any fixed pause.
+        func wait(_ condition: () throws -> Bool) async rethrows { for _ in 0..<40 where try !condition() { await rest() } }
+
         func edit() async throws -> CodeTextView {
             model.select(item.id)
             await model.waitForPreview()
@@ -98,6 +101,7 @@ struct WholePanelTests {
 
         await panel.model.perform(.toggleWholePanel)
         await panel.rest()
+        try await panel.wait { try panel.view.enclosingScrollView?.frame.width == 856 }
         let whole = try panel.view, scroll = try #require(whole.enclosingScrollView)
         #expect(panel.model.isWholePanel && whole === view && scroll.frame.width == 856 && columnWidth < 400)
         // 620 for the letters in the middle, 22 above them
