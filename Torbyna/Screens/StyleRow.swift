@@ -294,7 +294,7 @@ struct StyleRow: View {
     private func panelMenu() -> ActionMenu {
         let menu = ActionMenu()
         for panel in FormattedText.Panel.allCases {
-            let sign = NSImage(systemSymbolName: panel.symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(paletteColors: [FormattedColors.text(panel.signColor)]))
+            let sign = NSImage(systemSymbolName: panel.symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(paletteColors: [FormattedColors.panel(panel).sign]))
             menu.add(l10n(panel.name), isOn: state.box == .panel(panel), image: sign) { styles.perform(.panel(state.box == .panel(panel) ? nil : panel)) }
         }
         menu.addItem(.separator())
@@ -312,9 +312,10 @@ struct StyleRow: View {
 
     private static func pill(_ status: FormattedText.Status) -> NSImage {
         NSImage(size: NSSize(width: 20, height: 14), flipped: false) { area in
-            FormattedColors.back(status.colors.back).setFill()
+            let colors = FormattedColors.status(status)
+            colors.back.setFill()
             NSBezierPath(roundedRect: area.insetBy(dx: 0, dy: 1), xRadius: 4, yRadius: 4).fill()
-            FormattedColors.text(status.colors.text, on: status.colors.back).setFill()
+            colors.text.setFill()
             NSBezierPath(roundedRect: NSRect(x: 5, y: area.midY - 1, width: 10, height: 2), xRadius: 1, yRadius: 1).fill()
             return true
         }
@@ -398,7 +399,12 @@ struct StyleRow: View {
         add(.moveDown, to: menu)
         menu.addItem(.separator())
         if !visible.contains(.clear) { add(.clear, to: menu, isEnabled: isEnabled(.clear)) }
+        menu.add(l10n("Find and Replace"), key: "f", modifiers: [.option, .command]) { Task { await model.perform(.openFind) } }
         menu.add(l10n("Copy as Markdown"), key: "c", modifiers: [.shift, .command], isEnabled: model.isStyled) { Task { await model.perform(.copyOtherForm) } }
+        if let lengths = styles.countNow() {
+            menu.addItem(.separator())
+            menu.add(l10n.lengths(lengths), isEnabled: false) {}
+        }
         return menu
     }
 }

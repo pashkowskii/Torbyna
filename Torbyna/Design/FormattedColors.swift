@@ -23,6 +23,15 @@ enum FormattedColors {
     /// The yellow of the button "Highlight" has its own colors.
     static func highlight(_ color: FormattedText.RGB) -> NSColor { color == StylePalette.highlight ? NSColor(named: "highlight") ?? back(color) : back(color) }
 
+    // The pale backgrounds of a white page would be gray on dark. There the deep color shines through.
+    static func panel(_ panel: FormattedText.Panel) -> (back: NSColor, sign: NSColor) {
+        (adaptive(light: ns(panel.color), dark: ns(panel.signColor).withAlphaComponent(0.24)), adaptive(light: ns(panel.signColor), dark: ns(readable(panel.signColor, isDark: true))))
+    }
+    static func status(_ status: FormattedText.Status) -> (back: NSColor, text: NSColor) {
+        let (back, text) = status.colors
+        return (adaptive(light: ns(back), dark: ns(text).withAlphaComponent(0.62)), adaptive(light: ns(text), dark: ns(back)))
+    }
+
     /// Code and headings of tables
     static let fill = adaptive(light: NSColor(srgbRed: 0.08, green: 0.11, blue: 0.16, alpha: 0.07), dark: NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.09))
 

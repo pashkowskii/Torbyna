@@ -457,9 +457,44 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate, NSLayoutManagerDeleg
     func takeBack() { if !hasMarkedText(), canUndo { holder.manager.undo() } }
     func repeatAgain() { if !hasMarkedText(), canRedo { holder.manager.redo() } }
 
-    func announce(_ text: String) {
-        guard window != nil else { return }
-        NSAccessibility.post(element: self, notification: .announcementRequested, userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+    // MARK: Find and replace
+
+    /// Dots and numbers of lists are not letters of the text.
+    override func places(of query: String) -> [NSRange] {
+        super.places(of: query).filter { range in
+            let (index, start) = paragraph(at: range.location)
+            return range.location >= start + edited.paragraphs[index].content.signLength
+        }
+    }
+
+    override func showFound(_ place: NSRange) {
+        openFold(at: place.location)
+        super.showFound(place)
+    }
+
+    /// Every place keeps its style.
+    override func replace(_ places: [NSRange], with text: String) -> Bool {
+        guard isEditable, !hasMarkedText(), let edit = edited.replacing(places.map(textSelection), with: text) else { return false }
+        let hidden = hiddenRanges
+        perform(edit, name: l10n("Replace"), scrolls: false)
+        // Passwords between the changed places stay blurred too.
+        for range in hidden {
+            let shift = places.reduce(0) { $1.location < range.location ? $0 + text.utf16.count - $1.length : $0 }
+            let moved = NSRange(location: range.location + shift, length: range.length)
+            if let textStorage, NSMaxRange(moved) <= textStorage.length { textStorage.addAttribute(.secret, value: true, range: moved) }
+        }
+        return true
+    }
+
+    /// Without the signs of lists
+    func plainLetters(in selection: TextSelection? = nil) -> String {
+        guard !edited.paragraphs.isEmpty else { return "" }
+        let first = selection?.start ?? TextPlace(0, 0), last = selection?.end ?? TextPlace(edited.paragraphs.count - 1, edited.paragraphs[edited.paragraphs.count - 1].content.count)
+        return (first.paragraph...last.paragraph).map { index in
+            let content = edited.paragraphs[index].content, letters = content.runs.map(\.text).joined() as NSString
+            let start = index == first.paragraph ? first.letter : 0, end = index == last.paragraph ? last.letter : letters.length
+            return letters.substring(with: NSRange(location: min(start, letters.length), length: max(min(end, letters.length) - start, 0)))
+        }.joined(separator: "\n")
     }
 
     // MARK: Links
@@ -547,6 +582,10 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate, NSLayoutManagerDeleg
         if isEditable, let table = styleState.table {
             menu.addItem(.separator())
             menu.addTable(table, l10n) { [weak self] in self?.perform($0) }
+        }
+        if isEditable, let findLine {
+            menu.addItem(.separator())
+            menu.add(findLine.title, key: "f", modifiers: [.option, .command]) { findLine.open() }
         }
         return menu
     }
@@ -730,7 +769,7 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate, NSLayoutManagerDeleg
     /// Only the changed paragraphs are read, so a long text does not make typing slower.
     private func readBack(_ range: NSRange, _ delta: Int) {
         guard let textStorage, !lengths.isEmpty else { return }
-        let (first, start) = paragraph(at: range.location), last = max(paragraph(at: NSMaxRange(range) - delta).index, first)
+        let (first, start) = paragraph(at: range.location), (after, afterStart) = paragraph(at: NSMaxRange(range) - delta), last = max(after, first)
         let end = start + lengths[first...last].reduce(0, +) + delta, string = textStorage.string as NSString
         var new: [EditedText.Paragraph] = [], newLengths: [Int] = [], place = start
         while place < end {
@@ -743,7 +782,9 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate, NSLayoutManagerDeleg
         lengths.replaceSubrange(first...last, with: newLengths)
         if !folds.isEmpty {
             let shift = new.count - (last - first + 1)
-            folds = Set(folds.compactMap { $0 < first ? $0 : $0 > last ? $0 + shift : shift == 0 ? $0 : nil }).filter { edited.folded(under: $0) != nil }
+            // The change may end right before a title.
+            let isWhole = afterStart == NSMaxRange(range) - delta && last > first
+            folds = Set(folds.compactMap { $0 < first ? $0 : $0 > last || $0 == last && isWhole ? $0 + shift : shift == 0 ? $0 : nil }).filter { edited.folded(under: $0) != nil }
         }
         let now = first..<first + new.count
         if let touched {
@@ -924,6 +965,15 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate, NSLayoutManagerDeleg
         }
         manager.setGlyphs(glyphs, properties: new, characterIndexes: characterIndexes, font: font, forGlyphRange: range)
         return range.length
+    }
+
+    /// The line of a title goes on with the first letters that are folded away. The distance to the text below stands after the last of them.
+    nonisolated func layoutManager(_ manager: NSLayoutManager, paragraphSpacingAfterGlyphAt glyph: Int, withProposedLineFragmentRect rect: NSRect) -> CGFloat {
+        guard let storage = manager.textStorage, glyph < manager.numberOfGlyphs else { return 0 }
+        let letter = manager.characterIndexForGlyph(at: glyph)
+        if letter + 1 < storage.length, storage.attribute(.folded, at: letter + 1, effectiveRange: nil) != nil { return 0 }
+        if storage.attribute(.folded, at: letter, effectiveRange: nil) != nil { return FormattedLayout.spaceUnderBox }
+        return (storage.attribute(.paragraphStyle, at: letter, effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing ?? 0
     }
 
     // MARK: Telling about changes

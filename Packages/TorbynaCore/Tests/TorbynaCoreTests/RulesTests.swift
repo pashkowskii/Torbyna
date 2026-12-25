@@ -62,11 +62,11 @@ struct SectionTests {
 struct PanelRulesTests {
     @Test func escapeOrder() {
         // Everything is open at once: every press closes the topmost thing.
-        var open = (question: true, editor: true, settings: true, picker: true, image: true, whole: true, editing: true, calendar: true)
+        var open = (question: true, editor: true, settings: true, picker: true, image: true, line: true, find: true, whole: true, editing: true, calendar: true)
         func action() -> EscapeAction {
             .resolve(
                 hasQuestion: open.question, hasEditor: open.editor, hasSettings: open.settings, hasPicker: open.picker,
-                hasImage: open.image, hasWholePanel: open.whole, isEditing: open.editing, hasCalendar: open.calendar, queryText: "deal"
+                hasImage: open.image, hasLine: open.line, hasFind: open.find, hasWholePanel: open.whole, isEditing: open.editing, hasCalendar: open.calendar, queryText: "deal"
             )
         }
         #expect(action() == .cancelQuestion)
@@ -79,6 +79,10 @@ struct PanelRulesTests {
         open.picker = false
         #expect(action() == .closeImage)
         open.image = false
+        #expect(action() == .forgetLine)
+        open.line = false
+        #expect(action() == .closeFind)
+        open.find = false
         #expect(action() == .closeWholePanel)
         open.whole = false
         #expect(action() == .leaveText)

@@ -2,9 +2,9 @@ import AppKit
 import TorbynaCore
 
 /// `preview` is the whole column, `text` is the cursor in its text. `picker` is the search field of the type picker.
-/// `link` is the field for an address over the text.
+/// `link` is the field for an address over the text, `find` and `replace` are the fields over the block with the text.
 /// `elsewhere` is the settings, an editor or a question: nothing in the columns has the focus.
-enum PanelFocus: Hashable { case search, sections, calendar, list, preview, text, link, picker, elsewhere }
+enum PanelFocus: Hashable { case search, sections, calendar, list, preview, text, link, find, replace, picker, elsewhere }
 
 enum PanelCommand: Equatable {
     case focusSearch, focusNext, focusPrevious
@@ -22,6 +22,7 @@ enum PanelCommand: Equatable {
     /// Only with the cursor in a text that has the row of styles
     case style(TextCommand), enterStyles, moveStyle(Int), pressStyle, leaveStyles
     case openLink, moveLink(Int), confirmLink
+    case openFind, stepFind(Int), confirmFind, switchFindField
     case pastePlain
     /// The editor takes the whole panel or goes back to the column.
     case toggleWholePanel
@@ -42,6 +43,8 @@ enum PanelKeyMap {
         case history(PanelFocus, hasQuery: Bool, canUndoDeletion: Bool = false, canUndoReset: Bool = false, canStyle: Bool = false, isInRow: Bool = false)
         /// The field of a link is open. It takes all other keys.
         case link
+        /// The cursor is in one of the fields of "Find and Replace".
+        case find(isWholePanel: Bool)
         /// The type picker is open. Its field takes all other keys.
         case picker
         /// The image covers the whole panel.
@@ -62,6 +65,7 @@ enum PanelKeyMap {
     static func command(keyCode: UInt16, character: String, modifiers: NSEvent.ModifierFlags, place: Place) -> PanelCommand? {
         let modifiers = modifiers.intersection([.command, .shift, .option, .control])
         let isReturn = keyCode == 36 || keyCode == 76
+        if case .history(.text, _, _, _, _, _) = place, let command = findCommand(character, modifiers) { return command }
         if case .history(.text, _, _, _, true, let isInRow) = place, let command = styleCommand(keyCode, character, isReturn: isReturn, isInRow: isInRow, modifiers) { return command }
         if case .wholePanel(_, let isInRow) = place, let command = styleCommand(keyCode, character, isReturn: isReturn, isInRow: isInRow, modifiers) { return command }
         if keyCode == 53, modifiers.isEmpty { return .escape }
@@ -73,6 +77,7 @@ enum PanelKeyMap {
         case .imageOverText: return isReturn ? modifiers == .command ? .primary : .nothing : imageCommand(keyCode, character, isReturn: false, modifiers)
         case .wholePanel(let canUndoReset, _): return wholePanelCommand(keyCode, character, isReturn: isReturn, canUndoReset: canUndoReset, modifiers)
         case .link: return linkCommand(keyCode, character, isReturn: isReturn, modifiers)
+        case .find(let isWholePanel): return fieldCommand(keyCode, character, isReturn: isReturn, isWholePanel: isWholePanel, modifiers)
         case .history, .picker, .other: break
         }
         if modifiers == .command, character == "," { return .openSettings }
@@ -162,6 +167,25 @@ enum PanelKeyMap {
         }
     }
 
+    /// While the cursor is in a text
+    private static func findCommand(_ character: String, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
+        switch (character, modifiers) {
+        case ("f", [.command, .option]): .openFind
+        case ("g", .command): .stepFind(1)
+        case ("g", [.command, .shift]): .stepFind(-1)
+        default: nil
+        }
+    }
+
+    /// Enter never pastes from here.
+    private static func fieldCommand(_ keyCode: UInt16, _ character: String, isReturn: Bool, isWholePanel: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
+        if let command = findCommand(character, modifiers) { return command }
+        if isReturn { return modifiers.isEmpty ? .confirmFind : modifiers == .shift ? .stepFind(-1) : .nothing }
+        if keyCode == 48, modifiers.isEmpty || modifiers == .shift { return .switchFindField }
+        if character == "f", modifiers == .command { return isWholePanel ? .openFind : .focusSearch }
+        return character == "f" && modifiers == [.command, .control] ? .toggleWholePanel : nil
+    }
+
     private static func imageCommand(_ keyCode: UInt16, _ character: String, isReturn: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
         if isReturn, modifiers.isEmpty { return .primary }
         if isReturn, modifiers == .command { return .copy }
@@ -180,13 +204,15 @@ enum PanelKeyMap {
             default: nil
             }
         }
+        if let command = findCommand(character, modifiers) { return command }
         switch modifiers {
         case .command:
             if let number = Int(character), (1...9).contains(number) { return .nothing }
             return switch character {
             case "z" where canUndoReset: .undoReset
             case "j": .convert
-            case "f", "d", "e", "t", "p", ",": .nothing
+            case "f": .openFind
+            case "d", "e", "t", "p", ",": .nothing
             default: nil
             }
         case [.command, .control]: return ["f": .toggleWholePanel, "s": .nothing][character]
@@ -223,6 +249,7 @@ enum PanelKeyMap {
         case 2: "d"
         case 3: "f"
         case 4: "h"
+        case 5: "g"
         case 6: "z"
         case 7: "x"
         case 8: "c"

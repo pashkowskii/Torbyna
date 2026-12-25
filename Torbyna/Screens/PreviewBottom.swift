@@ -13,6 +13,7 @@ struct PreviewBlock<Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if model.search.isOpen { FindBar(model: model) }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             // On the whole panel the states are in its lowest line.
             if !model.isWholePanel { StateLine(model: model, group: group) }
@@ -450,6 +451,7 @@ struct ActionLine: View {
 struct WholePanelLine: View {
     /// What gives way when there is not enough room
     struct Room: Hashable {
+        var hasLengths = true
         var hasHint = true
         var conversion = PreviewTools.Room.Conversion.none
         var states = StateLine.Length.words
@@ -461,6 +463,7 @@ struct WholePanelLine: View {
                 change(&room)
                 rooms.append(room)
             }
+            give { $0.hasLengths = false }
             give { $0.hasHint = false }
             while room.conversion.rawValue > PreviewTools.Room.Conversion.sign.rawValue { give { $0.conversion = .init(rawValue: $0.conversion.rawValue - 1) ?? .none } }
             give { $0.states = .resetShort }
@@ -479,6 +482,8 @@ struct WholePanelLine: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
         .frame(height: 32)
         .padding(.vertical, 10)
+        .onAppear { model.styles.showsLengths = true }
+        .onDisappear { model.styles.showsLengths = false }
     }
 
     func line(_ room: Room) -> some View {
@@ -499,6 +504,9 @@ struct WholePanelLine: View {
                 StateAction(model: model, state: state, length: room.states).padding(.leading, index == 0 ? 8 : 0)
             }
             Spacer(minLength: 0)
+            if room.hasLengths, let lengths = model.styles.lengths {
+                Text(verbatim: model.l10n.lengths(lengths)).font(Theme.meta).monospacedDigit().foregroundStyle(Theme.textSecondary).padding(.horizontal, 10)
+            }
             if tools.offersCopy { actions.copyButton(key: "⇧⌘↵").disabled(tools.isEmpty).padding(.trailing, 4) }
             Button { Task { await model.perform(.primary) } } label: { Text(tools.offersCopy ? "Paste ⌘↵" : "Copy ⌘↵") }
                 .buttonStyle(PanelButtonStyle(kind: .primary))

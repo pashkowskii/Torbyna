@@ -185,7 +185,7 @@ struct WholePanelTests {
         func command(_ code: UInt16, _ character: String, _ modifiers: NSEvent.ModifierFlags = [], _ place: PanelKeyMap.Place) -> PanelCommand? { PanelKeyMap.command(keyCode: code, character: character, modifiers: modifiers, place: place) }
         #expect(command(36, "\r", [], whole) == nil && command(36, "\r", .option, whole) == nil)
         #expect(command(36, "\r", .shift, whole) == .lineBreak && command(36, "\r", .command, whole) == .primary && command(76, "\r", [.command, .shift], whole) == .copy)
-        for (code, character) in [(3, "f"), (2, "d"), (14, "e"), (17, "t"), (35, "p"), (43, ","), (18, "1"), (25, "9")] as [(UInt16, String)] { #expect(command(code, character, .command, whole) == .nothing, "\(character)") }
+        for (code, character) in [(2, "d"), (14, "e"), (17, "t"), (35, "p"), (43, ","), (18, "1"), (25, "9")] as [(UInt16, String)] { #expect(command(code, character, .command, whole) == .nothing, "\(character)") }
         #expect(command(1, "s", [.command, .control], whole) == .nothing && command(53, "\u{1B}", [], whole) == .escape)
         #expect(command(38, "j", .command, whole) == .convert && command(8, "c", [.command, .shift], whole) == .copyOtherForm && command(9, "v", [.command, .option, .shift], whole) == .pastePlain)
         #expect(command(11, "b", .command, whole) == .style(.mark(.bold)) && command(40, "k", .command, whole) == .openLink && command(48, "\t", .control, whole) == .enterStyles)
@@ -356,12 +356,13 @@ struct WholePanelTests {
     @Test func whatFitsIntoTheRowsOfTheWholePanel() {
         for language in [AppLanguage.english, .ukrainian] {
             let width = StyleRow.paragraphWidth(L10n(language)), wide = StyleControl.wholeGroups(856, paragraphWidth: width), narrow = StyleControl.wholeGroups(696, paragraphWidth: width)
-            #expect(wide.count == 6 && wide[3] == [.line, .clear] && wide[1].contains(.colors) && wide[2].contains(.alignment), "\(language)")
-            #expect(narrow == wide.filter { $0 != [.line, .clear] } && narrow.last == [.whole], "\(language)")
+            #expect(wide.count == 6 && wide[3] == [.table, .line, .clear] && wide[1].contains(.colors) && wide[2].contains(.alignment), "\(language)")
+            #expect(narrow == wide.filter { $0 != [.table, .line, .clear] } && narrow.last == [.whole], "\(language)")
         }
         let rooms = WholePanelLine.Room.all(conversion: .formatMarkdown)
-        #expect(rooms.map(\.hasHint) == [true] + Array(repeating: false, count: rooms.count - 1) && rooms.map(\.conversion) == [.full, .full, .name, .short, .sign, .sign, .sign, .sign])
-        #expect(rooms.map(\.states) == [.words, .words, .words, .words, .words, .resetShort, .short, .short] && rooms.map(\.hasKey) == Array(repeating: true, count: 7) + [false])
-        #expect(WholePanelLine.Room.all(conversion: nil).count == 5)
+        #expect(rooms.map(\.hasLengths) == [true] + Array(repeating: false, count: rooms.count - 1) && rooms.map(\.hasHint) == [true, true] + Array(repeating: false, count: rooms.count - 2))
+        #expect(rooms.map(\.conversion) == [.full, .full, .full, .name, .short, .sign, .sign, .sign, .sign])
+        #expect(rooms.map(\.states) == [.words, .words, .words, .words, .words, .words, .resetShort, .short, .short] && rooms.map(\.hasKey) == Array(repeating: true, count: 8) + [false])
+        #expect(WholePanelLine.Room.all(conversion: nil).count == 6)
     }
 }

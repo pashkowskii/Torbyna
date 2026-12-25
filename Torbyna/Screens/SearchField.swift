@@ -6,6 +6,7 @@ struct SearchField: NSViewRepresentable {
     let placeholder: String
     let text: String
     let isFocused: Bool
+    var size: CGFloat = 14
     let onChange: (String) -> Void
     let onFocus: () -> Void
     /// Return in the field. The panel shortcuts handle it in the search field.
@@ -20,7 +21,7 @@ struct SearchField: NSViewRepresentable {
         field.focusRingType = .none
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
-        field.font = .systemFont(ofSize: 14)
+        field.font = .systemFont(ofSize: size)
         field.textColor = NSColor(named: "text")
         field.delegate = context.coordinator
         return field
@@ -32,7 +33,7 @@ struct SearchField: NSViewRepresentable {
         field.onFocus = onFocus
         if field.placeholderAttributedString?.string != placeholder {
             field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
-                .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor(named: "textSecondary") ?? .secondaryLabelColor,
+                .font: NSFont.systemFont(ofSize: size), .foregroundColor: NSColor(named: "textSecondary") ?? .secondaryLabelColor,
             ])
             field.setAccessibilityLabel(placeholder)
         }

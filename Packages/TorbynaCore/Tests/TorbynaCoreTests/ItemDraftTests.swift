@@ -19,7 +19,7 @@ import Testing
             let keys = MemoryKeyStore()
             var repository = try DatabaseClipRepository(folder: folder, keys: keys)
             let first = try #require(await repository.add(capture("tulips"), limits: .unlimited)), second = try #require(await repository.add(capture("roses\nlilies\nferns"), limits: .unlimited))
-            let drafts: [UUID: ItemDraft?] = [first: ItemDraft(.plain("{\"a\": 1}", type: .code(.go))), second: try styled("<p>roses</p><p><b>lilies</b> <a href='https://example.org'>bed</a></p><ul><li>ferns</li></ul>")]
+            let drafts: [UUID: ItemDraft?] = [first: ItemDraft(.plain("{\"a\": 1}", type: .code(.go)), inserted: .init([second], isConcealed: true)), second: try styled("<p>roses</p><p><b>lilies</b> <a href='https://example.org'>bed</a></p><ul><li>ferns</li></ul>")]
             try await repository.saveDrafts(drafts, at: noon)
             try await repository.close()
             repository = try DatabaseClipRepository(folder: folder, keys: keys)

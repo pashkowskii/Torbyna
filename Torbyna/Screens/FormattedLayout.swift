@@ -34,6 +34,8 @@ final class FormattedLayout {
     /// Not less than the visible one. A table may need more.
     var width: CGFloat { max(visibleWidth, tables.values.map(\.width).max() ?? 0) }
     var isWide: Bool { width > visibleWidth }
+    /// From the last line of a panel or a folding block to the text under it
+    nonisolated static let spaceUnderBox: CGFloat = 18
     /// The titles whose blocks are folded
     var folds: Set<Int> = []
 
@@ -186,7 +188,7 @@ final class FormattedLayout {
                 if isBoxStart || box == nil { box = Block(left: 0, box: kind, isFolded: isFolded) }
                 content.addAttribute(.box, value: box as Any, range: all)
                 if isBoxStart { style.paragraphSpacingBefore += 10 }
-                if isFolded || !(next.map { Self.isOneBox(paragraph, $0) } ?? false) { style.paragraphSpacing = paragraph.kind == .code ? 27 : 18 }
+                if isFolded || !(next.map { Self.isOneBox(paragraph, $0) } ?? false) { style.paragraphSpacing = paragraph.kind == .code ? 27 : Self.spaceUnderBox }
             } else {
                 box = nil
             }
@@ -237,6 +239,7 @@ final class FormattedLayout {
         made[color] = new
         return new
     }
+    private static var statusColors: [FormattedText.Status: (back: NSColor, text: NSColor)] = [:]
     private static func color(_ color: FormattedText.RGB, on mark: FormattedText.RGB) -> NSColor {
         if let known = markedColors[[color, mark]] { return known }
         let new = FormattedColors.text(color, on: mark)
@@ -276,10 +279,10 @@ final class FormattedLayout {
         }
         if style.isCode, !isCode { attributes[.inlineCode] = FormattedColors.fill }
         if let status = style.status {
-            let (back, text) = status.colors
             attributes[.font] = Self.font(size - 1.5, isBold: true)
-            attributes[.foregroundColor] = Self.color(text, on: back)
-            attributes[.status] = Self.color(back, FormattedColors.back, &Self.backColors)
+            let colors = Self.statusColors[status] ?? FormattedColors.status(status)
+            Self.statusColors[status] = colors
+            (attributes[.foregroundColor], attributes[.status]) = (colors.text, colors.back)
         } else if let highlight = style.highlight { attributes[.textMark] = Self.color(highlight, FormattedColors.highlight, &Self.backColors) }
         return attributes
     }

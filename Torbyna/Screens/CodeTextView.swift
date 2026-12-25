@@ -425,6 +425,13 @@ class CodeTextView: NSTextView {
 
     /// - Parameter showsFirst: scroll to the first word. The cursor stays where it was.
     func mark(_ ranges: [NSRange], showsFirst: Bool) {
+        // They come back when the search in the text is closed.
+        if waitingMarks != nil { waitingMarks = ranges } else { putMarks(ranges) }
+        wantedPlace = showsFirst ? ranges.first : nil
+        if wantedPlace != nil { needsLayout = true }
+    }
+
+    private func putMarks(_ ranges: [NSRange]) {
         if ranges != marks, let layoutManager, let textStorage {
             // The colors of code are hard to read on a mark.
             layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: textStorage.length))
@@ -433,17 +440,126 @@ class CodeTextView: NSTextView {
             marks = ranges
             needsDisplay = true
         }
-        wantedPlace = showsFirst ? ranges.first : nil
-        if wantedPlace != nil { needsLayout = true }
+    }
+
+    // MARK: Find and replace
+
+    /// Something in the letters has changed.
+    var onTextChange: () -> Void = {}
+    /// The cursor went somewhere else.
+    var onCursorChange: () -> Void = {}
+    /// "Find and Replace" in the menu of a text that has no menu of its own
+    var findLine: FindLine?
+    struct FindLine {
+        let title: String
+        weak var model: PanelModel?
+
+        @MainActor func open() { Task { [weak model] in await model?.perform(.openFind) } }
+    }
+    /// The found words of the history while "Find and Replace" marks its own ones
+    private var waitingMarks: [NSRange]?
+    private var currentMark: NSRange?
+
+    /// - Parameter places: `nil` if nothing is looked for
+    func find(_ places: [NSRange]?, current: NSRange?) {
+        if currentMark != current { (currentMark, needsDisplay) = (current, true) }
+        fitSelectionColor()
+        if let places {
+            if waitingMarks == nil { waitingMarks = marks }
+            putMarks(places)
+        } else if let old = waitingMarks {
+            waitingMarks = nil
+            putMarks(old)
+        }
+    }
+
+    /// Where these letters stand, without the blurred passwords
+    func places(of query: String) -> [NSRange] { TextFinding.ranges(of: query, in: string, hidden: hiddenRanges) }
+
+    /// Selects a found place. The text moves only if it is out of sight.
+    func showFound(_ place: NSRange) {
+        setSelectedRange(place)
+        guard let layoutManager, let textContainer else { return }
+        let area = layoutManager.boundingRect(forGlyphRange: layoutManager.glyphRange(forCharacterRange: place, actualCharacterRange: nil), in: textContainer).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        guard !visibleRect.insetBy(dx: 0, dy: 4).contains(area) else { return }
+        wantedPlace = place
+        needsLayout = true
+    }
+
+    /// Other letters in all these places at once
+    /// - Returns: `false` if the text cannot be changed so
+    func replace(_ places: [NSRange], with text: String) -> Bool {
+        // Whatever was typed before is another step.
+        let steps = undoManager
+        breakUndoCoalescing()
+        while let steps, steps.groupingLevel > 0 { steps.endUndoGrouping() }
+        steps?.groupsByEvent = false
+        steps?.beginUndoGrouping()
+        defer {
+            steps?.endUndoGrouping()
+            steps?.groupsByEvent = true
+        }
+        guard isEditable, !hasMarkedText(), let textStorage, shouldChangeText(inRanges: places.map { NSValue(range: $0) }, replacementStrings: places.map { _ in text }) else { return false }
+        textStorage.beginEditing()
+        for place in places.reversed() { textStorage.replaceCharacters(in: place, with: text) }
+        textStorage.endEditing()
+        didChangeText()
+        breakUndoCoalescing()
+        return true
+    }
+
+    override func didChangeText() {
+        super.didChangeText()
+        onTextChange()
+    }
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        fitSelectionColor()
+        onCursorChange()
+    }
+
+    /// The found word has its own mark. A selection would be as high as the line, so also as high as a picture beside the word.
+    var hidesSelection: Bool { currentMark != nil && currentMark == selectedRange() }
+    private lazy var usualSelection = selectedTextAttributes
+    private func fitSelectionColor() {
+        let isHidden = hidesSelection
+        guard isHidden != isSelectionHidden else { return }
+        isSelectionHidden = isHidden
+        (layoutManager as? BlurLayoutManager)?.hidesSelection = isHidden
+        let usual = usualSelection
+        selectedTextAttributes = isHidden ? usual.merging([.backgroundColor: NSColor.clear]) { $1 } : usual
+    }
+    private var isSelectionHidden = false
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let menu = super.menu(for: event), let findLine else { return super.menu(for: event) }
+        let item = NSMenuItem(title: findLine.title, action: #selector(openFind), keyEquivalent: "f")
+        (item.keyEquivalentModifierMask, item.target) = ([.command, .option], self)
+        menu.addItem(.separator())
+        menu.addItem(item)
+        return menu
+    }
+
+    @objc private func openFind() { findLine?.open() }
+
+    func announce(_ text: String) {
+        guard window != nil else { return }
+        NSAccessibility.post(element: self, notification: .announcementRequested, userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
     }
 
     /// The words after a change stay marked, the changed ones are looked for again a moment later.
     func moveMarks(from start: Int, to end: Int, by delta: Int) {
-        guard !marks.isEmpty else { return }
-        marks = marks.compactMap { mark in
-            if NSMaxRange(mark) <= start { return mark }
-            return mark.location >= end ? NSRange(location: mark.location + delta, length: mark.length) : nil
+        func moved(_ marks: [NSRange]) -> [NSRange] {
+            marks.compactMap { mark in
+                if NSMaxRange(mark) <= start { return mark }
+                return mark.location >= end ? NSRange(location: mark.location + delta, length: mark.length) : nil
+            }
         }
+        waitingMarks = waitingMarks.map(moved)
+        currentMark = currentMark.flatMap { moved([$0]).first }
+        guard !marks.isEmpty else { return }
+        marks = moved(marks)
         needsDisplay = true
     }
 
@@ -540,6 +656,13 @@ class CodeTextView: NSTextView {
         }
         super.draw(dirtyRect)
         drawFront(in: dirtyRect)
+        guard let currentMark else { return }
+        (NSColor(named: "accent") ?? .controlAccentColor).setStroke()
+        for (rect, letter) in markPlaces(in: dirtyRect) where letter == currentMark.location {
+            let outline = NSBezierPath(roundedRect: rect.insetBy(dx: -0.25, dy: -0.25), xRadius: 3, yRadius: 3)
+            outline.lineWidth = 1.5
+            outline.stroke()
+        }
     }
 
     private func drawParts(in area: NSRect) {

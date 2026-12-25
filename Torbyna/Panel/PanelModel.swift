@@ -102,6 +102,9 @@ final class PanelModel {
     @ObservationIgnored var draftSavingTime = Duration.seconds(1)
     /// The row of styles, its menus and keys
     let styles = StyleControls()
+    let search = TextSearch()
+    /// The item that was opened at the found word of this search
+    @ObservationIgnored private var wordShown: (id: UUID, query: String)?
     /// A text without formatting that is shown as a formatted one, because it has just got its first style
     private var firstStyled: UUID?
     /// "Changes reset" can be taken back for a moment.
@@ -110,8 +113,11 @@ final class PanelModel {
 
     struct ResetChanges {
         let id: UUID
-        fileprivate let plain: String?, type: ClipType?, styled: FormattedDraft?, cursor: NSRange?
+        fileprivate let plain: String?, type: ClipType?, styled: FormattedDraft?, cursor: NSRange?, inserted: ItemDraft.Inserted?, pictures: [String: PictureFacts]?
     }
+    /// What came into the changes of an item from other items, and the pictures of those
+    private var inserted: [UUID: ItemDraft.Inserted] = [:]
+    private var insertedPictures: [UUID: [String: PictureFacts]] = [:]
     /// What a draft was before the user typed in its plain text. ⌘Z brings the styles back.
     @ObservationIgnored private var styledBefore: [UUID: FormattedDraft] = [:]
     /// The plain text of a formatted one before and after ⌘J. Another view shows the result, and it needs a first step for ⌘Z.
@@ -196,7 +202,10 @@ final class PanelModel {
     private(set) var loginChangeFailed = false
 
     var focus = PanelFocus.search {
-        didSet { if wantsWholePanel, !isEditing { leaveWholePanel() } }
+        didSet {
+            if wantsWholePanel, !isEditing { leaveWholePanel() }
+            if search.isOpen, !isEditing { search.forget() }
+        }
     }
     /// Where the focus was before the calendar or the type picker opened. Only one of them is open at a time.
     @ObservationIgnored private var focusUnderOverlay = PanelFocus.search
@@ -304,6 +313,8 @@ final class PanelModel {
         styles.onFirstStyle = { [weak self] in self?.showStyles() ?? false }
         styles.hidesSecrets = { [weak self] in self?.hidesImageParts ?? true }
         styles.onLink = { [weak self] in self?.linkChanged($0) }
+        search.l10n = { [weak self] in self?.l10n ?? L10n(.english) }
+        search.onFocus = { [weak self] in self?.focus = $0 == .find ? .find : $0 == .replace ? .replace : .text }
     }
 
     // MARK: Derived state
@@ -326,6 +337,7 @@ final class PanelModel {
         if editor != nil { return .editor }
         if settingsSection != nil { return .settings }
         if styles.link != nil { return .link }
+        if focus == .find || focus == .replace, picker == nil, !isImageEnlarged { return .find(isWholePanel: isWholePanel) }
         if picker != nil { return .picker }
         if isImageEnlarged { return isWholePanel ? .imageOverText : .image }
         if isWholePanel { return .wholePanel(canUndoReset: resetChanges != nil, isInRow: styles.cursor != nil) }
@@ -364,6 +376,7 @@ final class PanelModel {
         picker = nil
         styles.forgetLink()
         focus = .search
+        search.reset()
         sectionCursor = nil
         self.targetIsTerminal = targetIsTerminal
         hasChosen = false
@@ -602,7 +615,7 @@ final class PanelModel {
         isSelectionOwn = false
         showsSecrets = false
         // The cursor never gets into the text of another item by itself.
-        if focus == .text || focus == .link { focus = .list }
+        if [.text, .link, .find, .replace].contains(focus) { focus = .list }
         styles.forgetLink()
         if focusUnderOverlay == .text { focusUnderOverlay = .list }
         if focusInHistory == .text { focusInHistory = .list }
@@ -692,6 +705,12 @@ final class PanelModel {
         let formatting = self.formatting(formatting, of: item)
         var pictures = ShownPictures()
         if case .text(let formatted, _) = formatting { pictures = await self.pictures(of: formatted, in: [item]) }
+        // After a restart only the changes are known.
+        if let new = inserted[item.id], insertedPictures[item.id] == nil {
+            var facts: [String: PictureFacts] = [:]
+            for id in new.items { facts.merge(await knownPictures(of: id)) { first, _ in first } }
+            insertedPictures[item.id] = facts
+        }
         return ShownItem(item: item, text: text, secrets: secrets, formatting: formatting, pictures: pictures)
     }
 
@@ -721,7 +740,7 @@ final class PanelModel {
     /// The cursor is in the text, also while the calendar, the type picker or a question is over it.
     var isEditing: Bool {
         switch focus {
-        case .text, .link: true
+        case .text, .link, .find, .replace: true
         case .picker, .calendar: focusUnderOverlay == .text
         case .elsewhere: focusInHistory == .text
         default: false
@@ -934,6 +953,7 @@ final class PanelModel {
     /// From the keyboard the calendar takes the focus, a click leaves it where it was. The calendar covers the text, so the focus never stays there.
     func toggleCalendar(focusing: Bool = false) async {
         if isCalendarOpen { return closeCalendar() }
+        search.close()
         guard !list.historyIsEmpty else { return }
         closePicker()
         isCalendarOpen = true
@@ -1059,6 +1079,10 @@ final class PanelModel {
         case .openLink: styles.openLink()
         case .moveLink(let offset): styles.link?.move(by: offset)
         case .confirmLink: styles.confirmLink()
+        case .openFind: openFind()
+        case .stepFind(let offset): if search.isOpen { search.step(by: offset) } else { openFind() }
+        case .confirmFind: if focus == .replace { search.replace() } else { search.step(by: 1) }
+        case .switchFindField: focus = focus == .find ? .replace : .find
         case .pastePlain: NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: nil)
         case .toggleWholePanel: await toggleWholePanel()
         case .lineBreak: styles.breakLine()
@@ -1156,7 +1180,7 @@ final class PanelModel {
     /// - Parameter isPlain: the item had no formatting that can be seen.
     private func makeDraft(_ text: EditedText, of original: FormattedText, _ item: ClipItem, isPlain: Bool) -> FormattedDraft {
         let id = item.id, plain = isPlain ? item.text : nil, repository = repository
-        let draft = FormattedDraft(text, of: original, isConcealed: item.isConcealed, hasSecrets: shown?.item.id == id && shown?.hasSecrets == true, byteCount: item.text?.utf8.count ?? 0) {
+        let draft = FormattedDraft(text, of: original, isConcealed: isConcealed(item), hasSecrets: shown?.item.id == id && shown?.hasSecrets == true, byteCount: item.text?.utf8.count ?? 0) {
             if let plain { EditedCopy(plain: plain) } else { EditedCopy((try? await repository?.formats(id)) ?? .empty, shown: original) }
         }
         draft.onRest = { [weak self] in await self?.findConversion(in: $0, of: id) }
@@ -1165,9 +1189,14 @@ final class PanelModel {
 
     func rememberCursor(_ range: NSRange, of id: UUID) { cursors[id] = range }
 
-    private func forgetEdit(of id: UUID) { (drafts[id], styledDrafts[id]) = (nil, nil) }
+    private func forgetEdit(of id: UUID) {
+        (drafts[id], styledDrafts[id]) = (nil, nil)
+        forgetInserted(id)
+    }
+    private func forgetInserted(_ id: UUID) { if inserted[id] != nil { (inserted[id], insertedPictures[id]) = (nil, nil) } }
     private func forgetAllEdits() {
         (drafts, styledDrafts, cursors) = ([:], [:], [:])
+        (inserted, insertedPictures) = ([:], [:])
         firstStyled = nil
         forgetReset()
         // They belong to the history that was open before.
@@ -1197,8 +1226,8 @@ final class PanelModel {
     }
 
     private func savedForm(of id: UUID) -> ItemDraft? {
-        if let text = drafts[id] { return ItemDraft(.plain(text, type: draftTypes[id]), cursor: cursors[id]) }
-        return styledDrafts[id].map { ItemDraft(.styled($0.text, original: $0.original), cursor: cursors[id]) }
+        if let text = drafts[id] { return ItemDraft(.plain(text, type: draftTypes[id]), cursor: cursors[id], inserted: inserted[id]) }
+        return styledDrafts[id].map { ItemDraft(.styled($0.text, original: $0.original), cursor: cursors[id], inserted: inserted[id]) }
     }
 
     /// Takes the changes that still have to be written.
@@ -1225,6 +1254,7 @@ final class PanelModel {
         for (id, draft) in saved {
             guard let item = try? await repository.item(id), self.repository != nil else { continue }
             if let cursor = draft.cursor { cursors[id] = cursor }
+            if let new = draft.inserted { inserted[id] = new }
             switch draft.content {
             case .plain(let text, let type):
                 drafts[id] = text
@@ -1243,7 +1273,7 @@ final class PanelModel {
     /// The button "Reset". There may be a lot of work in the changes, so they can be brought back for some time.
     func resetEdit(of id: UUID) {
         guard isEdited(id) else { return }
-        let old = ResetChanges(id: id, plain: drafts[id], type: draftTypes[id], styled: styledDrafts[id], cursor: cursors[id])
+        let old = ResetChanges(id: id, plain: drafts[id], type: draftTypes[id], styled: styledDrafts[id], cursor: cursors[id], inserted: inserted[id], pictures: insertedPictures[id])
         forgetReset()
         forgetEdit(of: id)
         firstStyled = nil
@@ -1264,6 +1294,7 @@ final class PanelModel {
         forgetReset()
         // The item may be gone meanwhile.
         guard (try? await history().item(old.id)) != nil, !isEdited(old.id) else { return }
+        (inserted[old.id], insertedPictures[old.id]) = (old.inserted, old.pictures)
         if let styled = old.styled { styledDrafts[old.id] = styled } else if let plain = old.plain {
             drafts[old.id] = plain
             if let type = old.type { draftTypes[old.id] = type }
@@ -1388,15 +1419,89 @@ final class PanelModel {
         guard shown?.item.id == id, shown?.item.text != nil else { return }
         // The calendar covers the text.
         closeCalendar()
+        selectFoundWord(in: id)
         focus = .text
+    }
+
+    /// An item that was found by a search opens at the first found word. After that the cursor is where the user left it.
+    private func selectFoundWord(in id: UUID) {
+        guard !foundWords.isEmpty, focus != .text, let view = search.view, wordShown?.id != id || wordShown?.query != query.text else { return }
+        wordShown = (id, query.text)
+        guard let word = view.marks.first else { return }
+        cursors[id] = word
+        view.showFound(word)
+    }
+
+    // MARK: Content of another item
+
+    /// A copy with a part of a confidential one is confidential.
+    func isConcealed(_ item: ClipItem) -> Bool { item.isConcealed || inserted[item.id]?.isConcealed == true }
+
+    /// Another item can go into the text that is edited now. Pictures need a text that can have them.
+    func canInsert(_ item: ClipSummary) -> Bool {
+        guard isEditing, shownGroup == nil, let shown, shown.item.id != item.id else { return false }
+        return canStyle || item.type.kind != .image
+    }
+
+    /// Puts it at the cursor, the way ⌘V would do it. Files come as their names.
+    func insertIntoText(_ id: UUID) async {
+        guard isEditing, let target = shown?.item, target.id != id, let item = try? await history().item(id) else { return }
+        var content = PastedContent.refused, facts: [String: PictureFacts] = [:]
+        switch item.content {
+        // The files themselves may be gone.
+        case .files: content = .plain(item.fileURLs.map(\.lastPathComponent).joined(separator: "\n"))
+        case .image:
+            if canStyle, case .image(let data)? = try? await history().payload(id), let picture = await Task.detached(operation: { FormattedText.picture(data, name: nil) }).value {
+                content = .styled(picture)
+                for (key, own) in picture.embedded { facts[key] = PictureFacts(width: own.size.width, height: own.size.height, secretAreas: item.hiddenAreas) }
+            }
+        case .text(let text):
+            content = .plain(text)
+            if canStyle, item.hasFormats, case .text(let formatted, _) = await Self.formatting(try? await history().formats(id), of: item, nil) {
+                content = .styled(formatted)
+                facts = await knownPictures(of: id)
+            }
+        }
+        guard isEditing, shown?.item.id == target.id, content != .refused else { return NSSound.beep() }
+        var new = inserted[target.id] ?? .init(), known = insertedPictures[target.id] ?? [:]
+        if !new.items.contains(id) { new.items.append(id) }
+        new.isConcealed = new.isConcealed || item.isConcealed
+        known.merge(facts) { first, _ in first }
+        (inserted[target.id], insertedPictures[target.id]) = (new, known)
+        // What is not blurred yet is never seen, not even for a moment.
+        if new.isConcealed { showsSecrets = false }
+        textView?.expect(known)
+        focus = .text
+        if styles.canInsert {
+            guard styles.insert(content) else { return NSSound.beep() }
+        } else if case .plain(let text) = content, let view = search.view {
+            view.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        if new.isConcealed {
+            // The next drawing already comes without the letters.
+            if let view = search.view { view.hide([NSRange(location: 0, length: view.string.utf16.count)]) }
+            styledDrafts[target.id]?.conceal()
+        }
+        if isEdited(target.id) { noteChange(of: target.id) }
+    }
+
+    private func knownPictures(of id: UUID) async -> [String: PictureFacts] {
+        guard let item = try? await history().item(id), item.hasFormats || item.type.kind == .image else { return [:] }
+        if item.type.kind == .image {
+            guard case .image(let data)? = try? await history().payload(id), let picture = FormattedText.picture(data, name: nil) else { return [:] }
+            return picture.embedded.mapValues { PictureFacts(width: $0.size.width, height: $0.size.height, secretAreas: item.hiddenAreas) }
+        }
+        let facts = (try? await history().pictures(id)) ?? [:]
+        return item.isConcealed ? facts.mapValues { PictureFacts(width: $0.width, height: $0.height, secretAreas: [.whole]) } : facts
     }
 
     /// The old item does not change. The edited text becomes a new one, unless recording is paused. Then the changes wait further.
     private func chooseEdited(_ text: String, of id: UUID, _ action: PrimaryAction) async {
         guard !text.isEmpty, let item = try? await history().item(id), await write(action, { onWrite(.text(text)) }) else { return }
-        let capture = ClipCapture(.text(text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: ClipSourceHint(edited: item.type), isConcealed: item.isConcealed)
+        let capture = ClipCapture(.text(text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: ClipSourceHint(edited: item.type), isConcealed: isConcealed(item))
         guard recording == .on, await onSaveEdited(capture) != nil, drafts[id]?.isExactly(text) == true else { return }
         drafts[id] = nil
+        forgetInserted(id)
     }
 
     /// - Parameter isPlain: paste only the text. The new item has the styles anyway.
@@ -1404,11 +1509,12 @@ final class PanelModel {
         guard draft.hasLetters, let item = try? await history().item(id) else { return }
         let text = draft.text, isStyled = draft.hasStyles, result = await draft.result()
         guard await write(action, formats: isPlain || !isStyled ? nil : result.formats, { onWrite(.text(result.text)) }), recording == .on else { return }
-        let capture = ClipCapture(.text(result.text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: isStyled ? nil : ClipSourceHint(edited: item.type), isConcealed: item.isConcealed, edit: isStyled ? .init(result.formats, sources: [id]) : nil)
+        let capture = ClipCapture(.text(result.text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: isStyled ? nil : ClipSourceHint(edited: item.type), isConcealed: isConcealed(item), edit: isStyled ? .init(result.formats, sources: [id] + (inserted[id]?.items ?? [])) : nil)
         guard let new = await onSaveEdited(capture), styledDrafts[id] === draft, draft.text == text else { return }
         // The new item is the first one next time, and ⌘E returns to the same place.
         cursors[new] = cursors.removeValue(forKey: id)
         styledDrafts[id] = nil
+        forgetInserted(id)
     }
 
     /// ⇧⌘C: the text of an image or the Markdown of what is visible. Neither is a new item.
@@ -1545,6 +1651,7 @@ final class PanelModel {
         await waitForPreview()
         guard picker == nil, let item = shown?.item, item.id == id, item.type.isChangeable else { return }
         closeCalendar()
+        search.close()
         picker = TypePicker(itemID: id, current: item.type, l10n: l10n)
         focusUnderOverlay = focus
         focus = .picker
@@ -1709,6 +1816,7 @@ final class PanelModel {
     /// The columns give the focus away until everything on top of them is closed.
     private func takeFocus() {
         styles.closeLink()
+        search.close()
         closePicker()
         isImageEnlarged = false
         guard focus != .elsewhere else { return }
@@ -1731,7 +1839,7 @@ final class PanelModel {
     private func escape() async {
         switch EscapeAction.resolve(
             hasQuestion: question != nil, hasEditor: editor != nil, hasSettings: settingsSection != nil, hasLink: styles.link != nil, hasPicker: picker != nil,
-            hasImage: isImageEnlarged, hasLine: styles.hasChosenLine, hasWholePanel: isWholePanel, isEditing: focus == .text, hasCalendar: isCalendarOpen, hasChoice: !choice.isEmpty, queryText: query.text
+            hasImage: isImageEnlarged, hasLine: styles.hasChosenLine, hasFind: search.isOpen, hasWholePanel: isWholePanel, isEditing: focus == .text, hasCalendar: isCalendarOpen, hasChoice: !choice.isEmpty, queryText: query.text
         ) {
         case .cancelQuestion: cancelQuestion()
         case .closeEditor: closeEditor()
@@ -1740,6 +1848,7 @@ final class PanelModel {
         case .closePicker: closePicker()
         case .closeImage: closeImage()
         case .forgetLine: styles.forgetChosenLine()
+        case .closeFind: search.close()
         case .closeWholePanel: await closeWholePanel()
         case .leaveText: leaveText()
         case .closeCalendar: closeCalendar()
@@ -1747,6 +1856,15 @@ final class PanelModel {
         case .clearQuery: await search("")
         case .close: onClose()
         }
+    }
+
+    /// Only in a text that the user edits
+    func openFind() {
+        guard isEditing else { return }
+        styles.closeLink()
+        styles.leaveRow()
+        closeCalendar()
+        search.open()
     }
 
     // MARK: The whole panel
@@ -1919,6 +2037,7 @@ final class PanelModel {
     var shownPictures: ShownPictures {
         var pictures = shownGroup?.pictures ?? shown?.pictures ?? ShownPictures()
         // The ones that were pasted into the text
+        if shownGroup == nil, let id = shown?.item.id, let inserted = insertedPictures[id] { pictures.facts.merge(inserted) { first, _ in first } }
         if shownGroup == nil, let draft = styledDraft { pictures.facts.merge(draft.pictures) { first, _ in first } }
         return pictures
     }
@@ -2053,7 +2172,7 @@ final class PanelModel {
             ids = shownGroup.items.filter(\.hasFormats).map(\.id)
         } else {
             if case .text(let text, _) = shown?.formatting { own = (text.embedded[key] ?? styledDraft?.text.embedded[key])?.data }
-            ids = shown.map { [$0.item.id] } ?? []
+            ids = shown.map { [$0.item.id] + (inserted[$0.item.id]?.items ?? []) } ?? []
         }
         if own == nil {
             for id in ids {

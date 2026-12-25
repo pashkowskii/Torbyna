@@ -168,7 +168,8 @@ private struct ClipRow: View, @MainActor Equatable {
         .overlay {
             RightClickCatcher {
                 if chosenNumber != nil, let group = model.shownGroup { return groupMenu(group) }
-                model.select(item.id)
+                // The text that is edited stays open: this item may be inserted into it.
+                if !model.canInsert(item) { model.select(item.id) }
                 return menu()
             }
         }
@@ -178,6 +179,7 @@ private struct ClipRow: View, @MainActor Equatable {
         .accessibilityAddTraits(isTaken ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { Task { await model.choose(item.id, model.primaryAction) } }
         .accessibilityActions {
+            if model.canInsert(item) { Button("Insert into the Text") { Task { await model.insertIntoText(item.id) } } }
             Button("Show Preview") { model.select(item.id) }
             Button(chosenNumber == nil ? "Add to Chosen" : "Remove from Chosen") { model.addToChoice(item.id) }
             if offersPlain { Button(model.l10n(plainTitle)) { Task { await model.choose(item.id, model.primaryAction, isPlain: true) } } }
@@ -255,7 +257,12 @@ private struct ClipRow: View, @MainActor Equatable {
 
     private func menu() -> ActionMenu {
         let id = item.id
-        let menu = ActionMenu().add(model.l10n("Copy"), key: "\r", modifiers: .command) { Task { await model.choose(id, .copy) } }
+        let menu = ActionMenu()
+        if model.canInsert(item) {
+            menu.add(model.l10n("Insert into the Text")) { Task { await model.insertIntoText(id) } }
+            menu.addItem(.separator())
+        }
+        menu.add(model.l10n("Copy"), key: "\r", modifiers: .command) { Task { await model.choose(id, .copy) } }
         if offersPlain {
             menu.add(model.l10n(plainTitle), key: "\r", modifiers: .shift) { Task { await model.choose(id, model.primaryAction, isPlain: true) } }
         }

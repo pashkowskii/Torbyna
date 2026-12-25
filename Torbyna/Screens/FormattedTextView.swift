@@ -274,7 +274,6 @@ final class FormattedTextView: FormattedEditor {
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
-        fitSelectionColor()
         guard !waitingSecrets.isEmpty, !stillSelecting else { return }
         let left = waitingSecrets.filter { !isAtCursor($0) }
         guard !left.isEmpty else { return }
@@ -371,8 +370,13 @@ final class FormattedTextView: FormattedEditor {
         guard let layoutManager, let textStorage else { return nil }
         let range = letters(of: paragraphs)
         guard range.length > 0, NSMaxRange(range) <= textStorage.length, let block = (textStorage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle)?.textBlocks.first else { return nil }
+        // A cell gets the height of its row only when all of the row is laid out.
+        if let cell = edited.paragraphs[paragraphs.lowerBound].content.cell {
+            var end = paragraphs.upperBound
+            while end < edited.paragraphs.count, let other = edited.paragraphs[end].content.cell, other.table == cell.table, other.row <= cell.row + cell.rows { end += 1 }
+            layoutManager.ensureLayout(forCharacterRange: letters(of: paragraphs.lowerBound..<end))
+        }
         let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-        layoutManager.ensureLayout(forGlyphRange: glyphs)
         let frame = layoutManager.boundsRect(for: block, glyphRange: glyphs)
         return frame.width > 0 ? frame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y) : nil
     }
@@ -410,11 +414,11 @@ final class FormattedTextView: FormattedEditor {
         for handle in [rowHandle, columnHandle] {
             handle.isHidden = false
             guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, window?.isVisible == true else { continue }
-            handle.alphaValue = 0
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.1
-                handle.animator().alphaValue = 1
-            }
+            // It only looks like fading in: whatever stops the animation, the handle is there.
+            let fade = CABasicAnimation(keyPath: "opacity")
+            (fade.fromValue, fade.toValue, fade.duration) = (0, 1, 0.1)
+            handle.wantsLayer = true
+            handle.layer?.add(fade, forKey: "appear")
         }
         announce(cell)
     }
@@ -519,6 +523,9 @@ final class FormattedTextView: FormattedEditor {
         if let place { restore(place) }
     }
 
+    /// What is known about pictures that will come into the text in a moment. Their passwords are never seen.
+    func expect(_ facts: [String: PictureFacts]) { pictures.shown.facts.merge(facts) { first, _ in first } }
+
     override func picturesAdded(_ embedded: [String: EmbeddedPicture]) {
         for (key, picture) in embedded where pictures.shown.facts[key] == nil { pictures.shown.facts[key] = PictureFacts(picture, isConcealed: isConcealed) }
         formattedLayout?.setPictures(pictures.shown.facts)
@@ -599,11 +606,7 @@ final class FormattedTextView: FormattedEditor {
     override func enlarge(_ picture: FormattedText.Picture) { if canEnlarge(picture), let key = picture.key { pictures.onEnlarge(key) } }
 
     /// The background of a selected letter would stand around the picture like a second ring.
-    private func fitSelectionColor() {
-        let usual = usualSelection
-        selectedTextAttributes = selectedPicture == nil ? usual : usual.merging([.backgroundColor: NSColor.clear]) { $1 }
-    }
-    private lazy var usualSelection = selectedTextAttributes
+    override var hidesSelection: Bool { selectedPicture != nil || super.hidesSelection }
 
     override func menu(for event: NSEvent) -> NSMenu? {
         // The menu of a picture is about the picture and not about a word beside it.
@@ -838,16 +841,17 @@ final class FormattedTextView: FormattedEditor {
         let name: String, color: NSColor
         switch block.box {
         case .panel(let panel):
-            FormattedColors.back(panel.color).setFill()
+            let colors = FormattedColors.panel(panel)
+            colors.back.setFill()
             shape.fill()
-            (name, color) = (panel.symbol, FormattedColors.text(panel.signColor, on: panel.color))
+            (name, color) = (panel.symbol, colors.sign)
         case .title:
             (NSColor(named: "line") ?? .separatorColor).setStroke()
             NSBezierPath(roundedRect: area.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8).stroke()
             (name, color) = (block.isFolded ? "chevron.right" : "chevron.down", NSColor(named: "textSecondary") ?? .secondaryLabelColor)
         case .inside, nil: return
         }
-        let look = NSImage.SymbolConfiguration(pointSize: block.box == .title ? 10.5 : 14, weight: block.box == .title ? .semibold : .regular).applying(.init(paletteColors: [color]))
+        let look = NSImage.SymbolConfiguration(pointSize: block.box == .title ? 10.5 : 14, weight: block.box == .title ? .semibold : .medium).applying(.init(paletteColors: [color]))
         guard let sign = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(look) else { return }
         sign.draw(in: NSRect(x: (area.minX + 18 - sign.size.width / 2).rounded(), y: (frame.minY + 8.5 - sign.size.height / 2).rounded(), width: sign.size.width, height: sign.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }

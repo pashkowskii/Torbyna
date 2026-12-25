@@ -27,7 +27,7 @@ final class FormattedDraft {
     /// What can be done with the plain text may be another thing now.
     @ObservationIgnored var onRest: (String) async -> Void = { _ in }
 
-    @ObservationIgnored private let isConcealed: Bool
+    @ObservationIgnored private(set) var isConcealed: Bool
     @ObservationIgnored private var version = 0
     @ObservationIgnored private let copy: Task<EditedCopy, Never>
     @ObservationIgnored private var writing: (version: Int, result: Task<EditedCopy.Result, Never>)?
@@ -49,6 +49,13 @@ final class FormattedDraft {
         let new = text.plainText
         plain = (version, new)
         return new
+    }
+
+    /// Something confidential came into the text, so all of it is blurred now.
+    func conceal() {
+        (isConcealed, hiddenVersion, hasSecrets) = (true, -1, true)
+        pictures = text.embedded.mapValues { PictureFacts($0, isConcealed: true) }
+        hidden = findSecrets()
     }
 
     func change(_ new: EditedText) {

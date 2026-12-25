@@ -10,6 +10,12 @@ final class StyleControls {
     /// What ⌘Z and ⇧⌘Z can do in the text
     private(set) var steps = Steps()
     struct Steps: Equatable { var canUndo = false, canRedo = false }
+    /// How long the text and the selected part of it are. Counted when the typing rests.
+    private(set) var lengths: Lengths?
+    struct Lengths: Equatable { var text: TextLength, selected: TextLength? }
+    @ObservationIgnored private var counting: Task<Void, Never>?
+    /// Only the whole panel shows them all the time.
+    @ObservationIgnored var showsLengths = false { didSet { if showsLengths != oldValue { countLetters() } } }
     /// The control that ⌃Tab went to. `nil` while the keys belong to the text.
     private(set) var cursor: StyleControl?
     /// What the row has room for now, from left to right
@@ -67,12 +73,15 @@ final class StyleControls {
 
     func disconnect() {
         (editor, plain, waiting) = (nil, nil, nil)
+        counting?.cancel()
+        if lengths != nil { lengths = nil }
         forgetLink()
         if cursor != nil { cursor = nil }
     }
 
     /// The text has changed or a step was taken back.
     func countSteps() {
+        countLetters()
         // The step is counted only after the key press that made it, and the view may be in the middle of its update.
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -81,12 +90,34 @@ final class StyleControls {
         }
     }
 
+    private func countLetters() {
+        guard showsLengths else { return }
+        counting?.cancel()
+        counting = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, let letters = self?.letters else { return }
+            // Words of a long text take a while.
+            let new = await Task.detached { Lengths(text: TextLength(letters.all), selected: letters.selected.map { TextLength($0) }) }.value
+            if !Task.isCancelled, let self, lengths != new { lengths = new }
+        }
+    }
+
+    private var letters: (all: String, selected: String?)? {
+        if let editor { return (editor.plainLetters(), editor.selectedRange().length > 0 ? editor.plainLetters(in: editor.textSelection) : nil) }
+        return plain.map { ($0.string, $0.selectedRange().length > 0 ? ($0.string as NSString).substring(with: $0.selectedRange()) : nil) }
+    }
+
+    /// For the menu, which is made at this moment
+    func countNow() -> Lengths? { letters.map { Lengths(text: TextLength($0.all), selected: $0.selected.map { TextLength($0) }) } }
+
     func update(from view: FormattedEditor) {
         guard view === editor else { return }
         countSteps()
         let new = view.styleState, old = state
         guard new != old else { return }
         state = new
+        // Two pictures one after another are two things.
+        if new.kind == .image { return view.announce([view.edited.picture(in: view.textSelection)?.name, new.block(view.l10n)].compactMap(\.self).joined(separator: ", ")) }
         if new.kind != old.kind || new.list != old.list || new.list != nil && new.level != old.level { view.announce(new.block(view.l10n)) }
     }
 
@@ -129,6 +160,25 @@ final class StyleControls {
             return true
         case .plain, .refused, nil: return false
         }
+    }
+
+    var canInsert: Bool { editor != nil || plain != nil }
+
+    /// The content of another item at the cursor
+    /// - Returns: `false` if there is no text that can take it
+    func insert(_ content: PastedContent) -> Bool {
+        if let editor {
+            editor.startStep()
+            // Code has no pictures, only letters.
+            if case .styled(let text) = content, editor.edited.isPlainPlace(editor.textSelection.start) {
+                guard text.pictures.isEmpty else { return false }
+                editor.insert(.plain(text.plainString))
+            } else { editor.insert(content) }
+            return true
+        }
+        guard let plain, !plain.hasMarkedText(), waiting == nil else { return false }
+        if case .plain(let text) = content { plain.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) } else { wait(with: .content(content), for: plain) }
+        return true
     }
 
     /// ⌘J in a formatted view. `false` if there is none with the cursor.
@@ -458,11 +508,11 @@ extension FormattedText.Panel {
 
     var symbol: String {
         switch self {
-        case .info: "info.circle.fill"
+        case .info: "info.circle"
         case .note: "note.text"
-        case .success: "checkmark.circle.fill"
-        case .warning: "exclamationmark.triangle.fill"
-        case .error: "xmark.octagon.fill"
+        case .success: "checkmark.circle"
+        case .warning: "exclamationmark.triangle"
+        case .error: "xmark.octagon"
         }
     }
 

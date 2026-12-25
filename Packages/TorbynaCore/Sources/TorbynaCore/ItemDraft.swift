@@ -12,8 +12,17 @@ public struct ItemDraft: Equatable, Sendable {
     public var content: Content
     /// Where the cursor was
     public var cursor: NSRange?
+    /// What came into the text from other items of the history
+    public struct Inserted: Equatable, Sendable, Codable {
+        public var items: [UUID]
+        /// One of them was confidential, so the result is confidential too.
+        public var isConcealed: Bool
 
-    public init(_ content: Content, cursor: NSRange? = nil) { (self.content, self.cursor) = (content, cursor) }
+        public init(_ items: [UUID] = [], isConcealed: Bool = false) { (self.items, self.isConcealed) = (items, isConcealed) }
+    }
+    public var inserted: Inserted?
+
+    public init(_ content: Content, cursor: NSRange? = nil, inserted: Inserted? = nil) { (self.content, self.cursor, self.inserted) = (content, cursor, inserted) }
 }
 
 /// The form in the database
@@ -27,6 +36,7 @@ struct SavedDraft: Codable {
     var cursor: [Int]?
     /// The pictures pasted into the text by their keys. They are nowhere else yet.
     var pasted: [String: Data]?
+    var inserted: ItemDraft.Inserted?
 
     init(_ draft: ItemDraft) {
         switch draft.content {
@@ -38,6 +48,7 @@ struct SavedDraft: Codable {
             if !new.isEmpty { pasted = new.mapValues(\.data) }
         }
         cursor = draft.cursor.map { [$0.location, $0.length] }
+        inserted = draft.inserted
     }
 
     /// Whether the pictures of the copy itself are needed
@@ -48,14 +59,14 @@ struct SavedDraft: Codable {
         let cursor = cursor.flatMap { $0.count == 2 ? NSRange(location: max($0[0], 0), length: max($0[1], 0)) : nil }
         if let text {
             let type = kind.flatMap(ClipKind.init).map { $0 == .code ? ClipType.code(language.flatMap(ClipLanguage.init)) : ClipType($0) }
-            return ItemDraft(.plain(text, type: type), cursor: cursor)
+            return ItemDraft(.plain(text, type: type), cursor: cursor, inserted: inserted)
         }
         guard let original, let paragraphs else { return nil }
         let isKnown = paragraphs.allSatisfy { $0.origin.map(original.indices.contains) ?? true }
         guard isKnown else { return nil }
         var text = EditedText(paragraphs.map { .init($0.content, origin: $0.origin, list: $0.list) }, embedded: embedded)
         text.add((pasted ?? [:]).compactMapValues { data in PictureDecoder.size(of: data).map { EmbeddedPicture(data: data, size: $0) } })
-        return ItemDraft(.styled(text, original: FormattedText(original, embedded: embedded)), cursor: cursor)
+        return ItemDraft(.styled(text, original: FormattedText(original, embedded: embedded)), cursor: cursor, inserted: inserted)
     }
 }
 

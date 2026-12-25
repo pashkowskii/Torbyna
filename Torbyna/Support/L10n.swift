@@ -18,6 +18,12 @@ struct L10n: Equatable {
     func itemCount(_ count: Int) -> String { self("\(count) items") }
     func deletedCount(_ count: Int) -> String { count == 1 ? self("Item deleted") : self("\(count) items deleted") }
 
+    /// "245 words · 1,532 characters", with a selection "12 of 245 words"
+    func lengths(_ lengths: StyleControls.Lengths) -> String {
+        if let selected = lengths.selected { return self("\(selected.words) of \(lengths.text.words) words") }
+        return self("\(lengths.text.words) words") + " · " + self("\(lengths.text.letters) characters")
+    }
+
     func time(_ label: ClipTimeLabel) -> String {
         switch label {
         case .justNow: self("just now")

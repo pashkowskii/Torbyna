@@ -142,12 +142,13 @@ struct HistoryView: View {
                 }
                 if let link = model.styles.link, link.isReady {
                     let height = LinkFieldView.height(of: link), isWhole = model.isWholePanel, block = isWhole ? 12 : place(0, 0).left
+                    let bar = model.search.isOpen ? FindBar.height(FindBar.layout(isWhole: isWhole, width: panel.size.width - block - 12)) : 0
                     ClickShield(isActive: { model.styles.link != nil }, onClick: { model.styles.closeLink() }).transition(.identity).accessibilityHidden(true)
                     LinkFieldView(model: model, field: link)
                         .offset(
                             // Its right edge is not further than the one of the text.
                             x: min(isWhole ? block + max(0, link.line.minX - 9) : place(LinkFieldView.width, max(0, link.line.minX - 9)).left, panel.size.width - 12 - LinkFieldView.width),
-                            y: LinkFieldView.top(for: link.line.offsetBy(dx: block, dy: isWhole ? PreviewColumn.wholeMargin : PreviewColumn.blockTop), height: height, panelHeight: panel.size.height)
+                            y: LinkFieldView.top(for: link.line.offsetBy(dx: block, dy: (isWhole ? PreviewColumn.wholeMargin : PreviewColumn.blockTop) + bar), height: height, panelHeight: panel.size.height)
                         )
                         .transition(appearing)
                 }

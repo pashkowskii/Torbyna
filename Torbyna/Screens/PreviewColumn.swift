@@ -47,7 +47,7 @@ private struct ItemPreview: View {
 
     private var item: ClipItem { shown.item }
     private var fileNames: [String] { item.fileURLs.map(\.lastPathComponent) }
-    private var secrets: ExactTextView.Secrets { !model.settings.hidesSecrets || model.showsSecrets ? .shown : item.isConcealed ? .allHidden : .hidden }
+    private var secrets: ExactTextView.Secrets { !model.settings.hidesSecrets || model.showsSecrets ? .shown : model.isConcealed(item) ? .allHidden : .hidden }
 
     var body: some View {
         let isWhole = model.isWholePanel
@@ -149,13 +149,16 @@ private struct ItemPreview: View {
                 let draft = model.styledDrafts[item.id]
                 FormattedTextPreview(
                     text: draft?.original ?? text, hidden: draft == nil ? places : draft?.hidden, showsSecrets: secrets == .shown, words: model.foundWords, l10n: model.l10n, pictures: model.picturesOfText,
-                    isFocused: model.focus == .preview || model.focus == .text, onFocus: { if model.focus != .text { model.focus = .preview } },
+                    isFocused: model.focus == .preview || model.focus == .text, onFocus: { if model.focus != .text { model.focus = model.search.isOpen ? .text : .preview } },
                     editing: .init(
                         isOn: model.isEditing, draft: draft, cursor: model.cursors[item.id], onStart: { model.focus = .text },
                         onEdit: { model.edit($0, of: item, draft?.original ?? text) }, onSelect: { model.rememberCursor($0, of: item.id) },
                         styles: model.styles, isPlain: model.isPlainOriginal, previous: model.textBeforeFormatting(item.id)
                     ),
-                    pasteboard: model.pasteboard, isConcealed: item.isConcealed, isOnWholePanel: model.isWholePanel, textReturn: model.textReturn, onView: { model.textView = $0 }
+                    pasteboard: model.pasteboard, isConcealed: model.isConcealed(item), isOnWholePanel: model.isWholePanel, textReturn: model.textReturn, onView: {
+                        model.textView = $0
+                        connectSearch($0, model)
+                    }
                 )
                 .id(item.id)
             } else {
@@ -245,6 +248,12 @@ extension PanelModel {
     }
 }
 
+/// "Find and Replace" works in the text of the shown item.
+@MainActor private func connectSearch(_ view: CodeTextView, _ model: PanelModel) {
+    view.findLine = .init(title: model.l10n("Find and Replace"), model: model)
+    model.search.connect(view)
+}
+
 /// Shows the plain text at once. The colors come when the selection or the typing rests for a moment.
 private struct TextPreview: View {
     struct Source: Equatable {
@@ -268,7 +277,7 @@ private struct TextPreview: View {
             text: source.text, runs: colors?.source == source ? colors?.runs : nil, isMonospaced: ClipPresentation(type).isMonospaced,
             growsIfFits: model.isSidebarCollapsed, label: model.l10n("Item content"), secrets: secrets, known: shown.known, words: model.foundWords,
             style: CodeStyle(type), isFocused: model.focus == .text, isDraft: model.isEdited(item.id), previous: model.textBeforeConversion(item.id),
-            onFocus: { model.focus = .text }, onEdit: { model.edit($0, of: item) }, isOnWholePanel: model.isWholePanel, textReturn: model.textReturn, styles: model.showsStyleRow ? model.styles : nil, pasteboard: model.pasteboard
+            onFocus: { model.focus = .text }, onEdit: { model.edit($0, of: item) }, isOnWholePanel: model.isWholePanel, textReturn: model.textReturn, styles: model.showsStyleRow ? model.styles : nil, pasteboard: model.pasteboard, onView: { connectSearch($0, model) }
         )
         .id(item.id)
         .task(id: source) {
@@ -381,6 +390,7 @@ struct ExactTextView: NSViewRepresentable {
     var styles: StyleControls?
     /// Where the copied parts go
     var pasteboard = NSPasteboard.general
+    var onView: (CodeTextView) -> Void = { _ in }
 
     /// What the view shows now. An update without changes keeps the selection.
     @MainActor
@@ -527,6 +537,7 @@ struct ExactTextView: NSViewRepresentable {
             view.mark(words.isEmpty ? [] : words.ranges(in: view.string, outside: view.hiddenRanges), showsFirst: shown.words != words)
             (shown.words, shown.needsMarks) = (words, false)
         }
+        onView(view)
     }
 
     /// The search for passwords may take a while in a long text, so it is done before the text is shown.

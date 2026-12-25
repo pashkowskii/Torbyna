@@ -7,6 +7,15 @@ extension NSAttributedString.Key {
 
 /// Draws blurred made-up letters instead of the parts marked as secret.
 final class BlurLayoutManager: NSLayoutManager {
+    /// A picture and a found word have their own mark. A view without the focus uses a gray of its own, whatever its attributes say.
+    var hidesSelection = false
+
+    override func fillBackgroundRectArray(_ rects: UnsafePointer<NSRect>, count: Int, forCharacterRange range: NSRange, color: NSColor) {
+        // Everything that is not the background of the letters themselves is the selection.
+        if hidesSelection, textStorage?.attribute(.backgroundColor, at: range.location, effectiveRange: nil) == nil { return }
+        super.fillBackgroundRectArray(rects, count: count, forCharacterRange: range, color: color)
+    }
+
     override func drawGlyphs(forGlyphRange glyphs: NSRange, at origin: NSPoint) {
         guard let textStorage else { return super.drawGlyphs(forGlyphRange: glyphs, at: origin) }
         textStorage.enumerateAttribute(.secret, in: characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)) { value, characters, _ in
