@@ -1,5 +1,5 @@
 import AppKit
-import CoreImage.CIFilterBuiltins
+@preconcurrency import CoreImage.CIFilterBuiltins
 import TorbynaCore
 
 /// Hides parts of a picture. The saved picture does not change.

@@ -183,7 +183,8 @@ extension EditedText {
             if count == 0, index > 0, isCode(index - 1, like: index), paragraphs[index - 1].content.count == 0, index + 1 == paragraphs.count || !isCode(index + 1, like: index) {
                 return ParagraphEdit(range: index - 1..<index + 1, new: [paragraph.asBody], cursor: TextPlace(index - 1, 0))
             }
-            let indentation = String(before.map(\.text).joined().prefix { $0 == " " || $0 == "\t" }), style = style(at: place)
+            let start: String = before.map(\.text).joined()
+            let indentation = String(start.prefix { $0 == " " || $0 == "\t" }), style = style(at: place)
             let indented = indentation.isEmpty ? rest : [FormattedText.Run(indentation, style: style)] + rest
             var first = paragraph.with(runs: before)
             first.content.hasGap = false

@@ -59,7 +59,7 @@ struct TextSearchTests {
             }
         }
 
-        isolated deinit { window.close() }
+        deinit { MainActor.assumeIsolated { window.close() } }
     }
 
     private static func item(_ text: String, _ type: ClipType = ClipType(.text), age: Double = 0, isConcealed: Bool = false) -> ClipItem {

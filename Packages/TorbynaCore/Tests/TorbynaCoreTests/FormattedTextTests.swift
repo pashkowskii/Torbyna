@@ -21,8 +21,9 @@ struct FormattedTextTests {
         if let marker = paragraph.marker { place.append(marker) }
         let text = paragraph.runs.map { run in
             let style = run.style
-            let signs = [(style.isBold, "b"), (style.isItalic, "i"), (style.isUnderlined, "u"), (style.isStruck, "s"), (style.isCode, "c"), (style.color != nil, "*"), (style.highlight != nil, "=")]
-                .filter(\.0).map(\.1).joined() + (style.baseline > 0 ? "^" : style.baseline < 0 ? "_" : "") + (style.link.map { "@" + $0 } ?? "")
+            let flags: [(Bool, String)] = [(style.isBold, "b"), (style.isItalic, "i"), (style.isUnderlined, "u"), (style.isStruck, "s"), (style.isCode, "c"), (style.color != nil, "*"), (style.highlight != nil, "=")]
+            let baseline: String = style.baseline > 0 ? "^" : style.baseline < 0 ? "_" : "", link: String = style.link.map { "@" + $0 } ?? ""
+            let signs: String = flags.filter(\.0).map(\.1).joined() + baseline + link
             let text = run.picture.map { "img(\($0.host ?? "-"),\($0.name ?? "-"))" } ?? run.text
             return signs.isEmpty ? text : "[\(signs):\(text)]"
         }.joined()

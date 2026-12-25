@@ -555,9 +555,13 @@ struct FormattedEditorTests {
     /// The longest text and the largest table in the real panel, one letter after another at several places. The time is from the key to the new picture.
     @Test(arguments: ["text", "table"]) func typingIsFast(_ kind: String) async throws {
         let words = "words of a long plan about the garden and the greenhouse "
-        let html = kind == "text"
-            ? (0..<240).map { "<h2>Part \($0)</h2><p>\(words)<b>bold</b> \(words)\(words)</p><ul><li>\(words)</li></ul>" }.joined()
-            : "<p>before</p><table>" + (0..<100).map { row in "<tr>" + (0..<10).map { "<td>cell \(row) <b>\($0)</b></td>" }.joined() + "</tr>" }.joined() + "</table><p>after</p>"
+        let html: String
+        if kind == "text" {
+            html = (0..<240).map { "<h2>Part \($0)</h2><p>\(words)<b>bold</b> \(words)\(words)</p><ul><li>\(words)</li></ul>" }.joined()
+        } else {
+            let rows = (0..<100).map { row -> String in "<tr>" + (0..<10).map { "<td>cell \(row) <b>\($0)</b></td>" }.joined() + "</tr>" }
+            html = "<p>before</p><table>" + rows.joined() + "</table><p>after</p>"
+        }
         let plain = try Self.read(html).plainString, item = ClipItem(content: .text(plain), type: ClipType(.text), lastCopiedAt: Date())
         let (model, _, window, view) = try await open(item, html)
         defer { window.close() }

@@ -37,7 +37,7 @@ struct FoundWordsViewTests {
         /// The part of the text on the screen.
         var visible: NSRect { view.enclosingScrollView?.documentVisibleRect ?? .zero }
 
-        isolated deinit { window.close() }
+        deinit { MainActor.assumeIsolated { window.close() } }
     }
 
     private func content(_ text: String, _ query: String, isMonospaced: Bool = true, secrets: ExactTextView.Secrets = .hidden) -> ExactTextView {

@@ -81,7 +81,7 @@ struct WholePanelTests {
         /// The height of the line with the cursor over the top of the text
         func cursorHeight() throws -> CGFloat { try #require(try view.readingPlace(of: try view.selectedRange().location)).distance }
 
-        isolated deinit { window?.close() }
+        deinit { MainActor.assumeIsolated { window?.close() } }
     }
 
     /// Between the edges of the block, whatever a scroller takes
