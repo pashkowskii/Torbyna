@@ -63,3 +63,43 @@ jobs:
         run: >
           xcodebuild -project Torbyna.xcodeproj -scheme Torbyna -destination 'platform=macOS'
           -derivedDataPath build -quiet build-for-testing
+
+  install:
+    name: Install
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Make a keychain with a known password
+        run: |
+          security create-keychain -p ci ci.keychain
+          security set-keychain-settings ci.keychain
+          security unlock-keychain -p ci ci.keychain
+          security list-keychains -d user -s ci.keychain
+          security default-keychain -d user -s ci.keychain
+      - name: Install without an Apple certificate
+        run: |
+          # A person answers "Always Allow" in the window of macOS. Here the new certificate is allowed by a command.
+          (until security set-key-partition-list -S apple-tool:,apple: -s -k ci ci.keychain >/dev/null 2>&1; do sleep 2; done) &
+          ./scripts/install.sh
+      - name: Check the installed app
+        run: |
+          codesign --verify --deep --strict /Applications/Torbyna.app
+          codesign -dvv /Applications/Torbyna.app 2>&1 | grep "Authority=Torbyna local signing"
+          sleep 5
+          lsof -p "$(pgrep -f '^/Applications/Torbyna.app/Contents/MacOS/Torbyna')" | grep SQLCipher
+      - name: Update
+        run: |
+          before="$(codesign -d -r- /Applications/Torbyna.app 2>/dev/null)"
+          ./scripts/install.sh
+          test "$before" = "$(codesign -d -r- /Applications/Torbyna.app 2>/dev/null)"
+          test "$(security find-identity -p codesigning | grep -c 'Torbyna local signing')" -eq 1
+      - name: Show the messages of the build
+        if: failure()
+        run: cat ~/Library/Caches/io.github.pashkowskii.Torbyna.build/build.log
