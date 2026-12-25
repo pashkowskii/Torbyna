@@ -34,14 +34,14 @@ body:
     attributes:
       label: Version of Torbyna
       description: Finder → Applications → Torbyna → Get Info. If you built `main`, add the commit.
-      placeholder: 1.0.0
+      placeholder: "1.0.0"
     validations:
       required: true
   - type: input
     id: system
     attributes:
       label: Version of macOS
-      placeholder: 26.1
+      placeholder: "26.1"
     validations:
       required: true
   - type: checkboxes

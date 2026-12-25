@@ -99,7 +99,7 @@ All of them can be changed in System Settings.
 | The app encrypts its history | Yes | No | No |
 | Text in images is found | Yes | Yes | Yes |
 | Text in PDF, Word and text files is found | Yes | No | No |
-| Copies that a password manager marks as confidential | Saved and blurred if recognized, or exclude the app | Skipped | Skipped, can be changed |
+| Copies that a password manager marks as confidential | Saved and blurred, or not read if you exclude the app | Skipped | Skipped, can be changed |
 | Snippets | No, but items can be pinned and tagged | No, but items can be pinned | Yes |
 | Interface languages | 2 | More than 40 | 10 |
 
@@ -107,7 +107,7 @@ macOS 26 has its own clipboard history in Spotlight, which keeps copies for up t
 
 ## Questions
 
-**Does it save my passwords?** Yes, like everything else that is copied while recording is on. They are encrypted on the disk and blurred on the screen if they are recognized. Better add your password manager under **Don’t record from apps** in settings.
+**Does it save my passwords?** Yes, like everything else that is copied while recording is on. They are encrypted on the disk and blurred on the screen if they are recognized or marked by the password manager. Better add your password manager under **Don’t record from apps** in settings.
 
 **Does it send anything?** No. The only requests download the images that a copied text links to, and one setting turns them off. [All of that code](Packages/TorbynaCore/Sources/TorbynaCore/PictureDownloader.swift) is in one file.
 

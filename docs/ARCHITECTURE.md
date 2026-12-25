@@ -110,7 +110,7 @@ Passwords are saved like any other text. `SecretFinder` finds them when an item 
 
 ## Formatted text
 
-- `HTMLReader` and `RTFReader` turn the copied formats into `FormattedText`: paragraphs, tables, styles and pictures. They do not use the readers of the system, which could load content from the network.
+- `HTMLReader` and `RTFReader` turn the copied formats into `FormattedText`: paragraphs, tables, styles and pictures. HTML has a reader of its own, because the one of the system could load content from the network. RTF cannot do that and is read by the system.
 - A text over 60,000 letters, 3,000 paragraphs, 1,000 cells or 40 columns is shown as plain text, so that the panel does not stop. Its formats are still pasted.
 - Without changes the formats return byte for byte.
 - After a change `EditedCopy` writes only the changed paragraph or cell into the original HTML and reads the result again to compare. If the place is not certain, a larger part is written anew. RTF is kept only if the same change can be made in it.

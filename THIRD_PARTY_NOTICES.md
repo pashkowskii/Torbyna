@@ -4,7 +4,7 @@ Torbyna contains the following software. Its sources are used without changes.
 
 ## GRDB.swift 7.12.1
 
-<https://github.com/groue/GRDB.swift>, copied into `Packages/GRDB.swift`. Only `Package.swift` differs from the original: it builds GRDB with SQLCipher.
+<https://github.com/groue/GRDB.swift>, copied into `Packages/GRDB.swift`. Its tests are left out, `Package.swift` builds it with SQLCipher, and the README is our own. All other files are the original ones.
 
 ```text
 Copyright (C) 2015-2025 Gwendal Roué
