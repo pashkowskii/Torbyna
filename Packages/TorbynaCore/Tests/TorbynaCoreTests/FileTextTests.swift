@@ -66,7 +66,7 @@ struct FileTextTests {
     }
 
     /// Pages that are only pictures. A page with a text is not recognized.
-    @Test func readsScannedPages() async throws {
+    @Test(.readsImages) func readsScannedPages() async throws {
         try await withFolder { folder in
             func scan(_ lines: [String]) throws -> PDFPage {
                 let picture = NSImage(size: NSSize(width: 595, height: 842), flipped: false) { frame in

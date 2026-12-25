@@ -1,4 +1,5 @@
 import AppKit
+import os
 import TorbynaCore
 import Testing
 @testable import Torbyna
@@ -116,6 +117,25 @@ struct TextReadingServiceTests {
         let clock = ContinuousClock(), time = await clock.measure { await service.settingChanged(repository) }
         #expect(time < .seconds(5))
         #expect(await count("made-up words", repository) == 0)
+    }
+
+    /// Vision needs one of the threads that all tasks share. Here the readings wait until all of them have started.
+    @Test func readingLeavesTheSharedThreadsFree() async throws {
+        let count = ProcessInfo.processInfo.activeProcessorCount + 2, started = OSAllocatedUnfairLock(initialState: 0), met = OSAllocatedUnfairLock(initialState: 0)
+        var services: [TextReadingService] = []
+        for _ in 0..<count {
+            let repository = try DatabaseClipRepository.temporary()
+            try await repository.add(ClipCapture(.image(image(12))), limits: .unlimited)
+            services.append(TextReadingService(.images { _ in
+                started.withLock { $0 += 1 }
+                for _ in 0..<500 where started.withLock({ $0 }) < count { Thread.sleep(forTimeInterval: 0.01) }
+                if started.withLock({ $0 }) == count { met.withLock { $0 += 1 } }
+                return RecognizedText(text: "", secretAreas: [])
+            }, isEnabled: { true }, onChange: {}))
+            services.last?.start(repository)
+        }
+        await wait { met.withLock { $0 } == count }
+        #expect(met.withLock { $0 } == count)
     }
 
     @Test func readsPicturesAmongFiles() async throws {

@@ -96,9 +96,9 @@ extension TextReadingService.Work {
         }, forgetAll: { _ in })
     }
 
-    /// Turning the search off also stops a long file in the middle.
+    /// On threads of its own, see `ReadingThreads`. Turning the search off also stops a long file in the middle.
     private static func inBackground<Result: Sendable>(_ work: @escaping @Sendable () -> Result) async -> Result {
-        let task = Task.detached(priority: .utility, operation: work)
+        let task = Task.detached(executorPreference: ReadingThreads.shared, priority: .utility, operation: work)
         return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 }

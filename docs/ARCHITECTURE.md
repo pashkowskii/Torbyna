@@ -51,6 +51,7 @@ change of the pasteboard → recording state, exclusions, permission of macOS
 - The text is saved at once. Its original formats are read after it and may take a slow app up to 10 s.
 - An exact repeat updates the time and the source of the existing item. The comparison is by bytes, so other spaces or another case make another item.
 - The text of images and files is recognized later in the background, one at a time, and added to the search. Late results for a deleted item are dropped.
+- Reading runs on `ReadingThreads`, not on the threads that all Swift tasks share: Vision needs one of those itself while the caller waits, so several readings at once would stop each other forever.
 - An image is read whole and in enlarged parts. `KnownWords` chooses between two readings of a line by the dictionaries of macOS, on this Mac. If one of them is missing or does not answer, the confidence of Vision decides alone. `PhotoSheet` makes a photographed sheet straight and brings the places of passwords back to the photo.
 - Pages of a PDF without a text are recognized like images, at most 50 in a file.
 

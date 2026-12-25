@@ -12,6 +12,7 @@ All notable changes of this project are written here. The format follows [Keep a
 - A sheet of paper photographed at an angle is made straight and evenly lit before it is read, so small and distant letters are found more often. Screenshots are not changed.
 - When two readings of a line differ, the one with real words is taken, by the English and Ukrainian dictionaries of macOS if the Mac has both.
 - "№7" in a Ukrainian line is no longer read as "Nº7".
+- Several images and files that are read at the same time can no longer stop each other on a Mac with few processor cores.
 
 ### Files
 

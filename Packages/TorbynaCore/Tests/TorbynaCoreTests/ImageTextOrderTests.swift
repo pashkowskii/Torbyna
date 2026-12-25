@@ -4,7 +4,7 @@ import Testing
 @testable import TorbynaCore
 
 /// Pieces of a text behind a window, and two readings of the same line. All texts are made up.
-@Suite(.serialized) struct ImageTextOrderTests {
+@Suite(.serialized, .readsImages) struct ImageTextOrderTests {
     private let size = CGSize(width: 1000, height: 500)
 
     /// Places in pixels from the top left corner, every line is 20 high.

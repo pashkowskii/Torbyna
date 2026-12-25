@@ -7,7 +7,7 @@ import Testing
 @testable import TorbynaCore
 
 /// Made-up photos of a sheet of paper.
-@Suite(.serialized) struct PhotoSheetTests {
+@Suite(.serialized, .readsImages) struct PhotoSheetTests {
     private static let tilted = PhotoSheet.Corners(
         bottomLeft: CGPoint(x: 0.08, y: 0.1), bottomRight: CGPoint(x: 0.92, y: 0.2), topRight: CGPoint(x: 0.75, y: 0.9), topLeft: CGPoint(x: 0.28, y: 0.8)
     )

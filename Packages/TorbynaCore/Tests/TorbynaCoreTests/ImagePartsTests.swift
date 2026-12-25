@@ -4,7 +4,7 @@ import Testing
 @testable import TorbynaCore
 
 /// Made-up screenshots that Vision does not read whole.
-@Suite(.serialized) struct ImagePartsTests {
+@Suite(.serialized, .readsImages) struct ImagePartsTests {
     private struct Word { let text: String, x, y: CGFloat }
 
     private func picture(_ width: Int, _ height: Int, _ words: [Word], font: NSFont = .systemFont(ofSize: 13)) -> Data {

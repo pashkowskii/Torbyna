@@ -26,7 +26,7 @@ private func screenshot(_ lines: [String], dark: Bool = false) -> Data {
 }
 
 /// One by one, as in the app: every recognition waits for threads that many of them at once would take from each other.
-@Suite(.serialized) struct ImageTextTests {
+@Suite(.serialized, .readsImages) struct ImageTextTests {
     private func add(_ data: Data, to repository: DatabaseClipRepository, source: String? = nil) async throws -> UUID {
         try #require(await repository.add(ClipCapture(.image(data), sourceName: source, date: noon), limits: .unlimited))
     }
