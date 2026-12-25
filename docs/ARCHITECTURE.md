@@ -28,6 +28,7 @@ Torbyna is a native menu bar app: SwiftUI for the interface, AppKit for the menu
 | `Torbyna/Highlighting` | Syntax colors with highlight.js; `languages.js` has our own rules |
 | `Torbyna/Support` | Settings, language, the global shortcut, background reading of texts and pictures, data for debug builds |
 | `Packages/GRDB.swift` | GRDB built with SQLCipher, sources unchanged |
+| `Config` | Signing. `Local.xcconfig` with your own team is not in git |
 
 `AppController` puts the parts together. The interface reaches the history only through the `ClipRepository` protocol. GRDB types and file paths do not leave `TorbynaCore`.
 

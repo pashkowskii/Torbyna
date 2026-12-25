@@ -1,10 +1,23 @@
+<div align="center">
+
+<img src="Torbyna/Assets.xcassets/AppIcon.appiconset/icon_128@2x.png" width="112" alt="Torbyna icon">
+
 # Torbyna
 
-<img src="Torbyna/Assets.xcassets/AppIcon.appiconset/icon_128@2x.png" width="96" alt="Torbyna icon">
+**An encrypted clipboard history for macOS that lives in the menu bar**
 
-**Torbyna** (Ukrainian *торбина*, “a small bag”) is a clipboard history for macOS that lives in the menu bar. It keeps text, code, links, images and references to files, recognizes their type and puts any of them back in one step. The history is encrypted and stays on this Mac: there is no account and no server.
+[![CI](https://github.com/pashkowskii/Torbyna/actions/workflows/ci.yml/badge.svg)](https://github.com/pashkowskii/Torbyna/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+![macOS 15.4 or newer](https://img.shields.io/badge/macOS-15.4%2B-black?logo=apple)
+![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
+
+[Install](#install-and-update) · [Keys](#main-keys) · [Compare](#other-clipboard-managers) · [Questions](#questions) · [Privacy](#privacy-and-data) · [Contribute](CONTRIBUTING.md)
+
+</div>
 
 ![The panel with the history and the preview of a piece of Swift](docs/images/history.png)
+
+macOS remembers one copy. Torbyna (Ukrainian *торбина*, “a small bag”) keeps them all: text, code, links, images and references to files. It recognizes what you copied, finds it by a word, even inside a picture, and puts it back in one step. The history is encrypted and stays on this Mac: there is no account, no server and no analytics.
 
 | Editing a formatted text | Hidden passwords |
 |---|---|
@@ -22,25 +35,25 @@
 - **Pause, excluded apps and limits** by number and age.
 - **Interface** in English and Ukrainian, light and dark, with VoiceOver labels.
 
-## Requirements
-
-- macOS 15.4 or newer
-- Xcode 16.3 or newer
-- an "Apple Development" certificate (Xcode → Settings → Accounts → Manage Certificates)
-
-The project is signed by the team of its author. To build it with another account, change **Team** of both targets in Xcode → Signing & Capabilities.
-
 ## Install and update
 
+There is no ready-made download yet: an app that Apple has not notarized is blocked on other computers, and notarization needs a paid account. So you build Torbyna yourself, with one command.
+
+You need macOS 15.4, [Xcode](https://apps.apple.com/app/xcode/id497799835) 16.3, or newer, and a certificate of your own. A free Apple Account is enough:
+
+1. In Xcode open **Settings → Accounts** and add your Apple Account.
+2. Choose your team, then **Manage Certificates → + → Apple Development**.
+3. Run in Terminal:
+
 ```bash
+git clone https://github.com/pashkowskii/Torbyna.git
+cd Torbyna
 ./scripts/install.sh
 ```
 
-The script builds the app, checks its signature, puts it into `/Applications/Torbyna.app` and starts it. The first build also downloads SQLCipher. Then click the icon in the menu bar and choose **Turn On History**. Nothing is read from the clipboard before that.
+The script finds your certificate, builds the app, checks its signature, puts it into `/Applications/Torbyna.app` and starts it. The first build also downloads SQLCipher and takes a few minutes. Then click the icon in the menu bar and choose **Turn On History**. Nothing is read from the clipboard before that.
 
-To update, run the same command again. The history, the settings and the permissions stay. After the certificate is renewed, macOS may ask for the permissions once more.
-
-The build is signed for development and is not notarized by Apple, so macOS blocks it on other computers.
+To update, run `git pull` and the script again. The history, the settings and the permissions stay. After the certificate is renewed, macOS may ask for the permissions once more.
 
 ## Main keys
 
@@ -73,6 +86,38 @@ All of them can be changed in System Settings.
 | Accessibility | Automatic paste, off by default. If allowed, the title of the window you copy from also helps to detect the language. The title is not saved | Enter copies, you press ⌘V yourself |
 | Desktop, Documents, Downloads, removable disks | Showing copied pictures, finding files by their text, counting the size of a folder | Such files have an icon instead of a picture and are found only by name |
 | Login items | Launch at login, off by default | You start the app yourself |
+
+## Other clipboard managers
+
+[Maccy](https://github.com/p0deje/Maccy) and [Clipy](https://github.com/Clipy/Clipy) are free and open too. They are older, have many more users and are easier to install. This is how they differ, by their sources in December 2026:
+
+| | Torbyna | Maccy | Clipy |
+|---|---|---|---|
+| Looks like | A panel with a list and a preview | A small list | A menu |
+| Install | Build it yourself | Download, Homebrew | Download |
+| macOS | 15.4 | 14 | 14 |
+| The app encrypts its history | Yes | No | No |
+| Text in images is found | Yes | Yes | Yes |
+| Text in PDF, Word and text files is found | Yes | No | No |
+| Copies that a password manager marks as confidential | Saved and blurred if recognized, or exclude the app | Skipped | Skipped, can be changed |
+| Snippets | No, but items can be pinned and tagged | No, but items can be pinned | Yes |
+| Interface languages | 2 | More than 40 | 10 |
+
+macOS 26 has its own clipboard history in Spotlight, which keeps copies for up to 7 days. If that is enough, you need no other app. Choose Maccy if you want something small and proven, and Torbyna if you copy a lot of code, documents and pictures and want them encrypted.
+
+## Questions
+
+**Does it save my passwords?** Yes, like everything else that is copied while recording is on. They are encrypted on the disk and blurred on the screen if they are recognized. Better add your password manager under **Don’t record from apps** in settings.
+
+**Does it send anything?** No. The only requests download the images that a copied text links to, and one setting turns them off. [All of that code](Packages/TorbynaCore/Sources/TorbynaCore/PictureDownloader.swift) is in one file.
+
+**Why does Enter only copy?** Automatic paste is off at first, because macOS needs the Accessibility permission for it. Turn it on in settings. In terminals the app always only copies, because a pasted text of several lines may run commands.
+
+**Can I sync the history between Macs?** No. The key stays in the keychain of this Mac and is not synchronized, and no server is planned.
+
+**The shortcut ⌃⌘V does nothing.** Another app may use it. Choose another one in settings.
+
+**Can I trust it?** You build it from the sources you can read. [Security](SECURITY.md) says what is protected and what is not.
 
 ## Privacy and data
 
@@ -118,8 +163,12 @@ swift test --package-path Packages/TorbynaCore
 xcodebuild -project Torbyna.xcodeproj -scheme Torbyna -destination 'platform=macOS' test
 ```
 
-Debug builds keep their own history, key and settings, but read the real clipboard, so do not run one next to the installed app. With the argument `-testRun <name>` a debug build has a separate history filled with made-up items and its own pasteboard. Its menu switches between the states of the panel.
+No certificate is needed for this. Debug builds keep their own history, key and settings, but read the real clipboard, so do not run one next to the installed app. With the argument `-testRun <name>` a debug build has a separate history filled with made-up items and its own pasteboard.
 
+- [Contributing](CONTRIBUTING.md) – how to report, build and send a change
 - [Architecture](docs/ARCHITECTURE.md) – modules, storage, encryption and the rules of the project
 - [Changelog](CHANGELOG.md)
-- [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## License
+
+[MIT](LICENSE). Torbyna uses GRDB.swift, SQLCipher and highlight.js under [their own licenses](THIRD_PARTY_NOTICES.md).
