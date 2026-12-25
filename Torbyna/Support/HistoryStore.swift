@@ -17,9 +17,9 @@ final class HistoryStore {
     /// The encryption key has the same separation.
     static var defaultKeys: KeychainKeyStore {
         #if DEBUG
-        KeychainKeyStore(service: "dev.pavlo.Torbyna.debug\(TestRun.suffix).history")
+        KeychainKeyStore(service: "io.github.pashkowskii.Torbyna.debug\(TestRun.suffix).history")
         #else
-        KeychainKeyStore(service: "dev.pavlo.Torbyna.history")
+        KeychainKeyStore(service: "io.github.pashkowskii.Torbyna.history")
         #endif
     }
 

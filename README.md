@@ -125,7 +125,7 @@ macOS 26 has its own clipboard history in Spotlight, which keeps copies for up t
 |---|---|
 | History | `~/Library/Application Support/Torbyna/` |
 | Encryption key | Keychain Access → login → "Torbyna history key" |
-| Settings | `~/Library/Preferences/dev.pavlo.Torbyna.plist` |
+| Settings | `~/Library/Preferences/io.github.pashkowskii.Torbyna.plist` |
 
 - **The key is the only way to read the history.** If the keychain item is deleted, the history cannot be recovered.
 - **The blur is not a lock.** Anyone who uses your unlocked Mac can open the panel, show a password and paste it. To keep passwords out of the history, pause recording or add the password manager under **Don’t record from apps**.
@@ -148,9 +148,9 @@ To uninstall the app:
 3. Remove the encryption key, the settings and the permissions. Without the key a copy of the history can no longer be opened:
 
 ```bash
-security delete-generic-password -s dev.pavlo.Torbyna.history
-defaults delete dev.pavlo.Torbyna
-tccutil reset All dev.pavlo.Torbyna
+security delete-generic-password -s io.github.pashkowskii.Torbyna.history
+defaults delete io.github.pashkowskii.Torbyna
+tccutil reset All io.github.pashkowskii.Torbyna
 ```
 
 ## Development

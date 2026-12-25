@@ -187,7 +187,7 @@ struct EncryptionTests {
 
     /// Uses its own entry in the keychain and removes it.
     @Test func keychainKeepsTheKey() throws {
-        let store = KeychainKeyStore(service: "dev.pavlo.Torbyna.tests.\(UUID().uuidString)")
+        let store = KeychainKeyStore(service: "io.github.pashkowskii.Torbyna.tests.\(UUID().uuidString)")
         defer { store.remove() }
         #expect(try store.load() == nil)
         let key = HistoryKey.random()

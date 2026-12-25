@@ -9,6 +9,6 @@ enum TestRun {
     static let isInDock = name != nil && UserDefaults.standard.bool(forKey: "testRunInDock")
 
     static var suffix: String { name.map { ".\($0)" } ?? "" }
-    @MainActor static var pasteboard: NSPasteboard { name == nil ? .general : NSPasteboard(name: .init("dev.pavlo.Torbyna.debug\(suffix)")) }
+    @MainActor static var pasteboard: NSPasteboard { name == nil ? .general : NSPasteboard(name: .init("io.github.pashkowskii.Torbyna.debug\(suffix)")) }
 }
 #endif

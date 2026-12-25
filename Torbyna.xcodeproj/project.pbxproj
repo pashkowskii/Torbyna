@@ -331,7 +331,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.pavlo.Torbyna;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.pashkowskii.Torbyna;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
@@ -359,7 +359,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.pavlo.Torbyna;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.pashkowskii.Torbyna;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
@@ -373,7 +373,7 @@
 				DEAD_CODE_STRIPPING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.pavlo.TorbynaTests;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.pashkowskii.TorbynaTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Torbyna.app/Contents/MacOS/Torbyna";
 			};
@@ -387,7 +387,7 @@
 				DEAD_CODE_STRIPPING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.pavlo.TorbynaTests;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.pashkowskii.TorbynaTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Torbyna.app/Contents/MacOS/Torbyna";
 			};

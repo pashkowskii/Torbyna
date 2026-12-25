@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 app="/Applications/Torbyna.app"
 staged="/Applications/.Torbyna.new.app"
-bundle_id="dev.pavlo.Torbyna"
+bundle_id="io.github.pashkowskii.Torbyna"
 built="build/Build/Products/Release/Torbyna.app"
 
 fail() { echo "Error: $1" >&2; exit 1; }
