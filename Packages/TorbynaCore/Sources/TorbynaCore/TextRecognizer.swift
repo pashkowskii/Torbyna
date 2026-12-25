@@ -6,7 +6,7 @@ import Vision
 /// Finds text in a picture with Apple Vision. Works on this Mac without the network.
 public enum TextRecognizer {
     /// Increase it when recognition or `SecretFinder` gets better: all images are read again.
-    static let version = 5
+    static let version = 6
 
     private struct Line {
         /// Usually one. A line that goes over the border of two parts of the picture has a piece from each of them.
@@ -62,15 +62,16 @@ public enum TextRecognizer {
     /// Lines from top to bottom. An empty text means that the picture has none.
     public static func recognize(_ image: Data) throws -> RecognizedText {
         let whole = try read(VNImageRequestHandler(data: image)).map { Line([$0]) }
-        var lines = marked(joined(whole))
+        var lines: [Line]
         if let image = upright(image) {
-            let enlarged = enlarged(image)
+            let size = CGSize(width: image.width, height: image.height), enlarged = enlarged(image)
             let others = try read(enlarged ?? image, in: ImageParts.parts(width: image.width, height: image.height), scale: enlarged == nil ? 1 : 2)
-            let first = lines
-            lines = marked(joined(completed(whole, by: others, size: CGSize(width: image.width, height: image.height))))
+            lines = marked(ordered(completed(whole, by: others, size: size, isEnlarged: enlarged != nil), size: size))
             // A password that any of the readings noticed is hidden.
-            lines = marked(corrected(lines, by: first))
-            lines = marked(corrected(lines, by: marked(joined(others))))
+            lines = marked(corrected(lines, by: marked(ordered(whole, size: size))))
+            lines = marked(corrected(lines, by: marked(ordered(others, size: size))))
+        } else {
+            lines = marked(joined(whole))
         }
         let text = String(lines.map { $0.text + $0.end }.joined().dropLast())
         return RecognizedText(text: text, secretAreas: lines.flatMap(\.areas).map(ImageArea.init(fromBottom:)))
@@ -86,6 +87,21 @@ public enum TextRecognizer {
         return (request.results ?? []).compactMap { line in
             line.topCandidates(1).first.map { Piece(text: $0, range: $0.string.startIndex..<$0.string.endIndex, part: part, box: part?.inWhole(line.boundingBox) ?? line.boundingBox) }
         }
+    }
+
+    /// Puts the pieces of a text behind a window after the text of the window. Nothing is left out.
+    /// Before the search for passwords: such a piece may lie between "Password" and its value.
+    private static func ordered(_ lines: [Line], size: CGSize) -> [Line] {
+        let usual = joined(lines), pieces = ImageTextOrder.pieces(in: lines.map { ImageTextOrder.Line(text: $0.text, box: $0.box, confidence: $0.confidence) }, size: size)
+        guard !pieces.isEmpty else { return usual }
+        let result = joined(lines.indices.filter { !pieces.contains($0) }.map { lines[$0] }) + joined(pieces.sorted().map { lines[$0] })
+        // If a value at the edge was taken for a piece, no password may become visible.
+        return hidden(in: usual).isSubset(of: hidden(in: result)) ? result : usual
+    }
+
+    private static func hidden(in lines: [Line]) -> Set<String> {
+        let text = lines.map { $0.text + $0.end }.joined()
+        return Set(SecretFinder.ranges(in: text, isRecognized: true).map { (text as NSString).substring(with: $0) })
     }
 
     // MARK: The second reading, in parts
@@ -129,7 +145,7 @@ public enum TextRecognizer {
     }
 
     /// Adds the lines that only the second reading has, and takes the ones it is more sure about. The order of the first reading stays.
-    private static func completed(_ lines: [Line], by others: [Line], size: CGSize) -> [Line] {
+    private static func completed(_ lines: [Line], by others: [Line], size: CGSize, isEnlarged: Bool) -> [Line] {
         // In the whole picture Vision sees such lines worse than in a part.
         let tiny = 0.01 * max(size.width, size.height) / size.height, common = ImageParts.overlap.height / size.height
         // Of a picture that it could not read as a whole it has only pieces of such lines, in a random order.
@@ -150,7 +166,7 @@ public enum TextRecognizer {
             var place: Int?
             if let first = same.first {
                 let box = same.dropFirst().reduce(result[first].box) { $0.union(result[$1].box) }, sum = same.reduce(0) { $0 + result[$1].box.width }
-                let isBetter = other.box.height < tiny || same.allSatisfy { isSurer(than: $0) || sum < 0.7 * other.box.width && other.confidence == result[$0].confidence }
+                let isBetter = other.box.height < tiny || same.count == 1 && isBetterOfEqual(other, than: result[first], isEnlarged: isEnlarged) || same.allSatisfy { isSurer(than: $0) || sum < 0.7 * other.box.width && other.confidence == result[$0].confidence }
                 // A half of a line never takes the place of the whole one.
                 guard isBetter, other.box.width > 0.92 * box.width else { continue }
                 place = first
@@ -162,6 +178,12 @@ public enum TextRecognizer {
             result.insert(other, at: place ?? self.place(for: other.box, in: result.map(\.box), room: 4 * other.box.height * size.height / size.width))
         }
         return result
+    }
+
+    /// Vision is equally sure about both. Then the enlarged picture is read with fewer mistakes, but no quote or bracket may get lost.
+    private static func isBetterOfEqual(_ other: Line, than line: Line, isEnlarged: Bool) -> Bool {
+        guard other.confidence == line.confidence else { return false }
+        return isEnlarged ? !ImageTextOrder.hasLostSign(other.text, comparedTo: line.text) : ImageTextOrder.hasLostSign(line.text, comparedTo: other.text)
     }
 
     /// Where a line belongs in the order of reading: after the nearest one above it, and after a column on the left.

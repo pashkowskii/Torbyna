@@ -106,7 +106,7 @@ Terminals only get a copy, because a pasted text of several lines may run comman
 - The files of formats have random names, because the hash of a short text could be guessed.
 - Not protected: the unlocked Mac and the copied files themselves.
 
-Passwords are saved like any other text. `SecretFinder` finds them when an item is shown, and the screen gets blurred made-up letters instead of the real ones. On images their places are found together with the text.
+Passwords are saved like any other text. `SecretFinder` finds them when an item is shown, and the screen gets blurred made-up letters instead of the real ones. On images their places are found together with the text, after `ImageTextOrder` has put aside the cut pieces of a text behind a window.
 
 ## Formatted text
 

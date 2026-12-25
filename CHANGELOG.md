@@ -2,6 +2,14 @@
 
 All notable changes of this project are written here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Text in images
+
+- On a screenshot of a window the cut pieces of the text behind it come after the text of the window, and the title is taken from the window.
+- A password in such a window is blurred also when a piece of the text behind it lies between the name and the value.
+- Small text is read with fewer mistakes, and quotes and brackets are lost less often. Saved images are read again once in the background.
+
 ## [1.0.1] – 2026-12-25
 
 ### Installation
