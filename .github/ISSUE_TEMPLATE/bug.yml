@@ -1,0 +1,55 @@
+name: Bug
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste your real clipboard here**, also not in pictures. Replace it with made-up data of the same shape.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: And what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repeat it
+      placeholder: |
+        1. Copy a table from Numbers
+        2. Open the panel
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Other app
+      description: The app you copied from or pasted into, if it matters.
+      placeholder: Safari 26.1
+  - type: input
+    id: version
+    attributes:
+      label: Version of Torbyna
+      description: Finder → Applications → Torbyna → Get Info. If you built `main`, add the commit.
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Version of macOS
+      placeholder: 26.1
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send it
+      options:
+        - label: There is no private data in the text and the pictures.
+          required: true
+        - label: I looked for the same issue among the existing ones.
+          required: true
