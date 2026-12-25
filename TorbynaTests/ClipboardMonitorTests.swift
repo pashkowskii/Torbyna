@@ -19,9 +19,13 @@ final class ClipboardMonitorTests {
     private var isRecording = true
     private var captured: [ClipCapture.Payload] = []
     private var time = ContinuousClock.now
-    private lazy var monitor = ClipboardMonitor(pasteboard: pasteboard, isRecording: { self.isRecording }, now: { self.time }) { self.captured.append($0.payload) }
+    private lazy var monitor = makeMonitor()
 
     deinit { pasteboard.releaseGlobally() }
+
+    private func makeMonitor() -> ClipboardMonitor {
+        ClipboardMonitor(pasteboard: pasteboard, isRecording: { self.isRecording }, now: { self.time }) { self.captured.append($0.payload) }
+    }
 
     private func copy(_ text: String) {
         pasteboard.clearContents()
