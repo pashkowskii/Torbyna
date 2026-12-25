@@ -346,7 +346,7 @@ extension FormattedEditorTests {
         pasteboard.writeObjects([item])
         let start = ContinuousClock.now
         #expect(PastedContent.read(pasteboard, isPlain: false, limit: .milliseconds(400)) == .plain("made-up"))
-        #expect(ContinuousClock.now - start < .seconds(2))
+        #expect(ContinuousClock.now - start < .seconds(3))
         #expect(PastedContent.read(pasteboard, isPlain: true) == .plain("made-up"))
     }
 

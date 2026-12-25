@@ -175,7 +175,7 @@ struct TableViewTests {
         times["delete"] = clock.measure { field.step { view.perform(.table(.deleteRow)) } }
         times["column"] = clock.measure { field.step { view.perform(.table(.moveLeft)) } }
         times["undo"] = clock.measure { view.undoManager?.undo() }
-        #expect(times.values.allSatisfy { $0 < .seconds(1) }, "\(times)")
+        #expect(times.values.allSatisfy { $0 < allowed(.seconds(1)) }, "\(times)")
         print("TABLE TIMES", times)
     }
 }

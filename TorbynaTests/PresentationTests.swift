@@ -70,7 +70,7 @@ struct LocalizationTests {
     }
 
     @Test func languageIsSavedAndDefaultsToSystem() throws {
-        let suite = "TorbynaTests.language"
+        let suite = temporarySuite()
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         #expect(AppLanguage.load(from: defaults) == .system)
@@ -81,7 +81,7 @@ struct LocalizationTests {
     }
 
     @Test func limitsAreSavedIncludingUnlimited() throws {
-        let suite = "TorbynaTests.limits"
+        let suite = temporarySuite()
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         #expect(RetentionLimits.load(from: defaults) == RetentionLimits(count: 500, days: 30))
@@ -92,7 +92,7 @@ struct LocalizationTests {
     }
 
     @Test func excludedAppsAreEmptyAtFirstAndSaved() throws {
-        let suite = "TorbynaTests.excluded"
+        let suite = temporarySuite()
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         var apps = ExcludedApps.load(from: defaults)

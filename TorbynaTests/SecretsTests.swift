@@ -135,7 +135,7 @@ struct SecretsTests {
     }
 
     @Test func settingIsOnAtFirstAndIsSaved() throws {
-        let name = "SecretsTests", defaults = try #require(UserDefaults(suiteName: name))
+        let name = temporarySuite(), defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         #expect(PanelSettings.load(from: defaults).hidesSecrets)
         PanelSettings(hidesSecrets: false).save(to: defaults)

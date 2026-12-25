@@ -35,7 +35,7 @@ struct ShortcutTests {
     }
 
     @Test func settingIsSaved() throws {
-        let name = "ShortcutTests", defaults = try #require(UserDefaults(suiteName: name))
+        let name = temporarySuite(), defaults = try #require(UserDefaults(suiteName: name))
         defaults.removePersistentDomain(forName: name)
         defer { defaults.removePersistentDomain(forName: name) }
         #expect(PanelSettings.load(from: defaults).opensByShortcut && PanelSettings.load(from: defaults).shortcut == .initial)

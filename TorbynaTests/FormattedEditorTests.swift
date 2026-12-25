@@ -590,6 +590,6 @@ struct FormattedEditorTests {
         func text(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(1))) }
         let sorted = times.sorted(), average = times.reduce(0, +) / Double(times.count)
         print("Typing, \(kind), \(view.string.utf16.count) letters: average \(text(average)) ms, worst \(text(sorted.last!)) ms, 95% \(text(sorted[sorted.count * 95 / 100])) ms, first \(text(times[0])) ms, a pause \(text(pauses.max()!)) ms")
-        #expect(average < 50)
+        #expect(average < allowed(.milliseconds(50)) / .milliseconds(1))
     }
 }

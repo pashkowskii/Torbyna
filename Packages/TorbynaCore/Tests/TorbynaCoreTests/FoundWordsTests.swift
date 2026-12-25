@@ -81,7 +81,7 @@ struct FoundWordsTests {
     func millionCharactersAreFast(_ line: String) {
         let text = String(repeating: line, count: 1_000_000 / line.count)
         let time = ContinuousClock().measure { #expect(FoundWords("deal a").ranges(in: text).count >= 1_000_000 / line.count) }
-        #expect(time < .seconds(4))
+        #expect(time < allowed(.seconds(4)))
         print("TIME", line.count, time)
     }
 }

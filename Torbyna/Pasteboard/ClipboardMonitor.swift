@@ -53,6 +53,8 @@ final class ClipboardMonitor {
         }
     }
 
+    private let formatLimit: Int
+
     /// The content that is already on the pasteboard is never read.
     init(
         pasteboard: NSPasteboard,
@@ -63,8 +65,10 @@ final class ClipboardMonitor {
         access: (() -> NSPasteboard.AccessBehavior)? = nil,
         onAccessChange: @escaping (Bool) -> Void = { _ in },
         now: @escaping () -> ContinuousClock.Instant = { .now },
+        formatLimit: Int = FormatReader.limit,
         onCapture: @escaping (ClipCapture) -> Void
     ) {
+        self.formatLimit = formatLimit
         self.pasteboard = pasteboard
         self.isRecording = isRecording
         self.isExcluded = isExcluded
@@ -140,7 +144,7 @@ final class ClipboardMonitor {
         guard pasteboard.changeCount == count else { return }
         let app = change.apps.last
         // After a refusal nothing more is asked for.
-        if isText, !isDenied { formatReader = FormatReader(pasteboard, count: count) }
+        if isText, !isDenied { formatReader = FormatReader(pasteboard, count: count, limit: formatLimit) }
         let date = Date()
         for (index, payload) in payloads.enumerated() {
             // The first of several images is the newest, so the list keeps their order.

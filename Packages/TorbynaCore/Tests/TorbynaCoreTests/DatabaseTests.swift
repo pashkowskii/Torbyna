@@ -283,7 +283,7 @@ struct DatabaseFileTests {
 
 struct RecordingStoreTests {
     @Test func stateSurvivesRestart() throws {
-        let suite = "TorbynaCoreTests.recording"
+        let suite = temporarySuite()
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = RecordingStore(defaults)

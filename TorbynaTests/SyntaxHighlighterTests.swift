@@ -84,7 +84,7 @@ struct SyntaxHighlighterTests {
         #expect(await SyntaxHighlighter.runs(of: big, type: .code(.swift)).count >= SyntaxHighlighter.sizeLimit / 20 * 3)
         let start = ContinuousClock.now
         #expect(await SyntaxHighlighter.runs(of: String(repeating: "a", count: SyntaxHighlighter.sizeLimit), type: .code(.cpp)).isEmpty)
-        #expect(ContinuousClock.now - start < .seconds(5))
+        #expect(ContinuousClock.now - start < allowed(.seconds(5)))
     }
 
     @Test func copyFromPreviewIsPlainAndSelectionStays() async throws {

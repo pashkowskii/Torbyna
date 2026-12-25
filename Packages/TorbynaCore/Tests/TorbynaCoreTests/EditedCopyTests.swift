@@ -124,7 +124,7 @@ import Testing
         let clock = ContinuousClock()
         var edited: EditedCopy?, result: EditedCopy.Result?
         let opening = clock.measure { edited = EditedCopy(copy, shown: text) }, writing = clock.measure { result = edited?.write(editor.text) }
-        #expect(result?.isWrittenAnew == false && opening + writing < .seconds(8))
+        #expect(result?.isWrittenAnew == false && opening + writing < allowed(.seconds(8)))
     }
 
     /// An app that reads its macros from HTML gets the ones that were not touched.

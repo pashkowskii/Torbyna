@@ -76,7 +76,7 @@ struct SecretFinderTests {
 
     @Test func longTextIsFast() {
         let text = String(repeating: "let password = \"a\" // some code, token: string; value = 12345\n", count: 1600) + String(repeating: "a", count: 100_000)
-        #expect(ContinuousClock().measure { _ = SecretFinder.ranges(in: text) } < .seconds(1))
+        #expect(ContinuousClock().measure { _ = SecretFinder.ranges(in: text) } < allowed(.seconds(1)))
     }
 
     // MARK: In the history

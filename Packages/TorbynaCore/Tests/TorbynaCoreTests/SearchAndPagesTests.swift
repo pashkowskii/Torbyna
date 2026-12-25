@@ -139,10 +139,10 @@ struct SearchAndPagesTests {
             // Other tests run at the same time and can only make it slower, so the best of three counts.
             var best = Duration.seconds(100)
             for _ in 1...3 { best = min(best, try await clock.measure { _ = try await repository.list(ClipQuery(text: query), after: nil, limit: 50) }) }
-            #expect(best < .milliseconds(200), "\(query)")
+            #expect(best < allowed(.milliseconds(200)), "\(query)")
         }
         // A 3 MB text is indexed together with the rest.
         let text = String(repeating: "made up words and numbers 12345 ", count: 100_000)
-        #expect(try await clock.measure { try await repository.add(capture(text), limits: .unlimited) } < .seconds(3))
+        #expect(try await clock.measure { try await repository.add(capture(text), limits: .unlimited) } < allowed(.seconds(3)))
     }
 }
