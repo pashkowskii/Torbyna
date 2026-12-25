@@ -11,6 +11,7 @@ struct RecognitionFixesTests {
         ("Файл /vaг/log, сlassName", "Файл /var/log, className"),
         ("Kиїв, Oдеса", "Київ, Одеса"),
         ("if (a ›= b && c ‹= d) return x =› y; |/ note", "if (a >= b && c <= d) return x => y; // note"),
+        ("Насос Nº7, будинки Nº12", "Насос № 7, будинки № 12"),
         ("func a() -› Int, Int →> String", "func a() -> Int, Int -> String"),
     ]) func clearMistakes(line: String, right: String) {
         #expect(RecognitionFixes.fixed(line) == right)
@@ -19,7 +20,7 @@ struct RecognitionFixesTests {
     }
 
     @Test(arguments: [
-        "Рух і хор, eco-рух, web-рух, сорт, осі, ту, та, СТО, ТОР-10, ВТС", "PDFи, PRу, URLа та SMSу, у Slackі, Dockerа", "Задача SHOP-1482 чекає на review від backend команди",
+        "Calle Nº7", "Рух і хор, eco-рух, web-рух, сорт, осі, ту, та, СТО, ТОР-10, ВТС", "PDFи, PRу, URLа та SMSу, у Slackі, Dockerа", "Задача SHOP-1482 чекає на review від backend команди",
         "Redis та Kafka у docker о 15:00", "Він сказав: ‹так› — і пішов → далі", "|/ | feature", "номер AB1234CE, серія КС 123456", "Їжак, ґанок, об'єкт", "let x = a >> 2; b << 3", "", "🙂 e\u{301} İ",
     ]) func usualTextStays(line: String) {
         #expect(RecognitionFixes.fixed(line) == line)

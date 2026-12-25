@@ -5,12 +5,13 @@ import Foundation
 enum RecognitionFixes {
     static func fixed(_ line: String) -> String {
         var units = Array(line.utf16)
-        for (rule, sign) in signs {
+        let hasCyrillic = line.unicodeScalars.contains(where: isCyrillic)
+        for (rule, sign) in hasCyrillic ? signs + numero : signs {
             rule.enumerateMatches(in: line, range: NSRange(location: 0, length: units.count)) { match, _, _ in
                 if let place = match?.range(at: 1).location { units[place] = sign }
             }
         }
-        if line.unicodeScalars.contains(where: isCyrillic) {
+        if hasCyrillic {
             word.enumerateMatches(in: line, range: NSRange(location: 0, length: units.count)) { match, _, _ in
                 guard let range = match.flatMap({ Range($0.range) }), let new = fixedWord(String(decoding: units[range], as: UTF16.self)) else { return }
                 units.replaceSubrange(range, with: Array(new.utf16))
@@ -54,6 +55,9 @@ enum RecognitionFixes {
     private static let pairs: [(Unicode.Scalar, Unicode.Scalar)] = Array(zip("авеікмнорстухгАВЕІКМНОРСТУХ".unicodeScalars, "abeikmhopctyxrABEIKMHOPCTYX".unicodeScalars))
     private static let latin = Dictionary(uniqueKeysWithValues: pairs)
     private static let cyrillic = Dictionary(uniqueKeysWithValues: pairs.map { ($1, $0) })
+
+    /// Vision does not know "№" and writes "Nº7". It becomes "№ 7", because the length must stay.
+    private static let numero: [(NSRegularExpression, UInt16)] = [(#"(N)º\d"#, "№"), (#"N(º)\d"#, " ")].map { (try! NSRegularExpression(pattern: $0), $1.utf16.first!) }
 
     /// A rule, its first group is the wrong sign, and the right one.
     private static let signs: [(NSRegularExpression, UInt16)] = [
