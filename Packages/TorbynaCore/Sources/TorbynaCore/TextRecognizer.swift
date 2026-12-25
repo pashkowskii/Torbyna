@@ -16,6 +16,8 @@ public enum TextRecognizer {
         let box: CGRect
         /// How sure Vision is, from 0 to 1.
         let confidence: Float
+        /// How much of it are real words, from 0 to 1.
+        let known: Double
         /// Between this line and the next one.
         var end = "\n"
         /// The places of passwords in this line.
@@ -26,7 +28,11 @@ public enum TextRecognizer {
             text = RecognitionFixes.fixed(pieces.map(\.string).joined(separator: " "))
             box = pieces.dropFirst().reduce(pieces[0].box) { $0.union($1.box) }
             confidence = pieces.map(\.text.confidence).min()!
+            known = KnownWords.share(in: text)
         }
+
+        /// Real words say more than the confidence of Vision, which has only three levels.
+        func isSurer(than other: Line) -> Bool { known == other.known ? confidence > other.confidence : known > other.known }
     }
 
     /// The words of a line that belong to one part of the picture.
@@ -62,20 +68,41 @@ public enum TextRecognizer {
     /// Lines from top to bottom. An empty text means that the picture has none.
     public static func recognize(_ image: Data) throws -> RecognizedText {
         let whole = try read(VNImageRequestHandler(data: image)).map { Line([$0]) }
-        var lines: [Line]
-        if let image = upright(image) {
-            let size = CGSize(width: image.width, height: image.height), enlarged = enlarged(image)
-            let others = try read(enlarged ?? image, in: ImageParts.parts(width: image.width, height: image.height), scale: enlarged == nil ? 1 : 2)
-            lines = marked(ordered(completed(whole, by: others, size: size, isEnlarged: enlarged != nil), size: size))
-            // A password that any of the readings noticed is hidden.
-            lines = marked(corrected(lines, by: marked(ordered(whole, size: size))))
-            lines = marked(corrected(lines, by: marked(ordered(others, size: size))))
-        } else {
-            lines = marked(joined(whole))
-        }
-        let text = String(lines.map { $0.text + $0.end }.joined().dropLast())
-        return RecognizedText(text: text, secretAreas: lines.flatMap(\.areas).map(ImageArea.init(fromBottom:)))
+        guard let image = upright(image) else { return result(marked(joined(whole))) }
+        return try recognize(image, whole)
     }
+
+    static func recognize(_ image: CGImage) throws -> RecognizedText { try recognize(image, read(image)) }
+
+    /// - Parameter whole: the reading of the picture as it is.
+    private static func recognize(_ image: CGImage, _ whole: [Line]) throws -> RecognizedText {
+        let lines = try lines(of: image, whole)
+        guard let sheet = PhotoSheet(in: image) else { return result(lines) }
+        let onSheet = try self.lines(of: sheet.image, read(sheet.image)), covered = lines.filter { sheet.contains($0.box) }
+        func length(_ lines: [Line]) -> Float { lines.reduce(0) { $0 + Float($1.text.count) * $1.confidence } }
+        // The sheet may have been found in a wrong place.
+        guard length(onSheet) > length(covered), hidden(in: covered).isEmpty || !hidden(in: onSheet).isEmpty else { return result(lines) }
+        let found = result(onSheet + lines.filter { !sheet.contains($0.box) })
+        // A password that any of the readings noticed is hidden.
+        return RecognizedText(text: found.text, secretAreas: (onSheet.flatMap(\.areas).map(sheet.inPhoto) + lines.flatMap(\.areas)).map(ImageArea.init(fromBottom:)))
+    }
+
+    private static func result(_ lines: [Line]) -> RecognizedText {
+        RecognizedText(text: String(lines.map { $0.text + $0.end }.joined().dropLast()), secretAreas: lines.flatMap(\.areas).map(ImageArea.init(fromBottom:)))
+    }
+
+    /// All readings of a picture put together, with the places of passwords.
+    private static func lines(of image: CGImage, _ whole: [Line]) throws -> [Line] {
+        let size = CGSize(width: image.width, height: image.height), enlarged = enlarged(image)
+        let inParts = try read(enlarged ?? image, in: ImageParts.parts(width: image.width, height: image.height), scale: enlarged == nil ? 1 : 2)
+        var lines = completed(whole, by: inParts, size: size, isEnlarged: enlarged != nil)
+        lines = marked(ordered(lines, size: size))
+        // A password that any of the readings noticed is hidden.
+        for reading in [whole, inParts] { lines = marked(corrected(lines, by: marked(ordered(reading, size: size)))) }
+        return lines
+    }
+
+    private static func read(_ image: CGImage) throws -> [Line] { try read(VNImageRequestHandler(cgImage: image)).map { Line([$0]) } }
 
     private static func read(_ handler: VNImageRequestHandler, part: ImageParts.Part? = nil) throws -> [Piece] {
         let request = VNRecognizeTextRequest()
@@ -151,7 +178,7 @@ public enum TextRecognizer {
         // Of a picture that it could not read as a whole it has only pieces of such lines, in a random order.
         var result = lines.count * 2 < others.count ? lines.filter { $0.box.height > tiny } : lines
         for other in others {
-            func isSurer(than place: Int) -> Bool { other.confidence > result[place].confidence }
+            func isSurer(than place: Int) -> Bool { other.isSurer(than: result[place]) }
             // By the row and the width: the box of tiny letters is often too high.
             let same = result.indices.filter { place in
                 let box = result[place].box
@@ -182,7 +209,7 @@ public enum TextRecognizer {
 
     /// Vision is equally sure about both. Then the enlarged picture is read with fewer mistakes, but no quote or bracket may get lost.
     private static func isBetterOfEqual(_ other: Line, than line: Line, isEnlarged: Bool) -> Bool {
-        guard other.confidence == line.confidence else { return false }
+        guard other.known == line.known, other.confidence == line.confidence else { return false }
         return isEnlarged ? !ImageTextOrder.hasLostSign(other.text, comparedTo: line.text) : ImageTextOrder.hasLostSign(line.text, comparedTo: other.text)
     }
 
