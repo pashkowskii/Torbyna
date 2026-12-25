@@ -18,6 +18,10 @@ All notable changes of this project are written here. The format follows [Keep a
 
 - Scanned PDF files are found by their text: up to 50 pages without a text of their own are recognized in each file. Copied files are read again once in the background.
 
+### Installation
+
+- `install.sh` tries again if macOS does not open the app right after an update.
+
 ## [1.0.1] – 2026-12-25
 
 ### Installation

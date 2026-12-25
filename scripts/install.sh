@@ -17,6 +17,8 @@ log="$build/build.log"
 
 fail() { printf '\nError: %s\n' "$1" >&2; exit 1; }
 identifier() { /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$1/Contents/Info.plist"; }
+# Right after the app was replaced macOS may refuse to open it for a moment.
+start() { for _ in $(seq 10); do open "$app" 2>/dev/null && return; sleep 1; done; return 1; }
 at_least() { printf '%s\n%s\n' "$2" "$1" | sort -V -C; }
 
 # Everything that can be missing is checked before the first change.
@@ -141,12 +143,12 @@ fi
 # The old version is deleted only after the new one is in its place.
 if [ -e "$app" ] && ! mv "$app" "$old"; then
   rm -rf "$staged"
-  open "$app" || true
+  start || true
   fail "macOS did not let Terminal replace the app. Allow Terminal in System Settings → Privacy & Security → App Management and run this again."
 fi
 if ! mv "$staged" "$app"; then
   rm -rf "$staged"
-  if [ -e "$old" ]; then mv "$old" "$app"; open "$app" || true; fi
+  if [ -e "$old" ]; then mv "$old" "$app"; start || true; fi
   fail "The app was not moved to /Applications. An older version, if there was one, stays."
 fi
 rm -rf "$old"
@@ -154,7 +156,7 @@ rm -rf "$old"
 version="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")"
 # Without an Apple team macOS allows the key to one build only, not to all builds with the same certificate.
 [ -z "$own" ] || echo "If macOS asks to let Torbyna use \"Torbyna history key\", enter the password of your Mac and choose Always Allow."
-open "$app" || fail "Torbyna $version is installed but did not start. Open it from the Applications folder."
+start || fail "Torbyna $version is installed but did not start. Open it from the Applications folder."
 for _ in $(seq 50); do pgrep -f "^$executable" >/dev/null && break; sleep 0.2; done
 pgrep -f "^$executable" >/dev/null || fail "Torbyna $version is installed but did not start. Open it from the Applications folder."
 printf '\nDone. Torbyna %s is installed and running. Its icon is in the menu bar at the top of the screen.\n' "$version"
