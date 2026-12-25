@@ -21,7 +21,7 @@ swift test --package-path Packages/TorbynaCore
 xcodebuild -project Torbyna.xcodeproj -scheme Torbyna -destination 'platform=macOS' test
 ```
 
-`./scripts/install.sh` installs the app and does need an "Apple Development" certificate, which a free Apple Account can make. It saves your team in `Config/Local.xcconfig`, which git ignores.
+`./scripts/install.sh` installs the app. It signs with your "Apple Development" certificate and saves the team in `Config/Local.xcconfig`, which git ignores. Without such a certificate it makes its own in your login keychain.
 
 A debug build keeps its own history, key and settings, but reads the real clipboard. To work on made-up data, start it with the argument `-testRun <name>`: it then has a separate history and its own pasteboard.
 

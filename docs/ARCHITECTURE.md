@@ -159,6 +159,7 @@ The data goes through pipes and never touches the disk.
 | GRDB copied into the repository | It supports SQLCipher with Swift Package Manager only through a changed `Package.swift` |
 | App Sandbox is off | The app is distributed outside the App Store |
 | A stable certificate and a fixed bundle identifier | macOS ties the permissions to them. An ad-hoc signature would lose the permissions after every build |
+| `install.sh` makes a certificate if there is no Apple one | The app can be installed without an account in Xcode. Such a certificate has no team. So macOS asks for the access to the encryption key after every update, and the app is allowed to load the SQLCipher library inside it without the check of the team |
 | A click selects, Enter copies | Copying by one click would replace the clipboard by accident |
 | The panel from the keyboard does not activate the app | The cursor of the previous app stays in its place, also in full screen |
 | Everything is saved and passwords are only blurred | A skipped copy is a lost copy. Exclusions and the pause are the way to keep something out |
