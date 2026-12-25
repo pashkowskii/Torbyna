@@ -108,7 +108,7 @@ private struct RowState: View {
     }
 }
 
-private struct ClipRow: View, @MainActor Equatable {
+private struct ClipRow: View, Equatable {
     let model: PanelModel
     let item: ClipSummary
     let number: Int?
@@ -123,7 +123,7 @@ private struct ClipRow: View, @MainActor Equatable {
     @GestureState private var isPressed = false
     @Environment(\.isGlass) private var isGlass
 
-    static func == (a: ClipRow, b: ClipRow) -> Bool {
+    nonisolated static func == (a: ClipRow, b: ClipRow) -> Bool {
         a.model === b.model && a.isSelected == b.isSelected && a.chosenNumber == b.chosenNumber && a.isChoosing == b.isChoosing && a.isEdited == b.isEdited && a.isPlain == b.isPlain && a.number == b.number && a.item == b.item
     }
 
