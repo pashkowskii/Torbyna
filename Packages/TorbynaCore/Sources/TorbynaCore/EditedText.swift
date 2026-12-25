@@ -203,8 +203,6 @@ extension FormattedText.Paragraph {
         return result
     }
 
-    var letterCount: Int { runs.reduce(0) { $0 + $1.text.unicodeScalars.count } }
-
     /// The space after a paragraph follows from its neighbors, so it is not compared.
     func isSame(as other: FormattedText.Paragraph) -> Bool { hasSameLook(as: other) && marker == other.marker && joinedRuns == other.joinedRuns }
 

@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import TorbynaCore
 
@@ -66,3 +67,4 @@ enum SampleHistory {
     }
     """
 }
+#endif
