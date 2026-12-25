@@ -83,13 +83,30 @@ final class MenuAnchor {
 struct MenuAnchorView: NSViewRepresentable {
     let anchor: MenuAnchor
 
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        anchor.view = view
-        return view
-    }
+    func makeNSView(context: Context) -> PlaceView { PlaceView(anchor: anchor) }
+    func updateNSView(_ view: PlaceView, context: Context) { view.anchor = anchor }
 
-    func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
+    /// SwiftUI may still update a button that a new one has replaced, so only the place that comes into the window last counts.
+    final class PlaceView: NSView {
+        var anchor: MenuAnchor { didSet { if anchor !== oldValue { takePlace() } } }
+
+        init(anchor: MenuAnchor) {
+            self.anchor = anchor
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            takePlace()
+        }
+
+        private func takePlace() {
+            if window != nil { anchor.view = self } else if anchor.view === self { anchor.view = nil }
+        }
+    }
 }
 
 /// Catches only right clicks and Control-clicks. All other events reach the row below.

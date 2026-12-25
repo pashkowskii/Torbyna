@@ -87,6 +87,31 @@ struct WholePanelTests {
     /// Between the edges of the block, whatever a scroller takes
     private func isInTheMiddle(_ view: CodeTextView) -> Bool { abs(view.textContainerOrigin.x - 113) <= 1 && view.textContainerOrigin.y == 22 && abs((view.textContainer?.size.width ?? 0) - 630) <= 1 }
 
+    // MARK: Menus of the row
+
+    /// The groups of buttons change while the panel grows and shrinks, and a menu needs a button that is still there.
+    @Test func menusOpenUnderButtonsThatAreShown() async throws {
+        let panel = try await Panel(html: Self.long)
+        await panel.show()
+        _ = try await panel.edit()
+        for _ in 0..<2 {
+            try expectMenusHavePlaces(panel, count: 3)
+            await panel.model.toggleWholePanel()
+            await panel.rest()
+            #expect(panel.model.isWholePanel)
+            try expectMenusHavePlaces(panel, count: 4)
+            await panel.model.toggleWholePanel()
+            await panel.rest()
+        }
+    }
+
+    private func expectMenusHavePlaces(_ panel: Panel, count: Int) throws {
+        func places(_ view: NSView) -> [MenuAnchorView.PlaceView] { (view as? MenuAnchorView.PlaceView).map { [$0] } ?? view.subviews.flatMap(places) }
+        let content = try #require(panel.window?.contentView), found = places(content)
+        #expect(found.count >= count)
+        for place in found { #expect(place.anchor.view === place) }
+    }
+
     // MARK: There and back
 
     @Test func theSameTextViewGrows() async throws {
