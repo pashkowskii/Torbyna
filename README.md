@@ -4,7 +4,7 @@
 
 # Torbyna
 
-**An encrypted clipboard history for macOS that lives in the menu bar**
+**An encrypted clipboard history for macOS that finds text even inside your screenshots**
 
 [![CI](https://github.com/pashkowskii/Torbyna/actions/workflows/ci.yml/badge.svg)](https://github.com/pashkowskii/Torbyna/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -15,9 +15,9 @@
 
 </div>
 
-![The panel with the history and the preview of a piece of Swift](docs/images/history.png)
+<img src="docs/images/demo.webp" width="100%" alt="A tour of Torbyna: pasting into another app, search inside images and files, code in colors, the light and the dark look, the editor, tags, the calendar, blurred passwords and settings">
 
-macOS remembers one copy. Torbyna (Ukrainian *торбина*, “a small bag”) keeps them all: text, code, links, images and references to files. It recognizes what you copied, finds it by a word, even inside a picture, and puts it back in one step. The history is encrypted and stays on this Mac: there is no account, no server and no analytics.
+macOS remembers one copy. Torbyna (Ukrainian *торбина*, “a small bag”) keeps them all: text, code, links, images and references to files. It lives in the menu bar, recognizes what you copied, finds it by a word, even inside a picture, and puts it back in one step. The history is encrypted and stays on this Mac: there is no account, no server and no analytics.
 
 | Editing a formatted text | Hidden passwords |
 |---|---|
@@ -60,6 +60,8 @@ The script checks that everything needed is there, builds and signs the app, and
 To update, run `git pull` and the script again. The history and the settings stay.
 
 ## Main keys
+
+![The panel with the history and the preview of a piece of Swift](docs/images/history.png)
 
 ⌃⌘V opens and closes the panel from any app. It can be changed or turned off in settings. The other keys work only while the panel is open.
 
@@ -175,6 +177,8 @@ xcodebuild -project Torbyna.xcodeproj -scheme Torbyna -destination 'platform=mac
 ```
 
 No certificate is needed for this. Debug builds keep their own history, key and settings, but read the real clipboard, so do not run one next to the installed app. With the argument `-testRun <name>` a debug build has a separate history filled with made-up items and its own pasteboard.
+
+Reports, ideas and translations help as much as code. If Torbyna is useful to you, a star helps other people find it.
 
 - [Installation](docs/INSTALL.md) – step by step, with the possible problems
 - [Contributing](CONTRIBUTING.md) – how to report, build and send a change
