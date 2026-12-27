@@ -230,4 +230,28 @@ struct FoundWordsViewTests {
         await model.enlargeImage(of: text.id)
         #expect(!model.isImageEnlarged)
     }
+
+    // MARK: Titles
+
+    /// The thumbnail of an image stands right after the title.
+    @Test func longTitleStaysInItsPlace() async throws {
+        let text = "Refund approved on December 12 for the garden order", secret = NSRange(location: 7, length: 8)
+        for (query, secrets) in [("", []), ("refund", []), ("order", []), ("", [secret])] as [(String, [NSRange])] {
+            let title = MarkedText(text: text, secrets: secrets, words: FoundWords(query), font: .systemFont(ofSize: 13.5))
+                .lineLimit(1).frame(height: 17).frame(width: 200, alignment: .leading).padding(.trailing, 60).foregroundStyle(.black)
+            let host = NSHostingView(rootView: title), size = NSSize(width: 260, height: 17)
+            let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -3000, y: 0), size: size), styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = host
+            window.orderFrontRegardless()
+            try await settle()
+            let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: image)
+            let scale = CGFloat(image.pixelsWide) / size.width
+            let drawn = (0..<image.pixelsWide).filter { x in (0..<image.pixelsHigh).contains { (image.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.3 } }
+            let end = CGFloat(try #require(drawn.last)) / scale
+            #expect(end > 150 && end <= 200, "\(query) \(secrets.count)")
+        }
+    }
 }

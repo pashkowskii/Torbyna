@@ -122,8 +122,8 @@ private struct WordMark: TextAttribute {
 
 /// Blurs the secret parts, which have made-up letters already, so the real ones are never drawn. Found words get a background.
 private struct MarkRenderer: TextRenderer {
-    /// Room for the soft edge.
-    var displayPadding: EdgeInsets { EdgeInsets(top: BlurredText.margin, leading: BlurredText.margin, bottom: BlurredText.margin, trailing: BlurredText.margin) }
+    /// Room for the soft edge above and below. At the sides it would let a long line grow over what stands next to it.
+    var displayPadding: EdgeInsets { EdgeInsets(top: BlurredText.margin, leading: 0, bottom: BlurredText.margin, trailing: 0) }
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         for line in layout {
