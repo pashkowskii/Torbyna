@@ -7,6 +7,7 @@ All notable changes of this project are written here. The format follows [Keep a
 ### Search
 
 - A long title with a found word or a blurred part no longer touches the thumbnail beside it.
+- Tables keep their lines and fills while a found word or an image is selected in the text.
 
 ## [1.1.0] – 2026-12-26
 

@@ -5,14 +5,27 @@ extension NSAttributedString.Key {
     static let secret = NSAttributedString.Key("TorbynaSecret")
 }
 
+/// A cell that keeps its lines and its fill while the selection is hidden.
+final class CellBlock: NSTextTableBlock {
+    override func drawBackground(withFrame frame: NSRect, in view: NSView?, characterRange range: NSRange, layoutManager: NSLayoutManager) {
+        guard let view else { return }
+        let manager = layoutManager as? BlurLayoutManager
+        manager?.isInCell = true
+        super.drawBackground(withFrame: frame, in: view, characterRange: range, layoutManager: layoutManager)
+        manager?.isInCell = false
+    }
+}
+
 /// Draws blurred made-up letters instead of the parts marked as secret.
 final class BlurLayoutManager: NSLayoutManager {
     /// A picture and a found word have their own mark. A view without the focus uses a gray of its own, whatever its attributes say.
     var hidesSelection = false
+    /// The lines and the fill of a cell are being drawn. They come the same way as the selection.
+    fileprivate var isInCell = false
 
     override func fillBackgroundRectArray(_ rects: UnsafePointer<NSRect>, count: Int, forCharacterRange range: NSRange, color: NSColor) {
         // Everything that is not the background of the letters themselves is the selection.
-        if hidesSelection, textStorage?.attribute(.backgroundColor, at: range.location, effectiveRange: nil) == nil { return }
+        if hidesSelection, !isInCell, textStorage?.attribute(.backgroundColor, at: range.location, effectiveRange: nil) == nil { return }
         super.fillBackgroundRectArray(rects, count: count, forCharacterRange: range, color: color)
     }
 

@@ -440,7 +440,7 @@ final class FormattedLayout {
         /// All paragraphs of a cell share it.
         func block(_ cell: FormattedText.Cell, _ line: NSColor) -> NSTextTableBlock {
             if let block = blocks[cell] { return block }
-            let block = NSTextTableBlock(table: table, startingRow: cell.row, rowSpan: cell.rows, startingColumn: cell.column, columnSpan: cell.columns)
+            let block = CellBlock(table: table, startingRow: cell.row, rowSpan: cell.rows, startingColumn: cell.column, columnSpan: cell.columns)
             block.setContentWidth(width(of: cell), type: .absoluteValueType)
             // Every line is drawn once.
             block.setWidth(border, type: .absoluteValueType, for: .border, edge: .maxX)

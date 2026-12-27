@@ -109,6 +109,25 @@ struct TextSearchTests {
         #expect(try selected(view) == "tulip" && colorAboveTheWord() == empty)
     }
 
+    /// The lines and the fills of cells are drawn like a selection, and only the selection is hidden.
+    @Test func tableKeepsItsLinesBesideAFoundWord() async throws {
+        let panel = try await Panel(html: "<table><tr><th>Plant</th><th>Bed</th></tr><tr><td>tulip</td><td>South</td></tr></table>")
+        let view = try await panel.edit()
+        /// The column without the word, with its lines
+        func column() throws -> Data {
+            let area = NSRect(x: (view.bounds.width / 2).rounded(), y: 0, width: (view.bounds.width / 2).rounded(.down), height: 70)
+            let image = try #require(view.bitmapImageRepForCachingDisplay(in: area))
+            view.cacheDisplay(in: area, to: image)
+            return try #require(image.tiffRepresentation)
+        }
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        await panel.model.perform(.openFind)
+        await panel.rest()
+        let usual = try column()
+        panel.model.search.type("tulip")
+        #expect(try selected(view) == "tulip" && column() == usual)
+    }
+
     @Test func findsAndGoesAroundTheText() async throws {
         let panel = try await Panel(html: "<p>A tulip and a <b>Tulip</b></p><ul><li>tulips</li></ul>")
         let view = try await panel.edit(), search = panel.model.search
