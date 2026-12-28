@@ -95,7 +95,7 @@ public enum SecretFinder {
             guard let line = trimmed(whole, text), line.length <= 400 else { continue }
             let string = text.substring(with: line)
             if let value = unsigned.firstMatch(in: string, range: NSRange(location: 0, length: line.length))?.range(at: 2), value.location != NSNotFound,
-               isBareSecret((string as NSString).substring(with: value), separator: "", rest: "") {
+               case let word = (string as NSString).substring(with: value), !word.matches(#"[(\[{<>|\\]"#), isBareSecret(word, separator: "", rest: "") {
                 found.append(NSRange(location: line.location + value.location, length: value.length))
             } else if let word = string.range(of: #"^(\d{1,5}[ \t]+)?[=:-]?[ \t]*(?=\S+$)"#, options: .regularExpression), isRandom(String(string[word.upperBound...])) {
                 // The name is lost completely and only the value is left.
@@ -143,7 +143,7 @@ public enum SecretFinder {
         let pieces = rest.split(whereSeparator: \.isWhitespace), separator = text.substring(with: match.range(at: 2))
         guard (2...4).contains(pieces.count), !pieces.dropFirst().contains(where: { $0.hasPrefix("-") || $0.contains("=") && !$0.hasSuffix("=") }),
               separator.contains("=") || !rest.matches(#"^[\p{L}\s.,:;!?'’…()-]+$"#),
-              isBareSecret(pieces.joined(), separator: separator, rest: "") else { return nil }
+              !rest.matches(#"[(\[{<>|\\]"#), isBareSecret(pieces.joined(), separator: separator, rest: "") else { return nil }
         return trimmed(NSRange(location: value.location, length: rest.utf16.count), text)
     }
 
@@ -152,6 +152,7 @@ public enum SecretFinder {
             let range = match.range(at: group)
             return isQuotedSecret(text.substring(with: range)) ? range : nil
         }
+        if let whole = wholeValue(match, text) { return whole }
         var range = match.range(at: 6), value = text.substring(with: range)
         // The next parameter of an address
         if let next = value.range(of: #"&\w+="#, options: .regularExpression) { value = String(value[..<next.lowerBound]) }
@@ -162,8 +163,40 @@ public enum SecretFinder {
         var separator = text.substring(with: match.range(at: 2))
         // "Password : value" is a type in code, but in an image the space is often a mistake.
         if isRecognized { separator = String(separator.drop(while: \.isWhitespace)) }
-        return isBareSecret(value, separator: separator, rest: rest) ? range : nil
+        return !value.matches(#"[(\[{<>|\\]"#) && isBareSecret(value, separator: separator, rest: rest) ? range : nil
     }
+
+    /// In `DB_PASSWORD=value` and `Password: value` the value lasts to the next space, whatever signs it has.
+    /// In a connection string it ends before the next `;name=`.
+    private static func wholeValue(_ match: NSTextCheckingResult, _ text: NSString) -> NSRange? {
+        let separator = text.substring(with: match.range(at: 2)), start = match.range(at: 6).location
+        guard ["=", ": "].contains(separator) else { return nil }
+        // Not the whole line: it may have a million characters.
+        let place = max(0, match.range.location - 100), before = text.substring(with: NSRange(location: place, length: match.range.location - place))
+        guard let name = before.range(of: #"(^|[\n;"'`])[ \t]*([\p{L}\d_.-]+[ \t]+){0,3}[\w.-]*$"#, options: .regularExpression), place == 0 || name.lowerBound > before.startIndex else { return nil }
+        let whole = text.substring(with: NSRange(location: start, length: min(text.length - start, 1000))).prefix { !$0.isNewline }
+        var line = String(whole)
+        // Inside quotes it ends with them or with a line break of the string.
+        if let first = before[name].first, ";\"'`".contains(first), let end = line.range(of: first == ";" ? #"["'`]|\\[nrt]"# : #"\\[nrt]|"# + String(first), options: .regularExpression) {
+            line = String(line[..<end.lowerBound])
+        }
+        if let next = line.range(of: #"[;,&][ \t]*\w[\w \t]*=(?![=\s]|$)"#, options: .regularExpression) { line = String(line[..<next.lowerBound]) }
+        var value = String(line.prefix { !$0.isWhitespace })
+        while let last = value.last, ",;".contains(last) || ")]}".contains(last) && !value.contains(where: { "([{".contains($0) }) { value.removeLast() }
+        let length = value.utf16.count
+        guard length < 1000, !isExpression(value, line), isBareSecret(value, separator: separator, rest: String(whole.dropFirst(value.count))) else { return nil }
+        return NSRange(location: start, length: length)
+    }
+
+    /// A call, a type, a list or a condition in code.
+    private static func isExpression(_ value: String, _ line: String) -> Bool {
+        value.matches(#"^-?[()\[{<>|\\]|=>|->|&&|\|\||[=!]=.|^[A-Za-z]:\\|^[A-Z][a-z]+(\\[A-Z][A-Za-z]+)+$|(^[A-Za-z]{1,2}|[+(\[=:?|])["'`]"#) || value.matches(alternatives)
+            || line.matches(#"^[A-Za-z_$][\w.$:?!]*(\(.*\)|\[.*\]|\{.*\}|<.*>)($|[\s.,;:)\]}?!+|&<(\[-])"#)
+            || line.matches(#"^[A-Za-z_$][\w.$:]*[(\[{<][\w\s.,:"'()\[\]{}<>=&-]*[(\[{,]\s*$"#)
+    }
+
+    /// `string|null`, `required|min:8`
+    private static let alternatives = #"^[A-Za-z_]+(\[\])?(\|[A-Za-z_]+(:[\w,]+)?(\[\])?)+$"#
 
     private static func isQuotedSecret(_ value: String) -> Bool {
         guard value.count >= 4, !isReference(value) else { return false }
@@ -174,7 +207,7 @@ public enum SecretFinder {
 
     /// Without quotes the value may be an expression or a type, so it has to look like a literal.
     private static func isBareSecret(_ value: String, separator: String, rest: String) -> Bool {
-        guard value.count >= 4, !isReference(value), !value.matches(#"[(\[{<>|\\]"#),
+        guard value.count >= 4, !isReference(value),
               !value.matches(#"(?i)^(string|str|text|varchar|char|number|int|integer|bool|boolean|bytes?|data|any|object|optional|undefined|required|none|null|true|false|self|this|void|uuid|secretstr|unknown|default|include|omit)[?!]?$"#),
               !value.matches(#"(?i)^[\p{L}_.-]*(password|passwd|token|secret|key|пароль)[\p{L}_.-]*$"#) else { return false }
         let endsLine = rest.matches(#"^[ \t]*(#.*|//.*)?(\r?\n|$)"#)
@@ -188,7 +221,7 @@ public enum SecretFinder {
 
     /// A variable, a path, an address or a placeholder instead of a value.
     private static func isReference(_ value: String) -> Bool {
-        value.matches(#"^(\$|%\w+%$|%[sdv@]|\{\{|\$\{|<|\*+$|\.{3}|…|[xX]+$|#\{|&|@|(~|\.{1,2})?/[\w./-]*$|https?://)"#)
+        value.matches(#"^(\$(?!\w*[!@#%^*~]\w|(?=\w*[a-z])(?=\w*[A-Z])\w*\d\w*\d\w*$)|%\w+%$|%[sdv@({]|\{\{|<|\*+$|\.{3}|…|[xX]+$|#\{|[@&]([{(]|\w+[./(\[]|[A-Za-z_]+\d{0,2}$)|(~|\.{1,2})?/[\w./-]*$|https?://)"#)
             || value.matches(#"(?i)^(your|my|the|insert|enter|replace)[ _-]"#) || value.matches(#"(process\.env|os\.environ|import\.meta|secrets\.|vars\.)"#)
     }
 

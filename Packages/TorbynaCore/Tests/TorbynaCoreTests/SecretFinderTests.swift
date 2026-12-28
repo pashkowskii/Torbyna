@@ -40,6 +40,32 @@ struct SecretFinderTests {
         #expect(hidden(text) == [secret])
     }
 
+    /// Without quotes any sign may belong to the password.
+    @Test(arguments: ["Qw7(x9!kLm", "Qw7x<9kLm2", "Qw7,x9kLm2", "@Qw7x9kLm2", "&Qw7x9kLm2", "$Qw7x9kLm2", "Qw7x;9kLm2pR", "Qw7x'9kLm2pR", "Qw7[x9!kLm", "Qw7|x9!kLm", "Qw7\\x9kLm", "Qw(7x)9kLm"])
+    func passwordWithSigns(_ password: String) {
+        #expect(hidden("DB_PASSWORD=\(password)") == [password] && hidden("DB_HOST=db\n  export DB_PASSWORD=\(password) # comment\nPORT=1") == [password])
+        #expect(hidden("Wi-Fi password: \(password)\nnext") == [password])
+        #expect(hidden("Server=db;User Id=sa;Password=\(password);Encrypt=true") == [password.prefix { $0 != "'" }].map(String.init))
+        if !password.contains("'") { #expect(hidden("  - 'DB_PASSWORD=\(password)'\n") == [password]) }
+    }
+
+    @Test(arguments: [
+        ("Password=q1w2e3r4;Encrypt=true", "q1w2e3r4"), ("Password=q1w2e3r4; User Id=sa", "q1w2e3r4"), ("password=q1w2e3r4&page=2", "q1w2e3r4"), ("password: q1w2e3r4,", "q1w2e3r4"),
+        ("PASSWORD=q1w2e3r4;", "q1w2e3r4"), ("SECRET=c3VuZmxvd2Vy;dA==", "c3VuZmxvd2Vy;dA=="), ("let text = \"PASSWORD=q1w2,e3r4\\n\"", "q1w2,e3r4"),
+    ])
+    func passwordEndsBeforeTheNextValue(_ text: String, _ secret: String) {
+        #expect(hidden(text) == [secret])
+    }
+
+    @Test(arguments: [
+        "password: Optional<String>,", "token: string|null", "token: Token[];", "password: z.string().min(8),", "password=decrypt(value, key)", "password: decrypt(value,\n", "token=items[0].value",
+        "password=args[\"password\"],", "password=f\"{name}\"", "password: [a, b]", "password: {", "token: Secret{value}", "password=@password", "password: &str,", "password=&other", "PASSWORD=$OTHER_1", "password='$password'",
+        "PASSWORD=$(cat name)", "password=%(password)s", "password: >-\n  field", "token=a=>b", "password: App\\Models\\Password", "PASSWORD=C:\\keys\\a.txt", "\"password=%s, name=%s\"", "\"Password: missing\"",
+    ])
+    func expressionsAreNotPasswords(_ text: String) {
+        #expect(hidden(text).isEmpty)
+    }
+
     @Test func privateKey() {
         let body = "Proc-Type: 4,ENCRYPTED\n\n\(Self.random)\n\(Self.random)"
         #expect(hidden("-----BEGIN RSA PRIVATE KEY-----\n\(body)\n-----END RSA PRIVATE KEY-----\n") == [body])
