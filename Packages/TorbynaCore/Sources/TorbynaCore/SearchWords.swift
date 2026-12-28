@@ -90,17 +90,21 @@ struct TextMatch: Hashable, Sendable {
             guard from - earlier <= 4_000 else { break }
             context = earlier
         }
-        let offset = all.text(best.line.lowerBound..<best.place).count
-        return make(lines.text(from..<to), at: offset, after: lines.text(context..<from), isConcealed, isRecognized)
+        let line = lines.text(from..<to), offset = all.text(best.line.lowerBound..<best.place).count, cut = max(0, offset - before)
+        // Of a very long line only the part around the match is checked.
+        if cut > 0 { context = from + line.prefix(cut).utf8.count }
+        // A key is longer than that, so its beginning may be far away.
+        let key = lines.isInsideKey(at: context) ? "-----BEGIN PRIVATE KEY-----\n" : ""
+        return make(line.dropFirst(cut), at: offset - cut, after: key + (cut > 0 ? "" : lines.text(context..<from)), isConcealed, isRecognized)
     }
 
+    /// How much of a long line before the match is checked: enough for the name of a password.
+    private static let before = 2_000
+
     /// Cuts a long line around the match.
-    private static func make(_ line: String, at offset: Int, after context: String, _ isConcealed: Bool, _ isRecognized: Bool) -> TextMatch {
-        let isCut = offset > 40
-        // Long enough for a name before the shown part.
-        let wide = line.dropFirst(max(0, offset - 2_000)).prefix(4_000), hasBeginning = offset <= 2_000
-        let before = hasBeginning ? context : "", text = before + wide
-        var shown = wide.dropFirst(isCut ? min(offset, 2_000) - 30 : 0).prefix(limit)
+    private static func make(_ line: Substring, at offset: Int, after before: String, _ isConcealed: Bool, _ isRecognized: Bool) -> TextMatch {
+        let isCut = offset > 40, wide = line.prefix(2 * Self.before), text = before + wide
+        var shown = wide.dropFirst(isCut ? offset - 30 : 0).prefix(limit)
         shown = shown.drop(while: \.isWhitespace)
         while shown.last?.isWhitespace == true { shown.removeLast() }
 
@@ -128,6 +132,15 @@ private struct Bytes {
     func first(_ word: [UInt8], in range: Range<Int>) -> Int? {
         guard let base = buffer.baseAddress, let found = memmem(base + range.lowerBound, range.count, word, word.count) else { return nil }
         return UnsafeRawPointer(found) - UnsafeRawPointer(base)
+    }
+
+    /// Whether a private key begins before this place and does not end.
+    func isInsideKey(at place: Int) -> Bool {
+        let name = Array("PRIVATE KEY".utf8)
+        var last: Int?, from = 0
+        while let found = first(name, in: from..<place) { (last, from) = (found, found + name.count) }
+        // "-----BEGIN RSA PRIVATE KEY-----"
+        return last.map { first(Array("-----BEGIN ".utf8), in: max(0, $0 - 30)..<$0) != nil } ?? false
     }
 
     func newline(from place: Int) -> Int? {

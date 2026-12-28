@@ -173,6 +173,18 @@ struct SecretFinderTests {
         #expect(try await repository.item(plain).isConcealed)
     }
 
+    /// The line of a file that is shown for a search. The key may begin far above it, or on the same long line.
+    @Test(arguments: ["\n", "\\n"])
+    func foundLineOfLongKeyIsHidden(_ newline: String) throws {
+        let body = (1...150).map { "line\($0)a" + String(repeating: "bcd", count: 25) }.joined(separator: newline)
+        let text = ["title", "-----BEGIN RSA PRIVATE KEY-----", body, "-----END RSA PRIVATE KEY-----", "the visible end"].joined(separator: newline)
+        func isHidden(_ word: String) throws -> Bool {
+            let match = try #require(TextMatch.find([word], in: SearchWords.form(text), original: text)), place = (match.text as NSString).range(of: word)
+            return match.secrets.contains { NSIntersectionRange($0, place) == place }
+        }
+        #expect(try isHidden("line2a") && isHidden("line140a") && !isHidden("title") && !isHidden("visible"))
+    }
+
     @Test func migrationKeepsItems() throws {
         let queue = try DatabaseQueue()
         try Migrations.migrator.migrate(queue, upTo: "6-copies")
