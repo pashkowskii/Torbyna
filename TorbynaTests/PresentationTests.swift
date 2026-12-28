@@ -149,7 +149,7 @@ struct PresentationTests {
         #expect(show(2, 0, "a.go", "b.go") == ("Files · Go", .symbol("doc.on.doc")) && show(2, 0, "a.go", "b.pdf").0 == "Files")
         #expect(show(3, 1, "a.go", "b.png", "c.go") == ("Files, images", .symbol("doc.richtext")))
         #expect(show(1, 1, "a.png") == ("File · PNG", .symbol("photo")) && show(1, 0, "a.pdf") == ("File · PDF", .symbol("doc")))
-        #expect(show(2, 2, "a.png", "b.jpg", language: .ukrainian).0 == "Зображення" && show(2, 1, "a.png", "b.go", language: .ukrainian).0 == "Файли й фото")
+        #expect(show(2, 2, "a.png", "b.jpg", language: .ukrainian).0 == "Зображення" && show(2, 1, "a.png", "b.go", language: .ukrainian).0 == "Файли, зображення")
         for name in ["photo.on.rectangle.angled", "doc.on.doc", "doc.richtext"] { #expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil) }
     }
 

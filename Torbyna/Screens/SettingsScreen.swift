@@ -63,7 +63,7 @@ private struct SettingsSidebar: View {
             Button { model.closeSettings() } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
-                    Text("History").font(.system(size: 13, weight: .semibold))
+                    Text("Back").font(.system(size: 13, weight: .semibold))
                 }
                 .foregroundStyle(Theme.accent)
                 .padding(.horizontal, 9)
@@ -141,7 +141,7 @@ private struct GeneralSettings: View {
         SettingsGroup("Pasting") {
             VStack(spacing: 0) {
                 SettingsRow(
-                    "Paste automatically", "Enter pastes the item at once. Requires the Accessibility permission. In Terminal it only copies.",
+                    "Paste automatically", "Enter pastes the item at once. Requires the Accessibility permission. In terminal apps it only copies.",
                     isOn: Binding(get: { model.settings.autoPaste }, set: { model.setAutoPaste($0) })
                 )
                 if model.settings.autoPaste, !model.canPaste {

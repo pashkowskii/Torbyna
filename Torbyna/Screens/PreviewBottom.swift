@@ -438,7 +438,12 @@ struct ActionLine: View {
     private var mainButton: some View {
         Button { Task { await model.perform(.primary) } } label: { Text(verbatim: mainTitle) }.buttonStyle(PanelButtonStyle(kind: .primary)).fixedSize()
             .accessibilityLabel(Text(verbatim: mainTitle.withoutKey))
-            .help(Text(verbatim: model.offersPlain ? model.l10n("Without styles: ⇧↵") : ""))
+            .help(Text(verbatim: mainHelp))
+    }
+
+    var mainHelp: String {
+        let l10n = model.l10n, onlyCopies = model.settings.autoPaste && model.canPaste && model.targetIsTerminal
+        return [onlyCopies ? l10n("In terminal apps it only copies.") : nil, model.offersPlain ? l10n("Without styles: ⇧↵") : nil].compactMap(\.self).joined(separator: "\n")
     }
 
     private var mainTitle: String {

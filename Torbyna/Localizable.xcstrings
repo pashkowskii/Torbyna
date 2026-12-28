@@ -759,6 +759,16 @@
         }
       }
     },
+    "Back" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назад"
+          }
+        }
+      }
+    },
     "Between" : {
       "localizations" : {
         "uk" : {
@@ -1114,7 +1124,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Скопіювати адресу"
+            "value" : "Копіювати адресу"
           }
         }
       }
@@ -1581,12 +1591,12 @@
         }
       }
     },
-    "Enter pastes the item at once. Requires the Accessibility permission. In Terminal it only copies." : {
+    "Enter pastes the item at once. Requires the Accessibility permission. In terminal apps it only copies." : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter одразу вставляє запис. Потрібен дозвіл «Доступність». У Terminal лише копіює."
+            "value" : "Enter одразу вставляє запис. Потрібен дозвіл «Доступність». У терміналах лише копіює."
           }
         }
       }
@@ -1664,7 +1674,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Файли й фото"
+            "value" : "Файли, зображення"
           }
         }
       }
@@ -1973,6 +1983,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В один рядок"
+          }
+        }
+      }
+    },
+    "In terminal apps it only copies." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У терміналах лише копіює."
           }
         }
       }
@@ -3215,6 +3235,16 @@
         }
       }
     },
+    "The history stays on this computer only. What is already on the clipboard is not read. Copied passwords are saved too: the history is encrypted, and they are blurred on the screen. You can pause recording at any time." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Історія зберігається лише на цьому комп’ютері. Те, що вже є в буфері, не читаємо. Скопійовані паролі теж зберігаються: історія зашифрована, а на екрані вони розмиті. Запис можна призупинити будь-коли."
+          }
+        }
+      }
+    },
     "This app can’t be added." : {
       "localizations" : {
         "uk" : {
@@ -3455,16 +3485,6 @@
         }
       }
     },
-    "The history stays on this computer only. What is already on the clipboard is not read. You can pause recording at any time." : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Історія лежить лише на цьому комп’ютері. Те, що вже є в буфері, не читаємо. Запис можна призупинити будь-коли."
-          }
-        }
-      }
-    },
     "The panel opens only from the icon." : {
       "localizations" : {
         "uk" : {
@@ -3560,7 +3580,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Скасувати це не можна."
+            "value" : "Цю дію не можна скасувати."
           }
         }
       }
@@ -3600,7 +3620,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Повторити"
+            "value" : "Ще раз"
           }
         }
       }
@@ -3670,7 +3690,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Скасувати ⌘Z"
+            "value" : "Відмінити ⌘Z"
           }
         }
       }
@@ -4328,7 +4348,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Скасувати"
+            "value" : "Відмінити"
           }
         }
       }
@@ -4338,7 +4358,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Повернути"
+            "value" : "Повторити"
           }
         }
       }

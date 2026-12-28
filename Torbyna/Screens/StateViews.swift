@@ -8,7 +8,7 @@ struct FirstRunView: View {
         MessageView(
             icon: nil, iconColor: Theme.accent, titleSize: 24,
             title: "Save what you copy on this Mac?",
-            details: "The history stays on this computer only. What is already on the clipboard is not read. You can pause recording at any time."
+            details: "The history stays on this computer only. What is already on the clipboard is not read. Copied passwords are saved too: the history is encrypted, and they are blurred on the screen. You can pause recording at any time."
         ) {
             Button("Turn On History") { model.setRecording(.on) }.buttonStyle(PanelButtonStyle(kind: .primary, height: 34))
             Button("Later") { model.onClose() }.buttonStyle(PanelButtonStyle(kind: .secondary, height: 34))

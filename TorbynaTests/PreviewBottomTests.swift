@@ -151,6 +151,17 @@ struct PreviewBottomTests {
         }
     }
 
+    @Test func mainButtonExplainsWhyItOnlyCopies() async throws {
+        let (model, _, _, _) = try await make(["plain one"])
+        model.settings.language = .english
+        model.isPasteAllowed = { true }
+        model.settings.autoPaste = true
+        await model.prepareForOpening(targetIsTerminal: true)
+        #expect(ActionLine(model: model).mainHelp == "In terminal apps it only copies.")
+        await model.prepareForOpening(targetIsTerminal: false)
+        #expect(ActionLine(model: model).mainHelp.isEmpty)
+    }
+
     /// The passwords have one short word, only the eye changes.
     @Test func eyeOfThePasswordsChanges() {
         let hidden = PanelModel.PreviewState.passwords(isShown: false), visible = PanelModel.PreviewState.passwords(isShown: true)
