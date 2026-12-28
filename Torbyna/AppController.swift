@@ -108,6 +108,8 @@ final class AppController {
         model.isPasteAllowed = PastePermission.isGranted
         model.onRequestPastePermission = PastePermission.request
         let write: (PasteboardWriter.Outcome) -> PasteboardWriter.Outcome = { [monitor] outcome in
+            // The pasteboard stayed as it was, and its last copy may still have to be read.
+            guard outcome == .written || outcome == .failed else { return outcome }
             paster.rememberContent()
             // Our own copy is not a new item.
             monitor.skipCurrent()

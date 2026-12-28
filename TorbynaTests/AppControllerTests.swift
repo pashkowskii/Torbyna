@@ -41,4 +41,13 @@ struct AppControllerTests {
             #expect(test.texts.first == text && test.model.selection == test.model.list.items.first?.id)
         }
     }
+
+    @Test func choiceThatWasNotWrittenSkipsNoCopy() async throws {
+        let test = try await TestApp()
+        test.copy("made-up")
+        #expect(await test.model.onWrite(.files([URL(filePath: "/made-up/missing.txt")])) == .fileUnavailable)
+        test.app.monitor.poll()
+        try await test.wait { !test.texts.isEmpty }
+        #expect(test.texts == ["made-up"])
+    }
 }
