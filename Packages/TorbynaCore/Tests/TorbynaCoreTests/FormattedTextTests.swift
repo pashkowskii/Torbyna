@@ -188,6 +188,15 @@ struct FormattedTextTests {
         #expect(try lines(#"<span style="color:white;background:#fff">seen</span>"#) == ["seen"])
     }
 
+    /// Offices end a table with a row that only holds the widths.
+    @Test func hiddenRowsAreNotShown() throws {
+        let last = "<![if supportMisalignedColumns]><tr height=0 style='display:none'><td width=87></td><td width=90></td></tr><![endif]>"
+        #expect(try lines("<table><tr><td>a</td><td>b</td></tr>\(last)</table>") == ["t0.0.0 a", "t0.0.1 b"])
+        #expect(try lines("<table><tr><td rowspan=3>a</td><td>b</td></tr><tr style='display:none'><td>c</td></tr><tr><td>d</td></tr></table>") == ["t0.0.0↓2 a", "t0.0.1 b", "t0.1.1 d"])
+        // A hidden cell still has its column.
+        #expect(try lines("<table><tr><td>a</td><td style='display:none'>b</td><td>c</td></tr></table>") == ["t0.0.0 a", "t0.0.1 ", "t0.0.2 c"])
+    }
+
     @Test func otherEncodings() throws {
         let cyrillic = try #require("<meta charset=windows-1251><b>Їжак</b>".data(using: .windowsCP1251))
         #expect(HTMLReader.text(of: cyrillic).contains("Їжак"))

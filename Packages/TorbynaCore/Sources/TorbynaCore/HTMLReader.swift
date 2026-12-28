@@ -323,7 +323,7 @@ struct HTMLReader {
             // The text before a block has just ended.
             var node = HTMLNode(name: name, open: now, close: now, parent: stack.last?.node ?? -1, isBlock: element.isBlock)
             (node.level, node.quote, node.isCode, node.box) = (element.context.level, element.context.quote, element.context.kind == .code, element.context.box)
-            (node.style, node.keepsSpaces) = (element.context.style, element.context.keepsSpaces)
+            (node.style, node.keepsSpaces, node.isHidden) = (element.context.style, element.context.keepsSpaces, element.context.isHidden)
             node.paragraphs = done.count..<done.count
             nodes.append(node)
         }
@@ -334,10 +334,12 @@ struct HTMLReader {
         case "li" where !element.context.isHidden: openItem(attributes, css)
         case "table": openTable()
         case "thead": table?.isHead = innerTables == 0
+        case "tr" where element.context.isHidden: skipRow()
         case "tr" where table != nil && innerTables == 0:
             table?.row += 1
             table?.column = 0
-        case "td", "th": try openCell(name, attributes, css)
+        // A hidden cell keeps its place, a hidden row has none.
+        case "td", "th": if stack.dropLast().last?.context.isHidden != true { try openCell(name, attributes, css) }
         default: break
         }
     }
@@ -537,6 +539,16 @@ struct HTMLReader {
         for column in cell.column..<(cell.column + cell.columns) { table.taken[column] = cell.row + cell.rows - 1 }
         table.column += cell.columns
         (self.table, self.cell, cellStart) = (table, cell, done.count)
+    }
+
+    /// A hidden row. The tall cells above it also count it.
+    private mutating func skipRow() {
+        guard let table, innerTables == 0, cell == nil, table.taken.values.contains(where: { $0 > table.row }) else { return }
+        for (column, last) in table.taken where last > table.row { self.table?.taken[column] = last - 1 }
+        for index in done.indices.reversed() {
+            guard let cell = done[index].cell, cell.table == table.number else { break }
+            if cell.rowRange.upperBound > table.row + 1 { done[index].cell?.rows -= 1 }
+        }
     }
 
     private mutating func closeCell(_ node: Int) {

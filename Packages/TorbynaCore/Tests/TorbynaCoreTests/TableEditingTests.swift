@@ -4,7 +4,7 @@ import Testing
 
 /// Made-up tables in the manner of real apps
 enum SampleTable: String, CaseIterable, CustomTestStringConvertible {
-    case jira, confluence, gdocs, word, excel, github, merged, bare
+    case jira, confluence, gdocs, word, excel, github, merged, hidden, bare
 
     var testDescription: String { rawValue }
 
@@ -33,6 +33,9 @@ enum SampleTable: String, CaseIterable, CustomTestStringConvertible {
             return "<p dir=\"auto\">Garden</p><markdown-accessiblity-table><table role=\"table\"><thead><tr><th>Beds</th><th align=\"right\">Rows</th><th>Plant</th></tr></thead><tbody>" + rows.dropFirst().map { "<tr><td>\($0[0])</td><td align=\"right\">\($0[1])</td><td><code class=\"notranslate\">\($0[2])</code></td></tr>" }.joined() + "</tbody></table></markdown-accessiblity-table><p>End</p>"
         case .merged:
             return "<table><tr><td>a</td><td colspan=\"2\">b</td><td>c</td></tr><tr><td rowspan=\"2\">d</td><td>e</td><td>f</td><td>g</td></tr><tr><td>h</td><td colspan=\"2\">i</td></tr><tr><td>j</td><td>k</td><td>l</td><td>m</td></tr></table><p>End</p>"
+        case .hidden:
+            return "<table><col width=87><col width=90><tr class=out style='display:none'><td>out</td><td>out</td></tr><tr><td>Beds</td><td>Rows</td></tr><tr class=in style='display:none'><td>in</td></tr>\n<tr><td>North</td><td rowspan=3>4</td></tr><tr class=in style='display:none'><td>in</td></tr><tr><td>South</td></tr><tr><td>East</td><td>3</td></tr>"
+                + "<![if supportMisalignedColumns]><tr class=end height=0 style='display:none'><td width=87></td><td width=90></td></tr><![endif]></table><p>End</p>"
         case .bare: return "Garden<br>words<table><tr><td>a<td><b>b</b><tr><td>c<td>d</table>End"
         }
     }
@@ -127,6 +130,26 @@ struct TableEditingTests {
         #expect(try after(.merged, .deleteRow, 1, 1) == ["a|1x2:b|c", "d|h|1x2:i", "j|k|l|m"])
         #expect(try after(.merged, .deleteColumn, 1, 1) == ["a|b|c", "2x1:d|f|g", "1x2:i", "j|l|m"])
         #expect(try after(.merged, .rowBelow, 1, 0)[3] == "|||")
+    }
+
+    /// A row that is not shown is never lost, also when the row before it is deleted.
+    @Test func hiddenRows() throws {
+        #expect(Self.table(try SampleTable.hidden.open().0) == ["Beds|Rows", "North|2x1:4", "South", "East|3"])
+        for action in TableAction.all where action != .deleteTable {
+            var (text, lists, writer) = try SampleTable.hidden.open()
+            guard let edit = text.applying(action, at: try place(text, 1, 0), lists) else { continue }
+            _ = text.apply(edit, lists)
+            let html = check(text, writer, "\(action)", holes: 2).html
+            #expect(["class=out", "class=in", "class=end"].map { html.components(separatedBy: $0).count - 1 } == [1, 2, 1], "\(action)")
+        }
+        // A part of the table that is not shown
+        let page = "<table><tbody><tr><td>a</td><td>b</td></tr></tbody><tbody style='display:none'><tr><td>in</td></tr></tbody><tbody><tr><td>c</td><td>d</td></tr></tbody></table>"
+        guard case .formatted(let shown) = FormattedText.read(try #require(ClipFormats([[.init(type: "public.html", data: Data(page.utf8))]])), text: "") else { throw CocoaError(.formatting) }
+        let lists = NumberedLists(shown)
+        var text = EditedText(shown)
+        _ = text.apply(try #require(text.applying(.rowBelow, at: try place(text, 1, 0), lists)), lists)
+        let result = check(text, try #require(HTMLWriter(page, shown: shown)), "part")
+        #expect(!result.isWrittenAnew && result.html.contains("<td>in</td>"))
     }
 
     @Test func sorting() throws {
