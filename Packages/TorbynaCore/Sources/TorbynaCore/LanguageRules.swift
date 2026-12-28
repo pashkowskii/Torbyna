@@ -202,8 +202,9 @@ enum LanguageRules {
         let body = text.replacingOccurrences(of: #"^(\s*--[^\n]*\n)+\s*"#, with: "", options: .regularExpression)
         let statement = #"^(select\b.+?\bfrom\s+\S|insert\s+into\s+\S|update\s+\S+\s+set\s+\S|delete\s+from\s+\S|create\s+(or\s+replace\s+)?(unique\s+)?(table|index|view|materialized\s+view|database|schema|function|type|extension|trigger|user|role|sequence)\s+\S|alter\s+table\s+\S|drop\s+(table|index|view)\s+\S|with\s+\w+\s+as\s*\(|(grant|revoke)\s+\S.*\s(on|to|from)\s+\S|truncate\s+(table\s+)?\S+;)"#
         guard body.matches("(?is)" + statement) else { return false }
-        // "Select an item from the list" is a sentence. SQL has capital keywords, a semicolon or operators.
-        return body.matches(#"^[A-Z]{4,}\s"#) || body.hasSuffix(";") || body.matches(#"(?i)[*=]|\b(where|join|limit|order by|group by)\b"#)
+        // "SELECT a plan from the list" and "Create a table for the guests;" are sentences. SQL has capital keywords, operators or no articles.
+        if body.matches(#"(?s)^[A-Z]{4,}\s(.*?\s)?(FROM|INTO|SET|AS|ON|TO|TABLE|INDEX|VIEW|DATABASE|SCHEMA|FUNCTION|TYPE|EXTENSION|TRIGGER|USER|ROLE|SEQUENCE)\b"#) || body.matches("[*=]") { return true }
+        return (body.hasSuffix(";") || body.matches(#"(?i)\b(where|join|limit|order by|group by)\b"#)) && !body.matches(#"(?i)\s(the|an|our|your|my|this|new)\s"#)
     }
 
     // MARK: Languages by constructs
@@ -409,7 +410,7 @@ enum LanguageRules {
 
     /// Clearly code, but the language is not certain.
     private static let genericRules = [
-        Rule(2, #"\b(const|let|var) \w+ ?= ?\S"#), Rule(2, #"\bfunction\b ?\w*\(.*\) ?\{"#), Rule(2, #"=> ?[\w({\[]"#), Rule(2, #"\bconsole\.\w+\("#),
+        Rule(2, #"\b(const|let|var) \w+ ?= ?\S"#), Rule(2, #"\bfunction\b ?\w*\(.*\) ?\{"#), Rule(2, #"([)\w"'}\]]|#) ?=>(?! )[\w({\[]|\) => [\w({\[]|# ?=> ?[\w({\[]|(\brescue\b.*|:\w+|["'\]]) => [\w({\[]|=> ?[({\[]|=> \w+(\.\w|[(\[]| ?(?!=>)[-+*/%<>=!?&|])"#), Rule(1, #"=> ?[\w({\[]"#), Rule(2, #"\bconsole\.\w+\("#),
         Rule(2, #"\b(public|private|protected|static) (static |final )?(class|void|int|String|func|fn|var|let)\b"#),
         Rule(1, #";\s*$"#), Rule(1, #"\{\s*$"#), Rule(1, #"^\s*\}[;,)]?\s*$"#), Rule(1, #" (===?|!==?|&&|\|\|) "#), Rule(1, #"\b(class|struct|enum|func|fn|def) \w+"#),
         Rule(1, #"\b\w+\([^)\n]{0,200}\)\s*[;{]"#), Rule(1, #"^\s*return\b.*;?$"#),

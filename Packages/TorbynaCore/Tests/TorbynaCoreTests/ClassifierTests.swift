@@ -96,6 +96,27 @@ struct ClassifierTests {
         #expect(ClipClassifier.classify(text) == ClipType(.text))
     }
 
+    @Test(arguments: [
+        "Delete from the list, where possible", "Select the best option from our catalog where price is low", "Create user accounts for the new team;", "SELECT a plan from the list and update it", "Select a file from the menu;",
+        "Ціна => 500 грн", "=> next step", "Settings => General => Updates",
+    ])
+    func sentencesLikeCode(_ text: String) {
+        #expect(ClipClassifier.classify(text) == ClipType(.text))
+    }
+
+    @Test(arguments: [
+        "select id from deals;", "select id from deals where active", "select id from deals order by id", "drop table deals;", "create table deals (id int);", "SELECT id\nFROM deals", "DROP TABLE IF EXISTS deals",
+        "UPDATE deals\nSET name = 'the new'\nWHERE id = 1", "CREATE UNIQUE INDEX i ON deals (id)", "Select Id From Deals Where Id = 1",
+    ])
+    func shortSQL(_ text: String) {
+        #expect(ClipClassifier.classify(text) == .code(.sql))
+    }
+
+    @Test(arguments: ["items.map(item => item.id)", "(a, b) => a + b", "x => x * 2", "rescue => e", "Shop.version # => 2", "b = {'x'=>6}"])
+    func arrowsOfCode(_ text: String) {
+        #expect(ClipClassifier.classify(text) == .code(nil))
+    }
+
     @Test func everyTypeAndLanguageIsCovered() {
         let expected = Set((Self.values + Self.commands + Self.languages).map(\.1)).union(ClipLanguage.allCases.map { .code($0) })
         #expect(expected == Set(ClipType.allOptions))
