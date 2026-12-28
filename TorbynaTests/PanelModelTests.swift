@@ -492,17 +492,6 @@ struct PanelModelTests {
         #expect(requests == 1 && model.primaryAction == .copy)
     }
 
-    @Test func autoPasteIsSavedAndOffByDefault() throws {
-        let name = temporarySuite()
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        #expect(!PanelSettings.loadAutoPaste(from: defaults))
-        var settings = PanelSettings()
-        settings.autoPaste = true
-        settings.saveAutoPaste(to: defaults)
-        #expect(PanelSettings.loadAutoPaste(from: defaults))
-    }
-
     @Test func launchAtLoginFollowsMacOS() async {
         struct Refused: Error {}
         let model = await makeModel()

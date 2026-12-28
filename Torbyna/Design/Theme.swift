@@ -77,12 +77,11 @@ struct PanelFill: ShapeStyle {
 }
 
 /// The corners are rounder on the glass. A plain number is the same in both.
-struct PanelRadius: ExpressibleByIntegerLiteral, ExpressibleByFloatLiteral {
+struct PanelRadius: ExpressibleByIntegerLiteral {
     let solid, glass: CGFloat
 
     init(solid: CGFloat, glass: CGFloat) { (self.solid, self.glass) = (solid, glass) }
     init(integerLiteral value: Int) { self.init(solid: CGFloat(value), glass: CGFloat(value)) }
-    init(floatLiteral value: Double) { self.init(solid: value, glass: value) }
 
     /// A capsule on the glass.
     static func capsule(height: CGFloat, solid: CGFloat = 8) -> PanelRadius { PanelRadius(solid: solid, glass: height / 2) }

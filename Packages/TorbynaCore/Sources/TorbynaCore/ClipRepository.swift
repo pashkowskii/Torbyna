@@ -91,8 +91,6 @@ public protocol ClipRepository: Sendable {
     /// Returns `nil` if the data is not a readable image.
     @discardableResult
     func add(_ capture: ClipCapture, limits: RetentionLimits) async throws -> UUID?
-    /// Saves the formats of a text in place of its earlier ones. Does nothing if the item has been deleted meanwhile.
-    func setFormats(_ formats: ClipFormats, id: UUID) async throws
     func enforce(_ limits: RetentionLimits, at date: Date) async throws
     /// How many items `enforce` would delete now
     func count(over limits: RetentionLimits, at date: Date) async throws -> Int
@@ -103,12 +101,6 @@ public protocol ClipRepository: Sendable {
     /// `nil` forgets the changes of the item. Skips the items that have been deleted meanwhile.
     func saveDrafts(_ drafts: [UUID: ItemDraft?], at date: Date) async throws
 
-    /// Detects the types of saved texts once after the rules have changed. Manual corrections stay.
-    /// Returns whether anything changed.
-    func detectTypesAgain() async throws -> Bool
-    /// Makes the titles of saved items again after their rules have changed. The content stays as it is.
-    /// Returns whether anything changed.
-    func updateTitles() async throws -> Bool
     /// The languages and formats that the history has.
     func languages() async throws -> Set<ClipLanguage>
 

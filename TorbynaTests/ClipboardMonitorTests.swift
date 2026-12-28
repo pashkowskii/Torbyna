@@ -327,7 +327,7 @@ final class ClipboardMonitorTests {
         ) { hints.append($0.hint) }
         copy("a")
         monitor.poll()
-        #expect(hints == [ClipSourceHint(fileName: "main.go")] && titles == 1)
+        #expect(hints == [ClipSourceHint(windowTitle: "main.go")] && titles == 1)
         // Right after a switch the window may be a wrong one.
         active = .init(bundleID: "com.example.other", name: "Other", pid: 2)
         copy("b")

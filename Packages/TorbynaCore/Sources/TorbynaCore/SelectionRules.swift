@@ -14,13 +14,6 @@ public enum SelectionRules {
         return items[min(max(index + offset, 0), items.count - 1)].id
     }
 
-    /// The item after the removed one, or the previous one if there is none.
-    public static func afterRemoving(_ id: UUID, from items: [ClipSummary]) -> UUID? {
-        guard let index = items.firstIndex(where: { $0.id == id }) else { return nil }
-        if index + 1 < items.count { return items[index + 1].id }
-        return index > 0 ? items[index - 1].id : nil
-    }
-
     /// The first item after all the removed ones, or the last one before them.
     public static func afterRemoving(_ ids: Set<UUID>, from items: [ClipSummary]) -> UUID? {
         guard let last = items.lastIndex(where: { ids.contains($0.id) }) else { return nil }

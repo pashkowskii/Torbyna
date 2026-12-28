@@ -828,7 +828,7 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate, NSLayoutManagerDeleg
     private func perform(_ action: TableAction) {
         guard isEditable, !hasMarkedText(), !edited.paragraphs.isEmpty else { return }
         let line = chosenLine
-        guard let edit = edited.applying(action, at: textSelection.start, line: line, lists) else {
+        guard let edit = edited.applying(action, at: textSelection.start, line: line) else {
             if styleState.table?.possible.contains(action) != true { NSSound.beep() }
             return
         }
@@ -860,7 +860,7 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate, NSLayoutManagerDeleg
         guard edited.paragraphs[index].content.cell != nil else { return false }
         if let next = edited.cell(after: index, isBack: isBack) { select(next) } else if !isBack {
             setSelectedRange(NSRange(location: NSMaxRange(selectedRange()), length: 0))
-            guard let edit = edited.applying(.rowBelow, at: textSelection.end, lists) else {
+            guard let edit = edited.applying(.rowBelow, at: textSelection.end) else {
                 NSSound.beep()
                 return true
             }

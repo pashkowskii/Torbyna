@@ -352,7 +352,7 @@ extension EditedText {
     // MARK: Actions
 
     /// - Parameter line: the chosen row or column. Otherwise the cell with the cursor decides.
-    public func applying(_ action: TableAction, at place: TextPlace, line: TableLine? = nil, _ lists: NumberedLists) -> ParagraphEdit? {
+    public func applying(_ action: TableAction, at place: TextPlace, line: TableLine? = nil) -> ParagraphEdit? {
         guard paragraphs.indices.contains(place.paragraph), let cell = paragraphs[place.paragraph].content.cell, var grid = TableGrid(paragraphs, at: place.paragraph), let own = grid.entry(cell.row, cell.column) else { return nil }
         if action == .deleteTable { return deletingTable(grid.range) }
         var row = cell.row, column = cell.column

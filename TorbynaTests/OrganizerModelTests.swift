@@ -63,7 +63,7 @@ struct OrganizerModelTests {
         await model.open(.tag(tag, items: [id]))
         await model.save(tag, for: [id])
         #expect(model.editor == nil && model.shown?.item.tags == [tag])
-        await model.setTag(tag.id, false, for: id)
+        await model.setTag(tag.id, false, for: [id])
         #expect(model.shown?.item.tags == [])
     }
 
@@ -76,7 +76,7 @@ struct OrganizerModelTests {
         await model.apply(.tag(tag.id))
         let ids = model.list.items.map(\.id)
         model.select(ids[1])
-        await model.setTag(tag.id, false, for: ids[1])
+        await model.setTag(tag.id, false, for: [ids[1]])
         #expect(model.list.items.map(\.id) == [ids[0], ids[2]] && model.selection == ids[2])
     }
 

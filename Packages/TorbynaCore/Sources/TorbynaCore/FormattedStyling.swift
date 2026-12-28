@@ -260,10 +260,10 @@ extension EditedText {
             // In a table the row moves.
             if let cell = paragraphs[range.lowerBound].content.cell {
                 guard paragraphs[range].allSatisfy({ $0.content.cell?.table == cell.table && $0.content.cell?.row == cell.row }) else { return nil }
-                return applying(isUp ? .rowUp : .rowDown, at: selection.end, lists)
+                return applying(isUp ? .rowUp : .rowDown, at: selection.end)
             }
             return move(up: isUp, range, selection, lists)
-        case .table(let action): return applying(action, at: selection.start, lists)
+        case .table(let action): return applying(action, at: selection.start)
         case .insertTable: return insertingTable(after: selection)
         case .panel(let panel): return boxing(panel, range, selection)
         case .fold: return folding(range, selection)

@@ -33,7 +33,7 @@ struct PanelSettings: Equatable {
 extension PanelSettings {
     static func load(from defaults: UserDefaults = .app) -> PanelSettings {
         PanelSettings(
-            autoPaste: loadAutoPaste(from: defaults), findsTextInImages: defaults.object(forKey: imageTextKey) as? Bool ?? true,
+            autoPaste: defaults.bool(forKey: autoPasteKey), findsTextInImages: defaults.object(forKey: imageTextKey) as? Bool ?? true,
             findsTextInFiles: defaults.object(forKey: fileTextKey) as? Bool ?? true,
             hidesSecrets: defaults.object(forKey: secretsKey) as? Bool ?? true,
             loadsPictures: defaults.object(forKey: picturesKey) as? Bool ?? true,
@@ -45,7 +45,7 @@ extension PanelSettings {
     }
 
     func save(to defaults: UserDefaults = .app) {
-        saveAutoPaste(to: defaults)
+        defaults.set(autoPaste, forKey: Self.autoPasteKey)
         defaults.set(findsTextInImages, forKey: Self.imageTextKey)
         defaults.set(findsTextInFiles, forKey: Self.fileTextKey)
         defaults.set(hidesSecrets, forKey: Self.secretsKey)
@@ -68,8 +68,6 @@ extension PanelSettings {
     private static let fileTextKey = "findsTextInFiles"
     private static let imageTextKey = "findsTextInImages"
     private static let autoPasteKey = "pastesAutomatically"
-    static func loadAutoPaste(from defaults: UserDefaults = .app) -> Bool { defaults.bool(forKey: autoPasteKey) }
-    func saveAutoPaste(to defaults: UserDefaults = .app) { defaults.set(autoPaste, forKey: Self.autoPasteKey) }
 }
 
 extension AppTheme {

@@ -315,6 +315,7 @@ public actor DatabaseClipRepository: ClipRepository {
         return try .decoded(storage.read(file))
     }
 
+    /// Saves the formats of a text in place of its earlier ones. Does nothing if the item has been deleted meanwhile.
     nonisolated public func setFormats(_ formats: ClipFormats, id: UUID) async throws {
         // The same copy again.
         if let old = try? await self.formats(id), old == formats { return }
@@ -716,6 +717,7 @@ public actor DatabaseClipRepository: ClipRepository {
         }
     }
 
+    /// Detects the types of saved texts again after the rules have changed. Manual corrections stay. Returns whether anything changed.
     public func detectTypesAgain() async throws -> Bool {
         guard try readSync({ try Int.fetchOne($0, sql: "PRAGMA user_version") ?? 0 }) < ClipClassifier.version else { return false }
         var last: Int64 = 0
@@ -763,6 +765,7 @@ public actor DatabaseClipRepository: ClipRepository {
         return (end["rowID"], !changes.isEmpty)
     }
 
+    /// Makes the titles of saved items again after their rules have changed. Returns whether anything changed.
     nonisolated public func updateTitles() async throws -> Bool {
         var last = Int64.max, hasChanges = false
         // The newest items first: the list begins with them. Copies and searches go in between.

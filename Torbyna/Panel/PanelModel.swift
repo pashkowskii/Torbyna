@@ -1873,8 +1873,6 @@ final class PanelModel {
         sectionCursor = nil
     }
 
-    func setTag(_ tagID: UUID, _ isOn: Bool, for id: UUID) async { await setTag(tagID, isOn, for: [id]) }
-
     func setTag(_ tagID: UUID, _ isOn: Bool, for ids: [UUID]) async {
         let next = SelectionRules.afterRemoving(Set(ids), from: list.items), old = selection
         guard await change({ try await self.history().setTag(tagID, isOn, itemIDs: ids) }) else { return }

@@ -89,7 +89,7 @@ enum PanelKeyMap {
         case .settings: return modifiers.isEmpty ? [125: .moveSettings(1), 126: .moveSettings(-1)][keyCode] : nil
         case .image: return imageCommand(keyCode, character, isReturn: isReturn, modifiers)
         case .imageOverText: return isReturn ? modifiers == .command ? .primary : .nothing : imageCommand(keyCode, character, isReturn: false, modifiers)
-        case .wholePanel(let canUndoReset, _): return wholePanelCommand(keyCode, character, isReturn: isReturn, canUndoReset: canUndoReset, modifiers)
+        case .wholePanel(let canUndoReset, _): return wholePanelCommand(character, isReturn: isReturn, canUndoReset: canUndoReset, modifiers)
         case .link: return linkCommand(keyCode, character, isReturn: isReturn, modifiers)
         case .find(let isWholePanel): return fieldCommand(keyCode, character, isReturn: isReturn, isWholePanel: isWholePanel, modifiers)
         case .history, .picker, .other: break
@@ -219,7 +219,7 @@ enum PanelKeyMap {
     }
 
     /// Enter belongs to the text here, so it takes ⌘ to paste. Whatever is about the hidden columns does nothing.
-    private static func wholePanelCommand(_ keyCode: UInt16, _ character: String, isReturn: Bool, canUndoReset: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
+    private static func wholePanelCommand(_ character: String, isReturn: Bool, canUndoReset: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
         if isReturn {
             return switch modifiers {
             case .command: .primary

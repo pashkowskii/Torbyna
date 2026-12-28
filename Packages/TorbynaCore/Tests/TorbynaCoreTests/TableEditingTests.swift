@@ -61,7 +61,7 @@ struct TableEditingTests {
 
     private func after(_ sample: SampleTable, _ action: TableAction, _ row: Int, _ column: Int) throws -> [String] {
         var (text, lists, writer) = try sample.open()
-        if let edit = text.applying(action, at: try place(text, row, column), lists) {
+        if let edit = text.applying(action, at: try place(text, row, column)) {
             _ = text.apply(edit, lists)
             check(text, writer, "\(sample) \(action) \(row).\(column)")
         }
@@ -137,7 +137,7 @@ struct TableEditingTests {
         #expect(Self.table(try SampleTable.hidden.open().0) == ["Beds|Rows", "North|2x1:4", "South", "East|3"])
         for action in TableAction.all where action != .deleteTable {
             var (text, lists, writer) = try SampleTable.hidden.open()
-            guard let edit = text.applying(action, at: try place(text, 1, 0), lists) else { continue }
+            guard let edit = text.applying(action, at: try place(text, 1, 0)) else { continue }
             _ = text.apply(edit, lists)
             let html = check(text, writer, "\(action)", holes: 2).html
             #expect(["class=out", "class=in", "class=end"].map { html.components(separatedBy: $0).count - 1 } == [1, 2, 1], "\(action)")
@@ -147,7 +147,7 @@ struct TableEditingTests {
         guard case .formatted(let shown) = FormattedText.read(try #require(ClipFormats([[.init(type: "public.html", data: Data(page.utf8))]])), text: "") else { throw CocoaError(.formatting) }
         let lists = NumberedLists(shown)
         var text = EditedText(shown)
-        _ = text.apply(try #require(text.applying(.rowBelow, at: try place(text, 1, 0), lists)), lists)
+        _ = text.apply(try #require(text.applying(.rowBelow, at: try place(text, 1, 0))), lists)
         let result = check(text, try #require(HTMLWriter(page, shown: shown)), "part")
         #expect(!result.isWrittenAnew && result.html.contains("<td>in</td>"))
     }
@@ -168,7 +168,7 @@ struct TableEditingTests {
         let (text, lists, _) = try SampleTable.jira.open()
         func cursor(_ action: TableAction, _ row: Int, _ column: Int, _ letter: Int = 0) throws -> [Int]? {
             var text = text
-            guard let edit = text.applying(action, at: try place(text, row, column, letter), lists) else { return nil }
+            guard let edit = text.applying(action, at: try place(text, row, column, letter)) else { return nil }
             _ = text.apply(edit, lists)
             return text.paragraphs[edit.cursor.paragraph].content.cell.map { [$0.row, $0.column, edit.cursor.letter] }
         }
@@ -200,7 +200,7 @@ struct TableEditingTests {
         _ = other.apply(try #require(other.applying(.mark(.italic), to: .init(table: 0, isRow: false, index: 2), lists)), lists)
         #expect(other.formatted == text.formatted)
         let line = EditedText.TableLine(table: 0, isRow: false, index: 2)
-        _ = other.apply(try #require(other.applying(.deleteColumn, at: try place(other, 0, 2), line: line, lists)), lists)
+        _ = other.apply(try #require(other.applying(.deleteColumn, at: try place(other, 0, 2), line: line)), lists)
         #expect(Self.table(other)[1] == "North|4")
     }
 
@@ -251,7 +251,7 @@ struct TableEditingTests {
     @Test func restOfThePageStays() throws {
         func write(_ sample: SampleTable, _ action: TableAction, _ row: Int, _ column: Int, typed: String? = nil) throws -> String {
             var (text, lists, writer) = try sample.open()
-            let edit = try #require(text.applying(action, at: try place(text, row, column), lists))
+            let edit = try #require(text.applying(action, at: try place(text, row, column)))
             _ = text.apply(edit, lists)
             if let typed { _ = text.apply(text.replacing(edit.cursor, edit.cursor, with: typed), lists) }
             let result = check(text, writer, "\(sample) \(action)")
@@ -290,7 +290,7 @@ struct TableEditingTests {
                 // The table does not disappear too early.
                 let action = TableAction.all.filter { $0 != .deleteTable && (step > 20 || ![.deleteRow, .deleteColumn].contains($0) || Bool.random(using: &random)) }.randomElement(using: &random)!
                 steps.append("\(action) at \(index)")
-                edit = text.applying(action, at: place, lists)
+                edit = text.applying(action, at: place)
             case 8, 9:
                 steps.append("typing at \(place)")
                 edit = text.replacing(place, place, with: ["x", "два слова", "a\nb", " "].randomElement(using: &random)!)
@@ -322,8 +322,8 @@ struct TableEditingTests {
         guard case .formatted(let original) = FormattedText.read(try #require(ClipFormats([[.init(type: "public.html", data: Data(html.utf8))]])), text: "") else { throw CocoaError(.formatting) }
         var text = EditedText(original)
         let lists = NumberedLists(original), start = ContinuousClock.now
-        #expect(text.applying(.rowBelow, at: TextPlace(0, 0), lists) == nil)
-        for action in [TableAction.deleteRow, .rowAbove, .moveRight, .sort(isRising: false), .headerRow] { _ = text.apply(try #require(text.applying(action, at: TextPlace(500, 0), lists)), lists) }
+        #expect(text.applying(.rowBelow, at: TextPlace(0, 0)) == nil)
+        for action in [TableAction.deleteRow, .rowAbove, .moveRight, .sort(isRising: false), .headerRow] { _ = text.apply(try #require(text.applying(action, at: TextPlace(500, 0))), lists) }
         #expect(ContinuousClock.now - start < allowed(.milliseconds(1_000)))
         let result = check(text, try #require(HTMLWriter(html, shown: original)), "large")
         #expect(result.level == 0)
@@ -336,7 +336,7 @@ struct TableEditingTests {
         guard case .formatted(let shown) = FormattedText.read(formats, text: "") else { throw CocoaError(.formatting) }
         var text = EditedText(shown)
         let lists = NumberedLists(shown), copy = EditedCopy(formats, shown: shown)
-        _ = text.apply(try #require(text.applying(.rowBelow, at: TextPlace(0, 0), lists)), lists)
+        _ = text.apply(try #require(text.applying(.rowBelow, at: TextPlace(0, 0))), lists)
         #expect(copy.write(text).formats.items[0].map(\.type) == ["public.html", "public.utf8-plain-text"])
     }
 }

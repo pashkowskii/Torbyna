@@ -57,10 +57,6 @@ public struct ClipSourceHint: Equatable, Sendable {
         (self.type, isExact) = (type, false)
     }
 
-    public init?(fileName name: String) {
-        guard let type = FileTypes.ofFile(name) else { return nil }
-        (self.type, isExact) = (type, false)
-    }
 }
 
 /// Names of languages in editors and code blocks, extensions and names of files.

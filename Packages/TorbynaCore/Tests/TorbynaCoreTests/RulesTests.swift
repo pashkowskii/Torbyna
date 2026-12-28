@@ -21,9 +21,9 @@ struct SelectionTests {
     }
 
     @Test func deletionPicksNextThenPrevious() {
-        #expect(SelectionRules.afterRemoving(list[1].id, from: list) == list[2].id)
-        #expect(SelectionRules.afterRemoving(list[2].id, from: list) == list[1].id)
-        #expect(SelectionRules.afterRemoving(list[0].id, from: [list[0]]) == nil)
+        #expect(SelectionRules.afterRemoving([list[1].id], from: list) == list[2].id)
+        #expect(SelectionRules.afterRemoving([list[2].id], from: list) == list[1].id)
+        #expect(SelectionRules.afterRemoving([list[0].id], from: [list[0]]) == nil)
     }
 
     @Test func numberShortcuts() {

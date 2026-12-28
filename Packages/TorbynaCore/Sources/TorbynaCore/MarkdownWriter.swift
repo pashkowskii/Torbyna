@@ -42,7 +42,7 @@ struct MarkdownWriter {
                 paragraph(content, after: last)
             } else {
                 // An empty line ends the paragraph before it.
-                if let last, last.cell == nil { self.last(last) }
+                if let last, last.cell == nil { hasGap = true }
                 index = end
                 continue
             }
@@ -54,7 +54,6 @@ struct MarkdownWriter {
     }
 
     private var hasGap = false
-    private mutating func last(_ paragraph: Paragraph) { hasGap = true }
 
     /// The alerts of GitHub are quotes with a sign.
     private func prefix(_ content: Paragraph) -> String { String(repeating: "> ", count: Self.depth(content)) }

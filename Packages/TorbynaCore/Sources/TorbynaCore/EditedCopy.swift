@@ -12,7 +12,6 @@ public struct EditedCopy: Sendable {
         public let losesMacros: Bool
     }
 
-    private let shown: FormattedText
     /// The copy has data that only its app understands. An edited text cannot have it.
     public let losesPrivateData: Bool
     /// How many macros and mentions the HTML has, and whether their app reads them from there
@@ -23,13 +22,12 @@ public struct EditedCopy: Sendable {
 
     /// A text without formatting that gets its first styles
     public init(plain text: String) {
-        (shown, losesPrivateData, macros, areMacrosInHTML, html, rtf) = (.plain(text), false, 0, false, nil, [])
+        (losesPrivateData, macros, areMacrosInHTML, html, rtf) = (false, 0, false, nil, [])
         lineEnd = text.contains("\r\n") ? "\r\n" : "\n"
     }
 
     /// - Parameter shown: how the preview reads the copy
     public init(_ formats: ClipFormats, shown: FormattedText) {
-        self.shown = shown
         lineEnd = nil
         losesPrivateData = formats.items.joined().contains { !Self.known.contains($0.type) }
         let own = formats.items.compactMap(FormattedText.htmlData).map(HTMLReader.text)

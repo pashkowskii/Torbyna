@@ -23,7 +23,7 @@ struct SourceHintTests {
     }
 
     @Test func textWinsOverWindowButNotOverEditor() {
-        let window = ClipSourceHint(fileName: "main.go"), editor = ClipSourceHint(editorLanguage: "go")
+        let window = ClipSourceHint(windowTitle: "main.go"), editor = ClipSourceHint(editorLanguage: "go")
         // Too little for the text alone.
         #expect(ClipClassifier.classify("x = 5;") != .code(.go))
         #expect(ClipClassifier.classify("total := sum(a)", hint: window) == .code(.go))
@@ -43,7 +43,7 @@ struct SourceHintTests {
     @Test func contentIsMoreExactThanExtension() {
         let compose = "services:\n  web:\n    image: nginx\n    ports:\n      - \"80:80\"\n"
         #expect(ClipClassifier.classify(compose, hint: ClipSourceHint(editorLanguage: "yaml")) == .code(.dockercompose))
-        #expect(ClipClassifier.classify("const a = 1;\nconsole.log(a);", hint: ClipSourceHint(fileName: "a.ts")) == .code(.typescript))
+        #expect(ClipClassifier.classify("const a = 1;\nconsole.log(a);", hint: ClipSourceHint(windowTitle: "a.ts")) == .code(.typescript))
     }
 
     @Test func copyFromEditorCorrectsSavedTypeButNotManualOne() async throws {
