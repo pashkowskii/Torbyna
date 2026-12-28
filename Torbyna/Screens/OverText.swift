@@ -88,7 +88,7 @@ final class PictureButtons: OverText {
     init() {
         super.init(frame: .zero)
         isHidden = true
-        // For screen readers they are actions of the picture.
+        // Screen readers have the same in the menu of the picture and by its keys.
         setAccessibilityElement(false)
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }

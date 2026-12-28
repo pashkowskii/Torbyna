@@ -9,6 +9,8 @@ struct PreviewColumn: View {
     static let blockTop: CGFloat = 60
     /// The same on the whole panel, above and below
     static let wholeMargin: CGFloat = 52
+    /// The line of actions under the block
+    static let actionsHeight: CGFloat = 52
 
     var body: some View {
         Group {
@@ -24,7 +26,7 @@ struct PreviewColumn: View {
                 .fieldBox(radius: ItemPreview.radius, fill: Theme.block, isRaised: false)
                 .focusRing(model.focus == .preview, radius: ItemPreview.radius)
                 .padding(.top, Self.blockTop)
-                .padding(.bottom, 52)
+                .padding(.bottom, Self.actionsHeight)
             }
         }
         .padding(.leading, model.isWholePanel ? 12 : 4)

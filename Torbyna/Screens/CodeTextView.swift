@@ -559,7 +559,8 @@ class CodeTextView: NSTextView {
     private var isSelectionHidden = false
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard let menu = super.menu(for: event), let findLine else { return super.menu(for: event) }
+        guard let menu = super.menu(for: event) else { return nil }
+        guard let findLine else { return menu }
         let item = NSMenuItem(title: findLine.title, action: #selector(openFind), keyEquivalent: "f")
         (item.keyEquivalentModifierMask, item.target) = ([.command, .option], self)
         menu.addItem(.separator())

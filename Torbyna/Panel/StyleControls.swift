@@ -184,7 +184,6 @@ final class StyleControls {
     /// ⌘J in a formatted view. `false` if there is none with the cursor.
     func replaceAll(with text: FormattedText, name: LocalizedStringResource) -> Bool? { editor.map { $0.replaceAll(with: text, name: $0.l10n(name)) } }
 
-    /// ⇧Enter on the whole panel: a new line in the same paragraph
     func enlargePicture() { if let editor, let picture = editor.selectedPicture { editor.enlarge(picture) } }
     var canEnlargePicture: Bool { editor.flatMap { editor in editor.selectedPicture.map(editor.canEnlarge) } ?? false }
     func deletePicture() { editor?.deleteBackward(nil) }
@@ -193,6 +192,7 @@ final class StyleControls {
     var hasChosenLine: Bool { editor?.chosenLine != nil }
     func forgetChosenLine() { editor?.choose(nil) }
 
+    /// ⇧Enter on the whole panel: a new line in the same paragraph
     func breakLine() { (editor ?? plain)?.insertNewlineIgnoringFieldEditor(nil) }
 
     /// Where the user is in the text now
