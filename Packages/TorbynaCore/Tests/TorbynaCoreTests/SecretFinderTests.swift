@@ -93,6 +93,19 @@ struct SecretFinderTests {
         #expect(hidden(text).isEmpty)
     }
 
+    @Test(arguments: [
+        "password: invalid", "token: expired", "Password: changed.", "Пароль: змінено", "Пароль: обов'язковий", "\"password\": \"string\"", "'password' => 'required|min:8'", "\"password\": \"Пароль має містити 8 символів\"",
+        "password: \"must contain 8+ characters\"", "root@server1", "shop_1@garden", "shop1@example.org,",
+    ])
+    func messagesAndNamesOfComputers(_ text: String) {
+        #expect(hidden(text).isEmpty)
+    }
+
+    @Test(arguments: ["P@ssw0rd1", "p@ssw0rd", "Sun@Flower7"])
+    func passwordWithAtSignCopiedAlone(_ password: String) {
+        #expect(hidden(password) == [password])
+    }
+
     @Test func privateKey() {
         let body = "Proc-Type: 4,ENCRYPTED\n\n\(Self.random)\n\(Self.random)"
         #expect(hidden("-----BEGIN RSA PRIVATE KEY-----\n\(body)\n-----END RSA PRIVATE KEY-----\n") == [body])

@@ -227,16 +227,21 @@ public enum SecretFinder {
     private static func isQuotedSecret(_ value: String) -> Bool {
         // `"\"$token\""` has quotes of its own.
         let value = value.trimmingCharacters(in: CharacterSet(charactersIn: #"\"'"#))
-        guard value.count >= 4, !isReference(value) else { return false }
+        guard value.count >= 4, !isReference(value), !value.matches(typeOrState), !value.matches(alternatives) else { return false }
         // "Enter your password" is a label. A passphrase usually has something else than words.
-        if value.contains(" ") { return !value.matches(#"^[\p{L}\s.,:;!?'’…()-]+$"#) && !value.matches(#"[<>{}%]"#) && value.count <= 100 }
+        // "Must contain at least 8 characters" has a number between the words.
+        if value.contains(" ") { return !value.matches(#"^[\p{L}\s.,:;!?'’…()-]+$|^(\p{L}+,?\s+){2,}\d{1,3}\+?\s+[\p{L}\s.,:;!?'’…()-]+$"#) && !value.matches(#"[<>{}%]"#) && value.count <= 100 }
         return !value.matches(#"(?i)^[\p{L}_-]*(password|passwd|token|secret|key|пароль)[\p{L}_-]*$"#)
     }
+
+    /// A type in code, or what a form and a log say about a password.
+    private static let typeOrState = #"(?i)^(string|str|text|varchar|char|number|int|integer|bool|boolean|bytes?|data|any|object|optional|undefined|required|none|null|true|false|self|this|void|uuid|secretstr|unknown|default|include|omit"#
+        + #"|valid|invalid|expired|revoked|missing|incorrect|wrong|changed|updated|disabled|enabled|змінено|оновлено|невірний|неправильний|недійсний|прострочений|відсутній|обов['’ʼ]язковий)[?!.]?$"#
 
     /// Without quotes the value may be an expression or a type, so it has to look like a literal.
     private static func isBareSecret(_ value: String, separator: String, rest: String) -> Bool {
         guard value.count >= 4, !isReference(value),
-              !value.matches(#"(?i)^(string|str|text|varchar|char|number|int|integer|bool|boolean|bytes?|data|any|object|optional|undefined|required|none|null|true|false|self|this|void|uuid|secretstr|unknown|default|include|omit)[?!]?$"#),
+              !value.matches(typeOrState),
               !value.matches(#"(?i)^[\p{L}_.-]*(password|passwd|token|secret|key|пароль)[\p{L}_.-]*$"#) else { return false }
         let endsLine = rest.matches(#"^[ \t]*(#.*|//.*)?(\r?\n|$)"#)
         // PASSWORD=value in settings and commands
@@ -287,7 +292,7 @@ public enum SecretFinder {
         // Passwords suggested by macOS and Safari
         if word.matches(#"^[A-Za-z0-9]{6}(-[A-Za-z0-9]{6}){2,3}$"#) { return word.matches("[A-Z]") && word.matches("[a-z]") }
         guard !word.matches(#"^[0-9a-fA-F-]+$"#), // hashes and UUID
-              !word.matches(#"^\S+@[\w-]+(\.[\w-]+)+$|\w@[\^~]?v?\d|://|^v?\d+\.\d+|%[0-9A-F]{2}|&\w+;|&&|\|\||[=!<>+*|]="#), // addresses, versions, code
+              !word.matches(#"^\S+@[\w-]+(\.[\w-]+)+[.,;:]?$|^[a-z_][a-z\d_.-]+@[a-z][a-z-]*\d{0,3}$|\w@[\^~]?v?\d|://|^v?\d+\.\d+|%[0-9A-F]{2}|&\w+;|&&|\|\||[=!<>+*|]="#), // addresses, versions, code
               !word.matches(#"^[$&#%*!~+.\-/@\\]\w+[;,]?$|^\$\w+[/.:]|^[@.#]|\w\(|\w\[|\]|[;{}<>"'`\\]|\)[.,;:]?$|->|::"#),
               !word.matches(#"/.*[/.]|[./].*/|\.[A-Za-z]{2,4}\d?$|\w=\S*$(?<!=)"#) else { return false } // paths, files, assignments
         let kinds = word.unicodeScalars.map { scalar -> Int in
