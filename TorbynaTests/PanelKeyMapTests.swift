@@ -166,6 +166,25 @@ struct PanelKeyMapTests {
         #expect(PanelKeyMap.command(for: event, place: at(.list)) == .openTags)
     }
 
+    /// Return held after choosing a type would copy the item too. A held arrow goes on.
+    @Test func heldKeyChoosesOnlyOnce() throws {
+        func press(_ code: UInt16, _ modifiers: NSEvent.ModifierFlags, _ place: PanelKeyMap.Place, isHeld: Bool) throws -> PanelCommand? {
+            PanelKeyMap.command(for: try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0, context: nil,
+                characters: "", charactersIgnoringModifiers: "", isARepeat: isHeld, keyCode: code
+            )), place: place)
+        }
+        let keys: [(NSEvent.ModifierFlags, PanelKeyMap.Place, PanelCommand)] = [
+            ([], at(.list), .primary), (.shift, at(.list), .primaryPlain), (.command, at(.list), .copy), ([], .picker, .chooseType), ([], at(.calendar), .chooseDay),
+        ]
+        for (modifiers, place, command) in keys {
+            #expect(try press(36, modifiers, place, isHeld: false) == command)
+            // Not `nil`: the key would get into the field.
+            #expect(try press(36, modifiers, place, isHeld: true) == .nothing)
+        }
+        #expect(try press(125, [], at(.list), isHeld: true) == .move(1))
+    }
+
     @Test func textOfAnImage() {
         for focus in everywhere { #expect(command(8, "c", [.command, .shift], at(focus)) == .copyOtherForm) }
         #expect(command(8, "c", .command, at(.list)) == nil && command(8, "c", [.command, .shift], .picker) == nil && command(8, "c", [.command, .shift], .other) == nil)

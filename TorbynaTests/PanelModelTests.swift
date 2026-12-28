@@ -259,6 +259,16 @@ struct PanelModelTests {
         #expect(written == 1 && chosen == 1)
     }
 
+    @Test func listOfAnOlderSearchComesTooLate() async throws {
+        let (model, repository) = try await makeSlowModel()
+        await repository.delayLists { $0.text == "item 1" ? .milliseconds(200) : .zero }
+        let old = Task { await model.search("item 1") }
+        try await Task.sleep(for: .milliseconds(50))
+        await model.search("item 2")
+        await old.value
+        #expect(model.list.items.map(\.snippet) == ["item 2"] && selected(model) == "item 2" && model.foundWords == FoundWords("item 2"))
+    }
+
     // MARK: Keys right after typing
 
     /// Every list takes a moment. All items match "item", the last two match "item 1".
