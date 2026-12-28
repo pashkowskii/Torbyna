@@ -47,6 +47,17 @@ jobs:
       - name: Lint
         run: '"$RUNNER_TEMP/swiftlint/swiftlint" lint --strict --reporter github-actions-logging'
 
+  scripts:
+    name: Scripts
+    # ShellCheck is a part of the Ubuntu image, the macOS one does not have it.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck scripts/install.sh
+
   logic:
     name: Logic
     runs-on: macos-26
@@ -58,7 +69,6 @@ jobs:
         with:
           persist-credentials: false
       - run: swift test --package-path Packages/TorbynaCore
-      - run: shellcheck scripts/install.sh
 
   app:
     name: App

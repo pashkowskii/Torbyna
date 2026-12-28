@@ -32,6 +32,7 @@ GitHub runs these for every pull request, together with the tests. All of them m
 - [swift-format](https://github.com/swiftlang/swift-format) decides the layout. It is a part of Xcode; the check uses the one of Swift 6.4, and older versions may lay out a few lines differently.
 - [SwiftLint](https://github.com/realm/SwiftLint) looks for usual mistakes and for functions and files that are too long.
 - [Periphery](https://github.com/peripheryapp/periphery) looks for code that nothing uses.
+- [ShellCheck](https://www.shellcheck.net) reads `scripts/install.sh`. Run it only if you change the script: `brew install shellcheck`, then `shellcheck scripts/install.sh`.
 - The warnings of the compiler are errors in the check, not in your own build.
 
 ```bash
