@@ -71,6 +71,19 @@ struct AccessibilityTests {
         #expect(titles().contains("Unpin") && !titles().contains("Pin"))
     }
 
+    /// The list fades out at the bottom of the panel, and the selected row must not.
+    @Test func selectedRowIsAboveTheFade() async throws {
+        let panel = try await Panel((0..<30).map { text("item \($0)", minutes: 1 + Double($0) / 60) })
+        defer { panel.close() }
+        for _ in 0..<12 {
+            await panel.model.perform(.move(1))
+            try await settle()
+        }
+        let row = try #require(panel.model.selectedRow)
+        let list = try #require(row.enclosingScrollView)
+        #expect(list.convert(list.bounds, to: nil).minY + 14 <= row.convert(row.bounds, to: nil).minY + 0.5)
+    }
+
     @Test func problemsAreSpoken() async throws {
         let panel = try await Panel([text("tulips")])
         defer { panel.close() }

@@ -5,6 +5,8 @@ struct ClipListView: View {
     let model: PanelModel
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
+    private static let fade: CGFloat = 14
+
     var body: some View {
         let numbers = Dictionary(uniqueKeysWithValues: model.list.items.prefix(9).enumerated().map { ($1.id, $0 + 1) })
         ScrollViewReader { proxy in
@@ -29,14 +31,13 @@ struct ClipListView: View {
                 }
                 .animation(reducesMotion ? nil : .easeInOut(duration: 0.2), value: model.removedRows)
                 .padding(.horizontal, 10)
-                .padding(.bottom, 14)
             }
             // With a mouse macOS would take a strip of the narrow column for the scroller.
             .scrollIndicators(.never)
-            // The last rows can be scrolled out from under "Item deleted".
-            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: model.deletedItems.isEmpty && model.resetChanges == nil ? 0 : DeletedToast.height + 12) }
+            // A selected row stops above the fade, and the last rows can be scrolled out from under "Item deleted".
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: model.deletedItems.isEmpty && model.resetChanges == nil ? Self.fade : DeletedToast.height + 12) }
             // The last visible row fades out instead of being cut.
-            .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 14) } }
+            .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: Self.fade) } }
             // On its own, so that another selection does not build the whole list again.
             .background { SelectionWatcher(model: model) { scroll(to: $0, proxy) } }
             .onAppear { scroll(to: model.selection, proxy) }
