@@ -25,6 +25,23 @@ xcodebuild -project Torbyna.xcodeproj -scheme Torbyna -destination 'platform=mac
 
 A debug build keeps its own history, key and settings, but reads the real clipboard, so do not run it next to the installed app. To work on made-up data, start it with the argument `-testRun <name>`: it then has a separate history filled with made-up items and its own pasteboard.
 
+## Checks
+
+GitHub runs these for every pull request, together with the tests. All of them must be clean:
+
+- [swift-format](https://github.com/swiftlang/swift-format) decides the layout. It is a part of Xcode; the check uses the one of Swift 6.4, and older versions may lay out a few lines differently.
+- [SwiftLint](https://github.com/realm/SwiftLint) looks for usual mistakes and for functions and files that are too long.
+- [Periphery](https://github.com/peripheryapp/periphery) looks for code that nothing uses.
+- The warnings of the compiler are errors in the check, not in your own build.
+
+```bash
+swift format --in-place --recursive --parallel Torbyna TorbynaTests Packages/TorbynaCore scripts
+swiftlint --strict
+periphery scan --strict
+```
+
+The last two are not a part of Xcode: `brew install swiftlint periphery`. If a finding is wrong, switch the rule off for that line and say why.
+
 ## Rules of the code
 
 [Architecture](docs/ARCHITECTURE.md) explains the parts and the reasons, and lists the [rules that every change keeps](docs/ARCHITECTURE.md#invariants). These are the easiest to break:

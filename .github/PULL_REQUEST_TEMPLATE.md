@@ -6,6 +6,6 @@
 
 <!-- Tests, and what you tried by hand. For the interface add pictures with made-up data. -->
 
-- [ ] The tests of the package and of the app pass
+- [ ] The tests of the package and of the app pass, and the code is formatted
 - [ ] There is no real clipboard content in the code, the tests or the pictures
 - [ ] `CHANGELOG.md` and the documents are updated, if users will notice the change

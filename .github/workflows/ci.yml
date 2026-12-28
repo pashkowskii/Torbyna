@@ -15,10 +15,36 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  style:
+    name: Style
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The version of swift-format decides the layout, so it is the same for everyone.
+    container: swift:6.4.4
+    env:
+      SWIFTLINT: https://github.com/realm/SwiftLint/releases/download/0.65.1/swiftlint_linux_amd64.zip
+      SWIFTLINT_SHA256: caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Format
+        run: swift format lint --recursive --parallel --strict Torbyna TorbynaTests Packages/TorbynaCore scripts
+      - name: Install SwiftLint
+        run: |
+          apt-get update -qq && apt-get install -y -qq curl unzip >/dev/null
+          curl -fsSL --retry 3 -o /tmp/swiftlint.zip "$SWIFTLINT"
+          echo "$SWIFTLINT_SHA256  /tmp/swiftlint.zip" | sha256sum -c
+          unzip -q /tmp/swiftlint.zip -d /tmp/swiftlint
+      - name: Lint
+        run: /tmp/swiftlint/swiftlint lint --strict --reporter github-actions-logging
+
   logic:
     name: Logic
     runs-on: macos-26
     timeout-minutes: 30
+    env:
+      TORBYNA_WARNINGS_AS_ERRORS: "YES"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,6 +59,8 @@ jobs:
     env:
       # xcodebuild passes it to the tests as CI.
       TEST_RUNNER_CI: "true"
+      PERIPHERY: https://github.com/peripheryapp/periphery/releases/download/3.8.0/periphery-3.8.0.zip
+      PERIPHERY_SHA256: 07d4e286e31dd79164df39097e0b59f533c94badbe18158464a455ea88a166d7
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,7 +68,8 @@ jobs:
       - name: Test
         run: >
           xcodebuild -project Torbyna.xcodeproj -scheme Torbyna -destination 'platform=macOS'
-          -derivedDataPath build -resultBundlePath build/Tests.xcresult -quiet test
+          -derivedDataPath build -resultBundlePath build/Tests.xcresult -quiet
+          TORBYNA_WARNINGS_AS_ERRORS=YES COMPILER_INDEX_STORE_ENABLE=YES test
       - name: Show the failures
         if: failure()
         run: xcrun xcresulttool get test-results summary --path build/Tests.xcresult --compact | jq -r '.testFailures[] | .testName, .failureText'
@@ -50,6 +79,15 @@ jobs:
           name: test-results
           path: build/Tests.xcresult
           retention-days: 7
+      - name: Install Periphery
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/periphery.zip" "$PERIPHERY"
+          echo "$PERIPHERY_SHA256  $RUNNER_TEMP/periphery.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/periphery.zip" -d "$RUNNER_TEMP/periphery"
+      - name: Find unused code
+        run: >
+          "$RUNNER_TEMP/periphery/periphery" scan --strict --skip-build
+          --index-store-path build/Index.noindex/DataStore --format github-actions --relative-results
 
   oldest:
     name: Oldest Xcode
