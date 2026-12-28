@@ -133,7 +133,8 @@ enum LanguageRules {
     }
 
     private static func isEnvironment(_ sample: Sample) -> Bool {
-        sample.count(#"^[A-Z][A-Z0-9_]*="#) >= 2 && sample.all(#"^([A-Z][A-Z0-9_]*=.*|#.*)$"#)
+        // "a=1" in lower case is anything, a name of two words is a setting.
+        sample.count(#"^\w+="#) >= 2 && sample.all(#"^([A-Z][A-Z0-9_]*=.*|[a-z][a-z0-9]*_\w+=\S*|#.*)$"#)
     }
 
     private static func isTable(_ sample: Sample) -> Bool {
@@ -173,7 +174,7 @@ enum LanguageRules {
             lines.append((indent, text))
         }
         guard lines.count >= 2 else { return nil }
-        let key = #"^(- )*["']?[A-Za-z_][\w./${}-]*["']?:(\s|$)"#
+        let key = #"^(- )*("[^"\n]+"|'[^'\n]+'|[\p{L}\d_/@.$][^\s:#,;()]*(:[^\s:#,;()]+)*):(\s|$)"#
         guard lines.allSatisfy({ ($0.text.matches(key) || $0.text.matches(#"^- \S"#)) && !$0.text.matches(#"[,;{]$"#) }) else { return nil }
         let keys = lines.filter { $0.text.matches(key) }
         guard !keys.isEmpty else { return nil }
@@ -182,11 +183,13 @@ enum LanguageRules {
             next.indent > line.indent && (line.text.matches(#":\s*(#.*)?$"#) || (line.text.matches(#"^- .*: "#) && next.text.matches(key)))
         }
         // "Agenda:" with a list under it is a note. Keys of settings are in lower case, or have keys under them.
-        let lower = keys.count { $0.text.matches(#"^(- )*["']?[a-z_]"#) }
+        let lower = keys.count { $0.text.matches(#"^(- )*["']?[\p{Ll}\d_/@.$]"#) }
         let hasInnerKeys = zip(lines, lines.dropFirst()).contains { $1.indent > $0.indent && $0.text.hasSuffix(":") && $1.text.matches(key) }
         // A piece from the middle of a file: only indented keys.
         let isPiece = lines.count >= 3 && keys.count == lines.count && lines.allSatisfy { $0.indent >= 2 }
-        guard isPiece || (isNested && (hasInnerKeys || lower * 2 >= keys.count)) else { return nil }
+        // Notes are not written in Latin letters only.
+        let isLatin = keys.allSatisfy { $0.text.matches(#"^(- )*["']?[A-Za-z_]"#) }
+        guard isLatin ? isPiece || (isNested && (hasInnerKeys || lower * 2 >= keys.count)) : hasInnerKeys && lower * 2 >= keys.count else { return nil }
         if sample.has(#"(?m)^\s*runs-on: |^\s*(- )?uses: [\w.-]+/[\w./-]+@"#) { return .githubactions }
         if sample.has(#"(?m)^\s*apiVersion: "#), sample.has(#"(?m)^\s*kind: "#) { return .kubernetes }
         let hasImage = sample.has(#"(?m)^\s*(image: \S|build:)"#)

@@ -117,6 +117,17 @@ struct ClassifierTests {
         #expect(ClipClassifier.classify(text) == .code(nil))
     }
 
+    @Test(arguments: [
+        ("openapi: 3.0.0\ninfo:\n  title: Shop\npaths:\n  /deals:\n    get:\n      summary: List", .code(.yaml)), ("responses:\n  200:\n    description: OK\n  404:\n    description: Not found", .code(.yaml)),
+        ("dependencies:\n  \"@scope/x\": 1.0.0\n  left-pad: 1.3.0", .code(.yaml)), ("переклад:\n  угоди:\n    назва: Угоди", .code(.yaml)), ("scripts:\n  db:migrate: rails db:migrate\n  build: make", .code(.yaml)),
+        ("db_host=localhost\ndb_port=5432", .code(.env)), ("a=1\nb=2", ClipType(.text)),
+        // Notes
+        ("Задачі:\n  Дизайн: Анна\n  Код: Богдан", ClipType(.text)), ("зробити:\n  - молоко\n  - хліб", ClipType(.text)), ("  Ціна: 5\n  Місто: Київ\n  Вік: 30", ClipType(.text)), ("ім'я: Анна\nмісто: Київ", ClipType(.text)),
+    ] as [(String, ClipType)])
+    func settingsAndNotes(_ text: String, _ expected: ClipType) {
+        #expect(ClipClassifier.classify(text) == expected)
+    }
+
     @Test func everyTypeAndLanguageIsCovered() {
         let expected = Set((Self.values + Self.commands + Self.languages).map(\.1)).union(ClipLanguage.allCases.map { .code($0) })
         #expect(expected == Set(ClipType.allOptions))
