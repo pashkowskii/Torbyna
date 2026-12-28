@@ -72,7 +72,8 @@ struct SecretsTests {
         defer { window.close() }
         window.contentView = host
         #expect(!before.isEmpty)
-        field.setSelectedRange((text as NSString).range(of: "  DB_PASSWORD=made-up-Pa55word\n  b\n"))
+        let lines = (text as NSString).range(of: "  DB_PASSWORD=made-up-Pa55word\n  b\n")
+        field.setSelectedRange(lines)
         field.insertTab(nil)
         #expect(field.string == "a {\n    DB_PASSWORD=made-up-Pa55word\n    b\n}" && hidden(field) == before)
         field.insertTab(nil)
@@ -80,8 +81,13 @@ struct SecretsTests {
         field.insertBacktab(nil)
         #expect(field.string == text && hidden(field) == before)
         field.insertTab(nil)
+        let moved = field.selectedRange()
         field.undoManager?.undo()
-        #expect(field.string == text)
+        #expect(field.string == text && field.selectedRange() == lines)
+        field.undoManager?.redo()
+        #expect(field.string != text && field.selectedRange() == moved)
+        field.undoManager?.undo()
+        #expect(field.string == text && field.selectedRange() == lines)
     }
 
     @Test func editingShowsOnlyThatValue() throws {

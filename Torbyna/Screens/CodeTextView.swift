@@ -339,8 +339,7 @@ class CodeTextView: NSTextView {
         // In a short text the moved lines themselves would look like a larger level, and ⇧Tab would not take back what Tab did.
         if let lastShift, lastShift.text == string { guides = lastShift.guides }
         guard let shift = CodeEditing.shift(deeper: deeper, in: string as NSString, selection: selectedRange(), guides: guides, style: style) else { return false }
-        if !shift.places.isEmpty, replace(shift.places, with: shift.text) {
-            setSelectedRange(shift.selection)
+        if !shift.places.isEmpty, change(shift.places, to: shift.text, selecting: shift.selection) {
             lastShift = (string, guides)
         }
         return true
@@ -492,7 +491,10 @@ class CodeTextView: NSTextView {
 
     /// Other letters in all these places at once
     /// - Returns: `false` if the text cannot be changed so
-    func replace(_ places: [NSRange], with text: String) -> Bool {
+    func replace(_ places: [NSRange], with text: String) -> Bool { change(places, to: text) }
+
+    /// - Parameter selection: what is selected then. Undo brings back what was selected before.
+    private func change(_ places: [NSRange], to text: String, selecting selection: NSRange? = nil) -> Bool {
         // Whatever was typed before is another step.
         let steps = undoManager
         breakUndoCoalescing()
@@ -503,13 +505,28 @@ class CodeTextView: NSTextView {
             steps?.endUndoGrouping()
             steps?.groupsByEvent = true
         }
-        guard isEditable, !hasMarkedText(), let textStorage, shouldChangeText(inRanges: places.map { NSValue(range: $0) }, replacementStrings: places.map { _ in text }) else { return false }
+        guard isEditable, !hasMarkedText(), let textStorage else { return false }
+        let old = selectedRange()
+        if let selection { keepSelection(undo: old, redo: selection) }
+        guard shouldChangeText(inRanges: places.map { NSValue(range: $0) }, replacementStrings: places.map { _ in text }) else { return false }
         textStorage.beginEditing()
         for place in places.reversed() { textStorage.replaceCharacters(in: place, with: text) }
         textStorage.endEditing()
         didChangeText()
+        if let selection {
+            keepSelection(undo: old, redo: selection)
+            setSelectedRange(selection)
+        }
         breakUndoCoalescing()
         return true
+    }
+
+    /// The text view selects only what it changed. Undo and redo go in opposite orders, so this stands on both sides of a change.
+    private func keepSelection(undo: NSRange, redo: NSRange) {
+        undoManager?.registerUndo(withTarget: self) { view in
+            view.keepSelection(undo: redo, redo: undo)
+            if NSMaxRange(undo) <= (view.string as NSString).length { view.setSelectedRange(undo) }
+        }
     }
 
     override func didChangeText() {
