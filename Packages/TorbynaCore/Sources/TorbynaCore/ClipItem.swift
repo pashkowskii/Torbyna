@@ -32,7 +32,7 @@ public enum FileSet: Hashable, Sendable {
 /// A full history item.
 public struct ClipItem: Identifiable, Hashable, Sendable {
     public let id: UUID
-    public let content: ClipContent
+    public internal(set) var content: ClipContent
     public var type: ClipType
     /// The type was corrected by hand and is no longer detected automatically.
     public var isManual: Bool

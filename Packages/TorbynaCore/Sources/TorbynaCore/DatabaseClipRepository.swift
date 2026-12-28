@@ -8,12 +8,15 @@ public actor DatabaseClipRepository: ClipRepository {
     private let writer: any DatabaseWriter
     private let storage: AttachmentStorage
     private let usesIndex: Bool
+    /// Here the app looks for the files of the user. A network disk may not answer for a while, and nothing else has to wait for it.
+    private let disk: DispatchQueue
     /// The deleted items that can still be brought back. They are only in memory: if the app is killed, the items stay in the history.
     private let deleted = Mutex<Set<UUID>>([])
     /// The items with unfinished changes, see `keep`
     private let changing = Mutex<Set<UUID>>([])
 
-    init(_ database: DatabaseManager) throws {
+    init(_ database: DatabaseManager, disk: DispatchQueue = .global(qos: .userInitiated)) throws {
+        self.disk = disk
         writer = database.writer
         storage = database.storage
         usesIndex = try writer.read { try $0.tableExists("clipboard_search") }
@@ -196,26 +199,33 @@ public actor DatabaseClipRepository: ClipRepository {
 
     public func firstCopyDate() throws -> Date? { try readSync { try Date.fetchOne($0, sql: "SELECT MIN(copiedAt) FROM clipboard_copies WHERE itemID \(Self.isNotOneOf)", arguments: [deletedIDs]) } }
 
-    public func item(_ id: UUID) throws -> ClipItem {
+    nonisolated public func item(_ id: UUID) async throws -> ClipItem {
+        var (item, files) = try await savedItem(id)
+        if !files.isEmpty { item.content = .files(await onDisk { [files] in files.map(\.url) }) }
+        return item
+    }
+
+    /// The copied files come apart: looking for them may take long.
+    private func savedItem(_ id: UUID) throws -> (item: ClipItem, files: [CopiedFile]) {
         try readSync { db in
             guard let row = try Row.fetchOne(db, sql: "SELECT *, \(Self.tagIDs) AS tagIDs, \(Self.hasFormats) AS hasFormats FROM clipboard_items WHERE id = ?", arguments: [id.uuidString]) else {
                 throw ClipRepositoryError.itemNotFound
             }
-            let type = Self.type(row)
+            let type = Self.type(row), files = type.kind == .file ? try Self.files(id, db) : []
             let content: ClipContent = switch type.kind {
             case .image: try Self.imageInfo(id, db)
-            case .file: .files(try Self.fileURLs(id, db))
+            case .file: .files([])
             default: .text(row["content"] ?? "")
             }
             let isConcealed: Bool = row["isConcealed"]
             var pictures: [Int: [ImageArea]] = [:], imageText = try String.fetchOne(db, sql: Self.imageTextQuery + " = ?", arguments: [id.uuidString])
-            if case .files(let urls) = content {
+            if type.kind == .file {
                 for file in try Row.fetchAll(db, sql: "SELECT position, secretAreas FROM item_files LEFT JOIN file_texts USING (itemID, position) WHERE itemID = ? AND isImage", arguments: [id.uuidString]) {
                     pictures[file["position"]] = isConcealed ? [.whole] : Self.areas(file["secretAreas"])
                 }
-                if urls.count == 1, !pictures.isEmpty { imageText = try String.fetchOne(db, sql: Self.fileTextQuery + " = ?", arguments: [id.uuidString]) }
+                if files.count == 1, !pictures.isEmpty { imageText = try String.fetchOne(db, sql: Self.fileTextQuery + " = ?", arguments: [id.uuidString]) }
             }
-            return ClipItem(
+            return (ClipItem(
                 id: id, content: content, type: type, isManual: row["isManual"],
                 sourceBundleID: row["sourceBundleID"], sourceName: row["sourceName"],
                 lastCopiedAt: row["lastCopiedAt"], pinnedAt: row["pinnedAt"],
@@ -224,18 +234,21 @@ public actor DatabaseClipRepository: ClipRepository {
                 hiddenAreas: Self.hiddenAreas(try String.fetchOne(db, sql: Self.imageQuery("secretAreas") + " = ?", arguments: [id.uuidString]), row),
                 filePictures: pictures,
                 hasFormats: row["hasFormats"]
-            )
+            ), files)
         }
     }
 
-    public func payload(_ id: UUID) throws -> ClipCapture.Payload {
-        switch try item(id).content {
-        case .text(let text): return .text(text)
-        case .files(let urls): return .files(urls)
-        case .image:
-            guard let data = try? storage.read(originalHash(id)) else { throw ClipRepositoryError.imageUnavailable }
-            return .image(data)
+    nonisolated public func payload(_ id: UUID) async throws -> ClipCapture.Payload {
+        switch try await item(id).content {
+        case .text(let text): .text(text)
+        case .files(let urls): .files(urls)
+        case .image: .image(try await original(id))
         }
+    }
+
+    private func original(_ id: UUID) throws -> Data {
+        guard let data = try? storage.read(originalHash(id)) else { throw ClipRepositoryError.imageUnavailable }
+        return data
     }
 
     /// Decoding runs outside the actor, so a large image does not delay the search.
@@ -251,11 +264,11 @@ public actor DatabaseClipRepository: ClipRepository {
 
     /// A folder that the user has not allowed, a file in the cloud or a broken one gives an error like a deleted file.
     nonisolated public func fileImage(_ id: UUID, at position: Int, maxPixelSize: Int) async throws -> CGImage {
-        let url = try await writer.read { try Self.fileURL(id, position, $0) }
+        let file = try await writer.read { try Self.file(id, position, $0) }
         // Many large files at once would take the memory and all threads.
         await Self.fileImages.wait()
         // The row may have been scrolled away meanwhile.
-        let image = Task.isCancelled ? nil : await Task.detached(priority: .userInitiated) { url.flatMap { ImageFile.image($0, maxPixelSize: maxPixelSize) } }.value
+        let image = Task.isCancelled ? nil : await Task.detached(priority: .userInitiated) { file.flatMap { ImageFile.image($0.url, maxPixelSize: maxPixelSize) } }.value
         await Self.fileImages.signal()
         guard let image else { throw ClipRepositoryError.imageUnavailable }
         return image
@@ -444,17 +457,29 @@ public actor DatabaseClipRepository: ClipRepository {
 
     // MARK: Adding
 
-    /// A long text is analyzed outside the actor, so it does not delay the search.
+    /// A long text is analyzed outside the actor, so it does not delay the search. The same goes for looking at copied files.
     @discardableResult
     nonisolated public func add(_ capture: ClipCapture, limits: RetentionLimits) async throws -> UUID? {
-        guard case .text(let text) = capture.payload else { return try await add(capture, text: nil, limits: limits) }
+        let text: String
+        switch capture.payload {
+        case .image: return try await add(capture, prepared: nil, limits: limits)
+        case .files(let urls):
+            guard !urls.isEmpty else { return nil }
+            return try await add(capture, prepared: await onDisk { Self.prepare(urls) }, limits: limits)
+        case .text(let copied): text = copied
+        }
         guard !text.isEmpty else { return nil }
         if let edit = capture.edit { return try await add(capture, text, edit, limits) }
         let type = ClipClassifier.classify(text, hint: capture.hint)
         let prepared = Prepared(
             content: .text(text), type: type, title: .make(.text(text), type: type, isConcealed: capture.isConcealed), hash: AttachmentStorage.hash(Data(text.utf8))
         )
-        return try await add(capture, text: prepared, limits: limits)
+        return try await add(capture, prepared: prepared, limits: limits)
+    }
+
+    private static func prepare(_ urls: [URL]) -> Prepared {
+        let files = urls.map { CopiedFile($0) }, hash = AttachmentStorage.hash(Data(files.map(\.path).joined(separator: "\0").utf8))
+        return Prepared(content: .files(urls), type: ClipType(.file), title: .make(.files(urls), type: ClipType(.file)), hash: hash, files: files)
     }
 
     /// The text, its formats and its pictures get into the history together.
@@ -465,7 +490,7 @@ public actor DatabaseClipRepository: ClipRepository {
         if case .formatted(let shown) = FormattedText.read(edit.formats, text: text) { known = Set(shown.pictures.filter { $0.link != nil }.compactMap(\.key)) }
         try storage.write(data, hash: file)
         let saved: UUID?
-        do { saved = try await add(capture, text: prepared, limits: limits) } catch {
+        do { saved = try await add(capture, prepared: prepared, limits: limits) } catch {
             storage.remove([file])
             throw error
         }
@@ -487,16 +512,12 @@ public actor DatabaseClipRepository: ClipRepository {
         AttachmentStorage.hash(Data(text.utf8) + [0] + (formats.items.first.flatMap(FormattedText.htmlData) ?? Data()))
     }
 
-    private func add(_ capture: ClipCapture, text: Prepared?, limits: RetentionLimits) throws -> UUID? {
+    private func add(_ capture: ClipCapture, prepared ready: Prepared?, limits: RetentionLimits) throws -> UUID? {
         let prepared: Prepared
         switch capture.payload {
-        case .text:
-            guard let text else { return nil }
-            prepared = text
-        case .files(let urls):
-            guard !urls.isEmpty else { return nil }
-            let paths = urls.map(\.standardizedFileURL.path).joined(separator: "\0")
-            prepared = Prepared(content: .files(urls), type: ClipType(.file), title: .make(.files(urls), type: ClipType(.file)), hash: AttachmentStorage.hash(Data(paths.utf8)))
+        case .text, .files:
+            guard let ready else { return nil }
+            prepared = ready
         case .image(let data):
             guard let facts = AttachmentStorage.facts(of: data) else { return nil }
             let hash = AttachmentStorage.hash(data)
@@ -528,6 +549,28 @@ public actor DatabaseClipRepository: ClipRepository {
         var imageType: String?
         /// The file with the formats of an edited text
         var formats: (file: String, byteCount: Int)?
+        var files: [CopiedFile] = []
+    }
+
+    /// A row of a copied file. Making it from an address and asking for the address belong into `onDisk`.
+    private struct CopiedFile {
+        let path: String, name: String, bookmark: Data?
+
+        init(_ url: URL) { (path, name, bookmark) = (url.standardizedFileURL.path, url.lastPathComponent, try? url.bookmarkData()) }
+        init(_ row: Row) { (path, name, bookmark) = (row["path"], row["name"], row["bookmark"]) }
+
+        /// The bookmark finds a moved or renamed file. Without it the saved path is used.
+        var url: URL {
+            if !FileManager.default.fileExists(atPath: path), let bookmark {
+                var isStale = false
+                if let url = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], bookmarkDataIsStale: &isStale) { return url }
+            }
+            return URL(filePath: path)
+        }
+    }
+
+    nonisolated private func onDisk<Result: Sendable>(_ body: @escaping @Sendable () -> Result) async -> Result {
+        await withCheckedContinuation { continuation in disk.async { continuation.resume(returning: body()) } }
     }
 
     private static func save(_ prepared: Prepared, _ capture: ClipCapture, _ db: Database) throws -> UUID {
@@ -582,11 +625,11 @@ public actor DatabaseClipRepository: ClipRepository {
             guard let formats = prepared.formats else { break }
             try db.execute(sql: "INSERT INTO item_formats (itemID, file, byteCount) VALUES (?, ?, ?)", arguments: [item.id.uuidString, formats.file, formats.byteCount])
         case .image(let info): try attach(info, prepared, to: item.id, at: capture.date, db)
-        case .files(let urls):
-            for (position, url) in urls.enumerated() {
+        case .files:
+            for (position, file) in prepared.files.enumerated() {
                 try db.execute(
                     sql: "INSERT INTO item_files (itemID, position, path, name, bookmark, isImage) VALUES (?, ?, ?, ?, ?, ?)",
-                    arguments: [item.id.uuidString, position, url.standardizedFileURL.path, url.lastPathComponent, try? url.bookmarkData(), ImageFile.isImage(url.lastPathComponent)]
+                    arguments: [item.id.uuidString, position, file.path, file.name, file.bookmark, ImageFile.isImage(file.name)]
                 )
             }
         }
@@ -1062,17 +1105,21 @@ public actor DatabaseClipRepository: ClipRepository {
     // MARK: Text in files
 
     /// The file of the newest item that has not been read by the current version of the reader. Pictures are read by `nextUnreadImageFile`.
-    public func nextUnreadFile() throws -> UnreadFile? { try nextUnreadFile(isImage: false, version: FileTextReader.version) }
+    nonisolated public func nextUnreadFile() async throws -> UnreadFile? { try await nextUnreadFile(isImage: false, version: FileTextReader.version) }
 
     /// The same for the pictures among the files. Their text is recognized.
-    public func nextUnreadImageFile() throws -> UnreadFile? {
-        guard var file = try nextUnreadFile(isImage: true, version: TextRecognizer.version) else { return nil }
-        // Taken before the reading: a later change has to be noticed.
-        file.date = ImageFile.date(file.url)
-        return file
+    nonisolated public func nextUnreadImageFile() async throws -> UnreadFile? { try await nextUnreadFile(isImage: true, version: TextRecognizer.version) }
+
+    nonisolated private func nextUnreadFile(isImage: Bool, version: Int) async throws -> UnreadFile? {
+        guard let (id, position, file) = try await unreadFile(isImage: isImage, version: version) else { return nil }
+        return await onDisk {
+            let url = file.url
+            // Taken before the reading: a later change has to be noticed.
+            return UnreadFile(itemID: id, position: position, date: isImage ? ImageFile.date(url) : nil, url: url)
+        }
     }
 
-    private func nextUnreadFile(isImage: Bool, version: Int) throws -> UnreadFile? {
+    private func unreadFile(isImage: Bool, version: Int) throws -> (id: String, position: Int, file: CopiedFile)? {
         try readSync { db in
             let row = try Row.fetchOne(db, sql: """
                 SELECT itemID, position FROM item_files JOIN clipboard_items ON clipboard_items.id = itemID
@@ -1084,7 +1131,7 @@ public actor DatabaseClipRepository: ClipRepository {
                 """, arguments: [isImage, version])
             guard let row, let id = UUID(uuidString: row["itemID"]) else { return nil }
             let position: Int = row["position"]
-            return try Self.fileURL(id, position, db).map { UnreadFile(itemID: id.uuidString, position: position, url: $0) }
+            return try Self.file(id, position, db).map { (id.uuidString, position, $0) }
         }
     }
 
@@ -1126,21 +1173,34 @@ public actor DatabaseClipRepository: ClipRepository {
         }
     }
 
-    public func checkFiles(_ id: UUID) throws -> Bool {
-        let changed = try readSync { db in
+    nonisolated public func checkFiles(_ id: UUID) async throws -> Bool {
+        let read = try await readFiles(id)
+        guard !read.isEmpty else { return false }
+        let changed = await onDisk { read.filter { row in ImageFile.date(row.file.url).map { $0 != row.date } ?? false } }
+        return changed.isEmpty ? false : try await readAgain(changed, of: id)
+    }
+
+    /// The pictures among the files that have been read, with the date they had then
+    private typealias ReadFile = (position: Int, date: Double?, file: CopiedFile)
+
+    private func readFiles(_ id: UUID) throws -> [ReadFile] {
+        try readSync { db in
             try Row.fetchAll(db, sql: """
-                SELECT position, fileDate FROM item_files JOIN file_texts USING (itemID, position) WHERE itemID = ? AND isImage AND version > 0
-                """, arguments: [id.uuidString]).compactMap { row -> Int? in
-                    let position: Int = row["position"]
-                    guard let url = try Self.fileURL(id, position, db), let date = ImageFile.date(url) else { return nil }
-                    return date == (row["fileDate"] as Double?) ? nil : position
-                }
+                SELECT position, fileDate, path, name, bookmark FROM item_files JOIN file_texts USING (itemID, position) WHERE itemID = ? AND isImage AND version > 0
+                """, arguments: [id.uuidString]).map { ($0["position"], $0["fileDate"], CopiedFile($0)) }
         }
-        guard !changed.isEmpty else { return false }
+    }
+
+    private func readAgain(_ files: [ReadFile], of id: UUID) throws -> Bool {
         try writeSync { db in
-            for position in changed { try db.execute(sql: "UPDATE file_texts SET version = 0 WHERE itemID = ? AND position = ?", arguments: [id.uuidString, position]) }
+            var hasChanges = false
+            for file in files {
+                // A file that was read meanwhile has another date.
+                try db.execute(sql: "UPDATE file_texts SET version = 0 WHERE itemID = ? AND position = ? AND fileDate IS ?", arguments: [id.uuidString, file.position, file.date])
+                hasChanges = hasChanges || db.changesCount > 0
+            }
+            return hasChanges
         }
-        return true
     }
 
     private static let isImageFile = "EXISTS (SELECT 1 FROM item_files WHERE item_files.itemID = file_texts.itemID AND item_files.position = file_texts.position AND isImage)"
@@ -1255,21 +1315,11 @@ public actor DatabaseClipRepository: ClipRepository {
         return .image(ImageInfo(width: row["width"], height: row["height"], byteCount: row["byteCount"]))
     }
 
-    /// The bookmark finds a moved or renamed file. Without it the saved path is used.
-    private static func fileURLs(_ id: UUID, _ db: Database) throws -> [URL] {
-        try Row.fetchAll(db, sql: "SELECT path, bookmark FROM item_files WHERE itemID = ? ORDER BY position", arguments: [id.uuidString]).map(fileURL)
+    private static func files(_ id: UUID, _ db: Database) throws -> [CopiedFile] {
+        try Row.fetchAll(db, sql: "SELECT path, name, bookmark FROM item_files WHERE itemID = ? ORDER BY position", arguments: [id.uuidString]).map { CopiedFile($0) }
     }
 
-    private static func fileURL(_ id: UUID, _ position: Int, _ db: Database) throws -> URL? {
-        try Row.fetchOne(db, sql: "SELECT path, bookmark FROM item_files WHERE itemID = ? AND position = ?", arguments: [id.uuidString, position]).map(fileURL)
-    }
-
-    private static func fileURL(_ row: Row) -> URL {
-        let path: String = row["path"]
-        if !FileManager.default.fileExists(atPath: path), let bookmark: Data = row["bookmark"] {
-            var isStale = false
-            if let url = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], bookmarkDataIsStale: &isStale) { return url }
-        }
-        return URL(filePath: path)
+    private static func file(_ id: UUID, _ position: Int, _ db: Database) throws -> CopiedFile? {
+        try Row.fetchOne(db, sql: "SELECT path, name, bookmark FROM item_files WHERE itemID = ? AND position = ?", arguments: [id.uuidString, position]).map { CopiedFile($0) }
     }
 }

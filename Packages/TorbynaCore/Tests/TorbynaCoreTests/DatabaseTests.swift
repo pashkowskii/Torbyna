@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import Synchronization
 import Testing
 @testable import TorbynaCore
 
@@ -221,6 +222,31 @@ struct AttachmentTests {
             #expect(try await repository.item(id).type == ClipType(.file))
             try await repository.delete(id)
             #expect(FileManager.default.fileExists(atPath: renamed.path) && FileManager.default.fileExists(atPath: other.path))
+        }
+    }
+
+    /// The files are on a network disk that does not answer.
+    @Test func silentDiskDoesNotHoldUpTheHistory() async throws {
+        let disk = DispatchQueue(label: "Silent disk"), repository = try DatabaseClipRepository(DatabaseManager.temporary(), disk: disk)
+        let copy = ClipCapture(.files([URL(filePath: "/Volumes/Made up/1.png")]), date: noon), id = try #require(await repository.add(copy, limits: standard))
+        try await repository.saveImageFileText("made up", secretAreas: [], for: #require(await repository.nextUnreadImageFile()))
+        let calls: [@Sendable () async throws -> Void] = [
+            { _ = try await repository.item(id) }, { _ = try await repository.payload(id) }, { _ = try await repository.checkFiles(id) },
+            // After another copy the picture has to be read again.
+            { try await repository.add(copy, limits: standard) }, { _ = try await repository.nextUnreadImageFile() },
+        ]
+        for (number, call) in calls.enumerated() {
+            let isDone = Mutex(false)
+            disk.suspend()
+            let task = Task {
+                try await call()
+                isDone.withLock { $0 = true }
+            }
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(try await repository.list(ClipQuery()).items.count == 1)
+            #expect(isDone.withLock { !$0 }, "\(number)")
+            disk.resume()
+            try await task.value
         }
     }
 }
