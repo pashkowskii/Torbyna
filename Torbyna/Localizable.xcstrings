@@ -1219,6 +1219,16 @@
         }
       }
     },
+    "Couldn’t read history" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося прочитати історію"
+          }
+        }
+      }
+    },
     "Couldn’t write to disk. Nothing was deleted." : {
       "localizations" : {
         "uk" : {
@@ -1927,6 +1937,16 @@
         }
       }
     },
+    "Image unavailable" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зображення недоступне"
+          }
+        }
+      }
+    },
     "Images" : {
       "localizations" : {
         "uk" : {
@@ -1993,6 +2013,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Його переміщено або видалено. Буфер не змінено."
+          }
+        }
+      }
+    },
+    "Its copy in the history is missing or damaged. The clipboard is unchanged." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Його копію в історії втрачено або пошкоджено. Буфер не змінено."
           }
         }
       }

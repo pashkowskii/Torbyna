@@ -380,10 +380,22 @@ struct PanelModelTests {
         await repository.failToList(true)
         waiting = try await enter()
         await waiting.value
-        #expect(written == 0 && model.diskError)
+        #expect(written == 0 && model.banners == [.readFailed])
         // Now the user sees them.
         await model.perform(.primary)
         #expect(written == 1)
+    }
+
+    @Test func failedReadingIsNotCalledSaving() async throws {
+        let repository = SlowRepository(try DatabaseClipRepository.temporary([ClipItem(content: .text("made up"), type: ClipType(.text), lastCopiedAt: now)]))
+        let model = PanelModel(repository: repository, recording: .on)
+        await model.prepareForOpening(targetIsTerminal: false)
+        await repository.failToList(true)
+        await model.search("made")
+        #expect(model.banners == [.readFailed] && model.list.items.count == 1)
+        await repository.failToList(false)
+        await model.retry()
+        #expect(model.banners.isEmpty)
     }
 
     @Test func arrowsLoadFollowingPages() async throws {

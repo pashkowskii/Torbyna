@@ -335,7 +335,7 @@ struct BannerView: View {
 
     private var icon: String {
         switch banner {
-        case .diskError, .fileUnavailable, .copyFailed: "exclamationmark.triangle"
+        case .diskError, .readFailed, .fileUnavailable, .imageUnavailable, .copyFailed: "exclamationmark.triangle"
         case .paused, .recordingOff: "pause.fill"
         }
     }
@@ -343,7 +343,9 @@ struct BannerView: View {
     private var title: LocalizedStringKey {
         switch banner {
         case .diskError: "History wasn’t saved"
+        case .readFailed: "Couldn’t read history"
         case .fileUnavailable: "File unavailable"
+        case .imageUnavailable: "Image unavailable"
         case .copyFailed: "Couldn’t copy"
         case .paused: "Recording is paused"
         case .recordingOff: "Recording is off"
@@ -353,6 +355,8 @@ struct BannerView: View {
     private var details: String {
         switch banner {
         case .diskError: model.l10n("Couldn’t write to disk. The database is unchanged.")
+        case .readFailed: model.l10n("The database is unchanged.")
+        case .imageUnavailable: model.l10n("Its copy in the history is missing or damaged. The clipboard is unchanged.")
         case .fileUnavailable: model.l10n("It was moved or deleted. The clipboard is unchanged.")
         case .copyFailed: model.l10n("Try again.")
         case .paused(let until): model.l10n.pauseDetails(until: until, now: model.now)
@@ -362,8 +366,8 @@ struct BannerView: View {
 
     private var buttonTitle: LocalizedStringKey {
         switch banner {
-        case .diskError: "Try Again"
-        case .fileUnavailable, .copyFailed: "OK"
+        case .diskError, .readFailed: "Try Again"
+        case .fileUnavailable, .imageUnavailable, .copyFailed: "OK"
         case .paused: "Resume"
         case .recordingOff: "Turn On"
         }
@@ -371,8 +375,8 @@ struct BannerView: View {
 
     private func action() {
         switch banner {
-        case .diskError: Task { await model.retry() }
-        case .fileUnavailable, .copyFailed: model.copyProblem = nil
+        case .diskError, .readFailed: Task { await model.retry() }
+        case .fileUnavailable, .imageUnavailable, .copyFailed: model.copyProblem = nil
         case .paused, .recordingOff: model.resume()
         }
     }

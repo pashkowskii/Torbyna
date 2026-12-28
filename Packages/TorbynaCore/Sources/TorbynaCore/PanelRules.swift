@@ -88,8 +88,12 @@ public enum PauseOption: CaseIterable, Sendable {
 
 public enum PanelBanner: Hashable, Sendable {
     case diskError
+    /// The list could not be read.
+    case readFailed
     /// The chosen item could not be put on the pasteboard.
     case fileUnavailable
+    /// The original of an image in the history is missing or damaged.
+    case imageUnavailable
     case copyFailed
     case paused(until: Date?)
     case recordingOff

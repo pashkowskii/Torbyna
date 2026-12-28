@@ -241,6 +241,8 @@ final class PanelModel {
     var diskError = false
     /// Some copies could not be written. Goes away by itself when they are.
     var hasUnsavedCopies = false
+    /// The list on the screen is an old one, because the new one could not be read.
+    private var hasReadFailed = false
     /// What the settings or an editor could not write. It is said there: the banners are only in the list.
     private(set) var failedChange: FailedChange?
     enum FailedChange { case saving, deletion }
@@ -349,7 +351,7 @@ final class PanelModel {
         .resolve(recording: recording, openFailed: repository == nil, accessDenied: accessDenied && !isAccessNoticeHidden, list: list, query: query)
     }
     var banners: [PanelBanner] {
-        [copyProblem].compactMap(\.self) + PanelContent.banners(recording: recording, diskError: diskError || hasUnsavedCopies)
+        [copyProblem, hasReadFailed ? .readFailed : nil].compactMap(\.self) + PanelContent.banners(recording: recording, diskError: diskError || hasUnsavedCopies)
     }
     /// An editor or a question is on top of the history or the settings.
     var isCovered: Bool { editor != nil || question != nil }
@@ -917,6 +919,7 @@ final class PanelModel {
             // A stale result never replaces a newer one.
             guard number == reloadNumber else { return }
             self.list = list
+            hasReadFailed = false
             if case .afterDeletion = reselection { removedRows += 1 }
             let words = FoundWords(text)
             if foundWords != words { foundWords = words }
@@ -924,7 +927,7 @@ final class PanelModel {
             if list.historyIsEmpty { closeCalendar() }
         } catch {
             guard number == reloadNumber else { return }
-            diskError = true
+            hasReadFailed = true
             // The rows do not follow the search now.
             return finishReload(false)
         }
@@ -1687,7 +1690,7 @@ final class PanelModel {
             }
         } catch {
             guard !Task.isCancelled else { return false }
-            problem = error as? ClipRepositoryError == .imageUnavailable ? .fileUnavailable : .copyFailed
+            problem = error as? ClipRepositoryError == .imageUnavailable ? .imageUnavailable : .copyFailed
         }
         copyProblem = problem
         guard problem == nil else {

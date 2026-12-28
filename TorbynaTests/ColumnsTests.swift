@@ -215,11 +215,11 @@ actor SlowRepository: ClipRepository {
     /// Tags, clearing and limits
     func failToChange(_ fails: Bool) { failsToChange = fails }
     private func checkDisk() throws { if failsToChange { throw CocoaError(.fileWriteOutOfSpace) } }
+    func failToList(_ fails: Bool) { failsToList = fails }
     func failToSaveDrafts(_ fails: Bool) { failsToSaveDrafts = fails }
     func delay(_ id: UUID, _ duration: Duration) { delays[id] = duration }
     func delayPayloads(_ duration: Duration) { payloadDelay = duration }
     func delayLists(_ duration: @escaping @Sendable (ClipQuery) -> Duration) { listDelay = duration }
-    func failToList(_ fails: Bool) { failsToList = fails }
 
     func item(_ id: UUID) async throws -> ClipItem {
         loads += 1

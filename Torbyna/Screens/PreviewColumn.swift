@@ -318,7 +318,7 @@ struct ImagePreview: View {
                 }
                 .padding(10)
             } else if isMissing {
-                Text("File unavailable").foregroundStyle(Theme.textSecondary)
+                Text("Image unavailable").foregroundStyle(Theme.textSecondary)
             } else {
                 Color.clear
             }

@@ -127,7 +127,7 @@ struct EnlargedTile: View {
             if let image {
                 WholePicture(image: image, growth: 2).padding(10)
             } else if isMissing {
-                Text("File unavailable").foregroundStyle(Theme.textSecondary)
+                Text(tile.position == nil ? "Image unavailable" : "File unavailable").foregroundStyle(Theme.textSecondary)
             } else {
                 Color.clear
             }

@@ -77,6 +77,15 @@ final class HistoryStoreTests {
         #expect(app.model.content == .openFailed && app.model.openingError == .newerDatabase && !app.model.isKeyUnavailable)
     }
 
+    /// Nobody moved a file: the copy inside the history is lost.
+    @Test func lostImageIsNotCalledAFile() async throws {
+        let app = try await launch(), id = try #require(await app.model.onSaveImage(ClipCapture(.image(png()))))
+        await app.model.prepareForOpening(targetIsTerminal: false)
+        try FileManager.default.removeItem(at: storage)
+        await app.model.choose(id, .copy)
+        #expect(app.model.banners == [.imageUnavailable])
+    }
+
     @Test func bannerGoesAwayWhenTheCopiesAreSaved() async throws {
         let app = try await launch()
         try allowImages(false)
