@@ -158,6 +158,35 @@ struct PicturesPreviewTests {
         #expect(try redness(view) == 0)
     }
 
+    @Test func widerTextAsksForSharperPictures() async throws {
+        let text = try formatted("words \(tag(png(1600, 400)))")
+        var asked: [Int] = []
+        var pictures = PicturesOfText(shown: ShownPictures(facts: facts(text)))
+        pictures.load = { key, pixels in
+            asked.append(pixels)
+            return text.embedded[key].flatMap { PictureDecoder.image($0.data, maxPixelSize: pixels) }
+        }
+        let (window, host, view) = try makeView(text, pictures)
+        defer { window.close() }
+        #expect(try redness(view) == 0)
+        await wait { !view.drawnPictures.isEmpty }
+        let narrow = try #require(asked.first)
+        // The one that is already there stays until the new one is ready.
+        window.setContentSize(NSSize(width: 700, height: 300))
+        host.layoutSubtreeIfNeeded()
+        #expect(try redness(view) > 50)
+        await wait { asked.count == 2 && (view.drawnPictures.values.first??.width ?? 0) > narrow }
+        #expect(asked.count == 2 && asked[1] > narrow)
+        // It is asked for only once, and a narrow text keeps it.
+        for width in [700, 354] {
+            window.setContentSize(NSSize(width: width, height: 300))
+            host.layoutSubtreeIfNeeded()
+            #expect(try redness(view) > 50)
+            try await settle()
+        }
+        #expect(asked.count == 2)
+    }
+
     @Test func newPicturesDoNotMoveTheText() async throws {
         let text = try formatted("words \(tag(png(300, 280)))" + (0..<100).map { "<p>line \($0)</p>" }.joined())
         let (window, host, view) = try makeView(text, PicturesOfText())

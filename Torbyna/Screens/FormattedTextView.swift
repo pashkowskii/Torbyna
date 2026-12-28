@@ -498,11 +498,14 @@ final class FormattedTextView: FormattedEditor {
     private(set) var pictures = PicturesOfText()
     /// Only the pictures that have been in sight. `nil` is one that cannot be decoded.
     private(set) var drawnPictures: [String: CGImage?] = [:]
+    /// The size they were decoded for. On the whole panel a picture may need more.
+    private var decodedPixels: [String: Int] = [:]
     private var loading: [String: Task<Void, Never>] = [:]
 
     private func forgetPictures(where isOld: (String) -> Bool) {
         for key in Set(drawnPictures.keys).union(loading.keys) where isOld(key) {
             drawnPictures[key] = nil
+            decodedPixels[key] = nil
             loading.removeValue(forKey: key)?.cancel()
             redraw(key)
         }
@@ -547,6 +550,7 @@ final class FormattedTextView: FormattedEditor {
             guard let sign, sign.size.width < area.width, sign.size.height < area.height else { return }
             return sign.draw(in: NSRect(x: area.midX - sign.size.width / 2, y: area.midY - sign.size.height / 2, width: sign.size.width, height: sign.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
+        if pixels(area.size) > decodedPixels[key] ?? 0 { load(key, area.size) }
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         // Badges and icons have their own shape.
@@ -569,15 +573,18 @@ final class FormattedTextView: FormattedEditor {
     /// Only what is drawn gets decoded, in the size it is drawn.
     private func load(_ key: String, _ size: NSSize) {
         guard loading[key] == nil else { return }
-        let pixels = Self.pixels(size, scale: window?.backingScaleFactor ?? 2), load = pictures.load
+        let pixels = pixels(size), load = pictures.load
         loading[key] = Task { [weak self] in
             let image = await load(key, pixels)
             guard !Task.isCancelled, let self else { return }
             loading[key] = nil
-            drawnPictures[key] = .some(image)
+            drawnPictures[key] = .some(image ?? drawnPictures[key] ?? nil)
+            decodedPixels[key] = pixels
             redraw(key)
         }
     }
+
+    private func pixels(_ size: NSSize) -> Int { Self.pixels(size, scale: window?.backingScaleFactor ?? 2) }
 
     /// The longer side. A very long picture is a little less sharp instead of taking all the memory.
     static func pixels(_ size: NSSize, scale: CGFloat) -> Int {
