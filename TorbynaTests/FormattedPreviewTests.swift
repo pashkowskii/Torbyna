@@ -16,8 +16,8 @@ struct FormattedPreviewTests {
         return result
     }
 
-    private func makeView(_ text: FormattedText, hidden: [NSRange] = [], words: String = "", size: NSSize = NSSize(width: 354, height: 300)) throws -> (window: NSWindow, view: FormattedTextView) {
-        let host = NSHostingView(rootView: FormattedTextPreview(text: text, hidden: hidden, words: FoundWords(words), l10n: L10n(.english)))
+    private func makeView(_ text: FormattedText, hidden: [NSRange] = [], isConcealed: Bool = false, words: String = "", size: NSSize = NSSize(width: 354, height: 300)) throws -> (window: NSWindow, view: FormattedTextView) {
+        let host = NSHostingView(rootView: FormattedTextPreview(text: text, hidden: hidden, words: FoundWords(words), l10n: L10n(.english), isConcealed: isConcealed))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
@@ -104,6 +104,9 @@ struct FormattedPreviewTests {
         let (_, view) = try makeView(formatted(#"<a href="https://example.org/a">one</a> <a href="https://example.org/?token=xK4tulip9Zq81mmA0">two</a>"#))
         #expect(view.textStorage?.attribute(.toolTip, at: 0, effectiveRange: nil) as? String == "https://example.org/a")
         #expect(view.textStorage?.attribute(.toolTip, at: 4, effectiveRange: nil) == nil)
+        // In a confidential copy the whole address is hidden.
+        let (_, concealed) = try makeView(formatted(#"<a href="https://example.org/a">one</a>"#), isConcealed: true)
+        #expect(concealed.textStorage?.attribute(.toolTip, at: 0, effectiveRange: nil) == nil)
         // A link is only shown, a click must not open it.
         #expect(view.textStorage?.attribute(.link, at: 0, effectiveRange: nil) == nil)
     }

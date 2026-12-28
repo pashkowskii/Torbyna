@@ -40,6 +40,7 @@ final class FormattedLayout {
     var folds: Set<Int> = []
 
     private let visibleWidth: CGFloat
+    private let isConcealed: Bool
     private let draw: (String, NSRect) -> Void
     private let l10n: L10n
     private let main = NSColor(named: "text") ?? .labelColor, secondary = NSColor(named: "textSecondary") ?? .secondaryLabelColor
@@ -49,8 +50,8 @@ final class FormattedLayout {
     private var tables: [Int: Table] = [:]
 
     /// - Parameter draw: draws a picture in the given place.
-    init(_ paragraphs: [EditedText.Paragraph], width: CGFloat, l10n: L10n, pictures: [String: PictureFacts] = [:], draw: @escaping (String, NSRect) -> Void = { _, _ in }) {
-        (visibleWidth, self.l10n, self.pictures, self.draw) = (width, l10n, pictures, draw)
+    init(_ paragraphs: [EditedText.Paragraph], width: CGFloat, l10n: L10n, pictures: [String: PictureFacts] = [:], isConcealed: Bool = false, draw: @escaping (String, NSRect) -> Void = { _, _ in }) {
+        (visibleWidth, self.l10n, self.pictures, self.isConcealed, self.draw) = (width, l10n, pictures, isConcealed, draw)
         takeTables(paragraphs)
     }
 
@@ -275,7 +276,7 @@ final class FormattedLayout {
             if !isOnColor { attributes[.foregroundColor] = accent }
             attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
             // An address may carry a token, and it is not blurred in a hint.
-            if !link.isEmpty, SecretFinder.ranges(in: link).isEmpty { attributes[.toolTip] = link }
+            if !link.isEmpty, SecretFinder.ranges(in: link, isConcealed: isConcealed).isEmpty { attributes[.toolTip] = link }
         }
         if style.isCode, !isCode { attributes[.inlineCode] = FormattedColors.fill }
         if let status = style.status {

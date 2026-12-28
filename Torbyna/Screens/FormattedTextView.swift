@@ -687,7 +687,7 @@ final class FormattedTextView: FormattedEditor {
         (shownWidth, wasOnWholePanel) = (scroll.contentSize.width, isOnWholePanel)
         // The new letters have no marks yet.
         mark([], showsFirst: false)
-        formattedLayout = FormattedLayout(edited.paragraphs, width: max(min(shownWidth - leastMargins, Self.columnWidth), 120), l10n: content.l10n, pictures: pictures.shown.facts) { [weak self] in self?.draw($0, in: $1) }
+        formattedLayout = FormattedLayout(edited.paragraphs, width: max(min(shownWidth - leastMargins, Self.columnWidth), 120), l10n: content.l10n, pictures: pictures.shown.facts, isConcealed: isConcealed) { [weak self] in self?.draw($0, in: $1) }
         isLaidOutWide = formattedLayout?.isWide == true
         fitWidth()
         layoutAll()
