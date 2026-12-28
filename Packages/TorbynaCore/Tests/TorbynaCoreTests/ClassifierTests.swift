@@ -128,6 +128,16 @@ struct ClassifierTests {
         #expect(ClipClassifier.classify(text) == expected)
     }
 
+    @Test(arguments: [
+        ("TypeError: made up\n    at getDeal (/app/src/deal.js:10:5)\n    at node:internal/main/run_main_module:23:47", .code(.log)), ("app/a.rb:10:in `close': made up (NoMethodError)\n\tfrom app/b.rb:3:in `<main>'", .code(.log)),
+        ("System.Exception: made up\n   at Shop.Deal.Close() in C:\\shop\\Deal.cs:line 42", .code(.log)), ("127.0.0.1 - - [02/Jan/2026:10:00:00 +0000] \"GET / HTTP/1.1\" 200 612", .code(.log)),
+        ("Lunch\n  at Anna's place, room 5:12", ClipType(.text)), ("Зустріч\n  at 10:30", ClipType(.text)),
+        ("## Error\n\n- it **fails**\n\n```\n    at getDeal (/app/src/deal.js:10:5)\n```\n\nWhy?", .code(.markdown)),
+    ] as [(String, ClipType)])
+    func traces(_ text: String, _ expected: ClipType) {
+        #expect(ClipClassifier.classify(text) == expected)
+    }
+
     @Test func everyTypeAndLanguageIsCovered() {
         let expected = Set((Self.values + Self.commands + Self.languages).map(\.1)).union(ClipLanguage.allCases.map { .code($0) })
         #expect(expected == Set(ClipType.allOptions))

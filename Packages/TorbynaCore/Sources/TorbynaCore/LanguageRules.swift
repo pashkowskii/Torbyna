@@ -82,6 +82,8 @@ enum LanguageRules {
 
     private static func isLog(_ sample: Sample) -> Bool {
         if sample.has(#"(?m)^goroutine \d+ \[|^Traceback \(most recent call last\):|^\s+at [\w.$<>]+\([\w.]+(:\d+)?\)\s*$"#) { return true }
+        // Traces of JavaScript, .NET and Ruby, and an access log. A document may have them in a block of code.
+        if !sample.has("(?m)^\\s*```"), sample.has(#"(?m)^\s+at (\S.*[ (])?(?=\S*[/.]|node:|<anonymous>)\S+:\d+:\d+\)?\s*$|^\s+at \S.* in \S.*:line \d+\s*$|^\s+from \S+:\d+:in |^\S+ \S+ \S+ \[\d\d/[A-Z][a-z]{2}/\d{4}:\d\d:\d\d:\d\d "#) { return true }
         let isSystem = sample.count(#"^[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d \S+ \S+: "#)
         if isSystem > 0, isSystem * 2 >= sample.lines.count { return true }
         let dated = sample.count(#"^\S{0,8}\d{4}[-/]\d\d[-/]\d\d[T ]\d\d:\d\d|^\[?\d\d:\d\d:\d\d"#)
