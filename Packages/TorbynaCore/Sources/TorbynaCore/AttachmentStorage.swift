@@ -73,6 +73,9 @@ struct AttachmentStorage: Sendable {
         return files.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true }
     }
 
+    /// The folder of originals if it has any
+    var leftovers: [URL] { originalFiles().isEmpty ? [] : [originals] }
+
     func remove(_ hashes: [String]) {
         for hash in hashes { try? FileManager.default.removeItem(at: url(hash)) }
     }

@@ -266,6 +266,55 @@ struct DatabaseFileTests {
         }
     }
 
+    /// The app was stopped, so its latest copy is only in the log. Then somebody moved the database file away.
+    private func makeHistoryWithoutDatabase(in folder: URL, _ keys: MemoryKeyStore) async throws -> (database: URL, image: UUID) {
+        let running = folder.appending(path: "Running"), stopped = folder.appending(path: "Stopped"), moved = folder.appending(path: "moved.sqlite")
+        let repository = try DatabaseClipRepository(folder: running, keys: keys)
+        let image = try #require(await repository.add(ClipCapture(.image(pngData()), date: noon), limits: .unlimited))
+        try await repository.add(capture("copied last", minutesAgo: -1), limits: .unlimited)
+        try FileManager.default.copyItem(at: running, to: stopped)
+        try FileManager.default.moveItem(at: stopped.appending(path: "Database/clipboard.sqlite"), to: moved)
+        return (moved, image)
+    }
+
+    @Test func restOfAMovedDatabaseIsSetAside() async throws {
+        try await withFolder { root in
+            let keys = MemoryKeyStore(), (moved, image) = try await makeHistoryWithoutDatabase(in: root, keys)
+            let folder = root.appending(path: "Stopped"), aside = folder.appending(path: "Set Aside 1")
+            let left = files(in: folder.appending(path: "Storage"))
+            for launch in 1...3 {
+                let repository = try DatabaseClipRepository(folder: folder, keys: keys)
+                #expect(try await repository.list(ClipQuery()).items.count == launch - 1)
+                try await repository.add(ClipCapture(.image(pngData(width: 40 + launch)), date: noon), limits: .unlimited)
+                try await repository.close()
+                #expect(files(in: aside) == (left + ["clipboard.sqlite-wal"]).sorted())
+            }
+            #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "Set Aside 2").path))
+            // The old history is whole when its parts are together again.
+            for name in ["Database", "Storage"] {
+                try FileManager.default.removeItem(at: folder.appending(path: name))
+                try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true)
+            }
+            try FileManager.default.moveItem(at: moved, to: folder.appending(path: "Database/clipboard.sqlite"))
+            try FileManager.default.moveItem(at: aside.appending(path: "clipboard.sqlite-wal"), to: folder.appending(path: "Database/clipboard.sqlite-wal"))
+            try FileManager.default.moveItem(at: aside.appending(path: "Originals"), to: folder.appending(path: "Storage/Originals"))
+            let old = try DatabaseClipRepository(folder: folder, keys: keys)
+            #expect(try await old.snippets() == ["copied last", "40 × 20"])
+            #expect(try await old.payload(image) == .image(pngData()))
+        }
+    }
+
+    @Test func restOfAMovedDatabaseStaysInPlaceWithoutTheKey() async throws {
+        try await withFolder { root in
+            let keys = MemoryKeyStore(), folder = root.appending(path: "Stopped")
+            _ = try await makeHistoryWithoutDatabase(in: root, keys)
+            let before = files(in: folder)
+            keys.lockKeychain(true)
+            #expect(throws: ClipRepositoryError.keyUnavailable) { try DatabaseClipRepository(folder: folder, keys: keys) }
+            #expect(files(in: folder) == before)
+        }
+    }
+
     @Test func newerDatabaseIsNotOpened() async throws {
         try await withFolder { folder in
             let repository = try DatabaseClipRepository(folder: folder, keys: keys)

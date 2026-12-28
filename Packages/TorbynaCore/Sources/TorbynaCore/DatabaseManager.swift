@@ -15,9 +15,12 @@ struct DatabaseManager {
         let state = try DatabaseEncryption.state(of: file)
         let key = try key(for: state, keys)
         let encryption = DatabaseEncryption(file: file, key: key)
+        let storage = AttachmentStorage(folder: folder.appending(path: "Storage", directoryHint: .isDirectory), key: key.imageKey)
         switch state {
         // SQLite gives the -wal and -shm files the same permissions as the database.
-        case .missing: FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600])
+        case .missing:
+            try setAside(storage.leftovers + leftLog(of: file), in: folder)
+            FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600])
         case .plain: try encryption.encrypt()
         case .encrypted: break
         }
@@ -27,15 +30,28 @@ struct DatabaseManager {
         let hashes = Set(try pool.read { try String.fetchAll($0, sql: "SELECT hash FROM attachments UNION ALL SELECT file FROM item_formats UNION ALL SELECT file FROM item_pictures WHERE file IS NOT NULL") })
         try encryption.removeOriginal()
 
-        let storage = AttachmentStorage(folder: folder.appending(path: "Storage", directoryHint: .isDirectory), key: key.imageKey)
-        // With a new database every original would look unused, for example after the database file was moved away.
-        if state != .missing { storage.cleanUp(keeping: hashes) }
+        storage.cleanUp(keeping: hashes)
         // The history works with a file that could not be encrypted now, for example on a full disk. The next opening tries again.
         try? storage.encryptRemaining()
         return DatabaseManager(writer: pool, storage: storage)
     }
 
-    /// A new key is made only when nothing is encrypted with an older one.
+    /// Somebody moved the database file away, for example a damaged one, and left what belongs to it. In a new database all of it would look unused.
+    /// It waits in a folder of its own and is never deleted, so the old history can be put together again.
+    private static func setAside(_ files: [URL], in folder: URL) throws {
+        guard !files.isEmpty else { return }
+        let place = (1...).lazy.map { folder.appending(path: "Set Aside \($0)", directoryHint: .isDirectory) }.first { !FileManager.default.fileExists(atPath: $0.path) }!
+        try AttachmentStorage.createPrivateFolder(place)
+        for file in files { try FileManager.default.moveItem(at: file, to: place.appending(path: file.lastPathComponent)) }
+    }
+
+    /// The latest changes of the missing database. SQLite would delete them.
+    private static func leftLog(of file: URL) -> [URL] {
+        let log = URL(filePath: file.path + "-wal")
+        return (try? log.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0 > 0 ? [log] : []
+    }
+
+    /// A new key is made only when there is no encrypted database. Without the old key nobody can read what is left of one that was moved away.
     private static func key(for state: DatabaseEncryption.FileState, _ keys: any HistoryKeyStore) throws -> HistoryKey {
         if let key = try keys.load() { return key }
         guard state != .encrypted else { throw ClipRepositoryError.keyUnavailable }
