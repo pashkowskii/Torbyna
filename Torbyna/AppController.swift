@@ -9,7 +9,7 @@ final class AppController {
     private let history: HistoryStore
     private let recordingStore: RecordingStore
     private let folder: URL
-    private let paster: PasteController
+    let paster: PasteController
     private let imageText: TextReadingService
     private let imageFileText: TextReadingService
     private let fileText: TextReadingService
@@ -17,7 +17,13 @@ final class AppController {
     private let pictures: PictureLoadingService
     private var menuBar: MenuBarController?
 
-    init(folder: URL = HistoryStore.defaultFolder, defaults: UserDefaults = .app, keys: any HistoryKeyStore = HistoryStore.defaultKeys, pasteboard: NSPasteboard) {
+    /// - Parameters:
+    ///   - download: tests replace it, so they never use the internet.
+    ///   - system: tests replace it, so they never press real keys.
+    init(
+        folder: URL = HistoryStore.defaultFolder, defaults: UserDefaults = .app, keys: any HistoryKeyStore = HistoryStore.defaultKeys, pasteboard: NSPasteboard,
+        download: @escaping PictureLoadingService.Download = PictureDownloader().download, system: PasteController.System = .init()
+    ) {
         self.folder = folder
         recordingStore = RecordingStore(defaults)
         let model = PanelModel(repository: nil, recording: recordingStore.load())
@@ -36,7 +42,7 @@ final class AppController {
         (self.imageText, self.fileText, self.imageFileText) = (imageText, fileText, imageFileText)
         model.onReadFiles = { if let repository = history.repository { imageFileText.start(repository) } }
         let pictureText = TextReadingService(.pictures(), isEnabled: { true }, onChange: { await model.picturesChanged() })
-        let pictures = PictureLoadingService { id in await model.picturesChanged(of: id) }
+        let pictures = PictureLoadingService(download: download) { id in await model.picturesChanged(of: id) }
         (self.pictureText, self.pictures) = (pictureText, pictures)
         let loadPictures: ([UUID], Bool, Bool) async -> Void = { ids, downloads, isForced in
             guard let repository = history.repository else { return }
@@ -103,7 +109,7 @@ final class AppController {
             guard let repository = history.repository else { return }
             Task { await fileText.settingChanged(repository) }
         }
-        let paster = PasteController(pasteboard: pasteboard)
+        let paster = PasteController(pasteboard: pasteboard, system: system)
         self.paster = paster
         model.isPasteAllowed = PastePermission.isGranted
         model.onRequestPastePermission = PastePermission.request
