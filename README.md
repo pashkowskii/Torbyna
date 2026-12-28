@@ -118,7 +118,7 @@ macOS 26 has its own clipboard history in Spotlight, which keeps copies for up t
 
 **Does it save my passwords?** Yes, like everything else that is copied while recording is on. They are encrypted on the disk and blurred on the screen if they are recognized or marked by the password manager. It is better to add your password manager under **Don’t record from apps** in settings.
 
-**Does it send anything?** Not your history. The only requests download the images that a copied text links to, and one setting turns them off. [All of that code](Packages/TorbynaCore/Sources/TorbynaCore/PictureDownloader.swift) is in one file.
+**Does it send anything?** Not your history. The only requests download the images that a copied text links to, and one setting turns them off. [All of that code](Packages/TorbynaCore/Sources/TorbynaCore/Pictures/PictureDownloader.swift) is in one file.
 
 **Why does Enter only copy?** Automatic paste is off at first, because macOS needs the Accessibility permission for it. Turn it on in settings. In the common terminal apps it only copies, because a pasted text of several lines may run commands.
 

@@ -30,6 +30,20 @@ Torbyna is a native menu bar app: SwiftUI for the interface, AppKit for the menu
 | `Packages/GRDB.swift` | GRDB built with SQLCipher, sources unchanged |
 | `Config` | Signing. `Local.xcconfig` with your own team is not in git |
 
+The sources of `TorbynaCore` are in folders by subject:
+
+| Folder | What it has |
+|---|---|
+| `Model` | Items, copies, types, queries, tags and the `ClipRepository` protocol |
+| `History` | Database, migrations, encrypted files and the key |
+| `Detection` | Types, languages, passwords, titles, links and conversions |
+| `Search` | The words of a query and the places that they are found at |
+| `Reading` | Text in images and files |
+| `Pictures` | Pictures of formatted texts and their download |
+| `FormattedText` | The formatted text and its editing, with `HTML`, `RTF` and `Markdown` in folders of their own |
+| `Code` | Indentation and typing in code |
+| `Panel` | Rules of the panel without an interface: selection, sections, calendar, recording state |
+
 `AppController` puts the parts together. The interface reaches the history only through the `ClipRepository` protocol. The services in the background use the repository itself. GRDB types and file paths do not leave `TorbynaCore`.
 
 `Torbyna/` and `TorbynaTests/` are synchronized with the Xcode project, so a new file in them needs no change of `project.pbxproj`.
