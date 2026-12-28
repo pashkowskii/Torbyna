@@ -37,13 +37,13 @@ macOS remembers one copy. Torbyna (Ukrainian *торбина*, “a small bag”
 
 ## Install and update
 
-There is no ready-made download yet: an app that Apple has not notarized is blocked on other computers, and notarization needs a paid account. So you build Torbyna yourself, with one command.
+There is no prebuilt download yet. macOS blocks apps that are not notarized, and notarization requires a paid Apple Developer account, so you build Torbyna yourself with one command.
 
 **New to Terminal? Follow the [step by step guide](docs/INSTALL.md).** It explains every step, every window and what to do if something goes wrong.
 
 In short:
 
-1. Have macOS 15.4 and [Xcode](https://apps.apple.com/app/xcode/id497799835) 16.3, or newer. Open Xcode once after its installation. You do not need a developer account.
+1. You need macOS 15.4 or newer and [Xcode](https://apps.apple.com/app/xcode/id497799835) 16.3 or newer. Open Xcode once after installing it. You do not need a developer account.
 2. Run in Terminal:
 
 ```bash
@@ -55,7 +55,7 @@ cd Torbyna
 3. If macOS asks for the password of the keychain, enter the password of your Mac and choose **Always Allow**.
 4. Click the icon in the menu bar and choose **Turn On History**. Nothing is read from the clipboard before that.
 
-The script checks that everything needed is there, builds and signs the app, and puts it into `/Applications/Torbyna.app`. It uses your "Apple Development" certificate if you have one, otherwise it makes its own in your login keychain. [What is the difference](docs/INSTALL.md#why-macos-asks-for-the-password).
+The script checks that everything needed is there, builds and signs the app, and puts it into `/Applications/Torbyna.app`. It uses your "Apple Development" certificate if you have one, otherwise it makes its own in your login keychain. See [the difference](docs/INSTALL.md#why-macos-asks-for-the-password).
 
 To update, run `git pull` and the script again. The history and the settings stay.
 
@@ -70,15 +70,18 @@ To update, run `git pull` and the script again. The history and the settings sta
 | Typing, ⌘F | Search |
 | ↑ ↓, with ⇧ | Choose an item, choose several |
 | Enter | Copy, or paste if automatic paste is on. ⇧Enter does it without formatting |
+| ⌘C | Copy the item, or the selected part of a text |
 | ⌘1–⌘9 | Take one of the first items |
 | ⌘E, ⌃⌘F | Edit a copy of the text, edit it on the whole panel |
 | ⌘K, ⌥⌘F | Add a link, find and replace while editing |
 | ⌘J | Format JSON or Markdown, decode Base64 |
 | ⇧⌘C | Copy the text of an image, or a formatted text as Markdown |
 | ⌘P, ⌘T, ⌘Delete | Pin, tag, delete |
+| ⌃Return | All actions of the item |
 | ⌘Z | Bring back an item deleted in the last 5 seconds |
 | ⌘D, `⌘,` | Calendar, settings |
 | Space | Collapse the sidebar |
+| ⌘Q | Quit the app |
 
 A right click on the icon pauses recording, opens the settings or quits the app.
 
@@ -95,12 +98,12 @@ All of them can be changed in System Settings.
 
 ## Other clipboard managers
 
-[Maccy](https://github.com/p0deje/Maccy) and [Clipy](https://github.com/Clipy/Clipy) are free and open too. They are older, have many more users and are easier to install. This is how they differ, by their sources in December 2026:
+[Maccy](https://github.com/p0deje/Maccy) and [Clipy](https://github.com/Clipy/Clipy) are also free and open source. They are older, have many more users and are easier to install. This is how they differ, according to their source code in December 2026:
 
 | | Torbyna | Maccy | Clipy |
 |---|---|---|---|
 | Looks like | A panel with a list and a preview | A small list | A menu |
-| Install | Build it yourself | Download, Homebrew | Download |
+| Install | Build it yourself | Download, Homebrew | Download, Homebrew |
 | macOS | 15.4 | 14 | 14 |
 | The app encrypts its history | Yes | No | No |
 | Text in images is found | Yes | Yes | Yes |
@@ -113,11 +116,11 @@ macOS 26 has its own clipboard history in Spotlight, which keeps copies for up t
 
 ## Questions
 
-**Does it save my passwords?** Yes, like everything else that is copied while recording is on. They are encrypted on the disk and blurred on the screen if they are recognized or marked by the password manager. Better add your password manager under **Don’t record from apps** in settings.
+**Does it save my passwords?** Yes, like everything else that is copied while recording is on. They are encrypted on the disk and blurred on the screen if they are recognized or marked by the password manager. It is better to add your password manager under **Don’t record from apps** in settings.
 
-**Does it send anything?** No. The only requests download the images that a copied text links to, and one setting turns them off. [All of that code](Packages/TorbynaCore/Sources/TorbynaCore/PictureDownloader.swift) is in one file.
+**Does it send anything?** Not your history. The only requests download the images that a copied text links to, and one setting turns them off. [All of that code](Packages/TorbynaCore/Sources/TorbynaCore/PictureDownloader.swift) is in one file.
 
-**Why does Enter only copy?** Automatic paste is off at first, because macOS needs the Accessibility permission for it. Turn it on in settings. In terminals the app always only copies, because a pasted text of several lines may run commands.
+**Why does Enter only copy?** Automatic paste is off at first, because macOS needs the Accessibility permission for it. Turn it on in settings. In the common terminal apps it only copies, because a pasted text of several lines may run commands.
 
 **Can I sync the history between Macs?** No. The key stays in the keychain of this Mac and is not synchronized, and no server is planned.
 
@@ -140,6 +143,7 @@ macOS 26 has its own clipboard history in Spotlight, which keeps copies for up t
 - **The internet is used for one thing:** to download the images that a copied text only links to. The request has no cookies, but the site sees the address of your network. **Download images of copied texts** in settings turns this off. Then nothing is downloaded until you press **Show Images**.
 - The text of copied images and files is kept in the encrypted history for the search. Two settings turn this off and delete that text.
 - A copied file is only a reference. The app never changes or deletes the file itself.
+- If the database file is missing at launch, the images that belonged to it move to `Set Aside 1` in the folder of the history. The app never deletes this folder. You can, if you do not need the old history.
 - Time Machine backups may contain the history.
 
 ## Remove
@@ -168,20 +172,10 @@ security delete-identity -c "Torbyna local signing"
 
 ## Development
 
-```bash
-# Logic: storage, search, type detection, formatted text
-swift test --package-path Packages/TorbynaCore
-
-# Interface
-xcodebuild -project Torbyna.xcodeproj -scheme Torbyna -destination 'platform=macOS' test
-```
-
-No certificate is needed for this. Debug builds keep their own history, key and settings, but read the real clipboard, so do not run one next to the installed app. With the argument `-testRun <name>` a debug build has a separate history filled with made-up items and its own pasteboard.
-
 Reports, ideas and translations help as much as code. If Torbyna is useful to you, a star helps other people find it.
 
 - [Installation](docs/INSTALL.md) – step by step, with the possible problems
-- [Contributing](CONTRIBUTING.md) – how to report, build and send a change
+- [Contributing](CONTRIBUTING.md) – how to report, build, test and send a change
 - [Architecture](docs/ARCHITECTURE.md) – modules, storage, encryption and the rules of the project
 - [Changelog](CHANGELOG.md)
 

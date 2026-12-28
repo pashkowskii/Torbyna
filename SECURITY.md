@@ -17,7 +17,7 @@ Only the latest release and `main` get fixes.
 ## What is protected
 
 - The history is encrypted on the disk: the database and its search index with SQLCipher, images and formats with AES-GCM. The random 256-bit key is in the login keychain and is not synchronized.
-- Nothing is sent anywhere. There is no account, no server, no analytics and no crash reporting.
+- No history, usage data or crash reports are sent anywhere. There is no account and no server.
 - The internet is used only to download the images that a copied text links to, over `https`, without cookies and never from local addresses. This can be turned off.
 - While recording is paused, or in an excluded app, the clipboard is not read.
 - Copied text is never run. Copied web pages are read by the app's own reader, which loads nothing. Only RTF, PDF and Word files are read by macOS.

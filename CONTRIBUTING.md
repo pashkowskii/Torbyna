@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for looking here. Reports, ideas, translations and code are all welcome.
+Thanks for your interest in Torbyna. Reports, ideas, translations and code are all welcome.
 
 By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Vulnerabilities go through the [private form](SECURITY.md), not through issues.
 
@@ -10,7 +10,7 @@ By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Vulnerabi
 
 - A small fix can go straight to a pull request.
 - For a new feature or a change of behavior open an issue first, so that your work is not lost.
-- New dependencies need an agreement in an issue.
+- Discuss new dependencies in an issue first.
 
 ## Build
 
@@ -23,19 +23,17 @@ xcodebuild -project Torbyna.xcodeproj -scheme Torbyna -destination 'platform=mac
 
 `./scripts/install.sh` installs the app. It signs with your "Apple Development" certificate and saves the team in `Config/Local.xcconfig`, which git ignores. Without such a certificate it makes its own in your login keychain.
 
-A debug build keeps its own history, key and settings, but reads the real clipboard. To work on made-up data, start it with the argument `-testRun <name>`: it then has a separate history and its own pasteboard.
+A debug build keeps its own history, key and settings, but reads the real clipboard, so do not run it next to the installed app. To work on made-up data, start it with the argument `-testRun <name>`: it then has a separate history filled with made-up items and its own pasteboard.
 
 ## Rules of the code
 
-[Architecture](docs/ARCHITECTURE.md) explains the parts and the reasons. The most important rules:
+[Architecture](docs/ARCHITECTURE.md) explains the parts and the reasons, and lists the [rules that every change keeps](docs/ARCHITECTURE.md#invariants). These are the easiest to break:
 
-- The content of the clipboard never gets into logs, error messages or names of tests.
 - Tests use made-up data and named pasteboards, never `NSPasteboard.general`.
-- Saved text does not change: spaces, tabs and line breaks stay as they were.
-- The app never changes the user's files and never presses Enter.
 - A released database migration never changes. Add a new one.
 - `Packages/GRDB.swift` and `Torbyna/Highlighting/highlight.js` are copies of other projects and are not edited.
-- Code, comments and documents are in English.
+
+Code, comments and documents are in English.
 
 ## Texts and translations
 
@@ -43,7 +41,7 @@ All texts of the interface live in the String Catalogs. English is the source. A
 
 ## Commits and pull requests
 
-- Commits follow [Conventional Commits](https://www.conventionalcommits.org/): `fix(editor): keep the selection after undo`. The subject is an imperative of at most 72 letters, the body says why.
+- Commits follow [Conventional Commits](https://www.conventionalcommits.org/): `fix(editor): keep the selection after undo`. The subject is an imperative of at most 72 characters, the body says why.
 - Branches use the same types: `feat/…`, `fix/…`, `docs/…`.
 - One pull request does one thing. It has tests for a changed behavior, a line in `CHANGELOG.md` if users will notice it, and before and after pictures if it changes the interface.
 - `main` stays linear, so pull requests are squashed or rebased.
