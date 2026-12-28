@@ -306,7 +306,11 @@ struct RowThumbnail: View {
             .clipShape(.rect(cornerRadius: 6))
             .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line) }
             .accessibilityHidden(true)
-            .task(id: HiddenImage(id: id, areas: hiddenAreas)) { thumbnail = await model.thumbnail(id, isFile: isFile, hiding: hiddenAreas) }
+            .task(id: HiddenImage(id: id, areas: hiddenAreas)) {
+                let new = await model.thumbnail(id, isFile: isFile, hiding: hiddenAreas)
+                // An earlier one may come later and would show what is hidden now.
+                if !Task.isCancelled { thumbnail = new }
+            }
     }
 }
 
