@@ -15,29 +15,37 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  style:
-    name: Style
+  format:
+    name: Format
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # The version of swift-format decides the layout, so it is the same for everyone.
     container: swift:6.4.4
-    env:
-      SWIFTLINT: https://github.com/realm/SwiftLint/releases/download/0.65.1/swiftlint_linux_amd64.zip
-      SWIFTLINT_SHA256: caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Format
-        run: swift format lint --recursive --parallel --strict Torbyna TorbynaTests Packages/TorbynaCore scripts
+      - run: swift format lint --recursive --parallel --strict Torbyna TorbynaTests Packages/TorbynaCore scripts
+
+  lint:
+    name: Lint
+    # SwiftLint reads the code with a part of Xcode.
+    runs-on: macos-26
+    timeout-minutes: 10
+    env:
+      SWIFTLINT: https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip
+      SWIFTLINT_SHA256: c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install SwiftLint
         run: |
-          apt-get update -qq && apt-get install -y -qq curl unzip >/dev/null
-          curl -fsSL --retry 3 -o /tmp/swiftlint.zip "$SWIFTLINT"
-          echo "$SWIFTLINT_SHA256  /tmp/swiftlint.zip" | sha256sum -c
-          unzip -q /tmp/swiftlint.zip -d /tmp/swiftlint
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/swiftlint.zip" "$SWIFTLINT"
+          echo "$SWIFTLINT_SHA256  $RUNNER_TEMP/swiftlint.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
       - name: Lint
-        run: /tmp/swiftlint/swiftlint lint --strict --reporter github-actions-logging
+        run: '"$RUNNER_TEMP/swiftlint/swiftlint" lint --strict --reporter github-actions-logging'
 
   logic:
     name: Logic
