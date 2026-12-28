@@ -1,6 +1,82 @@
 # Changelog
 
-All notable changes of this project are written here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/).
+All notable changes to this project are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- ⌘C on a row copies the item, Page Up, Page Down, Home, End, ⌘↑ and ⌘↓ go over the list, and ⌃Return opens the menu of the row.
+- ⌘Q quits the app from the open panel, and ⌘H closes the panel.
+- Tab over several selected lines of code moves them a level deeper, ⇧Tab moves them back.
+- Passwords are also found in cookies, cURL commands, connection strings and keys of Azure, after `-p` in commands and in lists of names and values.
+- More commands, YAML files, access logs and traces of JavaScript, .NET and Ruby are recognized.
+- The version of the app at the end of "General".
+
+### Changed
+
+- With thousands of items the list opens at once, and a new copy no longer delays the search.
+- Large formatted texts open, change and turn into Markdown without delays: bold on 2,000 paragraphs takes half a second instead of 13.
+- An item from a password manager keeps its confidential mark when it is pasted or copied again, so other clipboard apps can skip it.
+- Enter presses "Try Again" and "Go to History" in the messages that take the whole panel. Turning on the history at the first start still needs a click or Space.
+- The question of the first start tells that copied passwords are saved too, blurred and in the encrypted history.
+- If the database file was moved away, the images left behind go to a folder "Set Aside 1" and are no longer deleted.
+- The icon in the menu bar shows when macOS restricts clipboard access or the history did not open.
+- See-through images have a white back in the dark theme.
+- JSON with a comma after the last value is a text, because it is not correct JSON.
+- More exact Ukrainian texts, with the words of macOS for "Undo" and "Redo".
+
+### Fixed
+
+#### Panel
+
+- Enter, ⌘1–⌘9 and ⌘Delete pressed right after typing act on the found item, not on the one that was selected before.
+- A second Enter or a double click while an item is still being read no longer pastes it twice.
+- An item copied right before the panel opens is in the list and selected.
+- Large photos no longer freeze the panel when they are chosen. Esc stops the copying.
+- Copied files on a network disk that does not answer no longer stop the list, the search and new copies.
+- An empty section, tag or history says what is really there while recording is paused.
+- The selected row at the bottom of the list is no longer under the fade.
+
+#### Saving
+
+- A copy that cannot be written no longer holds up the copies after it. It is tried again with every new copy, with "Try Again" and when the app quits.
+- Unfinished changes are written before the app quits, also when `install.sh` updates a running app.
+- Settings and the editor windows say so in place if a change could not be written.
+- A history changed by a newer version, a list that could not be read and a lost image have messages of their own.
+- A temporary pause ends also if the clock of the Mac was set back.
+
+#### Privacy
+
+- Passwords with signs such as `(`, `;`, `&` or an escaped quote are hidden whole.
+- A found line of a long private key is hidden in the search results, and the hint over a link of a confidential copy no longer shows its address.
+- Messages such as "Password: expired" and names of servers are no longer blurred.
+- A formatted copy no longer gets links that run something, such as `javascript:`.
+
+#### Types and files
+
+- Sentences about commands, tables and arrows are no longer commands, SQL or code.
+- The language named by an editor stays when saved items are detected again.
+- Turned pages of scanned PDF files are read as sharp as straight ones.
+
+#### Preview and editor
+
+- A damaged RTF copy or a color out of range no longer ends the app or keeps the preview busy forever.
+- "Copy as Markdown" keeps signs that were lost before, such as the last `#` of a heading or `!` before a link.
+- Text that a page hides only on paper or on small screens is no longer missing.
+- Accented and Greek letters written by name in HTML are shown, and hidden rows of tables are not.
+- Pictures in a text are sharp on the whole panel.
+- "Replace" goes on when the new word is the same as the old one, and "Find and Replace" no longer finds a part of a joined emoji.
+- ⌥⌫ and ⌘⌫ also delete a chosen row or column of a table.
+
+#### Accessibility
+
+- VoiceOver tells when copying or saving failed and that an item is pinned.
+- With Increase Contrast the ring of a focused field is stronger.
+
+#### Installation
+
+- If `install.sh` is interrupted, the installed app stays.
 
 ## [1.1.1] – 2026-12-28
 
@@ -69,6 +145,7 @@ All notable changes of this project are written here. The format follows [Keep a
 
 - English and Ukrainian, light and dark, Liquid Glass on macOS 26, VoiceOver labels.
 
+[Unreleased]: https://github.com/pashkowskii/Torbyna/compare/v1.1.1...HEAD
 [1.1.1]: https://github.com/pashkowskii/Torbyna/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/pashkowskii/Torbyna/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/pashkowskii/Torbyna/compare/v1.0.0...v1.0.1

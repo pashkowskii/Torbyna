@@ -69,7 +69,7 @@ change of the pasteboard → recording state, exclusions, permission of macOS
 - An image is read whole and in enlarged parts. `KnownWords` chooses between two readings of a line by the dictionaries of macOS, on this Mac. If one of them is missing or does not answer, the confidence of Vision decides alone. `PhotoSheet` makes a photographed sheet straight and brings the places of passwords back to the photo.
 - Pages of a PDF without a text are recognized like images, at most 50 in a file.
 
-`ClipClassifier` detects the type by the content. The language that the source editor writes to the pasteboard and the title of its window only help with an unclear text. The text is never run. A type chosen by the user is never replaced.
+`ClipClassifier` detects the type by the content. The language that the source editor writes to the pasteboard and the title of its window only help with an unclear text. The text is never run. A type chosen by the user is never replaced. When the rules change, a language stays if the text still fits its family, because an editor may have named it.
 
 ## How an item is pasted
 
@@ -78,7 +78,7 @@ change of the pasteboard → recording state, exclusions, permission of macOS
 3. The panel closes and the previous app gets the focus.
 4. With automatic paste on, `PasteController` waits up to 1 s and presses ⌘V only if all of this is true: the permission is granted, the same app and window are active, the panel no longer has the keyboard, no ⇧, ⌥ or ⌃ is held, and the chosen item is still on the pasteboard. Otherwise the item waits for ⌘V of the user, and a hint says so.
 
-An item that a password manager marked as confidential goes back with the same mark. Keys about an item wait until the list of the last search has come. Esc and closing do not wait, and they drop the keys that wait.
+An item that a password manager marked as confidential goes back with the same mark, `org.nspasteboard.ConcealedType`. So do several items if one of them has it. Keys about an item wait until the list of the last search has come. Esc and closing do not wait, and they drop the keys that wait.
 
 Terminals only get a copy, because a pasted text of several lines may run commands. Enter is never pressed. The hint is a separate non-activating `NSPanel`, so it does not take the focus.
 
@@ -108,7 +108,7 @@ Terminals only get a copy, because a pasted text of several lines may run comman
 
 - `DatabaseManager` opens one `DatabasePool` in WAL mode with foreign keys and applies `Migrations`. A database made by a newer version of the app is not opened.
 - A released migration never changes. A new structure is a new migration.
-- Detection, titles and recognition have versions. After a change of their rules the saved items are processed again in the background.
+- Detection, titles and recognition have versions. After a change of their rules the saved items are processed again in the background. If only the rules for passwords have changed, an image is read again only if it may have a password.
 - The limits by number and age apply after a new copy, at launch and when the user confirms a lower limit. They skip pinned and tagged items and items with unfinished changes.
 - Copied files are looked at outside of the database access, so a network disk that does not answer delays only their own item.
 - A copy that could not be written waits and is tried again with every new copy.
@@ -135,7 +135,7 @@ Passwords are saved like any other text. `SecretFinder` finds them when an item 
 
 ## Formatted text
 
-- `HTMLReader` and `RTFReader` turn the copied formats into `FormattedText`: paragraphs, tables, styles and pictures. HTML has a reader of its own, because the one of the system could load content from the network. RTF cannot do that and is read by the system.
+- `HTMLReader` and `RTFReader` turn the copied formats into `FormattedText`: paragraphs, tables, styles and pictures. HTML has a reader of its own, because the one of the system could load content from the network. RTF cannot do that and is read by the system. `RTFReader.open` is the only way to it: it first renames two damaged commands that the system would read forever. The saved copy does not change.
 - A text over 60,000 characters, 3,000 paragraphs, 1,000 cells or 40 columns is shown as plain text, so that the panel does not stop. Its formats are still pasted.
 - Without changes the formats return byte for byte.
 - After a change `EditedCopy` writes only the changed paragraph or cell into the original HTML and reads the result again to compare. If the place is not certain, a larger part is written anew. RTF is kept only if the same change can be made in it.
