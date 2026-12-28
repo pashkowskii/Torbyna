@@ -41,7 +41,7 @@ struct FoundWordsViewTests {
     }
 
     private func content(_ text: String, _ query: String, isMonospaced: Bool = true, secrets: ExactTextView.Secrets = .hidden) -> ExactTextView {
-        ExactTextView(text: text, isMonospaced: isMonospaced, label: "", secrets: secrets, words: FoundWords(query), onEdit: { _ in })
+        ExactTextView(text: text, isMonospaced: isMonospaced, label: "", secrets: secrets, words: FoundWords(query), onEdit: { _ in }, pasteboard: .withUniqueName())
     }
 
     private func lines(_ count: Int, _ change: [Int: String]) -> String {

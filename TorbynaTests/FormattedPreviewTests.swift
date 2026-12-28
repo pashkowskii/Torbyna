@@ -17,7 +17,7 @@ struct FormattedPreviewTests {
     }
 
     private func makeView(_ text: FormattedText, hidden: [NSRange] = [], isConcealed: Bool = false, words: String = "", size: NSSize = NSSize(width: 354, height: 300)) throws -> (window: NSWindow, view: FormattedTextView) {
-        let host = NSHostingView(rootView: FormattedTextPreview(text: text, hidden: hidden, words: FoundWords(words), l10n: L10n(.english), isConcealed: isConcealed))
+        let host = NSHostingView(rootView: FormattedTextPreview(text: text, hidden: hidden, words: FoundWords(words), l10n: L10n(.english), pasteboard: .withUniqueName(), isConcealed: isConcealed))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host

@@ -116,7 +116,7 @@ struct PicturesPreviewTests {
         return (window, host, try #require(find(host)))
     }
 
-    private func preview(_ text: FormattedText, _ pictures: PicturesOfText) -> FormattedTextPreview { FormattedTextPreview(text: text, hidden: [], words: FoundWords(""), l10n: L10n(.english), pictures: pictures) }
+    private func preview(_ text: FormattedText, _ pictures: PicturesOfText) -> FormattedTextPreview { FormattedTextPreview(text: text, hidden: [], words: FoundWords(""), l10n: L10n(.english), pictures: pictures, pasteboard: .withUniqueName()) }
 
     private func redness(_ view: NSView) throws -> Int {
         let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.visibleRect))

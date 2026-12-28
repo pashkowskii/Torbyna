@@ -36,7 +36,7 @@ struct FormattedTextPreview: NSViewRepresentable {
     /// `nil` if the text can only be read
     var editing: Editing?
     /// Where the copied parts go
-    var pasteboard = NSPasteboard.general
+    let pasteboard: NSPasteboard
     var isConcealed = false
     var isOnWholePanel = false
     var textReturn: TextReturn?

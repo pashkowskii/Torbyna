@@ -269,8 +269,8 @@ class CodeTextView: NSTextView {
 
     // MARK: Copying and pasting
 
-    /// The one that the app watches. The tests and the runs for checks have their own.
-    var pasteboard = NSPasteboard.general
+    /// The one that the app watches. The tests and the runs for checks have their own, so there is no default.
+    var pasteboard: NSPasteboard!
     /// The text came from a password manager, so its parts stay marked as confidential too.
     var isConcealed = false
     /// May take what is pasted, if the text can become a formatted one.

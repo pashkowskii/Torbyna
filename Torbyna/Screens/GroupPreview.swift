@@ -8,6 +8,8 @@ struct GroupPreview: View {
     @State private var tagAnchor = MenuAnchor()
 
     private var hidesSecrets: Bool { model.settings.hidesSecrets && !model.showsSecrets }
+    /// A copied part of the joined text may come from a confidential item.
+    private var isConcealed: Bool { group.items.contains(where: model.isConcealed) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -85,9 +87,10 @@ struct GroupPreview: View {
         case .text(_, .text(let text, let places)):
             FormattedTextPreview(
                 text: text, hidden: hidesSecrets ? places : [], words: model.foundWords, l10n: model.l10n,
-                parts: text.parts.map { TextPart(number: $0.number + 1, start: $0.start) }, pictures: model.picturesOfText, isFocused: model.focus == .preview, onFocus: { model.focus = .preview }
+                parts: text.parts.map { TextPart(number: $0.number + 1, start: $0.start) }, pictures: model.picturesOfText, isFocused: model.focus == .preview, onFocus: { model.focus = .preview },
+                pasteboard: model.pasteboard, isConcealed: isConcealed
             )
-        case .text(let joined, _): JoinedTextPreview(model: model, group: group, joined: joined, hidesSecrets: hidesSecrets)
+        case .text(let joined, _): JoinedTextPreview(model: model, group: group, joined: joined, hidesSecrets: hidesSecrets, isConcealed: isConcealed)
         case .files: FilesPreview(model: model, files: ShownFile.files(of: group.items, isNumbered: true))
         case .images:
             PictureGrid(model: model, elements: Array(group.items.enumerated()), tile: { ImageTile(id: $0.element.id, areas: $0.element.hiddenAreas) }) { place, item in
@@ -107,6 +110,7 @@ private struct JoinedTextPreview: View {
     let group: ShownGroup
     let joined: JoinedText
     let hidesSecrets: Bool
+    let isConcealed: Bool
     @State private var colors: (text: String, runs: [SyntaxRun])?
 
     var body: some View {
@@ -116,7 +120,7 @@ private struct JoinedTextPreview: View {
             text: joined.text, runs: colors?.text.isExactly(joined.text) == true ? colors?.runs : nil,
             isMonospaced: isMonospaced, growsIfFits: model.isSidebarCollapsed, label: model.l10n("Item content"),
             secrets: hidesSecrets ? .hidden : .shown, known: .init(text: joined.text, secrets: joined.secrets), parts: parts, codeRanges: isMonospaced ? [] : codeRanges(isCode), words: model.foundWords,
-            style: CodeStyle(type ?? .code(nil)), isFocused: model.focus == .preview, onFocus: { model.focus = .preview }
+            style: CodeStyle(type ?? .code(nil)), isFocused: model.focus == .preview, onFocus: { model.focus = .preview }, pasteboard: model.pasteboard, isConcealed: isConcealed
         )
         .task(id: joined.text) {
             try? await Task.sleep(for: .milliseconds(200))

@@ -89,7 +89,7 @@ struct SyntaxHighlighterTests {
 
     @Test func copyFromPreviewIsPlainAndSelectionStays() async throws {
         let text = "\tlet a = \"ї🙂\"\n", run = SyntaxRun(range: NSRange(location: 1, length: 3), role: .keyword)
-        func view(_ runs: [SyntaxRun]) -> ExactTextView { ExactTextView(text: text, runs: runs, isMonospaced: true, label: "") }
+        func view(_ runs: [SyntaxRun]) -> ExactTextView { ExactTextView(text: text, runs: runs, isMonospaced: true, label: "", pasteboard: .withUniqueName()) }
         let host = NSHostingView(rootView: view([]))
         host.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
         host.layoutSubtreeIfNeeded()

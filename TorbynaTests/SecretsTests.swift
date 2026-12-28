@@ -10,7 +10,7 @@ struct SecretsTests {
     private let text = "DB_HOST=localhost\nDB_PASSWORD=sunflower\nAPI_TOKEN=abcd-1234\n"
 
     private func makeField(_ text: String, _ secrets: ExactTextView.Secrets = .hidden, onEdit: ((String) -> Void)? = { _ in }) throws -> (NSHostingView<ExactTextView>, CodeTextView) {
-        let host = NSHostingView(rootView: ExactTextView(text: text, isMonospaced: true, label: "", secrets: secrets, onEdit: onEdit))
+        let host = NSHostingView(rootView: ExactTextView(text: text, isMonospaced: true, label: "", secrets: secrets, onEdit: onEdit, pasteboard: .withUniqueName()))
         host.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
         host.layoutSubtreeIfNeeded()
         func find(_ view: NSView) -> CodeTextView? { view as? CodeTextView ?? view.subviews.lazy.compactMap(find).first }
@@ -39,7 +39,7 @@ struct SecretsTests {
         field.selectAll(nil)
         #expect(field.writeSelection(to: pasteboard, types: field.writablePasteboardTypes) && pasteboard.string(forType: .string) == text)
 
-        host.rootView = ExactTextView(text: text, isMonospaced: true, label: "", secrets: .shown, onEdit: { _ in })
+        host.rootView = ExactTextView(text: text, isMonospaced: true, label: "", secrets: .shown, onEdit: { _ in }, pasteboard: .withUniqueName())
         host.layoutSubtreeIfNeeded()
         #expect(hidden(field).isEmpty && field.string == text)
     }

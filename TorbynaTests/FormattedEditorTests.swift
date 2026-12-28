@@ -48,7 +48,7 @@ struct FormattedEditorTests {
             original = text
             window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -3000, y: 0), size: size), styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
-            let host = NSHostingView(rootView: FormattedTextPreview(text: text, hidden: hidden, words: FoundWords(""), l10n: L10n(.english)))
+            let host = NSHostingView(rootView: FormattedTextPreview(text: text, hidden: hidden, words: FoundWords(""), l10n: L10n(.english), pasteboard: .withUniqueName()))
             window.contentView = host
             host.layoutSubtreeIfNeeded()
             func find(_ view: NSView) -> FormattedTextView? { view as? FormattedTextView ?? view.subviews.lazy.compactMap(find).first }

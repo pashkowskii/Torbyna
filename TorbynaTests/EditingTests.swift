@@ -181,7 +181,7 @@ struct EditingTests {
     /// The guides follow the text while typing and never get into it.
     @Test func guidesAreOnlyDrawn() throws {
         let text = "a {\n\tb {\n\n\t\tc\n\t}\n}"
-        func view(_ isMonospaced: Bool) -> ExactTextView { ExactTextView(text: text, isMonospaced: isMonospaced, label: "", onEdit: { _ in }) }
+        func view(_ isMonospaced: Bool) -> ExactTextView { ExactTextView(text: text, isMonospaced: isMonospaced, label: "", onEdit: { _ in }, pasteboard: .withUniqueName()) }
         let host = NSHostingView(rootView: view(true))
         host.frame = NSRect(x: 0, y: 0, width: 300, height: 300)
         host.layoutSubtreeIfNeeded()
@@ -208,7 +208,7 @@ struct EditingTests {
         func make(_ text: String, isMonospaced: Bool = true) throws -> (NSWindow, CodeTextView) {
             let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 300, height: 300), styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
-            let host = NSHostingView(rootView: ExactTextView(text: text, isMonospaced: isMonospaced, label: "", style: CodeStyle(.code(.go)), onEdit: { _ in }))
+            let host = NSHostingView(rootView: ExactTextView(text: text, isMonospaced: isMonospaced, label: "", style: CodeStyle(.code(.go)), onEdit: { _ in }, pasteboard: .withUniqueName()))
             window.contentView = host
             host.layoutSubtreeIfNeeded()
             func find(_ view: NSView) -> CodeTextView? { view as? CodeTextView ?? view.subviews.lazy.compactMap(find).first }

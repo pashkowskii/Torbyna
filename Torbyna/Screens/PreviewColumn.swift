@@ -393,7 +393,9 @@ struct ExactTextView: NSViewRepresentable {
     /// The text may get its first style.
     var styles: StyleControls?
     /// Where the copied parts go
-    var pasteboard = NSPasteboard.general
+    let pasteboard: NSPasteboard
+    /// A part of this text is confidential, even if the text is not hidden whole.
+    var isConcealed = false
     var onView: (CodeTextView) -> Void = { _ in }
 
     /// What the view shows now. An update without changes keeps the selection.
@@ -507,7 +509,7 @@ struct ExactTextView: NSViewRepresentable {
         view.isCovered = !context.environment.isEnabled
         view.wantsFocus = isFocused
         view.pasteboard = pasteboard
-        view.isConcealed = known?.isConcealed == true || secrets == .allHidden
+        view.isConcealed = isConcealed || known?.isConcealed == true || secrets == .allHidden
         view.onPaste = styles.map { styles in { [weak styles] in styles?.paste($0) ?? false } }
         styles?.connect(plain: view)
         if shown.text?.isExactly(text) != true || shown.isMonospaced != isMonospaced {

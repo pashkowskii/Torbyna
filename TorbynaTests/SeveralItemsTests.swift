@@ -263,6 +263,27 @@ struct SeveralItemsTests {
         #expect(!model.showsSecrets)
     }
 
+    /// Without the mark a copied part would come back as a usual item, with everything visible.
+    @Test(arguments: [false, true]) func copiedPartOfConfidentialItemIsMarked(hasFormats: Bool) async throws {
+        for isConcealed in [false, true] {
+            let (model, repository, _, ids) = try await make([text("one"), text("whole", isConcealed: isConcealed)])
+            if hasFormats { try await repository.setFormats(#require(ClipFormats([[.init(type: "public.html", data: Data("<b>one</b>".utf8))]])), id: ids[0]) }
+            model.pasteboard = .withUniqueName()
+            defer { model.pasteboard.releaseGlobally() }
+            await model.perform(.extendChoice(1))
+            await model.waitForPreview()
+            let host = NSHostingView(rootView: GroupPreview(model: model, group: try #require(model.shownGroup)))
+            host.frame = NSRect(x: 0, y: 0, width: 400, height: 400)
+            host.layoutSubtreeIfNeeded()
+            func find(_ view: NSView) -> CodeTextView? { view as? CodeTextView ?? view.subviews.lazy.compactMap(find).first }
+            let view = try #require(find(host))
+            #expect(view is FormattedTextView == hasFormats)
+            view.setSelectedRange((view.string as NSString).range(of: "whole"))
+            view.copy(nil)
+            #expect(model.pasteboard.string(forType: .string) == "whole" && PasteboardReader.isConcealed(model.pasteboard) == isConcealed)
+        }
+    }
+
     @Test func filesGoTogetherAndOtherKindsDoNot() async throws {
         let a = URL(filePath: "/made-up/a.txt"), b = URL(filePath: "/made-up/b.txt"), c = URL(filePath: "/made-up/c.txt")
         let (model, repository, output, _) = try await makeTexts("one")
@@ -355,7 +376,7 @@ struct SeveralItemsTests {
     // MARK: The numbers in the preview
 
     @Test func numbersHaveTheirPlace() throws {
-        let view = ExactTextView(text: "one\ntwo", isMonospaced: false, label: "", parts: [TextPart(number: 1, start: 0), TextPart(number: 2, start: 4)])
+        let view = ExactTextView(text: "one\ntwo", isMonospaced: false, label: "", parts: [TextPart(number: 1, start: 0), TextPart(number: 2, start: 4)], pasteboard: .withUniqueName())
         let host = NSHostingView(rootView: view), window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
