@@ -314,6 +314,7 @@ final class PanelModel {
     @ObservationIgnored private var sizeCount: (urls: [URL], task: Task<Void, Never>)?
     /// The check of a long text and the number of its preview.
     @ObservationIgnored private var longCheck: (number: Int, task: Task<Void, Never>)?
+    @ObservationIgnored private var textCheck: TextCheck?
     @ObservationIgnored private var lastShow = ContinuousClock.now
     @ObservationIgnored let calendar: Calendar
 
@@ -683,16 +684,14 @@ final class PanelModel {
         var secrets = shown?.secrets ?? []
         if shown?.item.id != id || shown?.item.isConcealed != item.isConcealed || shown?.text.isExactly(text) != true {
             // It is not checked on the main thread.
-            let isConcealed = item.isConcealed, isImage = item.type.kind == .image || !item.filePictures.isEmpty, isMarkdown = shownType(of: item) == .code(.markdown)
-            let check = Task.detached {
-                (secrets: SecretFinder.ranges(in: text, isConcealed: isConcealed, isRecognized: isImage), conversion: isText ? TextConversion.offered(for: text, isMarkdown: isMarkdown) : nil)
-            }
+            let check = check(text, isText: isText, isConcealed: item.isConcealed, isRecognized: item.type.kind == .image || !item.filePictures.isEmpty, isMarkdown: shownType(of: item) == .code(.markdown))
             if text.utf8.count > Self.longText {
                 // The panel opens without waiting, and meanwhile the preview does not show another item.
                 if shown?.item.id != id { (shown, shownGroup) = (nil, nil) }
                 longCheck = (number, Task {
                     let (secrets, found) = await check.value
-                    if number == shownNumber { conversion = (id, found) }
+                    guard number == shownNumber else { return }
+                    conversion = (id, found)
                     finishShow(await makeShown(item, text, secrets, await Self.formatting(formats, of: item, secrets)), number)
                 })
                 return
@@ -703,6 +702,22 @@ final class PanelModel {
             conversion = (id, found.conversion)
         }
         finishShow(await makeShown(item, text, secrets, await Self.formatting(formats, of: item, drafts[id] == nil ? secrets : nil)), number)
+    }
+
+    /// What is looked for in a text before it is shown
+    private struct TextCheck {
+        let text: String, isText: Bool, isConcealed: Bool, isRecognized: Bool, isMarkdown: Bool
+        let task: Task<(secrets: [NSRange], conversion: TextConversion?), Never>
+    }
+
+    /// Changes in the history load the item again, sometimes faster than a long text is checked. The check of the same text goes on then.
+    private func check(_ text: String, isText: Bool, isConcealed: Bool, isRecognized: Bool, isMarkdown: Bool) -> Task<(secrets: [NSRange], conversion: TextConversion?), Never> {
+        if let old = textCheck, (old.isText, old.isConcealed, old.isRecognized, old.isMarkdown) == (isText, isConcealed, isRecognized, isMarkdown), old.text.isExactly(text) { return old.task }
+        let task = Task.detached {
+            (secrets: SecretFinder.ranges(in: text, isConcealed: isConcealed, isRecognized: isRecognized), conversion: isText ? TextConversion.offered(for: text, isMarkdown: isMarkdown) : nil)
+        }
+        textCheck = TextCheck(text: text, isText: isText, isConcealed: isConcealed, isRecognized: isRecognized, isMarkdown: isMarkdown, task: task)
+        return task
     }
 
     /// Changes are shown in what they were made in, also if the item has no formatting of its own.

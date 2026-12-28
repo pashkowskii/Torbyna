@@ -60,6 +60,19 @@ struct ColumnsTests {
         #expect(shownText(model) == "item 2" && model.selection == items[2].id)
     }
 
+    /// Texts of images and files are read one after another, and each of them loads the preview again.
+    @Test func longTextIsShownInSpiteOfChanges() async throws {
+        let long = ClipItem(content: .text(String(repeating: "2026-01-02 10:00:00 made-up line of a long log\n", count: 40_000)), type: ClipType(.text), lastCopiedAt: now)
+        let model = PanelModel(repository: try DatabaseClipRepository.temporary([long]), recording: .on)
+        await model.prepareForOpening(targetIsTerminal: false)
+        let start = ContinuousClock.now
+        while model.shown == nil, ContinuousClock.now - start < .seconds(15) {
+            try await Task.sleep(for: .milliseconds(50))
+            await model.foundTextChanged()
+        }
+        #expect(model.shown?.item.id == long.id)
+    }
+
     @Test func newCopyKeepsSelectionAndPreview() async throws {
         let repository = try DatabaseClipRepository.temporary(makeTexts(3))
         let model = PanelModel(repository: repository, recording: .on)
