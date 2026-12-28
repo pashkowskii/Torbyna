@@ -36,6 +36,12 @@ enum PasteboardWriter {
         }
     }
 
+    /// Asks other apps not to keep what was just written, as password managers do with their copies.
+    static func markAsConcealed(_ pasteboard: NSPasteboard) {
+        pasteboard.addTypes([.concealed], owner: nil)
+        pasteboard.setData(Data(), forType: .concealed)
+    }
+
     /// Several images, each one as a part of its own. Some apps take only the first part.
     static func write(_ images: [Data], to pasteboard: NSPasteboard) async -> Outcome {
         // The PNG copy of a large photo takes a second or more, and the panel would not answer.

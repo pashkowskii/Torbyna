@@ -278,12 +278,7 @@ class CodeTextView: NSTextView {
 
     override func copy(_ sender: Any?) {
         guard selectedRanges.contains(where: { $0.rangeValue.length > 0 }), writeSelection(to: pasteboard, types: writablePasteboardTypes) else { return }
-        if isConcealed { markAsConcealed() }
-    }
-
-    func markAsConcealed() {
-        pasteboard.addTypes([.concealed], owner: nil)
-        pasteboard.setData(Data(), forType: .concealed)
+        if isConcealed { PasteboardWriter.markAsConcealed(pasteboard) }
     }
 
     override func cut(_ sender: Any?) {

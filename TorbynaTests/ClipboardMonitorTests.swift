@@ -395,7 +395,20 @@ final class ClipboardMonitorTests {
         // A chosen item returns exactly and is not recorded again.
         let old = try #require(app.model.list.items.last?.id)
         await app.model.choose(old, .copy)
-        #expect(pasteboard.string(forType: .string) == "first")
+        #expect(pasteboard.string(forType: .string) == "first" && !PasteboardReader.isConcealed(pasteboard))
+        #expect(await saved(app) == ["second", "first"])
+
+        // What a password manager copied goes back with its mark, and that is not recorded either.
+        copy("confidential")
+        PasteboardWriter.markAsConcealed(pasteboard)
+        #expect(await saved(app) == ["confidential", "second", "first"])
+        let hidden = try #require(app.model.list.items.first?.id)
+        copy("something else")
+        #expect(await saved(app).count == 4)
+        await app.model.choose(hidden, .copy)
+        #expect(pasteboard.string(forType: .string) == "confidential" && PasteboardReader.isConcealed(pasteboard))
+        #expect(await saved(app).count == 4)
+        for text in ["confidential", "something else"] { try await app.model.repository?.delete(#require(app.model.list.items.first { $0.snippet == text }?.id)) }
         #expect(await saved(app) == ["second", "first"])
 
         // A manual pause has no end: only the user resumes recording.

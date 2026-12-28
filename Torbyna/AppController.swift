@@ -126,6 +126,10 @@ final class AppController {
         model.onWrite = { write(await PasteboardWriter.write($0, to: pasteboard)) }
         model.onWriteImages = { write(await PasteboardWriter.write($0, to: pasteboard)) }
         model.onWriteFormats = { write(PasteboardWriter.write($0, to: pasteboard)) }
+        model.onConceal = {
+            PasteboardWriter.markAsConcealed(pasteboard)
+            _ = write(.written)
+        }
         model.onRetry = { [weak self] in await self?.retry() }
         model.onRecordingChange = { [recordingStore, monitor] state in
             recordingStore.save(state)

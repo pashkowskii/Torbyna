@@ -263,6 +263,8 @@ final class PanelModel {
     @ObservationIgnored var onWrite: (ClipCapture.Payload) async -> PasteboardWriter.Outcome = { _ in .written }
     @ObservationIgnored var onWriteImages: ([Data]) async -> PasteboardWriter.Outcome = { _ in .written }
     @ObservationIgnored var onWriteFormats: (ClipFormats) -> PasteboardWriter.Outcome = { _ in .written }
+    /// Mark what was just put on the pasteboard as confidential.
+    @ObservationIgnored var onConceal: () -> Void = {}
     /// The item is on the pasteboard.
     @ObservationIgnored var onChoose: (PrimaryAction) -> Void = { _ in }
     /// What the hint after copying says
@@ -622,19 +624,19 @@ final class PanelModel {
     private func putGroup(_ action: PrimaryAction, isPlain: Bool = false) async {
         await waitForPreview()
         guard let group = shownGroup, group.ids == choice.ids else { return }
-        let isWritten: Bool
+        let isWritten: Bool, isConcealed = group.items.contains(where: isConcealed)
         switch group.result {
         case .mixed: return
-        case .files(let urls): isWritten = await write(action) { [.files(urls)] }
+        case .files(let urls): isWritten = await write(action, isConcealed: isConcealed) { [.files(urls)] }
         case .images:
-            isWritten = await write(action) {
+            isWritten = await write(action, isConcealed: isConcealed) {
                 var images: [ClipCapture.Payload] = []
                 for id in group.ids { images.append(try await history().payload(id)) }
                 return images
             }
         case .text(let joined, _):
             guard !joined.text.isEmpty else { return }
-            isWritten = await write(action, formats: isPlain ? nil : joined.formats) { [.text(joined.text)] }
+            isWritten = await write(action, isConcealed: isConcealed, formats: isPlain ? nil : joined.formats) { [.text(joined.text)] }
         }
         if isWritten { try? await history().markUsed(group.ids, at: Date()) }
     }
@@ -1245,7 +1247,8 @@ final class PanelModel {
         // Lost formats must not stop the text.
         let formats = isPlain ? nil : try? await history().formats(id)
         selectOnly(id)
-        if await write(action, formats: formats, { [try await history().payload(id)] }) { try? await history().markUsed(id, at: Date()) }
+        let isConcealed = (try? await history().item(id)).map(isConcealed) ?? false
+        if await write(action, isConcealed: isConcealed, formats: formats, { [try await history().payload(id)] }) { try? await history().markUsed(id, at: Date()) }
     }
 
     // MARK: Editing in the preview
@@ -1627,7 +1630,7 @@ final class PanelModel {
 
     /// The old item does not change. The edited text becomes a new one, unless recording is paused. Then the changes wait further.
     private func putEdited(_ text: String, of id: UUID, _ action: PrimaryAction) async {
-        guard !text.isEmpty, let item = try? await history().item(id), await write(action, { [.text(text)] }) else { return }
+        guard !text.isEmpty, let item = try? await history().item(id), await write(action, isConcealed: isConcealed(item), { [.text(text)] }) else { return }
         let capture = ClipCapture(.text(text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: ClipSourceHint(edited: item.type), isConcealed: isConcealed(item))
         guard recording == .on, await onSaveEdited(capture) != nil, drafts[id]?.isExactly(text) == true else { return }
         drafts[id] = nil
@@ -1638,7 +1641,7 @@ final class PanelModel {
     private func putEdited(_ draft: FormattedDraft, of id: UUID, _ action: PrimaryAction, isPlain: Bool) async {
         guard draft.hasLetters, let item = try? await history().item(id) else { return }
         let text = draft.text, isStyled = draft.hasStyles, result = await draft.result()
-        guard await write(action, formats: isPlain || !isStyled ? nil : result.formats, { [.text(result.text)] }), recording == .on else { return }
+        guard await write(action, isConcealed: isConcealed(item), formats: isPlain || !isStyled ? nil : result.formats, { [.text(result.text)] }), recording == .on else { return }
         let capture = ClipCapture(.text(result.text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: isStyled ? nil : ClipSourceHint(edited: item.type), isConcealed: isConcealed(item), edit: isStyled ? .init(result.formats, sources: [id] + (inserted[id]?.items ?? [])) : nil)
         guard let new = await onSaveEdited(capture), styledDrafts[id] === draft, draft.text == text else { return }
         // The new item is the first one next time, and ⌘E returns to the same place.
@@ -1663,10 +1666,12 @@ final class PanelModel {
         await waitForPreview()
         if shownGroup == nil, let item = shown?.item, item.text == nil { return await putImageText(item) }
         guard isStyled else { return }
+        let isConcealed = shownGroup?.items.contains(where: isConcealed) ?? shown.map { self.isConcealed($0.item) } ?? false
         // The panel stays open after copying a part.
         if focus == .text || focus == .preview, let part = textView?.selectedPart {
-            if await onWrite(.text(part.markdown)) == .written { noteCopiedPart() } else { copyProblem = .copyFailed }
-            return
+            guard await onWrite(.text(part.markdown)) == .written else { return copyProblem = .copyFailed }
+            if isConcealed { onConceal() }
+            return noteCopiedPart()
         }
         let markdown: String, ids: [UUID]
         if let shownGroup, case .text(_, .text(let text, _)) = shownGroup.result {
@@ -1676,7 +1681,7 @@ final class PanelModel {
         } else { return }
         hint = .markdown
         defer { hint = .copied }
-        if await write(.copy, { [.text(markdown)] }) { try? await history().markUsed(ids, at: Date()) }
+        if await write(.copy, isConcealed: isConcealed, { [.text(markdown)] }) { try? await history().markUsed(ids, at: Date()) }
     }
 
     /// From the menu of a row, where nothing is selected in the text
@@ -1691,11 +1696,11 @@ final class PanelModel {
 
     private func putImageText(_ item: ClipItem) async {
         guard let text = item.imageText else { return }
-        if await write(.copy, { [.text(text)] }) { try? await history().markUsed(item.id, at: Date()) }
+        if await write(.copy, isConcealed: isConcealed(item), { [.text(text)] }) { try? await history().markUsed(item.id, at: Date()) }
     }
 
     /// - Parameter load: the content without formats. Only images can be several.
-    private func write(_ action: PrimaryAction, formats: ClipFormats? = nil, _ load: () async throws -> [ClipCapture.Payload]) async -> Bool {
+    private func write(_ action: PrimaryAction, isConcealed: Bool, formats: ClipFormats? = nil, _ load: () async throws -> [ClipCapture.Payload]) async -> Bool {
         var problem: PanelBanner?
         do {
             let payloads = formats == nil ? try await load() : []
@@ -1704,7 +1709,7 @@ final class PanelModel {
                 await onWriteImages(payloads.compactMap { if case .image(let data) = $0 { data } else { nil } })
             }
             switch outcome {
-            case .written: break
+            case .written: if isConcealed { onConceal() }
             case .fileUnavailable: problem = .fileUnavailable
             case .failed: problem = .copyFailed
             case .cancelled: return false

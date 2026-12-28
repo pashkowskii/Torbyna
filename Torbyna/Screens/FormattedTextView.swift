@@ -757,7 +757,7 @@ final class FormattedTextView: FormattedEditor {
 
     override func copy(_ sender: Any?) {
         guard chosenLine != nil else { return super.copy(sender) }
-        if writeSelection(to: pasteboard, types: writablePasteboardTypes), isConcealed { markAsConcealed() }
+        if writeSelection(to: pasteboard, types: writablePasteboardTypes), isConcealed { PasteboardWriter.markAsConcealed(pasteboard) }
     }
 
     override func cut(_ sender: Any?) {

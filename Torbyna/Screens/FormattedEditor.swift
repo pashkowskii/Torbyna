@@ -550,7 +550,7 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate, NSLayoutManagerDeleg
                 guard let self else { return }
                 pasteboard.clearContents()
                 pasteboard.setString(address, forType: .string)
-                if isConcealed { markAsConcealed() }
+                if isConcealed { PasteboardWriter.markAsConcealed(pasteboard) }
             }
         }
         if isEditable { menu.add(l10n("Remove Link")) { [weak self] in self?.setLink(nil, at: place, name: "Remove Link") } }

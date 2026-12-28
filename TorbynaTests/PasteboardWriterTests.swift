@@ -55,6 +55,25 @@ final class PasteboardWriterTests {
         #expect(await writing.value == .cancelled && pasteboard.changeCount == count)
     }
 
+    /// The mark is added to everything that the app can write, and the content stays the same.
+    @Test func confidentialContentIsMarked() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString).txt")
+        try Data("made-up".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let html = ClipFormats.Entry(type: "public.html", data: Data("<b>made-up</b>".utf8)), text = ClipFormats.Entry(type: "public.utf8-plain-text", data: Data("made-up".utf8))
+        let formats = try #require(ClipFormats([[html, text]])), images = (1...2).map { DebugData.sampleImage(hue: 0.3 * Double($0)) }
+        let writes: [() async -> PasteboardWriter.Outcome] = [
+            { await PasteboardWriter.write(.text("made-up"), to: self.pasteboard) }, { PasteboardWriter.write(formats, to: self.pasteboard) }, { await PasteboardWriter.write(.image(images[0]), to: self.pasteboard) },
+            { await PasteboardWriter.write(images, to: self.pasteboard) }, { await PasteboardWriter.write(.files([file]), to: self.pasteboard) },
+        ]
+        for write in writes {
+            #expect(await write() == .written && !PasteboardReader.isConcealed(pasteboard))
+            let content = PasteboardReader.readAll(pasteboard), rich = pasteboard.string(forType: .html)
+            PasteboardWriter.markAsConcealed(pasteboard)
+            #expect(PasteboardReader.isConcealed(pasteboard) && PasteboardReader.readAll(pasteboard) == content && !content.isEmpty && pasteboard.string(forType: .html) == rich)
+        }
+    }
+
     @Test func filesReturnAndMissingOnesLeavePasteboardAlone() async throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString).txt")
         try Data("made-up".utf8).write(to: file)

@@ -284,6 +284,65 @@ struct SeveralItemsTests {
         }
     }
 
+    /// Only what a password manager marked. A password that the app found itself is written as usual.
+    @Test func confidentialItemsAreWrittenWithTheMark() async throws {
+        let (model, repository, output, ids) = try await make([text("password: Qx7!vB2#mK9z"), text("usual"), text("whole", isConcealed: true)])
+        var marks = 0
+        model.onConceal = { marks += 1 }
+        model.onWriteImages = { _ in .written }
+        func marked(_ write: () async throws -> Void) async rethrows -> Bool {
+            let before = marks
+            try await write()
+            #expect(output.actions.count > 0)
+            return marks > before
+        }
+        #expect(await !marked { await model.choose(ids[0], .paste) })
+        #expect(await marked { await model.choose(ids[2], .paste) })
+        #expect(await marked { await model.choose(ids[2], .copy, isPlain: true) })
+        // Several items have the mark if one of them does.
+        model.select(ids[0])
+        await model.perform(.extendChoice(1))
+        #expect(await !marked { await model.perform(.primary) })
+        await model.perform(.extendChoice(1))
+        #expect(await marked { await model.perform(.primary) })
+        // An edited text and a text with formats.
+        model.select(ids[2])
+        await model.waitForPreview()
+        model.edit("whole, edited", of: try #require(model.shown?.item))
+        #expect(await marked { await model.choose(ids[2], .copy) })
+        try await repository.setFormats(#require(ClipFormats([[.init(type: "public.html", data: Data("<b>whole</b>".utf8))]])), id: ids[2])
+        #expect(await marked { await model.choose(ids[2], .copy) } && output.formats.count == 1)
+        // The preview reads the formats when the item is shown again.
+        model.select(ids[1])
+        await model.waitForPreview()
+        model.select(ids[2])
+        #expect(await marked { await model.copyMarkdown(of: ids[2]) })
+        // Nothing was written, so there is nothing to mark.
+        output.outcome = .failed
+        #expect(await !marked { await model.choose(ids[2], .copy) })
+    }
+
+    @Test func imagesAndFilesAreWrittenWithTheMark() async throws {
+        let repository = try DatabaseClipRepository.temporary(), model = PanelModel(repository: repository, recording: .on), url = URL(filePath: "/made-up/a.txt"), start = Date()
+        var marks = 0
+        model.onConceal = { marks += 1 }
+        for (index, payload) in [ClipCapture.Payload.files([url]), .image(DebugData.sampleImage(hue: 0.2)), .image(DebugData.sampleImage(hue: 0.6))].enumerated() {
+            try await repository.add(ClipCapture(payload, isConcealed: index < 2, date: start - Double(index)), limits: .unlimited)
+        }
+        await model.prepareForOpening(targetIsTerminal: false)
+        let ids = model.list.items.map(\.id)
+        model.select(ids[1])
+        await model.perform(.extendChoice(1))
+        #expect(Set(model.choice.ids) == Set(ids[1...]))
+        await model.perform(.primary)
+        #expect(marks == 1)
+        for id in ids { await model.choose(id, .copy) }
+        #expect(marks == 3)
+        try await repository.saveImageText("made-up words", for: #require(await repository.nextUnreadImage()))
+        await model.copyImageText(try await repository.item(ids[1]))
+        #expect(marks == 4)
+    }
+
     @Test func filesGoTogetherAndOtherKindsDoNot() async throws {
         let a = URL(filePath: "/made-up/a.txt"), b = URL(filePath: "/made-up/b.txt"), c = URL(filePath: "/made-up/c.txt")
         let (model, repository, output, _) = try await makeTexts("one")
