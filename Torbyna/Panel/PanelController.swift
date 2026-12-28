@@ -313,6 +313,8 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
 
     private func perform(_ command: PanelCommand) -> Bool {
         Task {
+            // The key before it may have closed the panel.
+            guard keyMonitor != nil else { return }
             await model.perform(command)
             if command == .focusSearch {
                 // The field receives focus on the next run loop pass.

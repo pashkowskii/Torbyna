@@ -200,6 +200,46 @@ struct PanelModelTests {
         #expect(chosen == 1 && model.banners.isEmpty)
     }
 
+    /// A large image takes a moment, and the panel is still open.
+    @Test func secondEnterDoesNotPasteTwice() async throws {
+        let repository = SlowRepository(try .temporary([ClipItem(content: .text("made-up"), type: ClipType(.text), lastCopiedAt: now)]))
+        let model = PanelModel(repository: repository, recording: .on)
+        await model.prepareForOpening(targetIsTerminal: false)
+        let id = try #require(model.selection)
+        var written = 0, chosen = 0
+        model.onWrite = { _ in written += 1; return .written }
+        // As in the app, where the panel closes at once.
+        model.onChoose = { [weak model] _ in chosen += 1; model?.panelClosed() }
+        await repository.delayPayloads(.milliseconds(200))
+        let first = Task { await model.perform(.primary) }
+        try await Task.sleep(for: .milliseconds(60))
+        // The same item by a double click, and ⌘Enter.
+        await model.choose(id, .copy)
+        await model.perform(.copy)
+        await first.value
+        #expect(written == 1 && chosen == 1)
+        await model.perform(.primary)
+        #expect(written == 2 && chosen == 2)
+    }
+
+    @Test func closingThePanelGivesTheChoiceUp() async throws {
+        let repository = SlowRepository(try .temporary([ClipItem(content: .text("made-up"), type: ClipType(.text), lastCopiedAt: now)]))
+        let model = PanelModel(repository: repository, recording: .on)
+        await model.prepareForOpening(targetIsTerminal: false)
+        var written = 0, chosen = 0
+        model.onWrite = { _ in written += 1; return .written }
+        model.onChoose = { _ in chosen += 1 }
+        await repository.delayPayloads(.milliseconds(200))
+        let first = Task { await model.perform(.primary) }
+        try await Task.sleep(for: .milliseconds(60))
+        model.panelClosed()
+        await model.prepareForOpening(targetIsTerminal: false)
+        await first.value
+        #expect(written == 0 && chosen == 0 && model.banners.isEmpty)
+        await model.perform(.primary)
+        #expect(written == 1 && chosen == 1)
+    }
+
     @Test func arrowsLoadFollowingPages() async throws {
         let items = (0..<120).map { ClipItem(content: .text("item \($0)"), type: ClipType(.text), lastCopiedAt: now - Double($0)) }
         let model = PanelModel(repository: try DatabaseClipRepository.temporary(items), recording: .on)

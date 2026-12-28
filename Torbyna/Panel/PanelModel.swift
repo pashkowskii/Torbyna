@@ -177,6 +177,8 @@ final class PanelModel {
     @ObservationIgnored var wholePanelReturnTime: TimeInterval = 10 * 60
     /// The content is on the pasteboard, so the panel closes for good.
     @ObservationIgnored private var hasChosen = false
+    /// The content that is on its way to the pasteboard
+    @ObservationIgnored private var choosing: Task<Void, Never>?
     /// The panel opened on the whole panel by itself.
     @ObservationIgnored private(set) var hasReturned = false
     /// What the text view has to bring back after such an opening
@@ -586,22 +588,22 @@ final class PanelModel {
     }
 
     /// All chosen items as one content. They stay as they are, and the result is not a new item.
-    private func chooseGroup(_ action: PrimaryAction, isPlain: Bool = false) async {
+    private func putGroup(_ action: PrimaryAction, isPlain: Bool = false) async {
         await waitForPreview()
         guard let group = shownGroup, group.ids == choice.ids else { return }
         let isWritten: Bool
         switch group.result {
         case .mixed: return
-        case .files(let urls): isWritten = await write(action) { onWrite(.files(urls)) }
+        case .files(let urls): isWritten = await write(action) { [.files(urls)] }
         case .images:
             isWritten = await write(action) {
-                var images: [Data] = []
-                for id in group.ids { if case .image(let data) = try await history().payload(id) { images.append(data) } }
-                return onWriteImages(images)
+                var images: [ClipCapture.Payload] = []
+                for id in group.ids { images.append(try await history().payload(id)) }
+                return images
             }
         case .text(let joined, _):
             guard !joined.text.isEmpty else { return }
-            isWritten = await write(action, formats: isPlain ? nil : joined.formats) { onWrite(.text(joined.text)) }
+            isWritten = await write(action, formats: isPlain ? nil : joined.formats) { [.text(joined.text)] }
         }
         if isWritten { try? await history().markUsed(group.ids, at: Date()) }
     }
@@ -1116,20 +1118,31 @@ final class PanelModel {
     }
 
     func chooseCurrent(_ action: PrimaryAction, isPlain: Bool = false) async {
-        if let current { await choose(current, action, isPlain: isPlain) } else { await chooseGroup(action, isPlain: isPlain) }
+        if let current { await choose(current, action, isPlain: isPlain) } else { await once { await self.putGroup(action, isPlain: isPlain) } }
     }
 
     /// The panel closes only after the content is really on the pasteboard.
     /// - Parameter isPlain: only the text, without the formatting it was copied with.
-    func choose(_ id: UUID, _ action: PrimaryAction, isPlain: Bool = false) async {
+    func choose(_ id: UUID, _ action: PrimaryAction, isPlain: Bool = false) async { await once { await self.put(id, action, isPlain: isPlain) } }
+
+    /// A second Enter while the content is still being read would paste it twice. Closing the panel gives it up.
+    private func once(_ put: @escaping () async -> Void) async {
+        guard choosing == nil else { return }
+        let task = Task { await put() }
+        choosing = task
+        await task.value
+        if choosing == task { choosing = nil }
+    }
+
+    private func put(_ id: UUID, _ action: PrimaryAction, isPlain: Bool) async {
         // An item with the mark "Edited" gives its changes, whichever way it is taken.
         if isEdited(id) { selectOnly(id) }
-        if let draft = drafts[id] { return await chooseEdited(draft, of: id, action) }
-        if let draft = styledDrafts[id] { return await chooseEdited(draft, of: id, action, isPlain: isPlain) }
+        if let draft = drafts[id] { return await putEdited(draft, of: id, action) }
+        if let draft = styledDrafts[id] { return await putEdited(draft, of: id, action, isPlain: isPlain) }
         // Lost formats must not stop the text.
         let formats = isPlain ? nil : try? await history().formats(id)
         selectOnly(id)
-        if await write(action, formats: formats, { onWrite(try await history().payload(id)) }) { try? await history().markUsed(id, at: Date()) }
+        if await write(action, formats: formats, { [try await history().payload(id)] }) { try? await history().markUsed(id, at: Date()) }
     }
 
     // MARK: Editing in the preview
@@ -1507,8 +1520,8 @@ final class PanelModel {
     }
 
     /// The old item does not change. The edited text becomes a new one, unless recording is paused. Then the changes wait further.
-    private func chooseEdited(_ text: String, of id: UUID, _ action: PrimaryAction) async {
-        guard !text.isEmpty, let item = try? await history().item(id), await write(action, { onWrite(.text(text)) }) else { return }
+    private func putEdited(_ text: String, of id: UUID, _ action: PrimaryAction) async {
+        guard !text.isEmpty, let item = try? await history().item(id), await write(action, { [.text(text)] }) else { return }
         let capture = ClipCapture(.text(text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: ClipSourceHint(edited: item.type), isConcealed: isConcealed(item))
         guard recording == .on, await onSaveEdited(capture) != nil, drafts[id]?.isExactly(text) == true else { return }
         drafts[id] = nil
@@ -1516,10 +1529,10 @@ final class PanelModel {
     }
 
     /// - Parameter isPlain: paste only the text. The new item has the styles anyway.
-    private func chooseEdited(_ draft: FormattedDraft, of id: UUID, _ action: PrimaryAction, isPlain: Bool) async {
+    private func putEdited(_ draft: FormattedDraft, of id: UUID, _ action: PrimaryAction, isPlain: Bool) async {
         guard draft.hasLetters, let item = try? await history().item(id) else { return }
         let text = draft.text, isStyled = draft.hasStyles, result = await draft.result()
-        guard await write(action, formats: isPlain || !isStyled ? nil : result.formats, { onWrite(.text(result.text)) }), recording == .on else { return }
+        guard await write(action, formats: isPlain || !isStyled ? nil : result.formats, { [.text(result.text)] }), recording == .on else { return }
         let capture = ClipCapture(.text(result.text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: isStyled ? nil : ClipSourceHint(edited: item.type), isConcealed: isConcealed(item), edit: isStyled ? .init(result.formats, sources: [id] + (inserted[id]?.items ?? [])) : nil)
         guard let new = await onSaveEdited(capture), styledDrafts[id] === draft, draft.text == text else { return }
         // The new item is the first one next time, and ⌘E returns to the same place.
@@ -1538,9 +1551,11 @@ final class PanelModel {
     }
 
     /// ⇧⌘C: the text of an image or the Markdown of what is visible. Neither is a new item.
-    private func copyOtherForm() async {
+    private func copyOtherForm() async { await once { await self.putOtherForm() } }
+
+    private func putOtherForm() async {
         await waitForPreview()
-        if shownGroup == nil, let item = shown?.item, item.text == nil { return await copyImageText(item) }
+        if shownGroup == nil, let item = shown?.item, item.text == nil { return await putImageText(item) }
         guard isStyled else { return }
         // The panel stays open after copying a part.
         if focus == .text || focus == .preview, let part = textView?.selectedPart {
@@ -1555,7 +1570,7 @@ final class PanelModel {
         } else { return }
         hint = .markdown
         defer { hint = .copied }
-        if await write(.copy, { onWrite(.text(markdown)) }) { try? await history().markUsed(ids, at: Date()) }
+        if await write(.copy, { [.text(markdown)] }) { try? await history().markUsed(ids, at: Date()) }
     }
 
     /// From the menu of a row, where nothing is selected in the text
@@ -1566,32 +1581,41 @@ final class PanelModel {
     }
 
     /// Copies the text found in the image instead of the image.
-    func copyImageText(_ item: ClipItem) async {
+    func copyImageText(_ item: ClipItem) async { await once { await self.putImageText(item) } }
+
+    private func putImageText(_ item: ClipItem) async {
         guard let text = item.imageText else { return }
-        if await write(.copy, { onWrite(.text(text)) }) { try? await history().markUsed(item.id, at: Date()) }
+        if await write(.copy, { [.text(text)] }) { try? await history().markUsed(item.id, at: Date()) }
     }
 
-    private func write(_ action: PrimaryAction, formats: ClipFormats? = nil, _ put: () async throws -> PasteboardWriter.Outcome) async -> Bool {
-        copyProblem = nil
+    /// - Parameter load: the content without formats. Only images can be several.
+    private func write(_ action: PrimaryAction, formats: ClipFormats? = nil, _ load: () async throws -> [ClipCapture.Payload]) async -> Bool {
+        var problem: PanelBanner?
         do {
-            let outcome = if let formats { onWriteFormats(formats) } else { try await put() }
+            let payloads = formats == nil ? try await load() : []
+            guard !Task.isCancelled else { return false }
+            let outcome = if let formats { onWriteFormats(formats) } else if payloads.count == 1 { onWrite(payloads[0]) } else {
+                onWriteImages(payloads.compactMap { if case .image(let data) = $0 { data } else { nil } })
+            }
             switch outcome {
             case .written: break
-            case .fileUnavailable: copyProblem = .fileUnavailable
-            case .failed: copyProblem = .copyFailed
+            case .fileUnavailable: problem = .fileUnavailable
+            case .failed: problem = .copyFailed
             }
-        } catch ClipRepositoryError.imageUnavailable {
-            copyProblem = .fileUnavailable
         } catch {
-            copyProblem = .copyFailed
+            guard !Task.isCancelled else { return false }
+            problem = error as? ClipRepositoryError == .imageUnavailable ? .fileUnavailable : .copyFailed
         }
-        guard copyProblem == nil else {
+        copyProblem = problem
+        guard problem == nil else {
             // The banner is in the list.
             isImageEnlarged = false
             leaveWholePanel()
             return false
         }
         hasChosen = true
+        // The panel closes now, but the changes still have to be saved.
+        choosing = nil
         onChoose(action)
         return true
     }
@@ -1945,6 +1969,8 @@ final class PanelModel {
 
     /// The panel is closing. The shortcut, a click outside and another app leave the whole panel only for a while.
     func panelClosed() {
+        choosing?.cancel()
+        choosing = nil
         leftWholePanel = isWholePanel && !hasChosen ? selection.map { ($0, Date(), styles.textReturn) } : nil
     }
 

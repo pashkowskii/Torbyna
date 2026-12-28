@@ -189,6 +189,7 @@ actor SlowRepository: ClipRepository {
     private let base: DatabaseClipRepository
     private var delays: [UUID: Duration] = [:]
     private(set) var loads = 0
+    private var payloadDelay = Duration.zero
     private var failsToDelete = false
     private var failsToSaveDrafts = false
 
@@ -197,6 +198,7 @@ actor SlowRepository: ClipRepository {
     func failToDelete(_ fails: Bool) { failsToDelete = fails }
     func failToSaveDrafts(_ fails: Bool) { failsToSaveDrafts = fails }
     func delay(_ id: UUID, _ duration: Duration) { delays[id] = duration }
+    func delayPayloads(_ duration: Duration) { payloadDelay = duration }
 
     func item(_ id: UUID) async throws -> ClipItem {
         loads += 1
@@ -210,7 +212,11 @@ actor SlowRepository: ClipRepository {
     func firstCopyDate() async throws -> Date? { try await base.firstCopyDate() }
     func fileImage(_ id: UUID, at position: Int, maxPixelSize: Int) async throws -> CGImage { try await base.fileImage(id, at: position, maxPixelSize: maxPixelSize) }
     func checkFiles(_ id: UUID) async throws -> Bool { try await base.checkFiles(id) }
-    func payload(_ id: UUID) async throws -> ClipCapture.Payload { try await base.payload(id) }
+    func payload(_ id: UUID) async throws -> ClipCapture.Payload {
+        let payload = try await base.payload(id)
+        try? await Task.sleep(for: payloadDelay)
+        return payload
+    }
     func formats(_ id: UUID) async throws -> ClipFormats? { try await base.formats(id) }
     func keep(_ ids: Set<UUID>) async { await base.keep(ids) }
     func drafts() async throws -> [UUID: ItemDraft] { try await base.drafts() }
