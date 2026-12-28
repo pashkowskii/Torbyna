@@ -238,6 +238,8 @@ final class PanelModel {
     /// Why the chosen item was not copied.
     var copyProblem: PanelBanner?
     var diskError = false
+    /// Some copies could not be written. Goes away by itself when they are.
+    var hasUnsavedCopies = false
 
     /// Save what was copied right before the opening. The pasteboard is checked only a few times a second.
     @ObservationIgnored var onOpening: () async -> Void = {}
@@ -343,7 +345,7 @@ final class PanelModel {
         .resolve(recording: recording, openFailed: repository == nil, accessDenied: accessDenied && !isAccessNoticeHidden, list: list, query: query)
     }
     var banners: [PanelBanner] {
-        [copyProblem].compactMap(\.self) + PanelContent.banners(recording: recording, diskError: diskError)
+        [copyProblem].compactMap(\.self) + PanelContent.banners(recording: recording, diskError: diskError || hasUnsavedCopies)
     }
     /// An editor or a question is on top of the history or the settings.
     var isCovered: Bool { editor != nil || question != nil }

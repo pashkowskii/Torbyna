@@ -114,11 +114,11 @@ struct AppControllerTests {
         test.pasteboard.clearContents()
         test.pasteboard.setData(DebugData.sampleImage(), forType: .png)
         test.app.monitor.poll()
-        try await test.wait { test.model.diskError }
-        #expect(test.model.diskError && test.model.list.items.isEmpty)
+        try await test.wait { test.model.hasUnsavedCopies }
+        #expect(test.model.hasUnsavedCopies && test.model.list.items.isEmpty)
         try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: storage.path)
         await test.model.retry()
-        #expect(test.model.list.items.map(\.type.kind) == [.image] && !test.model.diskError)
+        #expect(test.model.list.items.map(\.type.kind) == [.image] && !test.model.hasUnsavedCopies)
     }
 
     // MARK: Opening, choosing and quitting

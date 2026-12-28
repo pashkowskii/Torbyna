@@ -50,12 +50,13 @@ final class AppController {
             pictureText.start(repository)
         }
         model.onLoadPictures = loadPictures
-        var saving: Task<Bool, Never>?
+        var saving: Task<Void, Never>?
         let save: (ClipCapture) -> Void = { capture in
             let isSaved = Task { await history.save(capture) }
             saving = isSaved
             Task {
-                if await !isSaved.value { model.diskError = true }
+                await isSaved.value
+                model.hasUnsavedCopies = history.hasFailed
                 await model.historyChanged()
                 guard let repository = history.repository else { return }
                 imageText.start(repository)
@@ -64,7 +65,7 @@ final class AppController {
             }
         }
         history.onFormats = { id, isSaved in
-            if !isSaved { model.diskError = true }
+            model.hasUnsavedCopies = history.hasFailed
             await model.historyChanged()
             // The addresses of some pictures work only for a short time, so they are not left for later.
             // What a password manager copied is never looked for on the internet.
@@ -98,7 +99,7 @@ final class AppController {
         )
         model.onOpening = { [monitor] in
             monitor.poll()
-            _ = await saving?.value
+            await saving?.value
         }
         model.onImageTextSettingChange = {
             guard let repository = history.repository else { return }
@@ -191,7 +192,8 @@ final class AppController {
 
     private func retry() async {
         if history.repository == nil { await openHistory() }
-        if await !history.saveWaiting() { model.diskError = history.repository != nil }
+        await history.saveWaiting()
+        model.hasUnsavedCopies = history.hasFailed
     }
 
     #if DEBUG

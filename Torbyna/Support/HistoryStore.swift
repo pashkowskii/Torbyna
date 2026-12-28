@@ -26,7 +26,10 @@ final class HistoryStore {
     private let folder: URL
     private let keys: any HistoryKeyStore
     private let limits: () -> RetentionLimits
-    private var unsaved: [ClipCapture] = []
+    /// In the order of copying. A copy stays here until it is written.
+    private var unsaved: [Int: ClipCapture] = [:]
+    private var lastNumber = 0
+    private var writing: Set<Int> = [], failed: Set<Int> = []
     private var unsavedFormats: [UUID: ClipFormats] = [:]
     /// The formats of a text come after it. `false` means that they were not written.
     var onFormats: (UUID, Bool) async -> Void = { _, _ in }
@@ -59,46 +62,51 @@ final class HistoryStore {
         return (try? await repository.enforce(limits(), at: Date())) != nil
     }
 
-    /// `false` means that the copy was not written.
-    func save(_ capture: ClipCapture) async -> Bool {
-        unsaved.append(capture)
-        return await saveWaiting()
+    /// Some copies could not be written and wait for the next try.
+    var hasFailed: Bool { !failed.isEmpty || !unsavedFormats.isEmpty }
+
+    func save(_ capture: ClipCapture) async {
+        lastNumber += 1
+        unsaved[lastNumber] = capture
+        await saveWaiting()
     }
 
-    func saveWaiting() async -> Bool {
-        guard let repository else { return false }
-        while let capture = unsaved.first {
-            unsaved.removeFirst()
+    /// Tries every waiting copy once, so one that cannot be written does not hold up the others.
+    func saveWaiting() async {
+        guard let repository else { return }
+        for number in unsaved.keys.sorted() {
+            guard let capture = unsaved[number], writing.insert(number).inserted else { continue }
+            defer { writing.remove(number) }
             do {
                 if let id = try await repository.add(capture, limits: limits()), let formats = capture.formats { wait(for: formats, of: id) }
+                unsaved[number] = nil
+                failed.remove(number)
             } catch {
-                unsaved.insert(capture, at: 0)
-                return false
+                failed.insert(number)
             }
         }
-        return await saveFormats()
+        for id in unsavedFormats.keys { await saveFormats(of: id) }
     }
 
     private func wait(for formats: AsyncStream<ClipFormats>, of id: UUID) {
         Task {
             for await formats in formats {
                 unsavedFormats[id] = formats
-                await onFormats(id, await saveFormats())
+                await onFormats(id, await saveFormats(of: id))
             }
         }
     }
 
-    private func saveFormats() async -> Bool {
-        guard let repository else { return false }
-        while let (id, formats) = unsavedFormats.popFirst() {
-            do {
-                try await repository.setFormats(formats, id: id)
-            } catch {
-                // Newer formats of the same text may have come meanwhile.
-                if unsavedFormats[id] == nil { unsavedFormats[id] = formats }
-                return false
-            }
+    @discardableResult
+    private func saveFormats(of id: UUID) async -> Bool {
+        guard let repository, let formats = unsavedFormats.removeValue(forKey: id) else { return false }
+        do {
+            try await repository.setFormats(formats, id: id)
+            return true
+        } catch {
+            // Newer formats of the same text may have come meanwhile.
+            if unsavedFormats[id] == nil { unsavedFormats[id] = formats }
+            return false
         }
-        return true
     }
 }
