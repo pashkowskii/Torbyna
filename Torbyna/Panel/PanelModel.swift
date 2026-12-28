@@ -287,7 +287,12 @@ final class PanelModel {
     /// `nil` means that the database did not open.
     private(set) var repository: (any ClipRepository)?
     @ObservationIgnored private var lastImage: (key: HiddenImage, images: (image: CGImage, hidden: CGImage))?
-    @ObservationIgnored private let thumbnails = NSCache<NSString, CGImage>()
+    /// Those of the rows, about 0.1 MB each
+    @ObservationIgnored private let thumbnails = {
+        let cache = NSCache<NSString, CGImage>()
+        cache.totalCostLimit = 50_000_000
+        return cache
+    }()
     /// Pictures of formatted texts in the size of the preview
     @ObservationIgnored private let pictures = {
         let cache = NSCache<NSString, CGImage>()
