@@ -3,7 +3,8 @@ import Carbon.HIToolbox
 /// The only keys that the app takes outside its own panel. macOS reports the shortcut itself, so the app sees no other keys and needs no permission.
 @MainActor
 final class GlobalShortcut {
-    static let signature: OSType = 0x53434C50
+    /// "TRBN"
+    static let signature: OSType = 0x5452_424E
     var onPress: () -> Void = {}
     private(set) var shortcut: Shortcut?
     private var hotKey: EventHotKeyRef?
