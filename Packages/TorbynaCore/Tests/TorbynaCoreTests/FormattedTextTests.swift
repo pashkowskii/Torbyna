@@ -177,6 +177,7 @@ struct FormattedTextTests {
         #expect(try lines("<table><tr><td>a<table><tr><td>b<td>c</table>d<td>e</table>") == ["t0.0.0 a", "t0.0.0 b   c", "t0.0.0 d", "t0.0.1 e"])
         #expect(try lines("a <!-- open <b>b</b>") == ["a"])
         #expect(try lines("a <a href=\"open>b</a>") == ["a"])
+        #expect(try lines("<!-->a<!--->b<!---->c<!-- > -->d") == ["abcd"])
         for html in ["", "<", "<>", "</", "<a", "<a =", "<a b", "<a b=", "&", "&#;", "<!", "<p/>", "<b/ / x>", "\0", "<style>", "<ul></li></ul><li>"] { _ = try lines(html) }
     }
 

@@ -45,7 +45,7 @@ enum HTMLTokens {
             if next == UInt8(ascii: "!") || next == UInt8(ascii: "?") {
                 try finishText(at: place)
                 let isComment = place + 3 < count && bytes[place + 2] == UInt8(ascii: "-") && bytes[place + 3] == UInt8(ascii: "-")
-                place = isComment ? find(Array("-->".utf8), from: place + 4).map { $0 + 3 } ?? count : find([UInt8(ascii: ">")], from: place).map { $0 + 1 } ?? count
+                place = isComment ? find(Array("-->".utf8), from: place + 2).map { $0 + 3 } ?? count : find([UInt8(ascii: ">")], from: place).map { $0 + 1 } ?? count
                 text = place
                 continue
             }
