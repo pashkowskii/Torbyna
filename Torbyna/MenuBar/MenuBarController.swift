@@ -91,7 +91,7 @@ final class MenuBarController: NSObject {
     /// The icon, theme and language update even while the panel is closed.
     private func observeModel() {
         withObservationTracking {
-            updateIcon(model.recording)
+            updateIcon()
             if model.settings != .load() { model.settings.save() }
             panel.applyTheme()
             applyShortcut()
@@ -108,13 +108,22 @@ final class MenuBarController: NSObject {
         Task { model.shortcutFailed() }
     }
 
-    private func updateIcon(_ recording: RecordingState) {
-        let label = Self.label(recording, model.l10n)
-        let image = NSImage(named: recording == .on ? "MenuBar" : "MenuBarPaused")
+    private func updateIcon() {
+        let (name, label) = Self.icon(of: model)
+        let image = NSImage(named: name)
         image?.isTemplate = true
         statusItem.button?.image = image
         statusItem.button?.setAccessibilityLabel(label)
         statusItem.button?.toolTip = label
+    }
+
+    /// Two bars also if recording is on, but nothing gets into the history.
+    static func icon(of model: PanelModel) -> (image: String, label: String) {
+        let l10n = model.l10n
+        guard model.recording == .on else { return ("MenuBarPaused", label(model.recording, l10n)) }
+        if model.repository == nil { return ("MenuBarPaused", l10n("Torbyna, history not opened")) }
+        if model.accessDenied { return ("MenuBarPaused", l10n("Torbyna, no clipboard access")) }
+        return ("MenuBar", label(.on, l10n))
     }
 
     static func label(_ recording: RecordingState, _ l10n: L10n) -> String {

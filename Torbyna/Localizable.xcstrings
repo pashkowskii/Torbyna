@@ -3165,6 +3165,26 @@
         }
       }
     },
+    "Torbyna, history not opened" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Torbyna, історію не відкрито"
+          }
+        }
+      }
+    },
+    "Torbyna, no clipboard access" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Torbyna, немає доступу до буфера"
+          }
+        }
+      }
+    },
     "Torbyna, recording off" : {
       "localizations" : {
         "uk" : {

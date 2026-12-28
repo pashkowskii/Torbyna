@@ -189,6 +189,19 @@ struct DeletionModelTests {
         #expect(MenuBarController.label(.off, L10n(.ukrainian)) == "Torbyna, запис вимкнено")
     }
 
+    @Test func iconTellsWhenRecordingIsNotPossible() async throws {
+        let model = PanelModel(repository: try DatabaseClipRepository.temporary([]), recording: .on)
+        model.settings.language = .english
+        #expect(MenuBarController.icon(of: model) == ("MenuBar", "Torbyna"))
+        model.accessDenied = true
+        #expect(MenuBarController.icon(of: model) == ("MenuBarPaused", "Torbyna, no clipboard access"))
+        model.showRecording(.off)
+        #expect(MenuBarController.icon(of: model) == ("MenuBarPaused", "Torbyna, recording off"))
+        model.showRecording(.on)
+        await model.replaceRepository(nil)
+        #expect(MenuBarController.icon(of: model) == ("MenuBarPaused", "Torbyna, history not opened"))
+    }
+
     @Test func quittingFinishesTheDeletion() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)")
         let suite = temporarySuite(), defaults = try #require(UserDefaults(suiteName: suite))
