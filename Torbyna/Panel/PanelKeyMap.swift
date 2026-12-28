@@ -256,7 +256,9 @@ enum PanelKeyMap {
     }
 
     static func command(for event: NSEvent, place: Place) -> PanelCommand? {
-        command(keyCode: event.keyCode, character: latinCharacter(of: event), modifiers: event.modifierFlags, place: place)
+        guard let command = command(keyCode: event.keyCode, character: latinCharacter(of: event), modifiers: event.modifierFlags, place: place) else { return nil }
+        // A key that is still held after choosing a type would copy the item too.
+        return event.isARepeat && [.primary, .primaryPlain, .copy, .chooseType, .chooseDay].contains(command) ? .nothing : command
     }
 
     /// Non-Latin layouts report their own letter for ⌘F. The key position decides in that case.

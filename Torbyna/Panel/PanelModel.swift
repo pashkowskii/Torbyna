@@ -1092,7 +1092,22 @@ final class PanelModel {
 
     // MARK: Item actions
 
+    /// What the next key depends on: the next letter must already have the style, belong to the field or come after the pasted text.
+    /// `false` if the command can wait for its turn.
+    func performNow(_ command: PanelCommand) -> Bool {
+        switch command {
+        case .style(let command): styles.perform(command)
+        case .openLink: styles.openLink()
+        case .lineBreak: styles.breakLine()
+        case .leaveStyles: styles.leaveRow()
+        case .pastePlain: NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: nil)
+        default: return false
+        }
+        return true
+    }
+
     func perform(_ command: PanelCommand) async {
+        if performNow(command) { return }
         if command.needsSelection, await !selectionIsReady() { return }
         switch command {
         case .focusSearch:
@@ -1129,27 +1144,22 @@ final class PanelModel {
             if shown != nil || shownGroup != nil { onOpenTags() }
         case .copyOtherForm: await copyOtherForm()
         case .closeImage: closeImage()
-        case .nothing: break
+        case .nothing, .style, .openLink, .lineBreak, .leaveStyles, .pastePlain: break
         case .convert: await convert()
         case .edit: if let id = current { await startEditing(id) }
         case .delete: await delete(chosenIDs)
         case .undoDeletion: await undoDeletion()
         case .undoReset: await bringBackChanges()
-        case .style(let command): styles.perform(command)
         case .enterStyles: styles.enterRow()
         case .moveStyle(let offset): styles.move(by: offset)
         case .pressStyle: styles.pressCursor()
-        case .leaveStyles: styles.leaveRow()
-        case .openLink: styles.openLink()
         case .moveLink(let offset): styles.link?.move(by: offset)
         case .confirmLink: styles.confirmLink()
         case .openFind: openFind()
         case .stepFind(let offset): if search.isOpen { search.step(by: offset) } else { openFind() }
         case .confirmFind: if focus == .replace { search.replace() } else { search.step(by: 1) }
         case .switchFindField: focus = focus == .find ? .replace : .find
-        case .pastePlain: NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: nil)
         case .toggleWholePanel: await toggleWholePanel()
-        case .lineBreak: styles.breakLine()
         case .escape: await escape()
         case .openSettings: openSettings()
         case .moveSettings(let offset): if let settingsSection { showSettings(settingsSection.moved(by: offset)) }

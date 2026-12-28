@@ -291,27 +291,13 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
             }
             return false
         }
-        // A key that is still held after choosing a type would copy the item too.
-        if event.isARepeat, [.primary, .primaryPlain, .copy, .chooseType, .chooseDay].contains(command) { return true }
-        // The next letter must already have the style.
-        if case .style(let style) = command {
-            model.styles.perform(style)
-            return true
-        }
-        // The next letter belongs to the field or comes after the pasted text.
-        switch command {
-        case .openLink: model.styles.openLink()
-        case .lineBreak: model.styles.breakLine()
-        case .leaveStyles where PanelKeyMap.isTyping(typed, event.modifierFlags):
-            model.styles.leaveRow()
-            return false
-        case .pastePlain: NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: nil)
-        default: return perform(command)
-        }
+        // A letter leaves the row of styles and goes on into the text.
+        if model.performNow(command) { return command != .leaveStyles || !PanelKeyMap.isTyping(typed, event.modifierFlags) }
+        perform(command)
         return true
     }
 
-    private func perform(_ command: PanelCommand) -> Bool {
+    private func perform(_ command: PanelCommand) {
         Task {
             // The key before it may have closed the panel.
             guard keyMonitor != nil else { return }
@@ -321,7 +307,6 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
                 DispatchQueue.main.async { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
             }
         }
-        return true
     }
 
     private func startClock() {
