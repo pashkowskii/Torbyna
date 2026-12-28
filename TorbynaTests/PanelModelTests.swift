@@ -234,7 +234,7 @@ struct PanelModelTests {
         #expect(written == 2 && chosen == 2)
     }
 
-    @Test func closingThePanelGivesTheChoiceUp() async throws {
+    @Test func closingAndEscapeGiveTheChoiceUp() async throws {
         let repository = SlowRepository(try .temporary([ClipItem(content: .text("made-up"), type: ClipType(.text), lastCopiedAt: now)]))
         let model = PanelModel(repository: repository, recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
@@ -248,6 +248,13 @@ struct PanelModelTests {
         await model.prepareForOpening(targetIsTerminal: false)
         await first.value
         #expect(written == 0 && chosen == 0 && model.banners.isEmpty)
+        // Esc closes the calendar first, so the panel stays open.
+        await model.toggleCalendar()
+        let second = Task { await model.perform(.primary) }
+        try await Task.sleep(for: .milliseconds(60))
+        await model.perform(.escape)
+        await second.value
+        #expect(!model.isCalendarOpen && written == 0 && chosen == 0 && model.banners.isEmpty)
         await model.perform(.primary)
         #expect(written == 1 && chosen == 1)
     }

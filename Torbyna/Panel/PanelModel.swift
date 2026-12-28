@@ -1193,6 +1193,13 @@ final class PanelModel {
         if choosing == task { choosing = nil }
     }
 
+    /// Nothing that still waits is done later.
+    private func giveUp() {
+        dropWaitingCommands()
+        choosing?.cancel()
+        choosing = nil
+    }
+
     private func put(_ id: UUID, _ action: PrimaryAction, isPlain: Bool) async {
         // An item with the mark "Edited" gives its changes, whichever way it is taken.
         if isEdited(id) { selectOnly(id) }
@@ -1957,7 +1964,7 @@ final class PanelModel {
     }
 
     private func escape() async {
-        dropWaitingCommands()
+        giveUp()
         switch EscapeAction.resolve(
             hasQuestion: question != nil, hasEditor: editor != nil, hasSettings: settingsSection != nil, hasLink: styles.link != nil, hasPicker: picker != nil,
             hasImage: isImageEnlarged, hasLine: styles.hasChosenLine, hasFind: search.isOpen, hasWholePanel: isWholePanel, isEditing: focus == .text, hasCalendar: isCalendarOpen, hasChoice: !choice.isEmpty, queryText: query.text
@@ -2034,9 +2041,7 @@ final class PanelModel {
 
     /// The panel is closing. The shortcut, a click outside and another app leave the whole panel only for a while.
     func panelClosed() {
-        dropWaitingCommands()
-        choosing?.cancel()
-        choosing = nil
+        giveUp()
         leftWholePanel = isWholePanel && !hasChosen ? selection.map { ($0, Date(), styles.textReturn) } : nil
     }
 
