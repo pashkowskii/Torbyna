@@ -18,7 +18,7 @@ enum ImageFile {
         guard FileTextReader.isLocalFile(url), let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= largestFile,
               let data = try? Data(contentsOf: url) else { return nil }
         if PictureDecoder.isVector(data) { return PictureDecoder.size(of: data) == nil ? nil : data }
-        guard let info = AttachmentStorage.facts(of: data)?.info, info.width > 0, info.height > 0, info.width.multipliedReportingOverflow(by: info.height).partialValue <= mostPixels else { return nil }
+        guard let info = AttachmentStorage.facts(of: data)?.info, info.width > 0, info.height > 0, info.width <= mostPixels / info.height else { return nil }
         return data
     }
 
