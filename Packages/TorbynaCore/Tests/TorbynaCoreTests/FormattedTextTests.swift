@@ -112,7 +112,7 @@ struct FormattedTextTests {
         let written = NSMutableParagraphStyle()
         written.headIndent = 72
         source.append(NSAttributedString(string: "\t◦\tWord\n\t12.\tWord", attributes: [.paragraphStyle: written]))
-        #expect(RTFReader.paragraphs(source).map(line) == ["l1 1. one", "l1 2. two", "t0.0.0 cell", "t0.0.1 cell", "l2 ◦ Word", "l2 12. Word"])
+        #expect(try RTFReader.paragraphs(source).map(line) == ["l1 1. one", "l1 2. two", "t0.0.0 cell", "t0.0.1 cell", "l2 ◦ Word", "l2 12. Word"])
     }
 
     private func opened(_ rtf: String, isPacked: Bool) -> String? {
@@ -171,6 +171,7 @@ struct FormattedTextTests {
     @Test func brokenMarkup() throws {
         #expect(try lines("<p>a <b>b <i>c</b> d</i> e") == ["a [b:b ][bi:c][i: d] e"])
         #expect(try lines("x < y && z <3 &unknown; &#x1F600;&#150;&#0;") == ["x < y && z <3 &unknown; 😀–"])
+        #expect(try lines("caf&eacute; &Uuml;ber &alpha;&Omega; 5&permil; &sum; &lang;x&rang; &spades;") == ["café Über αΩ 5‰ ∑ ⟨x⟩ ♠"])
         #expect(try lines("</td></p></table>text<td>cell</td><li>item") == ["text", "cell", "l1 • item"])
         #expect(try lines("<table><tr><td>x<p>y</table> tail") == ["t0.0.0 x", "t0.0.0 y", "tail"])
         #expect(try lines("<table><tr><td>a<table><tr><td>b<td>c</table>d<td>e</table>") == ["t0.0.0 a", "t0.0.0 b   c", "t0.0.0 d", "t0.0.1 e"])
