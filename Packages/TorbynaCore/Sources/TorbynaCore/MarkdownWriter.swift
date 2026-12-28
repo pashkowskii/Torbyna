@@ -266,12 +266,18 @@ private enum MarkdownLetters {
         var result: [(text: String, isInAddress: Bool)] = []
         var addresses: [Range<Int>] = []
         if text.contains("://") {
+            var place = text.startIndex, count = 0
             for match in text.matches(of: /https?:\/\/[^\s<>"]+/) {
-                let start = text.distance(from: text.startIndex, to: match.range.lowerBound)
-                addresses.append(start..<start + match.output.count)
+                let start = count + text.distance(from: place, to: match.range.lowerBound)
+                (place, count) = (match.range.upperBound, start + match.output.count)
+                addresses.append(start..<count)
             }
+            addresses.reverse()
         }
+        var close = 0
         for (index, sign) in signs.enumerated() {
+            if let last = addresses.last, last.upperBound <= index { addresses.removeLast() }
+            if sign == "[", close <= index { close = signs[index...].firstIndex(of: "]") ?? signs.count }
             let before = index > 0 ? signs[index - 1] : " ", after = index + 1 < signs.count ? signs[index + 1] : " "
             func isWord(_ sign: Character) -> Bool { sign.isLetter || sign.isNumber }
             let isRead: Bool = switch sign {
@@ -281,14 +287,19 @@ private enum MarkdownLetters {
             case "_": !(isWord(before) && isWord(after)) && !(before.isWhitespace && after.isWhitespace)
             case "~": after == "~" || before == "~"
             case "<": after.isLetter || "/!?".contains(after)
-            case "&": text[text.index(text.startIndex, offsetBy: index)...].firstMatch(of: /^&(?:#?\w+);/) != nil
-            case "[": true && signs[index...].firstIndex(of: "]").map { $0 + 1 < signs.count && "([".contains(signs[$0 + 1]) } ?? false
+            case "&": isName(signs[(index + 1)...].prefix { $0 != "&" && $0 != ";" }, in: signs)
+            case "[": close + 1 < signs.count && "([".contains(signs[close + 1])
             default: false
             }
-            let isInAddress = addresses.contains { $0.contains(index) }
+            let isInAddress = addresses.last?.contains(index) == true
             result.append((isRead && !isInAddress ? "\\" + String(sign) : String(sign), isInAddress))
         }
         return result
+    }
+
+    /// The name of a sign, like in `&amp;`
+    private static func isName(_ name: ArraySlice<Character>, in signs: [Character]) -> Bool {
+        name.endIndex < signs.count && signs[name.endIndex] == ";" && String(name).wholeMatch(of: /#?\w+/) != nil
     }
 
     private static func escaped(_ text: String) -> String { pieces(text).map(\.text).joined() }

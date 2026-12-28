@@ -139,6 +139,15 @@ struct MarkdownTests {
         #expect(again.markdown == text.markdown)
     }
 
+    @Test func longParagraphs() throws {
+        for (sign, new) in [("&", "&"), ("слово[ ", "слово[ "), ("a&b;[c](", "a\\&b;\\[c]("), ("ї https://example.com/a*b ", "ї https://example.com/a*b ")] {
+            let count = 50_000 / sign.count, text = FormattedText.plain(String(repeating: sign, count: count) + "x")
+            var written = ""
+            let time = ContinuousClock().measure { written = text.markdown }
+            #expect(written.hasPrefix(new + new) && written.count == new.count * count + 1 && time < allowed(.seconds(1)), "\(sign)")
+        }
+    }
+
     // MARK: Addresses
 
     @Test func addresses() {
