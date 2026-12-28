@@ -88,7 +88,8 @@ final class ClipboardMonitor {
         polling = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.interval, tolerance: .milliseconds(50))
-                self?.poll()
+                guard let self else { return }
+                poll()
             }
         }
     }
