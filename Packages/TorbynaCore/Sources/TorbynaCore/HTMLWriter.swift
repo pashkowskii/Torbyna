@@ -24,6 +24,8 @@ struct HTMLWriter: Sendable {
     let first: Int
     /// The pictures that only the source app could open, with their data in the tag
     private let pictureTags: [Range<Int>: String]
+    /// The styles of the page also change the headings that are written anew.
+    private let headings: [String: FormattedText.Style]
 
     /// `nil` if the page is not what the preview shows.
     init?(_ html: String, shown text: FormattedText) {
@@ -44,6 +46,7 @@ struct HTMLWriter: Sendable {
                 tags[place] = HTMLPage.tag(tag, "src", PictureDecoder.address(data))
             }
         }
+        headings = Dictionary(page.nodes.lazy.filter { $0.name.count == 2 && $0.name.first == "h" }.map { ($0.name, $0.style) }) { first, _ in first }
         (self.page, self.shown, self.letters, self.first, pictureTags, embedded) = (page, shown, letters, first, tags, text.embedded)
     }
 
@@ -108,10 +111,10 @@ struct HTMLWriter: Sendable {
         var numbers: [Int: Patch] = [:]
         for _ in 0..<20 {
             var regions: [(units: Range<Int>, range: Range<Int>, html: String)] = [], own: [Int: [Patch]] = [:]
-            var together: Set<Int> = []
+            var together: Set<Int> = [], inPlace = Set(changed.filter { level[$0, default: 0] == 0 })
             for index in changed where !together.contains(index) {
                 let wanted = level[index, default: 0]
-                if wanted == 0, let run = run(units, from: index, changed: Set(changed.filter { level[$0, default: 0] == 0 })), let new = movedTogether(units, run) {
+                if wanted == 0, let run = run(units, from: index, changed: inPlace), let new = movedTogether(units, run) {
                     for index in run { own[index] = [] }
                     own[index] = new
                     together.formUnion(run)
@@ -119,6 +122,7 @@ struct HTMLWriter: Sendable {
                 }
                 if wanted == 0, let new = self.patches(units, index) { own[index] = new; continue }
                 level[index] = max(wanted, 1)
+                inPlace.remove(index)
                 guard let new = anew(units, index, level[index, default: 1]) else { return whole(text) }
                 regions.append(new)
             }
@@ -163,12 +167,18 @@ struct HTMLWriter: Sendable {
 
     /// A link that was changed or removed must not leave its old address behind.
     private func withoutEmptyLinks(_ html: String, _ expected: Expected) -> String {
-        let links = html.matches(of: /(?i)<a\s[^<>]*>(?:<\/?(?:b|strong|i|em|u|s|span|font|code|sup|sub)(?:\s[^<>]*)?>)*<\/a>/).filter { $0.output.range(of: "href", options: .caseInsensitive) != nil }
-        guard !links.isEmpty else { return html }
-        let old = String(decoding: page.bytes, as: UTF8.self)
-        var result = html
-        for link in links.reversed() where !old.contains(link.output) { result.removeSubrange(link.range) }
-        return result != html && difference(expected, result) == nil ? result : html
+        func links(_ html: String) -> [Substring] { html.matches(of: /(?i)<a\s[^<>]*>(?:<\/?(?:b|strong|i|em|u|s|span|font|code|sup|sub)(?:\s[^<>]*)?>)*<\/a>/).map(\.output).filter { $0.range(of: "href", options: .caseInsensitive) != nil } }
+        let empty = links(html)
+        guard !empty.isEmpty else { return html }
+        let old = Set(links(String(decoding: page.bytes, as: UTF8.self))), new = empty.filter { !old.contains($0) }
+        guard !new.isEmpty else { return html }
+        var result = "", place = html.startIndex
+        for link in new {
+            result += html[place..<link.startIndex]
+            place = link.endIndex
+        }
+        result += html[place...]
+        return difference(expected, result) == nil ? result : html
     }
 
     /// The last step: a simple document with everything that the preview shows
@@ -834,9 +844,7 @@ struct HTMLWriter: Sendable {
     }
 
     private var renderer: HTMLRenderer {
-        // The styles of the page also change the headings that are written anew.
-        let headings = Dictionary(page.nodes.lazy.filter { $0.name.count == 2 && $0.name.first == "h" }.map { ($0.name, $0.style) }) { first, _ in first }
-        return HTMLRenderer(
+        HTMLRenderer(
             pictureTag: { letter in
                 guard let place = letter.from, let origin = page.origins[first + place.paragraph][place.letter].places.first else { return Self.tag(letter, embedded) }
                 return pictureTags[origin] ?? page.text(origin)

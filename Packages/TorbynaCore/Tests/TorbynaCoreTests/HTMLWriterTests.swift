@@ -140,6 +140,18 @@ struct HTMLWriterTests {
         return (places.map(\.lowerBound).min() ?? start)..<(places.map(\.upperBound).max() ?? start)
     }
 
+    /// Every link of the page moves into the new style. No empty one is left behind.
+    @Test func styleOfAWholePage() throws {
+        let html = (0..<2_000).map { "<p>Line \($0) <b>word</b> <a href=\"https://example.com/\($0)\">site</a></p>" }.joined() + "<p>end<a href=\"https://example.com/empty\"></a></p>"
+        guard case .formatted(let shown) = FormattedText.read(try #require(ClipFormats([[.init(type: "public.html", data: Data(html.utf8))]])), text: "") else { throw CocoaError(.formatting) }
+        let writer = try #require(HTMLWriter(html, shown: shown)), lists = NumberedLists(shown), last = shown.paragraphs.count - 1
+        var text = EditedText(shown), result: HTMLWriter.Result?
+        _ = text.apply(try #require(text.applying(.mark(.bold), to: TextSelection(TextPlace(0, 0), TextPlace(last, 3)), lists)), lists)
+        let time = ContinuousClock().measure { result = writer.write(text) }
+        #expect(result?.isWrittenAnew == false && time < allowed(.seconds(3)))
+        #expect(result?.html.matches(of: /<a [^>]*>(?:<\/?b>)*<\/a>/).map { String($0.output) } == ["<a href=\"https://example.com/empty\"></a>"])
+    }
+
     /// The words in a value may look like another attribute.
     @Test func attributesOfATag() {
         #expect(HTMLPage.tag("<a title=\"the id of it\" id=\"x\">", "id", nil) == "<a title=\"the id of it\">")
