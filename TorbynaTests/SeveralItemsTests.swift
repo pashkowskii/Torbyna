@@ -406,6 +406,7 @@ struct SeveralItemsTests {
         // An item of the choice deleted elsewhere leaves it.
         await model.perform(.extendChoice(1))
         await model.perform(.extendChoice(1))
+        await model.waitForPreview()
         try await repository.delete(ids[1])
         await model.historyChanged()
         #expect(model.choice.ids == [ids[0], ids[2]] && joined(model) == "one\nthree")
