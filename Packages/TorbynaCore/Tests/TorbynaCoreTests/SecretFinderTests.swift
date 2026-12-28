@@ -58,9 +58,16 @@ struct SecretFinderTests {
     }
 
     @Test(arguments: [
+        (#"{"password": "Qw7\"x9kLm2pR", "id": 5}"#, #"Qw7\"x9kLm2pR"#), (#"password = 'Qw7\'x9kLm2pR'"#, #"Qw7\'x9kLm2pR"#), (#"{"password": "Qw7x9\\", "id": "5"}"#, #"Qw7x9\\"#),
+    ])
+    func escapedQuoteIsAPartOfThePassword(_ text: String, _ secret: String) {
+        #expect(hidden(text) == [secret])
+    }
+
+    @Test(arguments: [
         "password: Optional<String>,", "token: string|null", "token: Token[];", "password: z.string().min(8),", "password=decrypt(value, key)", "password: decrypt(value,\n", "token=items[0].value",
         "password=args[\"password\"],", "password=f\"{name}\"", "password: [a, b]", "password: {", "token: Secret{value}", "password=@password", "password: &str,", "password=&other", "PASSWORD=$OTHER_1", "password='$password'",
-        "PASSWORD=$(cat name)", "password=%(password)s", "password: >-\n  field", "token=a=>b", "password: App\\Models\\Password", "PASSWORD=C:\\keys\\a.txt", "\"password=%s, name=%s\"", "\"Password: missing\"",
+        "PASSWORD=$(cat name)", "password=%(password)s", "password: >-\n  field", "token=a=>b", "password: App\\Models\\Password", "PASSWORD=C:\\keys\\a.txt", "\"password=%s, name=%s\"", "\"Password: missing\"", #"text = "password=args[\"name\"]""#, #"token = "\"$other\"""#,
     ])
     func expressionsAreNotPasswords(_ text: String) {
         #expect(hidden(text).isEmpty)
@@ -103,6 +110,8 @@ struct SecretFinderTests {
     @Test func longTextIsFast() {
         let text = String(repeating: "let password = \"a\" // some code, token: string; value = 12345\n", count: 1600) + String(repeating: "a", count: 100_000)
         #expect(ContinuousClock().measure { _ = SecretFinder.ranges(in: text) } < allowed(.seconds(1)))
+        // A value of any length is hidden whole.
+        #expect(hidden("{\"token\": \"" + String(repeating: String(repeating: "a", count: 98) + "\\\"", count: 5_000) + "\"}").first?.utf16.count == 500_000)
     }
 
     // MARK: In the history

@@ -73,8 +73,14 @@ public enum SecretFinder {
 
     private static func namedPattern(_ name: String) -> String {
         "(?i)" + name + #"["'`\]]{0,2}(?:[ \t]?:[ \t]?[\w.?]+(?=[ \t]{0,8}=))?([ \t]{0,8}(?::=|=>|[:=]{1,3}|!==?)[ \t]{0,8})"#
-            + #"(?:"([^"\n]+)|'([^'\n]+)|`([^`\n]+)|([^\s"'`,;]+))"#
+            + value
     }
+
+    /// A quote after `\` does not end the value. The number of such signs has a limit, because the search runs out of memory on too many.
+    private static let value: String = {
+        let quoted = ["\"", "'", "`"].map { quote in #"Q([^Q\\\n]*+(?:\\.[^Q\\\n]*+){0,5000}+)"#.replacingOccurrences(of: "Q", with: quote) }
+        return "(?:" + quoted.joined(separator: "|") + #"|([^\s"'`,;]+))"#
+    }()
 
     /// Small letters or a wavy underline in an editor may change one letter: "Rassword". It is still the same name.
     private static let misreadName: String = {
@@ -177,7 +183,7 @@ public enum SecretFinder {
         let whole = text.substring(with: NSRange(location: start, length: min(text.length - start, 1000))).prefix { !$0.isNewline }
         var line = String(whole)
         // Inside quotes it ends with them or with a line break of the string.
-        if let first = before[name].first, ";\"'`".contains(first), let end = line.range(of: first == ";" ? #"["'`]|\\[nrt]"# : #"\\[nrt]|"# + String(first), options: .regularExpression) {
+        if let first = before[name].first, ";\"'`".contains(first), let end = line.range(of: first == ";" ? #"\\*["'`]|\\+[nrt]"# : #"\\+[nrt"'`]|"# + String(first), options: .regularExpression) {
             line = String(line[..<end.lowerBound])
         }
         if let next = line.range(of: #"[;,&][ \t]*\w[\w \t]*=(?![=\s]|$)"#, options: .regularExpression) { line = String(line[..<next.lowerBound]) }
@@ -192,13 +198,15 @@ public enum SecretFinder {
     private static func isExpression(_ value: String, _ line: String) -> Bool {
         value.matches(#"^-?[()\[{<>|\\]|=>|->|&&|\|\||[=!]=.|^[A-Za-z]:\\|^[A-Z][a-z]+(\\[A-Z][A-Za-z]+)+$|(^[A-Za-z]{1,2}|[+(\[=:?|])["'`]"#) || value.matches(alternatives)
             || line.matches(#"^[A-Za-z_$][\w.$:?!]*(\(.*\)|\[.*\]|\{.*\}|<.*>)($|[\s.,;:)\]}?!+|&<(\[-])"#)
-            || line.matches(#"^[A-Za-z_$][\w.$:]*[(\[{<][\w\s.,:"'()\[\]{}<>=&-]*[(\[{,]\s*$"#)
+            || line.matches(#"^[A-Za-z_$][\w.$:]*(?=[(\[{<])[\w\s.,:"'()\[\]{}<>=&-]*[(\[{,]\s*$"#)
     }
 
     /// `string|null`, `required|min:8`
     private static let alternatives = #"^[A-Za-z_]+(\[\])?(\|[A-Za-z_]+(:[\w,]+)?(\[\])?)+$"#
 
     private static func isQuotedSecret(_ value: String) -> Bool {
+        // `"\"$token\""` has quotes of its own.
+        let value = value.trimmingCharacters(in: CharacterSet(charactersIn: #"\"'"#))
         guard value.count >= 4, !isReference(value) else { return false }
         // "Enter your password" is a label. A passphrase usually has something else than words.
         if value.contains(" ") { return !value.matches(#"^[\p{L}\s.,:;!?'’…()-]+$"#) && !value.matches(#"[<>{}%]"#) && value.count <= 100 }
