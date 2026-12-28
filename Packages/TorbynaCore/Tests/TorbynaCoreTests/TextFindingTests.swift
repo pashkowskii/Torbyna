@@ -32,6 +32,15 @@ struct TextFindingTests {
         #expect(text.replacing([], with: "x") == nil)
     }
 
+    @Test func manyPlacesInOneParagraph() throws {
+        let text = EditedText(.plain(String(repeating: "а б ", count: 14_000))), places = TextFinding.ranges(of: "а", in: text.plainText).map { TextSelection(TextPlace(0, $0.location), TextPlace(0, NSMaxRange($0))) }
+        var edit: ParagraphEdit?
+        let time = ContinuousClock().measure { edit = text.replacing(places, with: "ї") }
+        #expect(places.count == 10_000 && time < allowed(.seconds(1)))
+        let new = try #require(edit?.new.first).content.runs.map(\.text).joined()
+        #expect(new == String(repeating: "ї б ", count: 10_000) + String(repeating: "а б ", count: 4_000))
+    }
+
     @Test func length() {
         #expect(TextLength("Two words.\nТа ще три") == { var length = TextLength(); (length.words, length.letters) = (5, 19); return length }())
         #expect(TextLength("") == TextLength())
