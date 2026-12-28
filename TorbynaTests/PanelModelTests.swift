@@ -276,6 +276,48 @@ struct PanelModelTests {
         #expect(written.last == .text("item 10") && model.list.items.map(\.snippet) == ["item 10", "item 11"])
     }
 
+    /// Reading the texts of images and files changes the history again and again.
+    @Test func changeOfTheHistoryDoesNotCancelTheSelection() async throws {
+        let (model, repository) = try await makeSlowModel()
+        func change() async throws {
+            try await Task.sleep(for: .milliseconds(30))
+            await model.foundTextChanged()
+        }
+        await model.perform(.move(3))
+        #expect(selected(model) == "item 11")
+        model.type("item 1")
+        try await change()
+        #expect(selected(model) == "item 10")
+        await model.search("")
+        await model.perform(.move(1))
+        #expect(selected(model) == "item 2")
+        let deletion = Task { await model.perform(.delete) }
+        try await change()
+        await deletion.value
+        #expect(selected(model) == "item 10" && model.list.items.count == 3)
+        // A copy made just before the opening
+        try await repository.add(ClipCapture(.text("newest"), date: now + 1), limits: .unlimited)
+        let opening = Task { await model.prepareForOpening(targetIsTerminal: false) }
+        try await Task.sleep(for: .milliseconds(30))
+        let copy = Task { await model.historyChanged() }
+        await opening.value
+        #expect(selected(model) == "newest")
+        await copy.value
+    }
+
+    @Test func copyDuringTheOpeningKeepsTheWholePanel() async throws {
+        let (model, _) = try await makeSlowModel()
+        let id = try #require(model.list.items.last?.id)
+        await model.openWholePanel(id)
+        #expect(model.isWholePanel)
+        model.panelClosed()
+        let opening = Task { await model.prepareForOpening(targetIsTerminal: false) }
+        try await Task.sleep(for: .milliseconds(30))
+        await model.historyChanged()
+        await opening.value
+        #expect(model.isWholePanel && model.selection == id)
+    }
+
     @Test func waitingKeysAreGivenUp() async throws {
         let (model, repository) = try await makeSlowModel()
         var written = 0, closed = 0

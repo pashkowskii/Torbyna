@@ -394,6 +394,8 @@ final class PanelModel {
         tick()
         await loadOrganizer()
         await reload(.initial)
+        // A copy that was saved meanwhile may have started the list again.
+        _ = await selectionIsReady()
         await returnToWholePanel()
     }
 
@@ -858,8 +860,10 @@ final class PanelModel {
 
     private enum Reselection { case initial, keep, afterDeletion(UUID?), restored(Set<UUID>) }
 
-    private func reload(_ reselection: Reselection) async {
+    private func reload(_ new: Reselection) async {
         guard let repository else { return finishReload() }
+        // A new copy or a text that was read may come before the list of a search. The first match has to be selected anyway.
+        let reselection = if case .keep = new, let nextSelection { nextSelection } else { new }
         if case .keep = reselection {} else { nextSelection = reselection }
         reloadNumber += 1
         let number = reloadNumber, text = query.text
