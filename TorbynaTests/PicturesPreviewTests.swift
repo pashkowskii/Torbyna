@@ -187,6 +187,30 @@ struct PicturesPreviewTests {
         #expect(asked.count == 2)
     }
 
+    /// A black drawing without a back would disappear on the dark panel.
+    @Test func seeThroughImagesAreOnWhite() async throws {
+        let image = png(400, 300, .clear), model = PanelModel(repository: try DatabaseClipRepository.temporary([]), recording: .on)
+        let id = try #require(try await model.repository?.add(ClipCapture(.image(image), date: Date()), limits: .unlimited))
+        guard case .image(let info) = try await model.repository?.item(id).content else { throw CocoaError(.fileNoSuchFile) }
+        func whiteness(_ view: some View) async throws -> CGFloat {
+            let host = NSHostingView(rootView: view.frame(width: 44, height: 28)), window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 44, height: 28), styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.contentView = host
+            window.orderFrontRegardless()
+            func middle() throws -> CGFloat {
+                let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: rep)
+                return rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)?.usingColorSpace(.sRGB).map { $0.redComponent * $0.alphaComponent } ?? 0
+            }
+            for _ in 0..<60 where try middle() < 0.9 { try await Task.sleep(for: .milliseconds(50)) }
+            return try middle()
+        }
+        #expect(try await whiteness(RowThumbnail(model: model, id: id, hiddenAreas: [])) > 0.9)
+        #expect(try await whiteness(ImagePreview(model: model, id: id, info: info, areas: [], isHidden: false)) > 0.9)
+    }
+
     @Test func newPicturesDoNotMoveTheText() async throws {
         let text = try formatted("words \(tag(png(300, 280)))" + (0..<100).map { "<p>line \($0)</p>" }.joined())
         let (window, host, view) = try makeView(text, PicturesOfText())

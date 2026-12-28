@@ -301,7 +301,7 @@ struct RowThumbnail: View {
 
     var body: some View {
         Theme.line
-            .overlay { if let thumbnail { Image(decorative: thumbnail, scale: 2).resizable().scaledToFill() } }
+            .overlay { if let thumbnail { Image(decorative: thumbnail, scale: 2).resizable().scaledToFill().onPaper(thumbnail) } }
             .frame(width: 44, height: 28)
             .clipShape(.rect(cornerRadius: 6))
             .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line) }

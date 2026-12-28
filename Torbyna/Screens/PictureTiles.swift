@@ -79,11 +79,11 @@ struct TileImage: View {
     /// A photo loses a little at its edges. A screenshot or a tall poster would lose too much, so it is shown whole.
     @ViewBuilder private func picture(_ image: CGImage, in place: CGSize) -> some View {
         let shape = CGFloat(image.width) / CGFloat(max(image.height, 1)), frame = place.width / max(place.height, 1)
-        let picture = Image(decorative: image, scale: 1).resizable(), paper: Color = image.isSeeThrough ? .white : .clear
+        let picture = Image(decorative: image, scale: 1).resizable()
         if min(shape, frame) / max(shape, frame) > 0.8 {
-            picture.scaledToFill().background(paper)
+            picture.scaledToFill().onPaper(image)
         } else {
-            picture.aspectRatio(shape, contentMode: .fit).background(paper).frame(maxWidth: CGFloat(image.width), maxHeight: CGFloat(image.height))
+            picture.aspectRatio(shape, contentMode: .fit).onPaper(image).frame(maxWidth: CGFloat(image.width), maxHeight: CGFloat(image.height))
         }
     }
 }
@@ -101,6 +101,11 @@ extension CGImage {
     var isSeeThrough: Bool { ![.none, .noneSkipFirst, .noneSkipLast].contains(alphaInfo) }
 }
 
+extension View {
+    /// White under a see-through picture, in both themes
+    func onPaper(_ image: CGImage) -> some View { background(image.isSeeThrough ? .white : .clear) }
+}
+
 /// A picture in its own shape, not larger than twice its size.
 private struct WholePicture: View {
     let image: CGImage
@@ -109,7 +114,7 @@ private struct WholePicture: View {
     var body: some View {
         Image(decorative: image, scale: 1).resizable()
             .aspectRatio(CGFloat(image.width) / CGFloat(max(image.height, 1)), contentMode: .fit)
-            .background(image.isSeeThrough ? .white : .clear)
+            .onPaper(image)
             .frame(maxWidth: CGFloat(image.width) * growth, maxHeight: CGFloat(image.height) * growth)
             .clipShape(.rect(cornerRadius: 6))
     }

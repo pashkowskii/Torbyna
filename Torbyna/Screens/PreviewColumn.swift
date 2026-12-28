@@ -311,6 +311,7 @@ struct ImagePreview: View {
             if let image = full?.id == key ? (isHidden ? full?.images.hidden : full?.images.image) : small?.id == key ? small?.image : nil {
                 let picture = Image(decorative: image, scale: 1).resizable()
                     .aspectRatio(CGFloat(max(info.width, 1)) / CGFloat(max(info.height, 1)), contentMode: .fit)
+                    .onPaper(image)
                     .frame(maxWidth: CGFloat(info.width) * scale, maxHeight: CGFloat(info.height) * scale)
                     .clipShape(.rect(cornerRadius: 6))
                 Group {
