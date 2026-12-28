@@ -38,14 +38,19 @@ struct OpenFailedView: View {
     let model: PanelModel
 
     var body: some View {
-        MessageView(
-            icon: "exclamationmark.triangle", iconColor: Theme.danger, titleSize: 20,
-            title: model.isKeyUnavailable ? "Encryption key unavailable" : "Couldn’t open history",
-            details: model.isKeyUnavailable
-                ? "The history is encrypted with a key from your login keychain. Unlock the keychain and try again. The history is unchanged."
-                : "The database is unchanged."
-        ) {
-            Button("Try Again") { Task { await model.retry() } }.buttonStyle(PanelButtonStyle(kind: .primary, height: 34))
+        MessageView(icon: "exclamationmark.triangle", iconColor: Theme.danger, titleSize: 20, title: text.title, details: text.details) {
+            // Only an update helps with a newer history.
+            if model.openingError != .newerDatabase {
+                Button("Try Again") { Task { await model.retry() } }.buttonStyle(PanelButtonStyle(kind: .primary, height: 34))
+            }
+        }
+    }
+
+    private var text: (title: LocalizedStringKey, details: LocalizedStringKey) {
+        switch model.openingError {
+        case .keyUnavailable: ("Encryption key unavailable", "The history is encrypted with a key from your login keychain. Unlock the keychain and try again. The history is unchanged.")
+        case .newerDatabase: ("History from a newer version", "A newer version of Torbyna has changed this history. Update the app to open it. The database is unchanged.")
+        default: ("Couldn’t open history", "The database is unchanged.")
         }
     }
 }

@@ -34,8 +34,8 @@ final class HistoryStore {
     /// The formats of a text come after it. `false` means that they were not written.
     var onFormats: (UUID, Bool) async -> Void = { _, _ in }
     private(set) var repository: DatabaseClipRepository?
-    /// The history did not open because of the keychain, not because of the database.
-    private(set) var isKeyUnavailable = false
+    /// Why the history did not open, if there is something to say about it
+    private(set) var openingError: ClipRepositoryError?
 
     init(folder: URL, keys: any HistoryKeyStore, limits: @escaping () -> RetentionLimits) {
         self.folder = folder
@@ -47,11 +47,11 @@ final class HistoryStore {
     func open() async -> Bool {
         if repository == nil {
             let folder = folder, keys = keys
-            isKeyUnavailable = false
+            openingError = nil
             do {
                 repository = try await Task.detached { try DatabaseClipRepository(folder: folder, keys: keys) }.value
             } catch {
-                isKeyUnavailable = error as? ClipRepositoryError == .keyUnavailable
+                openingError = error as? ClipRepositoryError
             }
         }
         return repository != nil

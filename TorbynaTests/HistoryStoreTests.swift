@@ -70,6 +70,13 @@ final class HistoryStoreTests {
         #expect(next.model.repository != nil && slow.loads == 1)
     }
 
+    @Test func historyOfANewerVersionIsNamed() async throws {
+        let newer = NewerHistory(), app = AppController(folder: folder, defaults: try #require(UserDefaults(suiteName: suite)), keys: newer, pasteboard: pasteboard)
+        await app.start(showsMenuBar: false)
+        app.model.setRecording(.on)
+        #expect(app.model.content == .openFailed && app.model.openingError == .newerDatabase && !app.model.isKeyUnavailable)
+    }
+
     @Test func bannerGoesAwayWhenTheCopiesAreSaved() async throws {
         let app = try await launch()
         try allowImages(false)
@@ -86,6 +93,12 @@ final class HistoryStoreTests {
         #expect(app.model.banners.isEmpty)
         #expect(try await titles(app.model.repository) == ["made up", "40 × 20"])
     }
+}
+
+/// Opening fails like with a database of a newer version.
+private struct NewerHistory: HistoryKeyStore {
+    func load() throws -> HistoryKey? { throw ClipRepositoryError.newerDatabase }
+    func save(_ key: HistoryKey) throws {}
 }
 
 /// The keychain that waits for the user

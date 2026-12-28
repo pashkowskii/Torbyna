@@ -184,7 +184,7 @@ final class AppController {
 
     private func readHistory() async {
         let isOpen = await history.open()
-        model.isKeyUnavailable = history.isKeyUnavailable
+        model.openingError = history.openingError
         guard isOpen else { return await model.replaceRepository(nil) }
         if await !history.applyLimits() { model.diskError = true }
         await model.replaceRepository(history.repository)

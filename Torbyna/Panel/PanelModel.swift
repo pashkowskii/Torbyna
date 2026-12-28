@@ -229,8 +229,9 @@ final class PanelModel {
     @ObservationIgnored private var isShortcutRefused = false
     /// Whether macOS itself uses the shortcut.
     @ObservationIgnored var isShortcutTaken: (Shortcut) -> Bool = SystemShortcuts.contains
-    /// The history did not open, because its encryption key could not be read.
-    var isKeyUnavailable = false
+    /// Why the history did not open. `nil` for a reason that the user can do nothing about.
+    var openingError: ClipRepositoryError?
+    var isKeyUnavailable: Bool { openingError == .keyUnavailable }
     /// macOS does not allow reading the pasteboard.
     var accessDenied = false
     /// The user went from the explanation to the history. It is shown again at the next opening.

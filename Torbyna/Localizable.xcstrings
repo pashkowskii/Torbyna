@@ -589,6 +589,16 @@
         }
       }
     },
+    "A newer version of Torbyna has changed this history. Update the app to open it. The database is unchanged." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цю історію змінено новішою версією Torbyna. Оновіть застосунок, щоб відкрити її. Базу не змінено."
+          }
+        }
+      }
+    },
     "A saved filter by type, app and tag. Matching items get into it by themselves." : {
       "localizations" : {
         "uk" : {
@@ -1873,6 +1883,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Історія"
+          }
+        }
+      }
+    },
+    "History from a newer version" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Історія з новішої версії"
           }
         }
       }
