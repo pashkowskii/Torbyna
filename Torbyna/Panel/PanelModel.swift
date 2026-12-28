@@ -241,6 +241,10 @@ final class PanelModel {
     @ObservationIgnored private var nextSelection: Reselection?
     /// The commands that wait for it, in the order of their keys
     @ObservationIgnored private var waitingCommands: [CheckedContinuation<Bool, Never>] = []
+    /// The first of them may go on but did not start yet.
+    @ObservationIgnored private var isCallingCommand = false
+    /// How many times the waiting commands were dropped
+    @ObservationIgnored private var commandDrops = 0
     @ObservationIgnored private var isLoadingMore = false
     @ObservationIgnored private var resumeTask: Task<Void, Never>?
     /// The clock of the Mac. Only tests replace it.
@@ -848,20 +852,39 @@ final class PanelModel {
 
     private func finishReload(_ isDone: Bool = true) {
         nextSelection = nil
-        dropWaitingCommands(isDone)
+        if isDone { callNextCommand() } else { dropWaitingCommands() }
     }
 
-    private func dropWaitingCommands(_ isDone: Bool = false) {
+    private func dropWaitingCommands() {
+        commandDrops += 1
         let waiting = waitingCommands
         waitingCommands = []
-        for command in waiting { command.resume(returning: isDone) }
+        for command in waiting { command.resume(returning: false) }
+    }
+
+    /// One at a time: Swift does not keep the order of tasks that go on together, and Enter would come before ↓.
+    private func callNextCommand() {
+        guard nextSelection == nil, !isCallingCommand, !waitingCommands.isEmpty else { return }
+        isCallingCommand = true
+        waitingCommands.removeFirst().resume(returning: true)
     }
 
     /// Right after a letter the old row is still selected. `false` if the search failed or the user did something else meanwhile.
     private func selectionIsReady() async -> Bool {
-        while nextSelection != nil {
-            guard await withCheckedContinuation({ waitingCommands.append($0) }) else { return false }
-        }
+        if nextSelection == nil, !isCallingCommand, waitingCommands.isEmpty { return true }
+        let drops = commandDrops
+        var isFirst = false
+        repeat {
+            // The command before it may have changed the list again. Then it waits on, still before the later ones.
+            guard await withCheckedContinuation({ waitingCommands.insert($0, at: isFirst ? 0 : waitingCommands.count) }) else { return false }
+            (isCallingCommand, isFirst) = (false, true)
+            guard drops == commandDrops else {
+                callNextCommand()
+                return false
+            }
+        } while nextSelection != nil
+        // The next one goes on when this one is done or has to wait for something.
+        callNextCommand()
         return true
     }
 

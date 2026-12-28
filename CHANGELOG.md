@@ -30,7 +30,7 @@ All notable changes to this project are documented in this file. The format foll
 
 #### Panel
 
-- Enter, ⌘1–⌘9 and ⌘Delete pressed right after typing act on the found item, not on the one that was selected before.
+- Enter, ⌘1–⌘9 and ⌘Delete pressed right after typing act on the found item, not on the one that was selected before. Several quick keys keep their order.
 - A second Enter or a double click while an item is still being read no longer pastes it twice.
 - An item copied right before the panel opens is in the list and selected.
 - Large photos no longer freeze the panel when they are chosen. Esc stops the copying.

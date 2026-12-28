@@ -78,7 +78,7 @@ change of the pasteboard → recording state, exclusions, permission of macOS
 3. The panel closes and the previous app gets the focus.
 4. With automatic paste on, `PasteController` waits up to 1 s and presses ⌘V only if all of this is true: the permission is granted, the same app and window are active, the panel no longer has the keyboard, no ⇧, ⌥ or ⌃ is held, and the chosen item is still on the pasteboard. Otherwise the item waits for ⌘V of the user, and a hint says so.
 
-An item that a password manager marked as confidential goes back with the same mark, `org.nspasteboard.ConcealedType`. So do several items if one of them has it. Keys about an item wait until the list of the last search has come. Esc and closing do not wait, and they drop the keys that wait.
+An item that a password manager marked as confidential goes back with the same mark, `org.nspasteboard.ConcealedType`. So do several items if one of them has it. Keys about an item wait until the list of the last search has come, and then go on one after another. Esc and closing do not wait, and they drop the keys that wait.
 
 Terminals only get a copy, because a pasted text of several lines may run commands. Enter is never pressed. The hint is a separate non-activating `NSPanel`, so it does not take the focus.
 

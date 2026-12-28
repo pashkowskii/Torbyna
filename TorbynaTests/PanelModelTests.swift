@@ -302,7 +302,23 @@ struct PanelModelTests {
         #expect(written.last == .text("item 11"))
         model.type("item")
         await press(.delete, .delete, .primary, in: model)
-        #expect(written.last == .text("item 10") && model.list.items.map(\.snippet) == ["item 10", "item 11"])
+        #expect(written.last == .text("item 10"))
+        #expect(model.list.items.map(\.snippet) == ["item 10", "item 11"])
+    }
+
+    /// Tasks that wait for the same list may go on in any order, so this is tried many times.
+    @Test func waitingKeysKeepTheirOrder() async throws {
+        let (model, repository) = try await makeSlowModel()
+        await repository.delayLists { _ in .milliseconds(5) }
+        var written: [ClipCapture.Payload] = []
+        model.onWrite = { written.append($0); return .written }
+        for _ in 0..<40 {
+            model.type("item")
+            await press(.move(1), .move(1), .move(1), .move(-1), .primary, in: model)
+            model.type("item 1")
+            await press(.move(1), .primary, in: model)
+        }
+        #expect(written == (0..<40).flatMap { _ in [ClipCapture.Payload.text("item 10"), .text("item 11")] })
     }
 
     /// Reading the texts of images and files changes the history again and again.
