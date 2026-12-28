@@ -35,7 +35,7 @@ The sources of `TorbynaCore` are in folders by subject:
 | Folder | What it has |
 |---|---|
 | `Model` | Items, copies, types, queries, tags and the `ClipRepository` protocol |
-| `History` | Database, migrations, encrypted files and the key |
+| `History` | Database, migrations, encrypted files and the key. `DatabaseClipRepository` is one actor in several files by subject |
 | `Detection` | Types, languages, passwords, titles, links and conversions |
 | `Search` | The words of a query and the places that they are found at |
 | `Reading` | Text in images and files |
