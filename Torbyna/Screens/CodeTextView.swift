@@ -584,8 +584,10 @@ class CodeTextView: NSTextView {
     /// The text view selects only what it changed. Undo and redo go in opposite orders, so this stands on both sides of a change.
     private func keepSelection(undo: NSRange, redo: NSRange) {
         undoManager?.registerUndo(withTarget: self) { view in
-            view.keepSelection(undo: redo, redo: undo)
-            if NSMaxRange(undo) <= (view.string as NSString).length { view.setSelectedRange(undo) }
+            MainActor.assumeIsolated {
+                view.keepSelection(undo: redo, redo: undo)
+                if NSMaxRange(undo) <= (view.string as NSString).length { view.setSelectedRange(undo) }
+            }
         }
     }
 

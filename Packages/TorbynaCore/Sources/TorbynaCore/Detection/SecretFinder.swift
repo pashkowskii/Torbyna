@@ -42,7 +42,7 @@ public enum SecretFinder {
     private static func rule(_ pattern: String) -> NSRegularExpression { NSRegularExpression.constant(pattern) }
 
     /// Every one is a rule of its own: a search for a fixed beginning is many times faster than one for all of them.
-    private static let prefixes = [
+    private static let prefixes: [String] = [
         #"gh[pousr]_[A-Za-z0-9]{20,}"#, #"github_pat_\w{20,}"#, #"gl(?:pat|dt|rt|cbt|ptt|ft|soat)-[\w-]{16,}"#,  // GitHub, GitLab
         #"(?:AKIA|ASIA)[A-Z0-9]{16}\b"#, #"AIza[\w-]{30,}"#, #"ya29\.[\w-]{20,}"#, #"GOCSPX-[\w-]{20,}"#,  // AWS, Google
         #"xox[a-z]-[\w-]{10,}"#, #"xapp-[\w-]{20,}"#, #"[sr]k_(?:live|test)_\w{10,}"#, #"whsec_[\w+/=]{16,}"#,  // Slack, Stripe
@@ -52,32 +52,35 @@ public enum SecretFinder {
         #"eyJ[\w-]{10,}(?:\.[\w-]+)*"#  // JSON Web Token
     ]
 
-    /// A pattern and the group to hide.
-    private static let tokens: [(NSRegularExpression, Int)] =
-        prefixes.map { (rule(#"(?<![A-Za-z0-9_])"# + $0), 0) } + [
-            (rule(#"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----([\s\S]+?)(?:-----END|\z)"#), 1),
-            (rule(#"hooks\.slack\.com/services/([\w/]+)"#), 1),
-            (rule(#"discord(?:app)?\.com/api/webhooks/\d+/([\w-]+)"#), 1),
-            // postgres://user:password@host
-            (rule(#"://[^\s/:@"'<>]{0,100}:([^\s/@"'<>${}\[\]]+(?:@[^\s/@?#"'<>${}\[\]]+)*)@"#), 1),
-            (
-                rule(
-                    #"(?i)[?&](?:access_token|refresh_token|id_token|auth_token|token|api_?key|key|sig|signature|password|secret|client_secret)=([^&\s#"'<>${}]{6,})"#
-                ), 1
-            ),
-            (rule(#"(?i)\bauthorization["']?\s{0,4}[:=,]\s{0,4}["']?(?:bearer|basic|token|apikey)\s+([\w.~+/=:-]{6,})"#), 1),
-            (rule(#"\b[Bb]earer\s+((?=[\w.~+/=-]*\d)[\w.~+/=-]{16,})"#), 1),
-            (rule(#"(?i)<[\w:.-]{0,40}(?:password|passwd|secret|token|apikey)>([^<\n${}]{4,})<"#), 1),
-            // The key of a storage in Azure
-            (rule(#"(?i)\baccount_?key["']?\s{0,4}[:=]\s{0,4}["']?([\w+/]{40,}={0,2})"#), 1),
-            // Command lines
-            (rule(#"(?i)\s--?(?:password|passwd|pass|token|secret|api-?key|access-?key)\s+["']?([^\s"'$<\-][^\s"'<>]{3,})"#), 1),
-            (rule(#"\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n|]{0,200}\s-p([^\s"'$]{4,})"#), 1),
-            (rule(#"\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n|]{0,200}\s-p["']([^"'\n]{4,})["']"#), 1),
-            (rule(#"\b(?:(?:docker|podman)\s+login\b[^\n|]{0,200}\s-p|redis-cli\b[^\n|]{0,200}\s-a)\s+["']?([^\s"'$]{4,})"#), 1),
-            (rule(#"\bsshpass\s+-p\s*["']?([^\s"'$]+)"#), 1),
-            (rule(#"\bcurl\b[^\n|]{0,300}\s(?:-u|--user)\s+["']?[^\s:"']+:([^\s"'$]+)"#), 1)
-        ]
+    /// A pattern and the group to hide. The type is written, otherwise older compilers give up on so long a list.
+    private static let shapes: [(String, Int)] = [
+        (#"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----([\s\S]+?)(?:-----END|\z)"#, 1),
+        (#"hooks\.slack\.com/services/([\w/]+)"#, 1),
+        (#"discord(?:app)?\.com/api/webhooks/\d+/([\w-]+)"#, 1),
+        // postgres://user:password@host
+        (#"://[^\s/:@"'<>]{0,100}:([^\s/@"'<>${}\[\]]+(?:@[^\s/@?#"'<>${}\[\]]+)*)@"#, 1),
+        (
+            #"(?i)[?&](?:access_token|refresh_token|id_token|auth_token|token|api_?key|key|sig|signature|password|secret|client_secret)=([^&\s#"'<>${}]{6,})"#,
+            1
+        ),
+        (#"(?i)\bauthorization["']?\s{0,4}[:=,]\s{0,4}["']?(?:bearer|basic|token|apikey)\s+([\w.~+/=:-]{6,})"#, 1),
+        (#"\b[Bb]earer\s+((?=[\w.~+/=-]*\d)[\w.~+/=-]{16,})"#, 1),
+        (#"(?i)<[\w:.-]{0,40}(?:password|passwd|secret|token|apikey)>([^<\n${}]{4,})<"#, 1),
+        // The key of a storage in Azure
+        (#"(?i)\baccount_?key["']?\s{0,4}[:=]\s{0,4}["']?([\w+/]{40,}={0,2})"#, 1),
+        // Command lines
+        (#"(?i)\s--?(?:password|passwd|pass|token|secret|api-?key|access-?key)\s+["']?([^\s"'$<\-][^\s"'<>]{3,})"#, 1),
+        (#"\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n|]{0,200}\s-p([^\s"'$]{4,})"#, 1),
+        (#"\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n|]{0,200}\s-p["']([^"'\n]{4,})["']"#, 1),
+        (#"\b(?:(?:docker|podman)\s+login\b[^\n|]{0,200}\s-p|redis-cli\b[^\n|]{0,200}\s-a)\s+["']?([^\s"'$]{4,})"#, 1),
+        (#"\bsshpass\s+-p\s*["']?([^\s"'$]+)"#, 1),
+        (#"\bcurl\b[^\n|]{0,300}\s(?:-u|--user)\s+["']?[^\s:"']+:([^\s"'$]+)"#, 1)
+    ]
+
+    private static let tokens: [(NSRegularExpression, Int)] = {
+        let beginnings: [(String, Int)] = prefixes.map { (#"(?<![A-Za-z0-9_])"# + $0, 0) }
+        return (beginnings + shapes).map { (rule($0.0), $0.1) }
+    }()
 
     /// The header `Cookie: a=1; b=2` and the same in a cURL command
     private static let cookies = rule(#"(?i)\bcookie["']?\s{0,4}:\s{0,4}["']?([^\n"']*)|(?<!\S)(?:-b|--cookie)\s+\$?["']([^\n"']*)"#)

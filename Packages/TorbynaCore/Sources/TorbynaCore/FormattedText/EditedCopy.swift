@@ -53,11 +53,11 @@ public struct EditedCopy: Sendable {
     ]
 
     /// Atlassian editors, Slack and others mark them each in their own way.
-    private static let marks =
-        (["mention", "status", "date", "extension", "inlineExtension", "bodiedExtension", "inlineCard", "blockCard"].map {
-            "data-node-type=\"\($0)\""
-        } + ["data-extension-type=", "data-member-id=", "data-macro-name=", "data-type=\"mention\""])
-        .map { Array($0.lowercased().utf8) }
+    private static let marks: [[UInt8]] = {
+        let nodes = ["mention", "status", "date", "extension", "inlineExtension", "bodiedExtension", "inlineCard", "blockCard"]
+        let others = ["data-extension-type=", "data-member-id=", "data-macro-name=", "data-type=\"mention\""]
+        return (nodes.map { "data-node-type=\"\($0)\"" } + others).map { Array($0.lowercased().utf8) }
+    }()
     private static let macro = Array("<ac:structured-macro".utf8)
 
     /// The tags with such a mark. A tag may have megabytes of an image inside.
