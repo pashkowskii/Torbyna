@@ -60,6 +60,16 @@ struct AppControllerTests {
         }
     }
 
+    // MARK: Opening
+
+    /// Both waits would take ten minutes.
+    @Test(.timeLimit(.minutes(1))) func openingDoesNotWaitForASilentDisk() async {
+        let silent = Task<Void, Never> { try? await Task.sleep(for: .seconds(600)) }
+        defer { silent.cancel() }
+        await AppController.wait(for: silent, atMost: .milliseconds(50))
+        await AppController.wait(for: Task {}, atMost: .seconds(600))
+    }
+
     // MARK: What is recorded
 
     @Test func copyInAnExcludedAppIsNotRecorded() async throws {

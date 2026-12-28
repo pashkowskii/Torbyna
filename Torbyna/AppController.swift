@@ -100,7 +100,7 @@ final class AppController {
         )
         model.onOpening = { [monitor] in
             monitor.poll()
-            await saving?.value
+            if let saving { await Self.wait(for: saving, atMost: .milliseconds(500)) }
         }
         model.onImageTextSettingChange = {
             guard let repository = history.repository else { return }
@@ -150,6 +150,14 @@ final class AppController {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.didWake() }
         }
+    }
+
+    /// A copied file on a disk that does not answer is saved later, and the panel opens without it.
+    static func wait(for task: Task<Void, Never>, atMost time: Duration) async {
+        let (end, continuation) = AsyncStream.makeStream(of: Void.self)
+        Task { await task.value; continuation.finish() }
+        Task { try? await Task.sleep(for: time); continuation.finish() }
+        for await _ in end {}
     }
 
     /// Unfinished changes and copies that wait must not be lost, and deleted items that can still be brought back must not return after the next launch.
