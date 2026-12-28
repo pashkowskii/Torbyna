@@ -117,7 +117,8 @@ public actor DatabaseClipRepository: ClipRepository {
             }
             if query.filter != .pinned {
                 let start = last?.isPinned == false ? last : nil
-                rows += try page("pinnedAt IS NULL", copiedAt, after: start, limit: limit - rows.count)
+                // The plus keeps SQLite from the index of `pinnedAt`: almost every item has NULL there, and all of them would be sorted.
+                rows += try page("+pinnedAt IS NULL", copiedAt, after: start, limit: limit - rows.count)
             }
             let group = query.filter == .pinned ? "pinnedAt IS NOT NULL" : "TRUE"
             let total = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(items) WHERE \(group)\(filter)", arguments: arguments)!

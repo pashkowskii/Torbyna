@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import Synchronization
 import Testing
 @testable import TorbynaCore
 
@@ -144,5 +145,21 @@ struct SearchAndPagesTests {
         // A 3 MB text is indexed together with the rest.
         let text = String(repeating: "made up words and numbers 12345 ", count: 100_000)
         #expect(try await clock.measure { try await repository.add(capture(text), limits: .unlimited) } < allowed(.seconds(3)))
+    }
+
+    /// Otherwise SQLite reads and sorts the whole history for every page.
+    @Test func pageComesFromTheIndex() async throws {
+        let database = try DatabaseManager.temporary(), repository = try DatabaseClipRepository(database)
+        for index in 0..<3 { try await repository.add(capture("item \(index)", minutesAgo: Double(index)), limits: .unlimited) }
+        let statements = Mutex<[String]>([])
+        try await database.writer.write { $0.trace { event in statements.withLock { $0.append(event.expandedDescription) } } }
+        _ = try await repository.list(ClipQuery(), after: repository.list(ClipQuery()).items.first, limit: 1)
+        try await database.writer.write { $0.trace(options: []) }
+        let pages = statements.withLock(\.self).filter { $0.contains("ORDER BY lastCopiedAt DESC") }
+        #expect(pages.count == 2)
+        for page in pages {
+            let plan = try await database.writer.read { try Row.fetchAll($0, sql: "EXPLAIN QUERY PLAN " + page).map { $0["detail"] as String } }
+            #expect(plan.contains { $0.contains("USING INDEX clipboard_items_copied") } && !plan.contains("USE TEMP B-TREE FOR ORDER BY"), "\(plan)")
+        }
     }
 }
