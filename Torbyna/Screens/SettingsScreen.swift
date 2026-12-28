@@ -155,6 +155,9 @@ private struct GeneralSettings: View {
             SettingsRow("Language") { ChoiceButton(label: "Language", options: AppLanguage.allCases, title: model.l10n.name, selection: $model.settings.language) }
             SettingsRow("Theme") { ChoiceButton(label: "Theme", options: AppTheme.allCases, title: themeTitle, selection: $model.settings.theme) }
         }
+        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+            Text(verbatim: "Torbyna \(version)").font(Theme.meta).foregroundStyle(Theme.textSecondary).padding(.leading, SettingsGroup<EmptyView>.margin).padding(.top, 17)
+        }
     }
 
     private var shortcutDetails: LocalizedStringKey {
