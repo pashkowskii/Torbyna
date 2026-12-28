@@ -19,6 +19,13 @@ public enum SecretFinder {
         (isRecognized ? misreadNamed : named).enumerateMatches(in: text, range: all) { match, _, _ in
             if let match, let range = (isRecognized ? brokenValue(match, string) : nil) ?? namedValue(match, string, isRecognized) { found.append(range) }
         }
+        pairs.enumerateMatches(in: text, range: all) { match, _, _ in
+            if let range = match.flatMap({ namedValue($0, string, isRecognized) }) { found.append(range) }
+        }
+        cookies.enumerateMatches(in: text, range: all) { match, _, _ in
+            guard let match, let line = [1, 2].map(match.range(at:)).first(where: { $0.location != NSNotFound }) else { return }
+            cookie.enumerateMatches(in: text, range: line) { match, _, _ in if let range = match?.range(at: 1) { found.append(range) } }
+        }
         labeled.enumerateMatches(in: text, range: all) { match, _, _ in
             if let range = match?.range(at: 1), !isReference(string.substring(with: range)) { found.append(range) }
         }
@@ -51,17 +58,27 @@ public enum SecretFinder {
         (rule(#"hooks\.slack\.com/services/([\w/]+)"#), 1),
         (rule(#"discord(?:app)?\.com/api/webhooks/\d+/([\w-]+)"#), 1),
         // postgres://user:password@host
-        (rule(#"://[^\s/:@"'<>]{0,100}:([^\s/@"'<>${}\[\]]+)@"#), 1),
+        (rule(#"://[^\s/:@"'<>]{0,100}:([^\s/@"'<>${}\[\]]+(?:@[^\s/@?#"'<>${}\[\]]+)*)@"#), 1),
         (rule(#"(?i)[?&](?:access_token|refresh_token|id_token|auth_token|token|api_?key|key|sig|signature|password|secret|client_secret)=([^&\s#"'<>${}]{6,})"#), 1),
         (rule(#"(?i)\bauthorization["']?\s{0,4}[:=,]\s{0,4}["']?(?:bearer|basic|token|apikey)\s+([\w.~+/=:-]{6,})"#), 1),
         (rule(#"\b[Bb]earer\s+((?=[\w.~+/=-]*\d)[\w.~+/=-]{16,})"#), 1),
         (rule(#"(?i)<[\w:.-]{0,40}(?:password|passwd|secret|token|apikey)>([^<\n${}]{4,})<"#), 1),
+        // The key of a storage in Azure
+        (rule(#"(?i)\baccount_?key["']?\s{0,4}[:=]\s{0,4}["']?([\w+/]{40,}={0,2})"#), 1),
         // Command lines
         (rule(#"(?i)\s--?(?:password|passwd|pass|token|secret|api-?key|access-?key)\s+["']?([^\s"'$<\-][^\s"'<>]{3,})"#), 1),
         (rule(#"\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n|]{0,200}\s-p([^\s"'$]{4,})"#), 1),
+        (rule(#"\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n|]{0,200}\s-p["']([^"'\n]{4,})["']"#), 1),
+        (rule(#"\b(?:(?:docker|podman)\s+login\b[^\n|]{0,200}\s-p|redis-cli\b[^\n|]{0,200}\s-a)\s+["']?([^\s"'$]{4,})"#), 1),
         (rule(#"\bsshpass\s+-p\s*["']?([^\s"'$]+)"#), 1),
         (rule(#"\bcurl\b[^\n|]{0,300}\s(?:-u|--user)\s+["']?[^\s:"']+:([^\s"'$]+)"#), 1),
     ]
+
+    /// The header `Cookie: a=1; b=2` and the same in a cURL command
+    private static let cookies = rule(#"(?i)\bcookie["']?\s{0,4}:\s{0,4}["']?([^\n"']*)|(?<!\S)(?:-b|--cookie)\s+\$?["']([^\n"']*)"#)
+
+    /// Settings like `theme=dark` stay visible.
+    private static let cookie = rule(#"(?i)(?:^|[\s;])(?!(?:domain|path|expires)=)[^\s=;]+=((?=[^\s;]*\d)(?=[^\s;]*[a-z])[^\s;\\]{8,}|[^\s;\\]{16,})"#)
 
     // MARK: Values with a telling name
 
@@ -75,6 +92,9 @@ public enum SecretFinder {
         "(?i)" + name + #"["'`\]]{0,2}(?:[ \t]?:[ \t]?[\w.?]+(?=[ \t]{0,8}=))?([ \t]{0,8}(?::=|=>|[:=]{1,3}|!==?)[ \t]{0,8})"#
             + value
     }
+
+    /// `name: DB_PASSWORD` and `value: …` after it, in YAML, JSON and XML
+    private static let pairs = rule(#"(?i)\b(?:name|key)["']?\s{0,3}[:=]\s{0,3}["']?[\w.:-]{0,60}?"# + name + #"["']?[,;]?\s{1,40}["']?value["']?(\s{0,3}[:=]\s{0,3})"# + value)
 
     /// A quote after `\` does not end the value. The number of such signs has a limit, because the search runs out of memory on too many.
     private static let value: String = {

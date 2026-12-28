@@ -73,6 +73,26 @@ struct SecretFinderTests {
         #expect(hidden(text).isEmpty)
     }
 
+    @Test(arguments: [
+        ("curl https://example.org \\\n  -H 'cookie: theme=dark; sid=\(random)' \\\n  -H 'accept: */*'", random), ("curl https://example.org -b 'sessionid=\(random)'", random), ("--cookie \"sid=\(random)\"", random),
+        ("Set-Cookie: sid=q1w2e3r4; Path=/; Domain=shop1.example.org; Max-Age=31536000", "q1w2e3r4"), ("AccountName=shop;AccountKey=\(random)\(random)==;EndpointSuffix=example.org", random + random + "=="),
+        ("mysql -u shop -p'sun flower' shop", "sun flower"), ("docker login -u shop -p sunflower example.org", "sunflower"), ("redis-cli -h db -a sunflower ping", "sunflower"),
+        ("env:\n  - name: DB_PASSWORD\n    value: \"sunflower\"\n", "sunflower"), ("- name: DB_PASSWORD\n  value: Qw7,x9kLm", "Qw7,x9kLm"), ("{\"name\": \"API_TOKEN\", \"value\": \"sunflower\"}", "sunflower"),
+        ("<add key=\"Password\" value=\"sunflower\"/>", "sunflower"), ("postgres://shop:sun@flower7@db.example.org/shop?mail=a@example.org", "sun@flower7"),
+    ])
+    func valuesOfCommandsAndSettings(_ text: String, _ secret: String) {
+        #expect(hidden(text) == [secret])
+    }
+
+    @Test(arguments: [
+        "Cookie: we use them for statistics", "cookie: string;", "Set-Cookie: theme=dark; Path=/; Max-Age=31536000; Expires=Thu, 01 Jan 2026 00:00:00 GMT", "git checkout -b 'feature/shop'",
+        "- name: DB_PASSWORD\n  valueFrom:\n    secretKeyRef:", "- name: DB_HOST\n  value: sunflower", "{\"name\": \"token\", \"value\": token}", "- name: DB_PASSWORD\n  value: $OTHER",
+        "headers = \"Set-Cookie: a=1\\r\\nSet-Cookie: b=2\"", "docker run -p 8080:80 login", "mysql -u shop -p shop", "https://example.org/a:b/c@d", "Account key: main",
+    ])
+    func ordinaryCommandsAndSettings(_ text: String) {
+        #expect(hidden(text).isEmpty)
+    }
+
     @Test func privateKey() {
         let body = "Proc-Type: 4,ENCRYPTED\n\n\(Self.random)\n\(Self.random)"
         #expect(hidden("-----BEGIN RSA PRIVATE KEY-----\n\(body)\n-----END RSA PRIVATE KEY-----\n") == [body])
