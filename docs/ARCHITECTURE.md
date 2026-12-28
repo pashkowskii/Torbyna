@@ -3,22 +3,22 @@
 Torbyna is a native menu bar app: SwiftUI for the interface, AppKit for the menu bar, the panel, the text views and the pasteboard, SQLite through GRDB for the history. It has no Dock icon and no server.
 
 - [Modules](#modules)
-- [The path of one item](#the-path-of-one-item)
-- [Returning an item](#returning-an-item)
+- [How a copy is saved](#how-a-copy-is-saved)
+- [How an item is pasted](#how-an-item-is-pasted)
 - [Storage](#storage)
 - [Search](#search)
 - [Encryption](#encryption)
 - [Formatted text](#formatted-text)
 - [Network](#network)
-- [Short processes](#short-processes)
-- [Rules that must not be broken](#rules-that-must-not-be-broken)
-- [Reasons for the main decisions](#reasons-for-the-main-decisions)
+- [Helper processes](#helper-processes)
+- [Invariants](#invariants)
+- [Design decisions](#design-decisions)
 
 ## Modules
 
 | Folder | What it does |
 |---|---|
-| `Packages/TorbynaCore` | All logic without an interface: type detection, recording rules, database, encryption, search, reading of text in images and files, formatted text |
+| `Packages/TorbynaCore` | All logic without an interface: type detection, recording rules, database, encryption, search, reading of text in images and files, formatted text, the rules of the panel (selection, sections, calendar) |
 | `Torbyna/Pasteboard` | Watches the pasteboard, reads copies and writes items back |
 | `Torbyna/Pasting` | Returns the focus and optionally presses ⌘V |
 | `Torbyna/MenuBar` | The icon, its menu, the hint after copying, the debug menu |
@@ -26,15 +26,15 @@ Torbyna is a native menu bar app: SwiftUI for the interface, AppKit for the menu
 | `Torbyna/Screens` | SwiftUI views and the text views of the preview and the editor |
 | `Torbyna/Design` | Colors, icons and labels of types, the blur |
 | `Torbyna/Highlighting` | Syntax colors with highlight.js; `languages.js` has our own rules |
-| `Torbyna/Support` | Settings, language, the global shortcut, background reading of texts and pictures, data for debug builds |
+| `Torbyna/Support` | Opening the history and writing to it, settings, language, the global shortcut, background reading of texts and pictures, data for debug builds |
 | `Packages/GRDB.swift` | GRDB built with SQLCipher, sources unchanged |
 | `Config` | Signing. `Local.xcconfig` with your own team is not in git |
 
-`AppController` puts the parts together. The interface reaches the history only through the `ClipRepository` protocol. GRDB types and file paths do not leave `TorbynaCore`.
+`AppController` puts the parts together. The interface reaches the history only through the `ClipRepository` protocol. The services in the background use the repository itself. GRDB types and file paths do not leave `TorbynaCore`.
 
 `Torbyna/` and `TorbynaTests/` are synchronized with the Xcode project, so a new file in them needs no change of `project.pbxproj`.
 
-## The path of one item
+## How a copy is saved
 
 ```text
 change of the pasteboard → recording state, exclusions, permission of macOS
@@ -44,25 +44,27 @@ change of the pasteboard → recording state, exclusions, permission of macOS
                          → the list is updated, the selection stays
 ```
 
-- `ClipboardMonitor` compares the change counter every 0.2 s. At launch, after a pause and after our own writing it only remembers the counter and does not read the content.
+- `ClipboardMonitor` compares the change counter every 0.2 s and when the panel opens. At launch, after a pause and after our own writing it only remembers the counter and does not read the content.
 - `accessBehavior` is checked before reading. After a refusal the app does not read in a loop and explains where to allow access.
 - Some apps clear the pasteboard first and write a little later. If it is empty after a change, the monitor looks at it for 3 s more.
 - Files come before text, because Finder also writes their names as text. Text comes before an image, because spreadsheets add a picture of the same cells.
 - The text is saved at once. Its original formats are read after it and may take a slow app up to 10 s.
 - An exact repeat updates the time and the source of the existing item. The comparison is by bytes, so other spaces or another case make another item.
-- The text of images and files is recognized later in the background, one at a time, and added to the search. Late results for a deleted item are dropped.
+- The text of images and files is recognized later in the background, one at a time for each kind, and added to the search. Late results for a deleted item are dropped.
 - Reading runs on `ReadingThreads`, not on the threads that all Swift tasks share: Vision needs one of those itself while the caller waits, so several readings at once would stop each other forever.
 - An image is read whole and in enlarged parts. `KnownWords` chooses between two readings of a line by the dictionaries of macOS, on this Mac. If one of them is missing or does not answer, the confidence of Vision decides alone. `PhotoSheet` makes a photographed sheet straight and brings the places of passwords back to the photo.
 - Pages of a PDF without a text are recognized like images, at most 50 in a file.
 
 `ClipClassifier` detects the type by the content. The language that the source editor writes to the pasteboard and the title of its window only help with an unclear text. The text is never run. A type chosen by the user is never replaced.
 
-## Returning an item
+## How an item is pasted
 
 1. The active app and its window are remembered before the panel opens.
-2. The exact text with its formats, the original images or the files are written to the pasteboard. If this fails, the panel stays open.
+2. The exact text with its formats, the original images or the files are written to the pasteboard. If this fails, the panel stays open. One choice runs at a time. Images other than PNG and TIFF get a PNG copy, which is made in the background. If the panel closes or Esc is pressed before the writing, the pasteboard stays as it was.
 3. The panel closes and the previous app gets the focus.
 4. With automatic paste on, `PasteController` waits up to 1 s and presses ⌘V only if all of this is true: the permission is granted, the same app and window are active, the panel no longer has the keyboard, no ⇧, ⌥ or ⌃ is held, and the chosen item is still on the pasteboard. Otherwise the item waits for ⌘V of the user, and a hint says so.
+
+An item that a password manager marked as confidential goes back with the same mark. Keys about an item wait until the list of the last search has come. Esc and closing do not wait, and they drop the keys that wait.
 
 Terminals only get a copy, because a pasted text of several lines may run commands. Enter is never pressed. The hint is a separate non-activating `NSPanel`, so it does not take the focus.
 
@@ -72,7 +74,10 @@ Terminals only get a copy, because a pasted text of several lines may run comman
 ~/Library/Application Support/Torbyna/
     Database/clipboard.sqlite
     Storage/Originals/<first two characters>/<name>
+    Set Aside <number>/
 ```
+
+`Set Aside` has what was left of a database file that somebody moved away. The app never deletes it.
 
 | Table | Content |
 |---|---|
@@ -91,6 +96,9 @@ Terminals only get a copy, because a pasted text of several lines may run comman
 - A released migration never changes. A new structure is a new migration.
 - Detection, titles and recognition have versions. After a change of their rules the saved items are processed again in the background.
 - The limits by number and age apply after a new copy, at launch and when the user confirms a lower limit. They skip pinned and tagged items and items with unfinished changes.
+- Copied files are looked at outside of the database access, so a network disk that does not answer delays only their own item.
+- A copy that could not be written waits and is tried again with every new copy.
+- Quitting waits up to 2 s and writes the unfinished changes, then the copies that wait, then a deletion. SIGTERM, which `install.sh` sends, takes the same way.
 - A deleted item waits 5 s for an undo and only then leaves the database. An original is removed with its last item.
 
 ## Search
@@ -104,8 +112,8 @@ Terminals only get a copy, because a pasted text of several lines may run comman
 
 - SQLCipher encrypts the whole database with the index and the log. Originals, formats and downloaded pictures are sealed one by one with AES-GCM.
 - One random 256-bit key is in the login keychain and is not synchronized. The keys for the database and for the files are derived from it.
-- A new key is made only if there is no encrypted history. If the key cannot be read, nothing changes and the panel says so. There is no spare key.
-- A plain database is copied into an encrypted file, compared row by row and only then replaced.
+- A new key is made only if there is no database file. If the key cannot be read, nothing changes and the panel says so. There is no spare key.
+- A database without encryption is not opened and not changed. No published version has written one.
 - The files of formats have random names, because the hash of a short text could be guessed.
 - Not protected: the unlocked Mac and the copied files themselves.
 
@@ -114,7 +122,7 @@ Passwords are saved like any other text. `SecretFinder` finds them when an item 
 ## Formatted text
 
 - `HTMLReader` and `RTFReader` turn the copied formats into `FormattedText`: paragraphs, tables, styles and pictures. HTML has a reader of its own, because the one of the system could load content from the network. RTF cannot do that and is read by the system.
-- A text over 60,000 letters, 3,000 paragraphs, 1,000 cells or 40 columns is shown as plain text, so that the panel does not stop. Its formats are still pasted.
+- A text over 60,000 characters, 3,000 paragraphs, 1,000 cells or 40 columns is shown as plain text, so that the panel does not stop. Its formats are still pasted.
 - Without changes the formats return byte for byte.
 - After a change `EditedCopy` writes only the changed paragraph or cell into the original HTML and reads the result again to compare. If the place is not certain, a larger part is written anew. RTF is kept only if the same change can be made in it.
 - The result of editing is a new item. The original never changes.
@@ -128,7 +136,7 @@ Passwords are saved like any other text. `SecretFinder` finds them when an item 
 - At most 100 pictures and 100 MB for a text, 4 at a time. They are encrypted and deleted with their item.
 - With the setting off, only after the user presses "Show Images". The pictures of a confidential item always need this button.
 
-## Short processes
+## Helper processes
 
 The app starts itself with an argument for two tasks that cannot be stopped from inside:
 
@@ -139,7 +147,7 @@ The app starts itself with an argument for two tasks that cannot be stopped from
 
 The data goes through pipes and never touches the disk.
 
-## Rules that must not be broken
+## Invariants
 
 - The content of the clipboard never gets into logs, error messages, names of tests or commits. Tests use made-up data only.
 - Tests never touch `NSPasteboard.general`, only named pasteboards.
@@ -154,7 +162,7 @@ The data goes through pipes and never touches the disk.
 - The sources of GRDB and highlight.js are not edited.
 - English is the source language of the String Catalog. Every new text gets a Ukrainian translation, with plural forms where there is a number.
 
-## Reasons for the main decisions
+## Design decisions
 
 | Decision | Reason |
 |---|---|
