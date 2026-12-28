@@ -43,6 +43,8 @@ periphery scan --strict
 
 The last two are not a part of Xcode: `brew install swiftlint periphery`. If a finding is wrong, switch the rule off for that line and say why.
 
+GitHub does not always have a free Mac and cancels a check that waits too long. Such checks start again by themselves, up to five times with longer and longer pauses. A check that has failed does not.
+
 ## Rules of the code
 
 [Architecture](docs/ARCHITECTURE.md) explains the parts and the reasons, and lists the [rules that every change keeps](docs/ARCHITECTURE.md#invariants). These are the easiest to break:

@@ -1,0 +1,61 @@
+name: Re-run
+
+# GitHub cancels a job that waits too long for a free machine. This starts such jobs again.
+# A job that has failed on its own is never started again.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+
+concurrency:
+  group: rerun-${{ github.event.workflow_run.id }}
+
+jobs:
+  rerun:
+    name: Jobs without a machine
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Start them again
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+          RUNS: repos/${{ github.repository }}/actions/workflows/${{ github.event.workflow_run.workflow_id }}/runs
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          LAST_ATTEMPT: 6
+        run: |
+          # A run started with the token of a workflow does not call this workflow, so it waits here for the result.
+          while true; do
+            attempt="$(gh api "$RUN" --jq .run_attempt)"
+            jobs="$(gh api "$RUN/attempts/$attempt/jobs?per_page=100")"
+            # A job without a machine is canceled before its first step.
+            waiting="$(jq '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length' <<< "$jobs")"
+            others="$(jq '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")] | length' <<< "$jobs")"
+            echo "Attempt $attempt: $waiting without a machine, $((others - waiting)) failed on their own."
+            if [ "$waiting" -eq 0 ] || [ "$others" -ne "$waiting" ]; then exit 0; fi
+            if [ "$attempt" -ge "$LAST_ATTEMPT" ]; then
+              echo "::warning::There was no free machine in $attempt attempts."
+              exit 0
+            fi
+
+            sleep "$((attempt * 10))m"
+
+            # An old run would cancel the one of a newer commit. A person may have started this one already.
+            newest="$(gh api -X GET "$RUNS" -f branch="$BRANCH" -f event="$EVENT" -F per_page=1 --jq '.workflow_runs[0].id')"
+            if [ "$newest" != "$RUN_ID" ]; then
+              echo "There is a newer run."
+              exit 0
+            fi
+            if [ "$(gh api "$RUN" --jq .run_attempt)" -eq "$attempt" ]; then
+              gh api -X POST "$RUN/rerun-failed-jobs" --silent
+            fi
+            until [ "$(gh api "$RUN/attempts/$((attempt + 1))" --jq .status 2> /dev/null)" = completed ]; do sleep 60; done
+          done
