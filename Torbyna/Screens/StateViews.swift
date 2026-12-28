@@ -19,16 +19,15 @@ struct FirstRunView: View {
 struct AccessDeniedView: View {
     let model: PanelModel
 
+    static func openSettings() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Pasteboard")!) }
+
     var body: some View {
         MessageView(
             icon: "lock", iconColor: Theme.danger, titleSize: 20,
             title: "macOS restricted clipboard access",
             details: "New copies don’t reach the history. Check access for Torbyna in System Settings, under Privacy & Security."
         ) {
-            Button("Open System Settings") {
-                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Pasteboard")!)
-            }
-            .buttonStyle(PanelButtonStyle(kind: .primary, height: 34))
+            Button("Open System Settings", action: Self.openSettings).buttonStyle(PanelButtonStyle(kind: .primary, height: 34))
             Button("Go to History") { model.isAccessNoticeHidden = true }.buttonStyle(PanelButtonStyle(kind: .secondary, height: 34))
         }
     }

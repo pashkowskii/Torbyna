@@ -438,14 +438,28 @@ struct PanelModelTests {
         #expect(model.selection == nil)
     }
 
-    @Test func accessNoticeReturnsAtNextOpening() async {
+    @Test func accessNoticeBecomesABanner() async {
         let model = await makeModel()
         model.accessDenied = true
-        #expect(model.content == .accessDenied)
-        model.isAccessNoticeHidden = true
-        #expect(model.content == .list)
+        #expect(model.content == .accessDenied && model.banners.isEmpty)
+        await model.perform(.confirmMessage)
+        #expect(model.content == .list && model.banners == [.accessDenied])
         await model.prepareForOpening(targetIsTerminal: false)
-        #expect(model.content == .accessDenied)
+        #expect(model.content == .list && model.banners == [.accessDenied])
+        model.accessDenied = false
+        #expect(model.banners.isEmpty)
+    }
+
+    @Test func enterInAMessage() async throws {
+        let model = PanelModel(repository: nil, recording: .neverEnabled)
+        var retries = 0
+        model.onRetry = { retries += 1 }
+        // The consent is never given by a key that was pressed by chance.
+        await model.perform(.confirmMessage)
+        #expect(model.recording == .neverEnabled && retries == 0)
+        model.showRecording(.on)
+        await model.perform(.confirmMessage)
+        #expect(model.content == .openFailed && retries == 1)
     }
 
     @Test func pasteIsOfferedOnlyWhenPossible() async throws {

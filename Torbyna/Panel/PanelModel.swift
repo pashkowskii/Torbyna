@@ -354,7 +354,8 @@ final class PanelModel {
         .resolve(recording: recording, openFailed: repository == nil, accessDenied: accessDenied && !isAccessNoticeHidden, list: list, query: query)
     }
     var banners: [PanelBanner] {
-        [copyProblem, hasReadFailed ? .readFailed : nil].compactMap(\.self) + PanelContent.banners(recording: recording, diskError: diskError || hasUnsavedCopies)
+        [copyProblem, hasReadFailed ? .readFailed : nil].compactMap(\.self)
+            + PanelContent.banners(recording: recording, diskError: diskError || hasUnsavedCopies, accessDenied: accessDenied && isAccessNoticeHidden)
     }
     /// An editor or a question is on top of the history or the settings.
     var isCovered: Bool { editor != nil || question != nil }
@@ -401,7 +402,6 @@ final class PanelModel {
         showsSecrets = false
         self.isNarrow = isNarrow
         isSidebarCollapsed = isNarrow || settings.collapsesSidebar
-        isAccessNoticeHidden = false
         isCalendarOpen = false
         isImageEnlarged = false
         picker = nil
@@ -1157,6 +1157,13 @@ final class PanelModel {
         case .copy: await chooseCurrent(.copy)
         case .primaryForShortcut(let number):
             if let id = SelectionRules.item(forShortcut: number, in: list.items) { await choose(id, primaryAction) }
+        case .confirmMessage:
+            switch content {
+            case .openFailed: await retry()
+            case .accessDenied: isAccessNoticeHidden = true
+            // Turning the history on takes a deliberate click.
+            default: break
+            }
         case .togglePin: await togglePin(chosenIDs)
         case .openTags:
             await waitForPreview()

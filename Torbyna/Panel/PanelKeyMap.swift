@@ -18,6 +18,8 @@ enum PanelCommand: Equatable {
     case moveType(Int), chooseType
     /// `primaryPlain` leaves the styles out, whatever the switch says.
     case primary, primaryPlain, copy, primaryForShortcut(Int)
+    /// The harmless button of a message on the whole panel
+    case confirmMessage
     case togglePin, openTags, edit, convert, delete, undoDeletion, undoReset
     /// Only with the cursor in a text that has the row of styles
     case style(TextCommand), enterStyles, moveStyle(Int), pressStyle, leaveStyles
@@ -66,7 +68,7 @@ enum PanelKeyMap {
         case editor
         /// Enter never confirms a deletion.
         case question
-        /// First run, access denied.
+        /// A message instead of the history.
         case other
     }
 
@@ -93,7 +95,7 @@ enum PanelKeyMap {
         case .history, .picker, .other: break
         }
         if modifiers == .command, character == "," { return .openSettings }
-        guard place != .other else { return nil }
+        guard place != .other else { return isReturn && modifiers.isEmpty ? .confirmMessage : nil }
         if modifiers == [.command, .control], character == "s" { return .toggleSidebar }
         if modifiers == [.command, .shift], character == "c", place != .picker { return .copyOtherForm }
         if modifiers == [.command, .control], character == "f", place != .picker { return .toggleWholePanel }
@@ -271,7 +273,7 @@ enum PanelKeyMap {
     static func command(for event: NSEvent, place: Place) -> PanelCommand? {
         guard let command = command(keyCode: event.keyCode, character: latinCharacter(of: event), modifiers: event.modifierFlags, place: place) else { return nil }
         // A key that is still held after choosing a type would copy the item too.
-        return event.isARepeat && [.primary, .primaryPlain, .copy, .chooseType, .chooseDay].contains(command) ? .nothing : command
+        return event.isARepeat && [.primary, .primaryPlain, .copy, .confirmMessage, .chooseType, .chooseDay].contains(command) ? .nothing : command
     }
 
     /// Non-Latin layouts report their own letter for ⌘F. The key position decides in that case.

@@ -118,7 +118,7 @@ struct PanelKeyMapTests {
             #expect(command(36, "\r", [], place) == .primary)
             #expect(command(36, "\r", .command, place) == .copy)
         }
-        #expect(command(36, "\r", [], .other) == nil)
+        #expect(command(36, "\r", [], .other) == .confirmMessage && command(36, "\r", .command, .other) == nil)
     }
 
     @Test func settingsEditorAndQuestion() {

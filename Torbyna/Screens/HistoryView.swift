@@ -338,13 +338,14 @@ struct BannerView: View {
     private var isProblem: Bool {
         switch banner {
         case .diskError, .readFailed, .fileUnavailable, .imageUnavailable, .copyFailed: true
-        case .paused, .recordingOff: false
+        case .accessDenied, .paused, .recordingOff: false
         }
     }
 
     private var icon: String {
         switch banner {
         case .diskError, .readFailed, .fileUnavailable, .imageUnavailable, .copyFailed: "exclamationmark.triangle"
+        case .accessDenied: "lock"
         case .paused, .recordingOff: "pause.fill"
         }
     }
@@ -356,6 +357,7 @@ struct BannerView: View {
         case .fileUnavailable: "File unavailable"
         case .imageUnavailable: "Image unavailable"
         case .copyFailed: "Couldn’t copy"
+        case .accessDenied: "macOS restricted clipboard access"
         case .paused: "Recording is paused"
         case .recordingOff: "Recording is off"
         }
@@ -368,6 +370,7 @@ struct BannerView: View {
         case .imageUnavailable: model.l10n("Its copy in the history is missing or damaged. The clipboard is unchanged.")
         case .fileUnavailable: model.l10n("It was moved or deleted. The clipboard is unchanged.")
         case .copyFailed: model.l10n("Try again.")
+        case .accessDenied: model.l10n("New copies don’t reach the history.")
         case .paused(let until): model.l10n.pauseDetails(until: until, now: model.now)
         case .recordingOff: model.l10n.pauseDetails(until: nil, now: model.now)
         }
@@ -377,6 +380,7 @@ struct BannerView: View {
         switch banner {
         case .diskError, .readFailed: "Try Again"
         case .fileUnavailable, .imageUnavailable, .copyFailed: "OK"
+        case .accessDenied: "Open System Settings"
         case .paused: "Resume"
         case .recordingOff: "Turn On"
         }
@@ -386,6 +390,7 @@ struct BannerView: View {
         switch banner {
         case .diskError, .readFailed: Task { await model.retry() }
         case .fileUnavailable, .imageUnavailable, .copyFailed: model.copyProblem = nil
+        case .accessDenied: AccessDeniedView.openSettings()
         case .paused, .recordingOff: model.resume()
         }
     }

@@ -2237,6 +2237,16 @@
         }
       }
     },
+    "New copies don’t reach the history." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нові копії не потрапляють в історію."
+          }
+        }
+      }
+    },
     "New Tag" : {
       "localizations" : {
         "uk" : {

@@ -95,6 +95,8 @@ public enum PanelBanner: Hashable, Sendable {
     /// The original of an image in the history is missing or damaged.
     case imageUnavailable
     case copyFailed
+    /// The message on the whole panel was closed.
+    case accessDenied
     case paused(until: Date?)
     case recordingOff
 }
@@ -124,8 +126,10 @@ public enum PanelContent: Equatable, Sendable {
         return .noMatches(canClearQuery: !query.text.isEmpty, canResetFilter: query.filter != .all || query.dates != nil)
     }
 
-    public static func banners(recording: RecordingState, diskError: Bool) -> [PanelBanner] {
+    public static func banners(recording: RecordingState, diskError: Bool, accessDenied: Bool = false) -> [PanelBanner] {
         var banners: [PanelBanner] = diskError ? [.diskError] : []
+        // While recording is off the access changes nothing.
+        if accessDenied, recording == .on { banners.append(.accessDenied) }
         switch recording {
         case .paused(let until): banners.append(.paused(until: until))
         case .off: banners.append(.recordingOff)

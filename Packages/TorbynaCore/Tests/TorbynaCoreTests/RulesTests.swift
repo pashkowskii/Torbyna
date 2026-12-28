@@ -124,6 +124,8 @@ struct PanelRulesTests {
         #expect(PanelContent.banners(recording: .on, diskError: false).isEmpty)
         #expect(PanelContent.banners(recording: .off, diskError: false) == [.recordingOff])
         #expect(PanelContent.banners(recording: .paused(until: nil), diskError: true) == [.diskError, .paused(until: nil)])
+        #expect(PanelContent.banners(recording: .on, diskError: false, accessDenied: true) == [.accessDenied])
+        #expect(PanelContent.banners(recording: .off, diskError: false, accessDenied: true) == [.recordingOff])
     }
 
     @Test func pauseEnd() {
