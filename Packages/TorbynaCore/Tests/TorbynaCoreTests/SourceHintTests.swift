@@ -62,6 +62,24 @@ struct SourceHintTests {
         #expect(try await repository.item(id).type == .code(.ruby))
     }
 
+    /// The language came from an editor, and the text alone says something close to it.
+    @Test func languageOfEditorStaysWhenTypesAreDetectedAgain() async throws {
+        let compose = "services:\n  web:\n    image: nginx\n    ports:\n      - \"80:80\"\n"
+        let samples: [(String, String, ClipLanguage)] = [
+            ("const fs = require('fs');", "typescript", .typescript), ("int main(void) {\n  return 0;\n}", "cpp", .cpp), ("if [ -f a ]; then\n  echo 1\nfi", "zsh", .zsh),
+            ("git status", "shellscript", .bash), ("total", "go", .go), (compose, "yaml", .dockercompose),
+        ]
+        let repository = try DatabaseClipRepository.temporary()
+        var ids: [UUID] = []
+        for (text, name, language) in samples {
+            let id = try #require(try await repository.add(ClipCapture(.text(text), hint: ClipSourceHint(editorLanguage: name), date: noon), limits: .unlimited))
+            #expect(try await repository.item(id).type == .code(language))
+            ids.append(id)
+        }
+        _ = try await repository.detectTypesAgain()
+        for (id, sample) in zip(ids, samples) { #expect(try await repository.item(id).type == .code(sample.2)) }
+    }
+
     @Test func savedTypesAreDetectedAgainOnce() async throws {
         let yaml = "name: shop\nversion: 2\nitems:\n  - first\n  - second\n"
         var items = (0..<45).map { makeItem("name: shop\(yaml)\($0)", minutesAgo: Double($0)) }

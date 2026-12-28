@@ -744,7 +744,9 @@ public actor DatabaseClipRepository: ClipRepository {
             guard row["contentHash"] == AttachmentStorage.hash(Data((row["content"] as String).utf8)) else { return nil }
             let type = ClipClassifier.classify(row["content"])
             // An editor may have named this language, so an unclear text does not take it away.
-            if old.language != nil, type.language == nil, [.text, .code].contains(type.kind) { return nil }
+            if old.language != nil, type.language == nil, [.text, .code, .command].contains(type.kind) { return nil }
+            // It also knows TypeScript from JavaScript in a line that fits both. YAML and HTML are known more exactly from the content.
+            if let language = old.language.flatMap(ClipLanguage.init), language.family == type.language?.family, ![.yaml, .html].contains(language) { return nil }
             return old == (type.kind.rawValue, type.language?.rawValue) ? nil : (row["rowID"], type)
         }
         if !changes.isEmpty {
