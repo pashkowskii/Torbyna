@@ -87,6 +87,17 @@ struct MarkdownTests {
         #expect(FormattedText.markdown(String(repeating: "# a\n\n", count: 3_001)) == nil)
     }
 
+    /// Nothing of the text is lost, but there is no link that runs something.
+    @Test func unsafeLinks() throws {
+        for text in ["a [b](javascript:run()) c", "a [b](vbscript:run) c", "a [b](data:text/html,x) c"] {
+            let read = try #require(MarkdownReader.read("# T\n\n" + text))
+            #expect(read.paragraphs.last?.runs.map(\.text).joined() == text)
+            #expect(read.paragraphs.flatMap(\.runs).allSatisfy { $0.style.link == nil })
+        }
+        for text in ["[b][x]\n\n[x]: javascript:run()", "<javascript:run()>"] { #expect(MarkdownReader.read("# T\n\n" + text)?.paragraphs.flatMap(\.runs).allSatisfy { $0.style.link == nil } != false) }
+        #expect(MarkdownReader.read("[b](file:///tmp/a) [c](notes://a)")?.paragraphs.flatMap(\.runs).compactMap(\.style.link) == ["file:///tmp/a", "notes://a"])
+    }
+
     // MARK: Writing
 
     @Test func writing() throws {

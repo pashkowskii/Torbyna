@@ -173,10 +173,11 @@ enum MarkdownReader {
             var style = FormattedText.Style()
             (style.isItalic, style.isBold) = (inline.contains(.emphasized), inline.contains(.stronglyEmphasized))
             (style.isStruck, style.isCode) = (inline.contains(.strikethrough), inline.contains(.code))
-            style.link = run.link?.absoluteString ?? links.open
-            if let address = run.imageURL {
-                let source = address.absoluteString, name = links.source(text).replacingOccurrences(of: mark, with: "")
-                var picture = FormattedText.Picture(host: address.host(), name: name.isEmpty ? nil : name)
+            let address = run.link.map(\.absoluteString).flatMap { LinkAddress.isRefused($0) ? nil : $0 }
+            style.link = address ?? links.open
+            if let image = run.imageURL {
+                let source = image.absoluteString, name = links.source(text).replacingOccurrences(of: mark, with: "")
+                var picture = FormattedText.Picture(host: image.host(), name: name.isEmpty ? nil : name)
                 if let found = pictures.find(source) { (picture.key, picture.link) = (found.key, found.link) }
                 let own = FormattedText.Run("\u{FFFC}", style: style, picture: picture)
                 return change { $0[$0.count - 1].append(own) }
@@ -186,7 +187,7 @@ enum MarkdownReader {
             var runs: [FormattedText.Run] = []
             for (part, link) in style.isCode ? [(words, links.open)] : links.parts(words) where !part.isEmpty {
                 var own = style
-                own.link = run.link?.absoluteString ?? link
+                own.link = address ?? link
                 runs += own.link == nil && !own.isCode ? Self.withLinks(part, own) : [FormattedText.Run(part, style: own)]
             }
             guard !runs.isEmpty else { return }
@@ -311,8 +312,11 @@ private struct MarkdownLinks {
                 if !start.isImage {
                     let source = String(String.UnicodeScalarView(letters[place...end])), link = "[a" + source
                     if let address = (try? AttributedString(markdown: link, options: MarkdownReader.options))?.runs.first?.link {
-                        changes += [(start.place..<start.place + 1, pair.0), (place..<end + 1, pair.1)]
-                        links.append((address.absoluteString, source))
+                        // An address that runs something stays a text, so nothing of it is lost.
+                        if LinkAddress.isRefused(address.absoluteString) { changes.append((start.place..<start.place, "\\")) } else {
+                            changes += [(start.place..<start.place + 1, pair.0), (place..<end + 1, pair.1)]
+                            links.append((address.absoluteString, source))
+                        }
                         // There are no links inside of links.
                         brackets.removeAll { !$0.isImage }
                     }

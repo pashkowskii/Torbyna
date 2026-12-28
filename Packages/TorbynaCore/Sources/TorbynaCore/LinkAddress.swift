@@ -5,6 +5,12 @@ public enum LinkAddress {
     /// They run something or hide what they are.
     private static let refused: Set<String> = ["javascript", "data", "vbscript"]
 
+    /// Browsers skip the control signs in front of a scheme and the line breaks inside of it.
+    static func isRefused(_ address: String) -> Bool {
+        let signs = address.unicodeScalars.lazy.filter { $0.value > 32 && $0.value != 127 }.prefix(12)
+        return signs.contains(":") && refused.contains(String(String.UnicodeScalarView(signs.prefix { $0 != ":" })).lowercased())
+    }
+
     /// The address as it goes into the link. Without a scheme it gets one. `nil` if it is not an address.
     public static func normalized(_ text: String) -> String? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)

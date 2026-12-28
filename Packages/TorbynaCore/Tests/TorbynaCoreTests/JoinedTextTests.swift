@@ -92,6 +92,11 @@ struct JoinedTextTests {
             """)
     }
 
+    @Test func unsafeAddresses() throws {
+        let source = "<a href=\"java\nscript:run()\">a</a><a href=\"&#1;javascript:run()\">b</a><button formaction=\"vbscript:run\">c</button><a href=\"file:///tmp/a\">d</a><img src=\"data:image/png;base64,AAAA\">"
+        #expect(try html(JoinedText([.init("a b c d", formats: page(source)), .init("x")], separator: .newLine)) == "<div><a>a</a><a>b</a><button>c</button><a href=\"file:///tmp/a\">d</a><img src=\"data:image/png;base64,AAAA\"></div><div>x</div>")
+    }
+
     @Test func richTextAndUselessFormats() throws {
         let text = NSMutableAttributedString(string: "Bold and plain", attributes: [.font: NSFont.systemFont(ofSize: 12)])
         text.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: 12), range: NSRange(location: 0, length: 4))

@@ -197,6 +197,18 @@ struct FormattedTextTests {
         #expect(try lines("<table><tr><td>a</td><td style='display:none'>b</td><td>c</td></tr></table>") == ["t0.0.0 a", "t0.0.1 ", "t0.0.2 c"])
     }
 
+    @Test(arguments: ["javascript:run()", " JavaScript:run()", "java\nscript:run()", "\u{1}javascript:run()", "vbscript:run", "data:text/html,x"]) func addressesThatRunSomething(_ address: String) throws {
+        #expect(LinkAddress.isRefused(address))
+        let rtf = NSAttributedString(string: "Made up", attributes: [.link: address]).rtf(from: NSRange(location: 0, length: 7), documentAttributes: [:])
+        #expect(try RTFReader.paragraphs(try #require(rtf), isPacked: false)?.flatMap(\.runs).allSatisfy { ($0.style.link ?? "").isEmpty } == true)
+    }
+
+    @Test func otherAddressesStay() throws {
+        for address in ["https://example.com/javascript:x", "file:///tmp/a", "notes://a", "/javascript", "mailto:a@example.com", ""] { #expect(!LinkAddress.isRefused(address)) }
+        let rtf = NSAttributedString(string: "Made up", attributes: [.link: "notes://a"]).rtf(from: NSRange(location: 0, length: 7), documentAttributes: [:])
+        #expect(try RTFReader.paragraphs(try #require(rtf), isPacked: false)?.first?.runs.first?.style.link == "notes://a")
+    }
+
     @Test func otherEncodings() throws {
         let cyrillic = try #require("<meta charset=windows-1251><b>Їжак</b>".data(using: .windowsCP1251))
         #expect(HTMLReader.text(of: cyrillic).contains("Їжак"))

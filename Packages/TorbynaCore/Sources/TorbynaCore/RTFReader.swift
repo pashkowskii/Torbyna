@@ -181,7 +181,7 @@ enum RTFReader {
         style.baseline = (attributes[.superscript] as? Int ?? 0).signum()
         style.color = (attributes[.foregroundColor] as? NSColor).flatMap { color($0) }
         style.highlight = (attributes[.backgroundColor] as? NSColor).flatMap { color($0, isBack: true) }
-        if let link = (attributes[.link] as? URL)?.absoluteString ?? attributes[.link] as? String { style.link = String(link.prefix(2_000)) }
+        if let link = (attributes[.link] as? URL)?.absoluteString ?? attributes[.link] as? String { style.link = LinkAddress.isRefused(link) ? "" : String(link.prefix(2_000)) }
         let clean = String(String.UnicodeScalarView(text.unicodeScalars.map { ["\u{A0}", "\u{2028}", "\u{2029}", "\u{85}", "\u{B}", "\u{C}", "\u{FFFC}", "\0"].contains($0) ? " " : $0 }))
         return FormattedText.Run(text: clean, style: style, size: size)
     }

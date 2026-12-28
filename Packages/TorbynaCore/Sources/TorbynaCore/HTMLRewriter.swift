@@ -82,7 +82,7 @@ struct HTMLRewriter {
         for key in attributes.keys.sorted() where key != "style" {
             // The classes belong to the styles that are in the tags now.
             guard key != HTMLReader.partMark, !key.hasPrefix("on"), rules.isEmpty || key != "class", let value = attributes[key], key.allSatisfy({ $0.isASCII && !"\"'<>`".contains($0) }) else { continue }
-            if key == "href", value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("javascript:") { continue }
+            if ["href", "xlink:href", "action", "formaction"].contains(key), LinkAddress.isRefused(value) { continue }
             result += " \(key)=\"\(Self.escaped(value, inQuotes: true))\""
         }
         if !style.isEmpty { result += " style=\"\(Self.escaped(style, inQuotes: true))\"" }
