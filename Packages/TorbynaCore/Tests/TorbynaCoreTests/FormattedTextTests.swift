@@ -271,6 +271,6 @@ struct FormattedTextTests {
         }
         let modern = HTMLStyle.color("oklch(0.628 0.2577 29.23)")
         #expect((modern?.red ?? 0) > 0.98 && (modern?.green ?? 1) < 0.05)
-        for value in ["black", "#333", "rgb(31,35,40)", "rgba(255,0,0,0)", "transparent", "", "rgb(", "rgb(a,b,c)", "#zz", "hsl(1)", "var(--x)"] { #expect(HTMLStyle.color(value) == nil, "\(value)") }
+        for value in ["black", "#333", "rgb(31,35,40)", "rgba(255,0,0,0)", "transparent", "", "rgb(", "rgb(a,b,c)", "#zz", "hsl(1)", "var(--x)", "oklch(1 1e200 30)"] { #expect(HTMLStyle.color(value) == nil, "\(value)") }
     }
 }

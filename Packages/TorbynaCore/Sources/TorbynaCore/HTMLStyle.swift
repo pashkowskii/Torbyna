@@ -71,7 +71,7 @@ struct HTMLStyle {
 
     /// `nil` for grays and for see-through colors: the panel has its own ones.
     static func color(_ value: String?, isBack: Bool = false) -> FormattedText.RGB? {
-        guard let value, let (color, alpha) = parsed(value), alpha >= 0.15, !(isBack ? color.isGrayBack : color.isGray) else { return nil }
+        guard let value, let (color, alpha) = parsed(value), [color.red, color.green, color.blue].allSatisfy(\.isFinite), alpha >= 0.15, !(isBack ? color.isGrayBack : color.isGray) else { return nil }
         // A see-through color looks like a lighter one on a usual page.
         return FormattedText.RGB(1 - alpha * (1 - color.red), 1 - alpha * (1 - color.green), 1 - alpha * (1 - color.blue))
     }
