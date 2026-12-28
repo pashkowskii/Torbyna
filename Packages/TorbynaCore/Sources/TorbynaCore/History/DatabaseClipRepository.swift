@@ -448,10 +448,14 @@ public actor DatabaseClipRepository: ClipRepository {
 
     /// A result for an already deleted picture is dropped.
     public func savePictureSecrets(_ areas: [ImageArea], for picture: UnreadPicture) throws {
-        let json = areas.isEmpty ? nil : String(decoding: try JSONEncoder().encode(areas), as: UTF8.self)
+        let json = try Self.json(areas)
         try writeSync { db in
             try db.execute(sql: "UPDATE item_pictures SET version = ?, secretAreas = ? WHERE itemID = ? AND key = ?", arguments: [TextRecognizer.version, json, picture.itemID.uuidString, picture.key])
         }
+    }
+
+    private static func json(_ areas: [ImageArea]) throws -> String? {
+        areas.isEmpty ? nil : String(decoding: try JSONEncoder().encode(areas), as: UTF8.self)
     }
 
     private static func areas(_ json: String?) -> [ImageArea] { json.flatMap { try? JSONDecoder().decode([ImageArea].self, from: Data($0.utf8)) } ?? [] }
@@ -824,6 +828,8 @@ public actor DatabaseClipRepository: ClipRepository {
     private static let isOneOf = "IN (SELECT value FROM json_each(?))", isNotOneOf = "NOT \(isOneOf)"
     private static func list(_ ids: some Sequence<UUID>) -> String { "[" + ids.map { "\"\($0.uuidString)\"" }.joined(separator: ",") + "]" }
     private var deletedIDs: String { Self.list(deleted.withLock(\.self)) }
+    /// The items that no limit may remove now
+    private var untouchedIDs: String { Self.list(deleted.withLock(\.self).union(changing.withLock(\.self))) }
 
     public func deleteLater(_ ids: [UUID]) throws {
         try finishDeletion()
@@ -859,11 +865,11 @@ public actor DatabaseClipRepository: ClipRepository {
     }
 
     public func enforce(_ limits: RetentionLimits, at date: Date) throws {
-        storage.remove(try writeSync { try Self.enforce(limits, at: date, except: Self.list(deleted.withLock(\.self).union(changing.withLock(\.self))), $0) })
+        storage.remove(try writeSync { try Self.enforce(limits, at: date, except: untouchedIDs, $0) })
     }
 
     public func count(over limits: RetentionLimits, at date: Date) throws -> Int {
-        let waiting = Self.list(deleted.withLock(\.self).union(changing.withLock(\.self)))
+        let waiting = untouchedIDs
         return try writer.read { db in
             let all = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM clipboard_items WHERE \(Self.isUnderLimits)", arguments: [waiting]) ?? 0
             var recent = all
@@ -1075,7 +1081,7 @@ public actor DatabaseClipRepository: ClipRepository {
 
     /// `nil` means that the image could not be read. A result for an already deleted image is dropped.
     public func saveImageText(_ text: String?, secretAreas: [ImageArea] = [], for image: UnreadImage) throws {
-        let areas = secretAreas.isEmpty ? nil : String(decoding: try JSONEncoder().encode(secretAreas), as: UTF8.self)
+        let areas = try Self.json(secretAreas)
         try writeSync { db in
             guard try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM attachments WHERE id = ?)", arguments: [image.attachmentID])! else { return }
             try db.execute(
@@ -1175,7 +1181,7 @@ public actor DatabaseClipRepository: ClipRepository {
     }
 
     private func saveFile(_ text: String?, areas: [ImageArea], for file: UnreadFile, version: Int) throws {
-        let json = areas.isEmpty ? nil : String(decoding: try JSONEncoder().encode(areas), as: UTF8.self)
+        let json = try Self.json(areas)
         try writeSync { db in
             let exists = try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM item_files WHERE itemID = ? AND position = ?)", arguments: [file.itemID, file.position])!
             guard exists else { return }
