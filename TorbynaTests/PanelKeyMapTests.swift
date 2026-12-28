@@ -200,6 +200,14 @@ struct PanelKeyMapTests {
         #expect(command(12, "q", .command, .image) == nil)
     }
 
+    @Test func quittingAndHidingWorkEverywhere() throws {
+        for place in everywhere.map({ at($0) }) + [.other, .settings, .editor, .question, .picker, .link, .image, .imageOverText, .find(isWholePanel: true), .wholePanel()] {
+            #expect(command(12, "q", .command, place) == nil && command(4, "h", .command, place) == .hide)
+        }
+        let quit = try #require(AppDelegate.mainMenu().items.flatMap { $0.submenu?.items ?? [] }.first { $0.keyEquivalent == "q" })
+        #expect(quit.action == #selector(NSApplication.terminate(_:)) && quit.keyEquivalentModifierMask == .command)
+    }
+
     @Test func commandShortcuts() {
         #expect(command(3, "f", .command, at(.list)) == .focusSearch)
         #expect(command(35, "p", .command, at(.text)) == .togglePin && command(35, "p", .command, at(.search)) == .togglePin)

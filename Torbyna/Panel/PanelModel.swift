@@ -1171,6 +1171,7 @@ final class PanelModel {
         case .switchFindField: focus = focus == .find ? .replace : .find
         case .toggleWholePanel: await toggleWholePanel()
         case .escape: await escape()
+        case .hide: onClose()
         case .openSettings: openSettings()
         case .moveSettings(let offset): if let settingsSection { showSettings(settingsSection.moved(by: offset)) }
         }

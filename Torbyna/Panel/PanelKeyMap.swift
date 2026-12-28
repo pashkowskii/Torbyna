@@ -33,7 +33,7 @@ enum PanelCommand: Equatable {
     case closeImage
     /// A key that must not reach the search field under the enlarged image.
     case nothing
-    case escape, openSettings, moveSettings(Int)
+    case escape, hide, openSettings, moveSettings(Int)
 
     /// About the chosen item or a row of the list, so it waits until the list follows what was typed. Nothing else is held up.
     var needsSelection: Bool {
@@ -73,6 +73,7 @@ enum PanelKeyMap {
     static func command(keyCode: UInt16, character: String, modifiers: NSEvent.ModifierFlags, place: Place) -> PanelCommand? {
         let modifiers = modifiers.intersection([.command, .shift, .option, .control])
         let isReturn = keyCode == 36 || keyCode == 76
+        if modifiers == .command, character == "h" { return .hide }
         if case .history(.text, _, _, _, _, _) = place, let command = findCommand(character, modifiers) { return command }
         if case .history(.text, _, _, _, true, let isInRow) = place, let command = styleCommand(keyCode, character, isReturn: isReturn, isInRow: isInRow, modifiers) { return command }
         if case .wholePanel(_, let isInRow) = place, let command = styleCommand(keyCode, character, isReturn: isReturn, isInRow: isInRow, modifiers) { return command }
@@ -199,8 +200,8 @@ enum PanelKeyMap {
         if isReturn, modifiers.isEmpty { return .primary }
         if isReturn, modifiers == .command { return .copy }
         if keyCode == 49, modifiers.isEmpty { return .closeImage }
-        // Quitting and hiding belong to the app, not to the panel.
-        return modifiers == .command && ["q", "h"].contains(character) ? nil : .nothing
+        // Quitting belongs to the menu of the app.
+        return modifiers == .command && character == "q" ? nil : .nothing
     }
 
     /// Enter belongs to the text here, so it takes ⌘ to paste. Whatever is about the hidden columns does nothing.
