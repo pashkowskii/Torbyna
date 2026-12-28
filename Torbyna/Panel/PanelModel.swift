@@ -96,8 +96,9 @@ final class PanelModel {
             draftsChanged(Set(styledDrafts.keys), Set(oldValue.keys))
         }
     }
-    /// The changes that are not in the history yet
-    @ObservationIgnored private var unsavedDrafts: Set<UUID> = []
+    /// The changes that are not in the history yet, with the number of the last one. They stay here while they are being written.
+    @ObservationIgnored private var unsavedDrafts: [UUID: Int] = [:]
+    @ObservationIgnored private var lastDraftChange = 0
     @ObservationIgnored private var draftSaving: Task<Void, Never>?
     @ObservationIgnored var draftSavingTime = Duration.seconds(1)
     /// The row of styles, its menus and keys
@@ -1310,7 +1311,7 @@ final class PanelModel {
         forgetReset()
         // They belong to the history that was open before.
         draftSaving?.cancel()
-        unsavedDrafts = []
+        unsavedDrafts = [:]
     }
 
     // MARK: Unfinished changes in the history
@@ -1323,7 +1324,8 @@ final class PanelModel {
     }
 
     private func noteChange(of id: UUID) {
-        unsavedDrafts.insert(id)
+        lastDraftChange += 1
+        unsavedDrafts[id] = lastDraftChange
         draftSaving?.cancel()
         draftSaving = Task { [weak self, draftSavingTime] in
             try? await Task.sleep(for: draftSavingTime)
@@ -1339,19 +1341,21 @@ final class PanelModel {
         return styledDrafts[id].map { ItemDraft(.styled($0.text, original: $0.original), cursor: cursors[id], inserted: inserted[id]) }
     }
 
-    /// Takes the changes that still have to be written.
+    /// The changes that still have to be written.
     func takeUnsavedDrafts() -> [UUID: ItemDraft?] {
         draftSaving?.cancel()
-        defer { unsavedDrafts = [] }
-        return Dictionary(uniqueKeysWithValues: unsavedDrafts.map { ($0, savedForm(of: $0)) })
+        return Dictionary(uniqueKeysWithValues: unsavedDrafts.keys.map { ($0, savedForm(of: $0)) })
     }
 
     /// A moment after the last key, when the panel closes and when the app quits. On an error the changes stay in memory and are written next time.
     func saveDrafts() async {
         guard let repository, !unsavedDrafts.isEmpty else { return }
-        let new = takeUnsavedDrafts()
-        do { try await repository.saveDrafts(new, at: Date()) } catch {
-            unsavedDrafts.formUnion(new.keys)
+        let new = takeUnsavedDrafts(), written = unsavedDrafts
+        do {
+            try await repository.saveDrafts(new, at: Date())
+            // What was changed meanwhile has to be written again.
+            unsavedDrafts = unsavedDrafts.filter { written[$0.key] != $0.value }
+        } catch {
             // The banner is in the list. The next failure does not take the user away again.
             if !diskError { leaveWholePanel() }
             diskError = true
@@ -1374,7 +1378,7 @@ final class PanelModel {
         }
         // They have just come from there.
         draftSaving?.cancel()
-        unsavedDrafts = []
+        unsavedDrafts = [:]
     }
 
     // MARK: Reset

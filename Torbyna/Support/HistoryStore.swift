@@ -88,6 +88,16 @@ final class HistoryStore {
         for id in unsavedFormats.keys { await saveFormats(of: id) }
     }
 
+    /// Writes what still waits when the app quits. It does not need the main thread. `nil` if nothing waits.
+    func lastTry() -> (@Sendable () async -> Void)? {
+        guard let repository, !unsaved.isEmpty || !unsavedFormats.isEmpty else { return nil }
+        let copies = unsaved.sorted { $0.key < $1.key }.map(\.value), formats = unsavedFormats, limits = limits()
+        return {
+            for copy in copies { _ = try? await repository.add(copy, limits: limits) }
+            for (id, formats) in formats { try? await repository.setFormats(formats, id: id) }
+        }
+    }
+
     private func wait(for formats: AsyncStream<ClipFormats>, of id: UUID) {
         Task {
             for await formats in formats {

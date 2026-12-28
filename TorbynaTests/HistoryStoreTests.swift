@@ -77,6 +77,29 @@ final class HistoryStoreTests {
         #expect(app.model.content == .openFailed && app.model.openingError == .newerDatabase && !app.model.isKeyUnavailable)
     }
 
+    @Test func quittingTriesTheWaitingCopiesOnceMore() async throws {
+        let app = try await launch()
+        try allowImages(false)
+        pasteboard.clearContents()
+        pasteboard.setData(png(), forType: .png)
+        app.monitor.poll()
+        for _ in 0..<100 where app.model.banners.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        try allowImages(true)
+        app.prepareToQuit()
+        #expect(try await titles(launch().model.repository) == ["40 × 20"])
+    }
+
+    /// If the time ends, a deleted item may stay, but nothing that was written by the user may be lost.
+    @Test func quittingWritesTheChangesFirst() async throws {
+        let app = try await launch(), items = ["one", "two"].map { ClipItem(content: .text($0), type: ClipType(.text), lastCopiedAt: Date()) }
+        let repository = SlowRepository(try DatabaseClipRepository.temporary(items))
+        await app.model.replaceRepository(repository)
+        app.model.edit("one, edited", of: items[0])
+        await app.model.delete(items[1].id)
+        app.prepareToQuit()
+        #expect(await repository.changes == ["drafts", "deletion"])
+    }
+
     /// Nobody moved a file: the copy inside the history is lost.
     @Test func lostImageIsNotCalledAFile() async throws {
         let app = try await launch(), id = try #require(await app.model.onSaveImage(ClipCapture(.image(png()))))

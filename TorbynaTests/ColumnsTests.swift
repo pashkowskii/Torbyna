@@ -206,7 +206,9 @@ actor SlowRepository: ClipRepository {
     private var listDelay: @Sendable (ClipQuery) -> Duration = { _ in .zero }
     private var failsToList = false
     private var failsToDelete = false
-    private var failsToSaveDrafts = false
+    private var failsToSaveDrafts = false, draftDelay: Duration?
+    /// The changes in the order they came
+    private(set) var changes: [String] = []
     private var failsToChange = false
 
     init(_ base: DatabaseClipRepository) { self.base = base }
@@ -217,6 +219,7 @@ actor SlowRepository: ClipRepository {
     private func checkDisk() throws { if failsToChange { throw CocoaError(.fileWriteOutOfSpace) } }
     func failToList(_ fails: Bool) { failsToList = fails }
     func failToSaveDrafts(_ fails: Bool) { failsToSaveDrafts = fails }
+    func delayDrafts(_ duration: Duration) { draftDelay = duration }
     func delay(_ id: UUID, _ duration: Duration) { delays[id] = duration }
     func delayPayloads(_ duration: Duration) { payloadDelay = duration }
     func delayLists(_ duration: @escaping @Sendable (ClipQuery) -> Duration) { listDelay = duration }
@@ -247,7 +250,9 @@ actor SlowRepository: ClipRepository {
     func keep(_ ids: Set<UUID>) async { await base.keep(ids) }
     func drafts() async throws -> [UUID: ItemDraft] { try await base.drafts() }
     func saveDrafts(_ drafts: [UUID: ItemDraft?], at date: Date) async throws {
+        changes.append("drafts")
         if failsToSaveDrafts { throw CocoaError(.fileWriteOutOfSpace) }
+        if let draftDelay { try await Task.sleep(for: draftDelay) }
         try await base.saveDrafts(drafts, at: date)
     }
     func setFormats(_ formats: ClipFormats, id: UUID) async throws { try await base.setFormats(formats, id: id) }
@@ -268,6 +273,7 @@ actor SlowRepository: ClipRepository {
     func waitingDeletion() async -> Set<UUID> { await base.waitingDeletion() }
     func undoDeletion() async { await base.undoDeletion() }
     func finishDeletion() async throws {
+        changes.append("deletion")
         if failsToDelete {
             await base.undoDeletion()
             throw CocoaError(.fileWriteOutOfSpace)

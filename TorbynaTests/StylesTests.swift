@@ -373,4 +373,20 @@ extension FormattedEditorTests {
         let left = model.takeUnsavedDrafts()
         #expect(left.count == 1 && left[item.id] == .some(nil))
     }
+
+    /// The app may quit in the middle of the writing.
+    @Test func changesAreUnsavedUntilTheyAreWritten() async throws {
+        let item = ClipItem(content: .text("one bold"), type: ClipType(.text), lastCopiedAt: Date()), base = try DatabaseClipRepository.temporary([item]), repository = SlowRepository(base)
+        try await base.setFormats(Self.formats("<p>one <b>bold</b></p>"), id: item.id)
+        let model = PanelModel(repository: repository, recording: .on)
+        await model.prepareForOpening(targetIsTerminal: false)
+        await repository.delayDrafts(.milliseconds(300))
+        try change(model, "one", "two")
+        let saving = Task { await model.saveDrafts() }
+        while await repository.changes.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.takeUnsavedDrafts().count == 1)
+        await saving.value
+        #expect(model.takeUnsavedDrafts().isEmpty)
+        #expect(try await base.drafts().count == 1)
+    }
 }

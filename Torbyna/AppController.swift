@@ -152,18 +152,19 @@ final class AppController {
         }
     }
 
-    /// Deleted items that can still be brought back must not return after the next launch, and unfinished changes must.
+    /// Unfinished changes and copies that wait must not be lost, and deleted items that can still be brought back must not return after the next launch.
     /// Waits here, because `terminateLater` hangs when the quitting starts from a task. The history does not need the main thread.
     func prepareToQuit() {
-        let drafts = model.takeUnsavedDrafts(), hasDeleted = !model.deletedItems.isEmpty
-        guard hasDeleted || !drafts.isEmpty, let repository = model.repository else { return }
+        let drafts = model.takeUnsavedDrafts(), hasDeleted = !model.deletedItems.isEmpty, saveCopies = history.lastTry()
+        guard hasDeleted || !drafts.isEmpty || saveCopies != nil, let repository = model.repository else { return }
         let isDone = DispatchSemaphore(value: 0)
         Task.detached {
-            if hasDeleted { try? await repository.finishDeletion() }
             if !drafts.isEmpty { try? await repository.saveDrafts(drafts, at: Date()) }
+            await saveCopies?()
+            // The last one: if there is no time for it, the item only stays.
+            if hasDeleted { try? await repository.finishDeletion() }
             isDone.signal()
         }
-        // If the disk does not answer, the item stays.
         _ = isDone.wait(timeout: .now() + 2)
     }
 
