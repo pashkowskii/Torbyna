@@ -306,7 +306,7 @@ enum LanguageRules {
             Rule(2, #"\bif let (Some|Ok|Err)\("#), Rule(2, #"\bVec<"#), Rule(2, #": ?(u|i)(8|16|32|64|size)\b"#), Rule(2, #"\((mut )?\|[&\w, ]+\| "#), Rule(1, #"\bmatch .+ \{"#), Rule(1, #"\.unwrap\(\)|\.collect\(\)"#), Rule(1, #"^use [\w:]+"#),
         ],
         .php: [
-            Rule(3, #"\$this->\w"#), Rule(3, #"\bfunction \w*\(.*\$\w+"#), Rule(3, #"\bforeach \(\$\w+ as \$"#), Rule(3, #"^use [A-Z]\w*\\"#), Rule(3, #"\bnamespace [A-Z]\w*(\\\w+)*;"#), Rule(3, #"\becho \$\w"#),
+            Rule(3, #"\$this->\w"#), Rule(3, #"\bfunction \w*\(.*\$\w+"#), Rule(3, #"\bforeach \(\$\w+ as \$"#), Rule(3, #"^use [A-Z]\w*\\"#), Rule(3, #"\bnamespace [A-Z]\w*(\\\w+)*;"#), Rule(3, #"\becho \$\w.*;\s*$"#), Rule(1, #"\becho \$\w"#),
             Rule(2, #"\$\w+->\w"#), Rule(2, #"\$\w+ = (array_|new [A-Z]|\[)"#), Rule(2, #"\$\w+\['"#), Rule(1, #"\$\w+ = .*;\s*$"#), Rule(1, #"\bpublic function\b"#),
         ],
         .perl: [
@@ -353,7 +353,7 @@ enum LanguageRules {
         // The shells: zsh is chosen by `variantRules`.
         .bash: [
             Rule(3, #"\[\[? (! )?-[a-z] "?\$"#), Rule(3, #"^\s*declare -\w"#), Rule(2, #"2>&1|&>|>/dev/null"#), Rule(2, #"\| (tee|grep|sed|awk|xargs|head|tail|sort|cut|wc|tr|jq)\b"#), Rule(2, #";;\s*$"#), Rule(2, #"^\s*case .+ in\s*$"#), Rule(1, #"\$\(\w+ "#), Rule(1, #"\|\| (exit|return|\{|true)"#), Rule(1, #"^\s*local \w+(=|$)"#), Rule(1, #"\$\{\w+"#),
-            Rule(3, #"^\s*(shopt|mapfile|readarray)\b"#), Rule(3, #"\bBASH_(SOURCE|REMATCH|VERSION)\b"#), Rule(3, #"^\s*(fi|esac)\s*$"#), Rule(3, #"^\s*done( <.*)?\s*$"#), Rule(3, #";\s*(do|then)\s*$"#),
+            Rule(3, #"^\s*(shopt|mapfile|readarray)\b"#), Rule(3, #"\bBASH_(SOURCE|REMATCH|VERSION)\b"#), Rule(3, #"^\s*(fi|esac)\s*$"#), Rule(3, #"^\s*done( <.*)?\s*$"#), Rule(3, #";\s*(do|then)\s*$|\bfor \w+ in .+; ?do "#),
             Rule(3, #"^set -[euxo]"#), Rule(3, #"^\s*alias [\w.-]+=['"]"#), Rule(3, #"\$\{\w+[%#:/^]"#), Rule(3, #"\bif \[\[? .+ \]"#), Rule(3, #"^\s*(setopt|unsetopt|zstyle|bindkey|compinit|autoload -U\w*)\b"#), Rule(3, #"\bZSH(_\w+)?="#),
             Rule(2, #"^\s*export \w+="#), Rule(2, #""\$[({]?\w+"#), Rule(1, #"^\s*echo ["$]"#), Rule(1, #">&2"#), Rule(1, #"^[A-Za-z_]\w*=\S"#), Rule(2, #"^\w+\(\) \{\s*$"#),
         ],

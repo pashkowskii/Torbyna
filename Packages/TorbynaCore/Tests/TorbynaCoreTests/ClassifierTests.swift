@@ -42,7 +42,7 @@ struct ClassifierTests {
         ("struct A: View {\n    var body: some View { Text(\"a\") }\n}", .code(.swift)),
         ("guard let item else { return }", .code(.swift)), ("func add(_ a: Int, to b: Int) -> Int { a + b }", .code(.swift)),
         ("#!/bin/bash\ngit status", .code(.bash)), ("#!/usr/bin/env zsh\nls", .code(.zsh)), ("#!/usr/bin/env python3\nx = 1", .code(.python)),
-        ("setopt AUTO_CD\nbindkey -e", .code(.zsh)), ("shopt -s globstar", .code(.bash)),
+        ("setopt AUTO_CD\nbindkey -e", .code(.zsh)), ("shopt -s globstar", .code(.bash)), ("for f in *.png; do echo $f; done", .code(.bash)), ("$name = 'Anna';\necho $name;", .code(.php)),
         ("```js\nlet a\n```", .code(.javascript)), ("```go\nx\n```", .code(.go)), ("```haskell\nmain = x\n```", .code(.haskell)), ("```unknown\nx\n```", .code(nil)),
         ("```go\nx\n```\n\nThis is **Go**.", .code(.markdown)),
         // Clearly code, but it fits several languages.
@@ -77,6 +77,23 @@ struct ClassifierTests {
     ])
     func notGo(_ text: String) {
         #expect(ClipClassifier.classify(text).language != .go)
+    }
+
+    @Test(arguments: [
+        "./install.sh", "./gradlew build", "~/bin/deploy --all", "./manage.py migrate", "npx create-react-app my-app", "git --version", "docker -v", "git -C path status", "% git status", "flutter run", "composer install",
+        "mvn clean install", "ffmpeg -i a.mov b.mp4", "jq '.a' file.json", "cd ..", "git log --oneline | grep слово", "git commit -m \"Додати пошук\"", "git commit -m 'the title\n\nand the body'", "npm install # встановити залежності",
+        "curl -X POST https://example.org \\\n  -d '{\n  \"id\": 1\n}'", "brew install git jq wget node", "docker compose exec web rails console", "rails generate model User name email", "make clean build test", "cd Документи",
+    ])
+    func moreCommands(_ text: String) {
+        #expect(ClipClassifier.classify(text) == ClipType(.command))
+    }
+
+    @Test(arguments: [
+        "git push не працює", "git push is blocked for me", "docker build fails on CI", "npm install takes forever", "make test data for the demo", "docker compose не бачить змінні", "open a PR for main/dev", "find the file in src/app",
+        "go to example.org and sign in", "python 3 is required", "which version is 2.1", "swift test results look good", "make docs better", "source of truth is docs/plan.md", "./src/app/main.go", "./README.md changed", "~/Documents/report.pdf",
+    ])
+    func sentencesAboutCommands(_ text: String) {
+        #expect(ClipClassifier.classify(text) == ClipType(.text))
     }
 
     @Test func everyTypeAndLanguageIsCovered() {

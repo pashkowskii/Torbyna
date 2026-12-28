@@ -77,8 +77,8 @@ enum ClipClassifier {
     // MARK: Commands
 
     private static let subcommands: [String: Set<String>] = [
-        "git": ["status", "add", "commit", "push", "pull", "fetch", "checkout", "switch", "branch", "merge", "rebase", "log", "diff", "show", "stash", "clone", "init", "reset", "restore", "revert", "remote", "tag", "cherry-pick", "blame", "config", "rm", "mv", "clean", "worktree"],
-        "docker": ["compose", "ps", "run", "build", "exec", "logs", "images", "pull", "push", "stop", "start", "restart", "rm", "rmi", "inspect", "network", "volume", "system", "login", "tag"],
+        "git": ["status", "add", "commit", "push", "pull", "fetch", "checkout", "switch", "branch", "merge", "rebase", "log", "diff", "show", "stash", "clone", "init", "reset", "restore", "revert", "remote", "tag", "cherry-pick", "blame", "config", "rm", "mv", "clean", "worktree", "submodule", "reflog", "bisect", "apply"],
+        "docker": ["compose", "ps", "run", "build", "exec", "logs", "images", "pull", "push", "stop", "start", "restart", "rm", "rmi", "inspect", "network", "volume", "system", "login", "tag", "cp", "stats", "image", "container", "buildx"],
         "docker-compose": ["up", "down", "ps", "logs", "build", "run", "exec", "restart", "stop", "start"],
         "npm": ["install", "i", "ci", "run", "test", "start", "publish", "init", "update", "audit", "uninstall", "outdated"],
         "yarn": ["install", "add", "remove", "run", "test", "start", "build", "dev"],
@@ -95,14 +95,30 @@ enum ClipClassifier {
         "gh": ["pr", "issue", "repo", "run", "auth", "api", "release", "workflow"],
         "systemctl": ["status", "start", "stop", "restart", "enable", "disable"],
         "apt": ["install", "update", "upgrade", "remove"], "apt-get": ["install", "update", "upgrade", "remove"],
+        "flutter": ["run", "build", "test", "pub", "doctor", "clean", "create", "analyze"], "composer": ["install", "update", "require", "remove", "dump-autoload"],
+        "mvn": ["clean", "install", "package", "test", "verify", "compile"], "gradle": ["build", "test", "clean", "run"],
+        "dotnet": ["build", "run", "test", "publish", "restore", "add", "new"], "bun": ["install", "add", "remove", "run", "test", "dev", "build"],
+        "poetry": ["install", "add", "remove", "run", "update"], "uv": ["pip", "sync", "add", "run", "venv"], "pod": ["install", "update"],
+        "aws": ["s3", "ec2", "ecs", "sts", "iam", "lambda", "logs", "sso", "configure"], "launchctl": ["list", "load", "unload", "bootstrap", "bootout", "kickstart", "print"],
         "make": ["build", "test", "clean", "install", "run", "all", "lint", "fmt", "format", "dev", "deploy", "release", "check", "docs"],
     ]
     /// These need an argument that looks like an option, a path or a quoted value.
     private static let tools: Set<String> = [
         "ls", "cat", "grep", "rg", "curl", "wget", "ssh", "scp", "rsync", "rm", "cp", "mv", "chmod", "chown", "tail", "head", "less", "find",
         "sed", "awk", "tar", "zip", "unzip", "open", "touch", "ps", "kill", "killall", "lsof", "du", "df", "echo", "export", "source",
-        "which", "man", "defaults", "xcodebuild", "psql", "mysql", "sqlite3", "redis-cli", "node", "npx", "python", "python3", "ruby", "java",
-        "make", "cd", "mkdir", "go", "aws", "gcloud", "openssl", "ping", "dig", "code",
+        "which", "man", "defaults", "xcodebuild", "psql", "mysql", "sqlite3", "redis-cli", "node", "python", "python3", "ruby", "java",
+        "make", "cd", "mkdir", "go", "gcloud", "openssl", "ping", "dig", "code",
+        "ffmpeg", "jq", "vim", "nano", "ln", "xargs", "tmux", "pbcopy", "pbpaste", "xcode-select", "codesign",
+    ]
+    /// Words that are not names of files, branches or packages, so the line is a sentence.
+    private static let sentenceWords: Set<String> = [
+        "the", "of", "for", "to", "in", "on", "is", "are", "was", "were", "be", "not", "and", "or", "with", "my", "our", "your", "this", "that", "it", "its",
+        "from", "by", "at", "as", "when", "then", "because", "isn't", "doesn't", "don't", "can't", "about", "fails", "failed", "takes", "works",
+    ]
+    /// Any number of names may follow these.
+    private static let listSubcommands: Set<String> = [
+        "install", "i", "add", "require", "remove", "uninstall", "rm", "run", "exec", "up", "down", "start", "stop", "restart", "logs", "get", "describe", "delete",
+        "create", "update", "upgrade", "generate", "g", "new", "config", "remote", "compose", "simctl", "pull", "pub", "pip",
     ]
 
     /// Several commands one under another make a script.
@@ -118,21 +134,46 @@ enum ClipClassifier {
         // A backslash at the end of a line continues the same command.
         guard text.utf8.count <= 4096 else { return false }
         let line = text.replacingOccurrences(of: "\\\\\\r?\\n", with: " ", options: .regularExpression)
+            // Anything may be in quotes, even several lines.
+            .replacingOccurrences(of: #"(?<![\p{L}\d])("(\\[\s\S]|[^"\\])*+"|'[^']*+')"#, with: "\"\"", options: .regularExpression)
+            .replacingOccurrences(of: #"\s#\s[^\n]*$"#, with: "", options: .regularExpression)
         guard !line.contains(where: \.isNewline) else { return false }
         var words = line.split(separator: " ").map(String.init)
-        if words.first == "$" { words.removeFirst() }
+        if ["$", "%"].contains(words.first) { words.removeFirst() }
         while let word = words.first, word == "sudo" || word.matches(#"^[A-Za-z_]\w*=\S*$"#) { words.removeFirst() }
         guard let name = words.first, let last = words.last else { return false }
+        if isScript(name, words.dropFirst().first), !isSentence(words) { return true }
         let arguments = words.dropFirst()
         // A sentence that starts with the name of a tool stays text.
-        if last.count > 1, !last.contains("/"), ".?!,:".contains(last.last!) { return false }
+        if last.count > 1, last != "..", !last.contains("/"), ".?!,:".contains(last.last!) { return false }
         if name == "ls" || name == "pwd", arguments.isEmpty { return true }
         guard let first = arguments.first else { return false }
-        if subcommands[name]?.contains(first) == true { return true }
-        if name == "go", arguments.count == 1, ["build", "test", "vet", "fmt", "version", "env"].contains(first) { return true }
         if name == "cd" || name == "mkdir", arguments.count == 1 { return true }
+        // "echo" may have any words.
+        if name != "echo", isSentence(words) { return false }
+        if let known = subcommands[name], known.contains(first) {
+            // "swift test results look good" and "make docs better"
+            return listSubcommands.contains(first) && name != "make" || arguments.count <= (name == "make" ? 1 : 3) || arguments.contains { !$0.matches(#"^[A-Za-z]+$"#) } || arguments.allSatisfy(known.contains)
+        }
+        if subcommands[name] != nil, first.matches(#"^--?[A-Za-z]"#) { return true }
+        if name == "npx", first.matches(#"^@?[a-z][\w./@-]*$"#) { return true }
+        if name == "go", first == "mod" || arguments.count == 1, ["build", "test", "vet", "fmt", "version", "env"].contains(first) { return true }
         if name == "export" { return first.matches(#"^\w+="#) }
         guard tools.contains(name) else { return false }
         return arguments.contains { $0.matches(#"^(-{1,2}\w|[~.$/"'|>]|&&|\w+=)|\w/|\w\.\w|^\w+@\w|^:?\d+$"#) }
+    }
+
+    /// "./install.sh", "~/bin/deploy -v" and "./gradlew build", but not the path of any other file.
+    private static func isScript(_ name: String, _ argument: String?) -> Bool {
+        guard name.matches(#"^(\.{1,2}|~)/[\w./-]*\w$"#) else { return false }
+        if name.matches(#"(\.(sh|bash|zsh|command)|/(gradlew|mvnw|configure))$"#) { return true }
+        guard let argument else { return false }
+        return argument.matches(#"^--?[A-Za-z]"#) || name.matches(#"/bin/[\w-]+$|\.(py|rb|js|pl|php)$"#)
+    }
+
+    /// The words are without the texts in quotes.
+    private static func isSentence(_ words: [String]) -> Bool {
+        if words.contains(where: { ["|", "||", "&&", ">", ">>", "<"].contains($0) }) { return false }
+        return words.contains { sentenceWords.contains($0) || $0.matches(#"^\p{Cyrillic}[\p{Cyrillic}'’-]*[,.:;!?]*$"#) }
     }
 }
