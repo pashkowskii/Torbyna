@@ -140,6 +140,17 @@ struct HTMLWriterTests {
         return (places.map(\.lowerBound).min() ?? start)..<(places.map(\.upperBound).max() ?? start)
     }
 
+    /// The words in a value may look like another attribute.
+    @Test func attributesOfATag() {
+        #expect(HTMLPage.tag("<a title=\"the id of it\" id=\"x\">", "id", nil) == "<a title=\"the id of it\">")
+        #expect(HTMLPage.tag("<a title='a id=1' ID=x href=y>", "id", "2") == "<a title='a id=1' href=y id=\"2\">")
+        #expect(HTMLPage.tag("<col span=2/>", "span", nil) == "<col>")
+        #expect(HTMLPage.tag("<col width=\"5\"/>", "span", "2") == "<col width=\"5\" span=\"2\"/>")
+        #expect(HTMLPage.tag("<img alt=\"a>b\" id=1>", "id", nil) == "<img alt=\"a>b\">")
+        let css = HTMLPage.tag("<p title='a style=\"color:red\"' style=\"margin:0\">", css: [(["color"], "blue")])
+        #expect(css.hasPrefix("<p title='a style=\"color:red\"' style=\"margin:0") && css.contains("blue"))
+    }
+
     @Test(arguments: SamplePage.allCases) func placesDoNotChangeTheReading(_ page: SamplePage) throws {
         let html = try page.html, (traced, _) = try HTMLReader.traced(html)
         #expect(traced == (try HTMLReader.paragraphs(html)))

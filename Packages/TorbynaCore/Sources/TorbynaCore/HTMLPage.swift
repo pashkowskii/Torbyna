@@ -155,7 +155,11 @@ struct HTMLPage: Sendable {
     /// Sets or removes an attribute. Everything else in the tag stays.
     static func tag(_ tag: String, _ name: String, _ value: String?) -> String {
         var tag = tag
-        if let old = tag.firstMatch(of: attribute(name)) { tag.removeSubrange(old.range) }
+        for old in attributes(tag).reversed() where old.name == name {
+            // One space goes too, unless it keeps the words around apart.
+            let before = tag.index(before: old.range.lowerBound), isApart = tag[old.range.upperBound...].first.map { $0.isWhitespace || $0 == "/" || $0 == ">" } ?? true
+            tag.removeSubrange((isApart && tag[before].isWhitespace ? before : old.range.lowerBound)..<old.range.upperBound)
+        }
         guard let value, let end = tag.lastIndex(of: ">") else { return tag }
         let place = end > tag.startIndex && tag[tag.index(before: end)] == "/" ? tag.index(before: end) : end
         tag.insert(contentsOf: " \(name)=\"\(HTMLRewriter.escaped(value, inQuotes: true))\"", at: place)
@@ -166,8 +170,8 @@ struct HTMLPage: Sendable {
     /// - Parameter value: `nil` takes the property away.
     static func tag(_ tag: String, css changes: [(names: [String], value: String?)]) -> String {
         let new = changes.compactMap { change in change.value.map { "\(change.names[0]):\($0)" } }.joined(separator: ";")
-        guard let style = tag.firstMatch(of: /(?i)\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/) else { return new.isEmpty ? tag : self.tag(tag, "style", new) }
-        let old = style.1 ?? style.2 ?? "", names = Set(changes.flatMap(\.names))
+        guard let place = attributes(tag).first(where: { $0.name == "style" })?.quoted else { return new.isEmpty ? tag : self.tag(tag, "style", new) }
+        let old = tag[place], names = Set(changes.flatMap(\.names))
         // An address in it may have the same signs.
         guard !old.lowercased().contains("url("), !old.contains("&") || !new.contains("&") else { return tag }
         // `&quot;` has the same sign that separates the properties.
@@ -177,13 +181,34 @@ struct HTMLPage: Sendable {
         let kept = parts.joined(separator: ";").replacing("\u{1}", with: "&quot;").replacing("\u{2}", with: "&#39;")
         let all = [kept.trimmingCharacters(in: .whitespacesAndNewlines), new].filter { !$0.isEmpty }.joined(separator: ";")
         var tag = tag
-        tag.replaceSubrange(old.startIndex..<old.endIndex, with: all)
+        tag.replaceSubrange(place, with: all)
         return tag
     }
 
-    private static func attribute(_ name: String) -> Regex<AnyRegexOutput> {
-        // The names are written here, not copied.
-        try! Regex("(?i)\\s" + name + "(\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+))?(?=[\\s/>])")
+    /// The attributes of a tag, read in the same way as in `HTMLTokens`. Their values may look like other attributes.
+    private static func attributes(_ tag: String) -> [(name: String, range: Range<String.Index>, quoted: Range<String.Index>?)] {
+        let signs = tag.unicodeScalars
+        func isSpace(_ sign: Unicode.Scalar) -> Bool { sign == " " || (9...13).contains(sign.value) }
+        func end(from start: String.Index, _ isEnd: (Unicode.Scalar) -> Bool) -> String.Index { signs[start...].firstIndex(where: isEnd) ?? signs.endIndex }
+        var result: [(name: String, range: Range<String.Index>, quoted: Range<String.Index>?)] = []
+        var place = end(from: signs.startIndex) { isSpace($0) || $0 == "/" || $0 == ">" }
+        while place < signs.endIndex, signs[place] != ">" {
+            if isSpace(signs[place]) || signs[place] == "/" { place = signs.index(after: place); continue }
+            let start = place
+            place = end(from: signs.index(after: start)) { isSpace($0) || "=>/".unicodeScalars.contains($0) }
+            let name = tag[start..<place].lowercased(), equals = end(from: place) { !isSpace($0) }
+            var quoted: Range<String.Index>?
+            if equals < signs.endIndex, signs[equals] == "=" {
+                place = end(from: signs.index(after: equals)) { !isSpace($0) }
+                if place < signs.endIndex, signs[place] == "\"" || signs[place] == "'" {
+                    let quote = signs[place], first = signs.index(after: place), last = end(from: first) { $0 == quote }
+                    quoted = first..<last
+                    place = last < signs.endIndex ? signs.index(after: last) : last
+                } else { place = end(from: place) { isSpace($0) || $0 == ">" } }
+            }
+            result.append((name, start..<place, quoted))
+        }
+        return result
     }
 
     /// Every tag of a piece of the page with a change. The text between them stays.
