@@ -3,71 +3,6 @@ import Foundation
 import Observation
 import TorbynaCore
 
-/// The selected item as the preview shows it.
-struct ShownItem: Equatable {
-    let item: ClipItem
-    /// The text that was checked for passwords: the edited one, the original or the text of an image.
-    let text: String
-    /// The places of passwords in `text`.
-    let secrets: [NSRange]
-    var formatting = Formatting.none
-    var pictures = ShownPictures()
-
-    var hasSecrets: Bool { hasSecrets(withStyles: true) }
-
-    /// The plain text has no pictures.
-    func hasSecrets(withStyles: Bool) -> Bool {
-        if withStyles, case .text(_, let hidden) = formatting, !hidden.isEmpty || pictures.hasSecrets { return true }
-        return !secrets.isEmpty || !item.hiddenAreas.isEmpty || item.filePictures.values.contains { !$0.isEmpty }
-    }
-
-    /// How the text looked where it was copied.
-    enum Formatting: Equatable, Sendable {
-        case none
-        /// The panel would stop for a noticeable time.
-        case tooLarge
-        /// The text and the places of passwords in its `string`
-        case text(FormattedText, secrets: [NSRange])
-    }
-}
-
-/// The pictures of a formatted text
-struct ShownPictures: Equatable {
-    /// By `FormattedText.Picture.key`
-    var facts: [String: PictureFacts] = [:]
-    /// Something was not looked for yet: a picture is on the internet, or it was not checked for passwords.
-    var isIncomplete = false
-    /// The text refers to pictures that are not downloaded.
-    var hasMissing = false
-
-    var hasSecrets: Bool { facts.values.contains { !$0.secretAreas.isEmpty } }
-}
-
-/// Several chosen items as the preview shows them.
-struct ShownGroup {
-    enum Result {
-        case text(JoinedText, formatting: ShownItem.Formatting)
-        case files([URL])
-        case images
-        /// Different kinds. No pasteboard can take them together.
-        case mixed
-    }
-
-    /// In the order of the choice
-    let items: [ClipItem]
-    let separator: ClipSeparator
-    let result: Result
-    var pictures = ShownPictures()
-
-    var ids: [UUID] { items.map(\.id) }
-    var isAllPinned: Bool { items.allSatisfy(\.isPinned) }
-    var isMixed: Bool { if case .mixed = result { true } else { false } }
-    /// Something on the images or in the pictures among the files is blurred.
-    var hasHiddenParts: Bool { items.contains { !$0.hiddenAreas.isEmpty || $0.filePictures.values.contains { !$0.isEmpty } } }
-    /// Pasting keeps the formatting of at least one text.
-    var hasFormats: Bool { if case .text(let joined, _) = result { joined.formats != nil } else { false } }
-}
-
 /// Panel state. Reads and changes the history only through `ClipRepository`.
 @MainActor @Observable
 final class PanelModel {
@@ -137,12 +72,12 @@ final class PanelModel {
     @ObservationIgnored private var isConverting = false
     /// A large text takes a few seconds.
     private(set) var isConvertingLong = false
+    let sizes = FileSizes()
+    @ObservationIgnored let images = PreviewImages()
     /// What the preview shows. It follows the selection a moment later.
     private(set) var shown: ShownItem?
     /// The same for several chosen items. It has priority over `shown`.
     private(set) var shownGroup: ShownGroup?
-    /// How large the copied files in the preview are now. A file that is still being counted is not here.
-    private(set) var fileSizes: [URL: FileSize] = [:]
     /// The button "Passwords" in the preview. Another selection hides everything again.
     var showsSecrets = false
     /// The languages and formats that the history has. The "Code" menu shows only them.
@@ -299,19 +234,6 @@ final class PanelModel {
 
     /// `nil` means that the database did not open.
     private(set) var repository: (any ClipRepository)?
-    @ObservationIgnored private var lastImage: (key: HiddenImage, images: (image: CGImage, hidden: CGImage))?
-    /// Those of the rows, about 0.1 MB each
-    @ObservationIgnored private let thumbnails = {
-        let cache = NSCache<NSString, CGImage>()
-        cache.totalCostLimit = 50_000_000
-        return cache
-    }()
-    /// Pictures of formatted texts in the size of the preview
-    @ObservationIgnored private let pictures = {
-        let cache = NSCache<NSString, CGImage>()
-        cache.totalCostLimit = 150_000_000
-        return cache
-    }()
     /// The items whose files were compared with what is known about them since the opening.
     @ObservationIgnored private var checkedFiles: Set<UUID> = []
     @ObservationIgnored private var reloadNumber = 0
@@ -331,7 +253,6 @@ final class PanelModel {
     @ObservationIgnored private var shownNumber = 0
     @ObservationIgnored private var showTask: Task<Void, Never>?
     @ObservationIgnored private var isShowScheduled = false
-    @ObservationIgnored private var sizeCount: (urls: [URL], task: Task<Void, Never>)?
     /// The check of a long text and the number of its preview.
     @ObservationIgnored private var longCheck: (number: Int, task: Task<Void, Never>)?
     @ObservationIgnored private var textCheck: TextCheck?
@@ -345,6 +266,10 @@ final class PanelModel {
         styles.onFirstStyle = { [weak self] in self?.showStyles() ?? false }
         styles.hidesSecrets = { [weak self] in self?.hidesImageParts ?? true }
         styles.onLink = { [weak self] in self?.linkChanged($0) }
+        images.history = { [weak self] in
+            guard let self else { throw CocoaError(.fileReadUnknown) }
+            return try history()
+        }
         search.l10n = { [weak self] in self?.l10n ?? L10n(.english) }
         search.onFocus = { [weak self] in self?.focus = $0 == .find ? .find : $0 == .replace ? .replace : .text }
     }
@@ -388,10 +313,9 @@ final class PanelModel {
         await finishDeletion()
         forgetReset()
         AppIcons.forgetMissing()
-        lastImage = nil
-        pictures.removeAllObjects()
+        images.forget()
         checkedFiles = []
-        stopCountingSizes()
+        sizes.stop()
         picturesAsked = nil
         choice.clear()
         query = ClipQuery()
@@ -590,34 +514,13 @@ final class PanelModel {
         guard number == shownNumber else { return }
         choice.keep(Set(items.map(\.id)))
         guard items.count > 1 else { return await show() }
-        var group = await Self.group(items, formats, edited, settings.separator)
+        var group = await ShownGroup.make(items, formats, edited, settings.separator)
         if case .text(_, .text(let text, _)) = group.result { group.pictures = await pictures(of: text, in: items) }
         guard number == shownNumber else { return }
         (shown, shownGroup) = (nil, group)
         checkFiles(of: items)
-        countSizes(of: items)
+        sizes.start(items.flatMap(\.fileURLs))
         findPictures(group.pictures, of: items)
-    }
-
-    private static func group(_ items: [ClipItem], _ formats: [ClipFormats?], _ drafts: [UUID: String], _ separator: ClipSeparator) async -> ShownGroup {
-        let files = items.compactMap { if case .files(let urls) = $0.content { urls } else { nil } }
-        if files.count == items.count { return ShownGroup(items: items, separator: separator, result: .files(files.flatMap(\.self))) }
-        if items.allSatisfy({ $0.type.kind == .image }) { return ShownGroup(items: items, separator: separator, result: .images) }
-        guard items.allSatisfy({ $0.text != nil }) else { return ShownGroup(items: items, separator: separator, result: .mixed) }
-        let parts = zip(items, formats).map { item, formats in
-            JoinedText.Part(drafts[item.id] ?? item.text ?? "", formats: formats, isCode: ClipPresentation(item.type).isMonospaced, isConcealed: item.isConcealed)
-        }
-        return await Task.detached {
-            let joined = JoinedText(parts, separator: separator)
-            let formatting: ShownItem.Formatting = switch joined.reading() {
-            case .plain: .none
-            case .tooLarge: .tooLarge
-            // Pieces of code keep the look of code.
-            case .formatted(let text) where parts.allSatisfy(\.isCode) && !text.isDocument: .none
-            case .formatted(let text): .text(text, secrets: text.secrets(knownIn: joined.text, at: joined.secrets, isConcealed: false))
-            }
-            return ShownGroup(items: items, separator: separator, result: .text(joined, formatting: formatting))
-        }.value
     }
 
     /// All chosen items as one content. They stay as they are, and the result is not a new item.
@@ -712,7 +615,7 @@ final class PanelModel {
                     let (secrets, found) = await check.value
                     guard number == shownNumber else { return }
                     conversion = (id, found)
-                    finishShow(await makeShown(item, text, secrets, await Self.formatting(formats, of: item, secrets)), number)
+                    finishShow(await makeShown(item, text, secrets, await ShownItem.Formatting.read(formats, of: item, secrets)), number)
                 })
                 return
             }
@@ -721,7 +624,7 @@ final class PanelModel {
             secrets = found.secrets
             conversion = (id, found.conversion)
         }
-        finishShow(await makeShown(item, text, secrets, await Self.formatting(formats, of: item, drafts[id] == nil ? secrets : nil)), number)
+        finishShow(await makeShown(item, text, secrets, await ShownItem.Formatting.read(formats, of: item, drafts[id] == nil ? secrets : nil)), number)
     }
 
     /// What is looked for in a text before it is shown
@@ -764,21 +667,6 @@ final class PanelModel {
             insertedPictures[item.id] = facts
         }
         return ShownItem(item: item, text: text, secrets: secrets, formatting: formatting, pictures: pictures)
-    }
-
-    /// - Parameter known: the places of passwords in the original text, `nil` if they are not known.
-    private static func formatting(_ formats: ClipFormats?, of item: ClipItem, _ known: [NSRange]?) async -> ShownItem.Formatting {
-        guard let formats, let text = item.text else { return .none }
-        let isConcealed = item.isConcealed, isCode = item.type.kind == .code
-        return await Task.detached {
-            switch FormattedText.read(formats, text: text) {
-            case .plain: .none
-            case .formatted(let formatted) where isCode && !formatted.isDocument: .none
-            case .tooLarge: isCode ? .none : .tooLarge
-            case .formatted(let formatted):
-                .text(formatted, secrets: formatted.secrets(knownIn: text, at: known ?? SecretFinder.ranges(in: text, isConcealed: isConcealed), isConcealed: isConcealed))
-            }
-        }.value
     }
 
     // MARK: Formatting
@@ -874,7 +762,7 @@ final class PanelModel {
         // The text is a source again and has its own editor.
         if wantsWholePanel, !showsStyleRow { leaveWholePanel() }
         checkFiles(of: [new.item])
-        countSizes(of: [new.item])
+        sizes.start(new.item.fileURLs)
         findPictures(new.pictures, of: [new.item])
     }
 
@@ -1589,7 +1477,7 @@ final class PanelModel {
             }
         case .text(let text):
             content = .plain(text)
-            if canStyle, item.hasFormats, case .text(let formatted, _) = await Self.formatting(try? await history().formats(id), of: item, nil) {
+            if canStyle, item.hasFormats, case .text(let formatted, _) = await ShownItem.Formatting.read(try? await history().formats(id), of: item, nil) {
                 content = .styled(formatted)
                 facts = await knownPictures(of: id)
             }
@@ -2132,30 +2020,6 @@ final class PanelModel {
 
     func closeImage() { isImageEnlarged = false }
 
-    func thumbnail(_ id: UUID, isFile: Bool = false, hiding areas: [ImageArea] = []) async -> CGImage? {
-        let key = "\(id) \(areas.hashValue)" as NSString
-        // The user may change a file, so it is not remembered after the panel is closed.
-        let thumbnails = isFile ? pictures : thumbnails
-        if let cached = thumbnails.object(forKey: key) { return cached }
-        guard let image = try? await history().thumbnail(id, maxPixelSize: 160), let hidden = await Self.hide(areas, in: image) else { return nil }
-        thumbnails.setObject(hidden, forKey: key, cost: hidden.bytesPerRow * hidden.height)
-        return hidden
-    }
-
-    /// One of several images or a picture among copied files, the way the preview shows it now.
-    func image(_ tile: ImageTile, maxPixelSize: Int) async -> CGImage? {
-        let areas = hidesImageParts ? tile.areas : [], key = "\(tile.id) \(tile.position ?? -1) \(maxPixelSize) \(areas.hashValue)" as NSString
-        if let cached = pictures.object(forKey: key) { return cached }
-        let image = if let position = tile.position {
-            try? await history().fileImage(tile.id, at: position, maxPixelSize: maxPixelSize)
-        } else {
-            try? await history().thumbnail(tile.id, maxPixelSize: maxPixelSize)
-        }
-        guard let image, let hidden = await Self.hide(areas, in: image) else { return nil }
-        pictures.setObject(hidden, forKey: key, cost: hidden.bytesPerRow * hidden.height)
-        return hidden
-    }
-
     /// The user may have changed a file after it was copied. Its new passwords have to be found.
     private func checkFiles(of items: [ClipItem]) {
         let ids = items.filter { !$0.filePictures.isEmpty }.map(\.id).filter { !checkedFiles.contains($0) }
@@ -2166,51 +2030,6 @@ final class PanelModel {
             for id in ids where (try? await history().checkFiles(id)) == true { hasChanges = true }
             if hasChanges { onReadFiles() }
         }
-    }
-
-    // MARK: Sizes of files
-
-    /// Files may change at any time, so they are counted whenever they are shown. The old numbers stay until the new ones come.
-    private func countSizes(of items: [ClipItem]) {
-        let urls = items.flatMap(\.fileURLs)
-        // A large folder is not started again because something else was copied meanwhile.
-        guard sizeCount?.urls != urls else { return }
-        stopCountingSizes()
-        guard !urls.isEmpty else { return }
-        let wanted = Set(urls)
-        if fileSizes.contains(where: { !wanted.contains($0.key) }) { fileSizes = fileSizes.filter { wanted.contains($0.key) } }
-        sizeCount = (urls, Task { [weak self] in
-            for await sizes in FileSize.sizes(of: urls) {
-                guard let self, !Task.isCancelled else { return }
-                let new = fileSizes.merging(sizes) { $1 }
-                if fileSizes != new { fileSizes = new }
-            }
-            if !Task.isCancelled { self?.sizeCount = nil }
-        })
-    }
-
-    func stopCountingSizes() {
-        sizeCount?.task.cancel()
-        sizeCount = nil
-    }
-
-    func waitForSizes() async { await sizeCount?.task.value }
-
-    /// "3 files · 12.4 MB". The size of a single file says enough. Nothing is said about its size until it is counted.
-    func fileFacts(_ urls: [URL]) -> String? {
-        let size = FileSize.total(of: urls, in: fileSizes).map(l10n.byteCount)
-        guard urls.count == 1 else { return [l10n.fileCount(urls.count), size].compactMap(\.self).joined(separator: " · ") }
-        return size ?? (fileSizes[urls[0]] == nil ? nil : l10n.fileCount(1))
-    }
-
-    /// The image and the same image with the hidden parts.
-    func previewImage(_ id: UUID, hiding areas: [ImageArea]) async -> (image: CGImage, hidden: CGImage)? {
-        let key = HiddenImage(id: id, areas: areas)
-        // Enlarging shows the image that the preview has just decoded.
-        if let lastImage, lastImage.key == key { return lastImage.images }
-        guard let image = try? await history().thumbnail(id, maxPixelSize: 2000), let hidden = await Self.hide(areas, in: image) else { return nil }
-        lastImage = (key, (image, hidden))
-        return (image, hidden)
     }
 
     // MARK: Pictures of formatted texts
@@ -2274,59 +2093,6 @@ final class PanelModel {
         }
     }
 
-    /// What stands under the text about its pictures
-    enum PicturesNote { case offer, loading, failed }
-    var picturesNote: PicturesNote? {
-        guard shownPictures.hasMissing else { return nil }
-        let ids = shownGroup?.ids ?? shown.map { [$0.item.id] } ?? []
-        if let picturesAsked, picturesAsked.ids == ids { return picturesAsked.isLoading ? .loading : .failed }
-        let isConcealed = shownGroup?.items.contains(where: \.isConcealed) ?? shown?.item.isConcealed ?? false
-        return settings.loadsPictures && !isConcealed ? nil : .offer
-    }
-
-    /// What the user should know about an edited text
-    struct Edited: Equatable {
-        /// Recording is on, so the result will be a new item.
-        var isSaved = true
-        var losesMacros = false, losesPrivateData = false, mayChangeFonts = false
-    }
-
-    /// What the line at the bottom of the preview says, in its order
-    enum PreviewState: Equatable { case edited(Edited), passwords(isShown: Bool), pictures(PicturesNote), tooLarge }
-
-    var previewStates: [PreviewState] {
-        var states: [PreviewState] = [], hasSecrets = false, isTooLarge = false, hasPictures = false
-        if let group = shownGroup {
-            switch group.result {
-            case .text(let joined, let formatting):
-                hasPictures = formatting != .none
-                hasSecrets = !joined.secrets.isEmpty || hasPictures && group.pictures.hasSecrets
-                isTooLarge = formatting == .tooLarge
-            case .files, .images: hasSecrets = group.hasHiddenParts
-            case .mixed: break
-            }
-        } else if let shown {
-            if let draft = styledDraft {
-                states.append(.edited(Edited(isSaved: recording == .on, losesMacros: draft.losesMacros, losesPrivateData: draft.losesPrivateData, mayChangeFonts: draft.isWrittenAnew)))
-            } else if drafts[shown.item.id] != nil {
-                states.append(.edited(Edited(isSaved: recording == .on)))
-            }
-            hasPictures = showsFormatting
-            hasSecrets = styledDraft.map { $0.hasSecrets || hasPictures && shown.pictures.hasSecrets } ?? shown.hasSecrets(withStyles: hasPictures) || foundLine?.secrets.isEmpty == false
-            isTooLarge = formatting == .tooLarge
-        }
-        if settings.hidesSecrets, hasSecrets { states.append(.passwords(isShown: showsSecrets)) }
-        if hasPictures, let picturesNote { states.append(.pictures(picturesNote)) }
-        if isTooLarge { states.append(.tooLarge) }
-        return states
-    }
-
-    /// The line of a file that the search found, the same as in the list. The text of a single picture is shown whole.
-    var foundLine: (text: String, secrets: [NSRange])? {
-        guard let item = shown?.item, case .files = item.content, item.imageText == nil, let row = list.items.first(where: { $0.id == item.id }), let line = row.fileMatch else { return nil }
-        return (line, row.secrets)
-    }
-
     /// The button "Show Images"
     func loadPictures() async {
         let ids = shownGroup?.ids ?? shown.map { [$0.item.id] } ?? []
@@ -2344,8 +2110,6 @@ final class PanelModel {
 
     /// The picture the way the preview shows it now, with or without its passwords
     func picture(_ key: String, maxPixelSize: Int) async -> CGImage? {
-        let areas = hidesImageParts ? shownPictures.facts[key]?.secretAreas ?? [] : [], name = "\(key) \(maxPixelSize) \(areas.hashValue)" as NSString
-        if let cached = pictures.object(forKey: name) { return cached }
         var own: Data?
         let ids: [UUID]
         if let shownGroup {
@@ -2355,21 +2119,13 @@ final class PanelModel {
             if case .text(let text, _) = shown?.formatting { own = (text.embedded[key] ?? styledDraft?.text.embedded[key])?.data }
             ids = shown.map { [$0.item.id] + (inserted[$0.item.id]?.items ?? []) } ?? []
         }
-        if own == nil {
-            for id in ids {
-                own = try? await history().picture(key, of: id)
-                if own != nil { break }
-            }
-        }
-        guard let data = own else { return nil }
-        let image = await Task.detached { PictureDecoder.image(data, maxPixelSize: maxPixelSize).flatMap { BlurredImage.hide(areas, in: $0) } }.value
-        guard let image else { return nil }
-        pictures.setObject(image, forKey: name, cost: image.bytesPerRow * image.height)
-        return image
+        let areas = hidesImageParts ? shownPictures.facts[key]?.secretAreas ?? [] : []
+        return await images.picture(key, of: ids, own: own, maxPixelSize: maxPixelSize, hiding: areas)
     }
 
-    private static func hide(_ areas: [ImageArea], in image: CGImage) async -> CGImage? {
-        areas.isEmpty ? image : await Task.detached { BlurredImage.hide(areas, in: image) }.value
+    /// One of several images or a picture among copied files, the way the preview shows it now.
+    func image(_ tile: ImageTile, maxPixelSize: Int) async -> CGImage? {
+        await images.tile(tile, maxPixelSize: maxPixelSize, hiding: hidesImageParts ? tile.areas : [])
     }
 
     func setAutoPaste(_ isOn: Bool) {

@@ -173,12 +173,12 @@ struct SeveralItemsTests {
         let model = PanelModel(repository: repository, recording: .on)
         model.settings.language = .english
         await model.prepareForOpening(targetIsTerminal: false)
-        func facts() async -> String? { await model.waitForPreview(); await model.waitForSizes(); return model.fileFacts(model.shownGroup?.items.flatMap(\.fileURLs) ?? model.shown?.item.fileURLs ?? []) }
-        #expect(await facts() == "2 MB" && model.fileSizes == [a: .bytes(2_000_000)])
+        func facts() async -> String? { await model.waitForPreview(); await model.sizes.wait(); return model.sizes.facts(model.shownGroup?.items.flatMap(\.fileURLs) ?? model.shown?.item.fileURLs ?? [], model.l10n) }
+        #expect(await facts() == "2 MB" && model.sizes.known == [a: .bytes(2_000_000)])
         await model.perform(.move(1))
-        #expect(await facts() == "3 files · 4 MB" && model.fileSizes.count == 3)
+        #expect(await facts() == "3 files · 4 MB" && model.sizes.known.count == 3)
         await model.perform(.move(1))
-        #expect(await facts() == "1 MB" && model.fileSizes.count == 1)
+        #expect(await facts() == "1 MB" && model.sizes.known.count == 1)
         // Several items count together. The same file is pasted twice.
         await model.perform(.extendChoice(-1))
         await model.perform(.extendChoice(-1))
@@ -190,11 +190,11 @@ struct SeveralItemsTests {
         await model.prepareForOpening(targetIsTerminal: false)
         #expect(await facts() == "300 B")
         await model.perform(.move(1))
-        #expect(await facts() == "3 files · 1 MB" && model.fileSizes[b] == .missing)
+        #expect(await facts() == "3 files · 1 MB" && model.sizes.known[b] == .missing)
         try FileManager.default.removeItem(at: a)
         await model.prepareForOpening(targetIsTerminal: false)
-        #expect(await facts() == "1 file" && model.fileSizes == [a: .missing])
-        #expect(model.fileFacts([b]) == nil && model.fileFacts([a, b]) == "2 files")
+        #expect(await facts() == "1 file" && model.sizes.known == [a: .missing])
+        #expect(model.sizes.facts([b], model.l10n) == nil && model.sizes.facts([a, b], model.l10n) == "2 files")
     }
 
     // MARK: The result

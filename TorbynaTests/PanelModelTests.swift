@@ -325,7 +325,7 @@ struct PanelModelTests {
         await deletion.value
         #expect(selected(model) == "item 10" && model.list.items.count == 3)
         // A copy made just before the opening
-        try await repository.add(ClipCapture(.text("newest"), date: now + 1), limits: .unlimited)
+        _ = try await repository.add(ClipCapture(.text("newest"), date: now + 1), limits: .unlimited)
         let opening = Task { await model.prepareForOpening(targetIsTerminal: false) }
         try await Task.sleep(for: .milliseconds(30))
         let copy = Task { await model.historyChanged() }

@@ -136,7 +136,7 @@ private struct ItemPreview: View {
         case .text(let text): size = model.l10n.byteCount(model.styledDrafts[item.id]?.byteCount ?? (model.drafts[item.id] ?? text).utf8.count)
         case .image(let info): (size, bytes) = ("\(info.width) × \(info.height)", model.l10n.byteCount(info.byteCount))
         case .files(let urls):
-            size = model.fileFacts(urls)
+            size = model.sizes.facts(urls, model.l10n)
             if item.sourceBundleID != nil { short = [time, size].compactMap(\.self).joined(separator: " · ") }
         }
         return ([item.sourceName, time, size].compactMap(\.self).joined(separator: " · "), short, bytes)
@@ -331,11 +331,11 @@ struct ImagePreview: View {
         .accessibilityHint(onTap == nil ? Text(verbatim: "") : Text("Enlarge"))
         .task(id: key) {
             isMissing = false
-            if let image = await model.thumbnail(id, hiding: areas), !Task.isCancelled { small = (key, image) }
+            if let image = await model.images.thumbnail(id, hiding: areas), !Task.isCancelled { small = (key, image) }
             // A large image takes a while to decode, so the selection has to rest first.
             try? await Task.sleep(for: .milliseconds(80))
             guard !Task.isCancelled else { return }
-            let images = await model.previewImage(id, hiding: areas)
+            let images = await model.images.preview(id, hiding: areas)
             guard !Task.isCancelled else { return }
             full = images.map { (key, $0) }
             isMissing = images == nil

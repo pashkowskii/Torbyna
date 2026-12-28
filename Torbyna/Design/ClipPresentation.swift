@@ -307,17 +307,11 @@ struct RowThumbnail: View {
             .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line) }
             .accessibilityHidden(true)
             .task(id: HiddenImage(id: id, areas: hiddenAreas)) {
-                let new = await model.thumbnail(id, isFile: isFile, hiding: hiddenAreas)
+                let new = await model.images.thumbnail(id, isFile: isFile, hiding: hiddenAreas)
                 // An earlier one may come later and would show what is hidden now.
                 if !Task.isCancelled { thumbnail = new }
             }
     }
-}
-
-/// A picture has to be drawn again when its hidden parts change.
-struct HiddenImage: Hashable {
-    let id: UUID
-    let areas: [ImageArea]
 }
 
 extension ClipSummary {

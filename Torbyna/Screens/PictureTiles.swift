@@ -1,15 +1,6 @@
 import TorbynaCore
 import SwiftUI
 
-/// One of several chosen images, or a picture among copied files.
-struct ImageTile: Hashable {
-    let id: UUID
-    /// The place among the files of the item. `nil` for an image.
-    var position: Int?
-    /// The parts to blur
-    var areas: [ImageArea] = []
-}
-
 /// Pictures side by side with their names. A click enlarges one.
 struct PictureGrid<Element, Caption: View>: View {
     let model: PanelModel
@@ -204,7 +195,7 @@ struct FilesPreview: View {
                     VStack(alignment: .leading, spacing: 1) {
                         FileName(url: file.url, words: model.foundWords, size: 12.5)
                         Group {
-                            switch model.fileSizes[file.url] {
+                            switch model.sizes.known[file.url] {
                             case .missing: Text("File unavailable").foregroundStyle(Theme.danger)
                             case .bytes(let count): Text(verbatim: model.l10n.byteCount(count)).foregroundStyle(Theme.textSecondary)
                             // The place is kept, so that the pictures below do not move.
@@ -242,7 +233,7 @@ private struct FileLine: View {
     let hasSize: Bool
 
     var body: some View {
-        let size = model.fileSizes[file.url]
+        let size = model.sizes.known[file.url]
         VStack(alignment: .leading, spacing: 2) {
             FileName(url: file.url, words: model.foundWords, size: 14)
             Group {

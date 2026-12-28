@@ -228,7 +228,7 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         clock?.cancel()
         model.panelClosed()
         model.stopRecordingShortcut()
-        model.stopCountingSizes()
+        model.sizes.stop()
         prepareSpare()
         Task {
             await model.finishDeletion()
@@ -339,16 +339,6 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         panel.delegate = check
         guard withExtendedLifetime(check, { panel.runModal() }) == .OK, let url = panel.url else { return nil }
         return Bundle(url: url)?.bundleIdentifier
-    }
-}
-
-extension AppTheme {
-    var appearance: NSAppearance? {
-        switch self {
-        case .system: nil
-        case .light: NSAppearance(named: .aqua)
-        case .dark: NSAppearance(named: .darkAqua)
-        }
     }
 }
 

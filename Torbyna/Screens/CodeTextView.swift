@@ -6,21 +6,6 @@ struct TextPart: Equatable {
     let number: Int, start: Int
 }
 
-/// A line in sight and how far it is from the top of the view
-struct ReadingPlace: Equatable {
-    let letter: Int, distance: CGFloat
-}
-
-/// Where the user left a text
-struct TextReturn: Equatable {
-    let selection: NSRange
-    /// `nil` at the beginning of the text
-    let place: ReadingPlace?
-    private let id = UUID()
-
-    init(selection: NSRange, place: ReadingPlace?) { (self.selection, self.place) = (selection, place) }
-}
-
 /// A text view for code. The lines at the levels of indentation are only drawn. Brackets, quotes, new lines and Tab follow `CodeEditing`.
 class CodeTextView: NSTextView {
     /// The panel wants the keyboard to be here. A click brings it here too and tells the panel.

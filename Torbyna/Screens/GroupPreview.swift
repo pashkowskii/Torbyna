@@ -53,7 +53,7 @@ struct GroupPreview: View {
     private var details: String {
         switch group.result {
         case .text(let joined, _): model.l10n("Texts") + " · " + model.l10n.byteCount(joined.text.utf8.count)
-        case .files(let urls): model.fileFacts(urls) ?? model.l10n.fileCount(urls.count)
+        case .files(let urls): model.sizes.facts(urls, model.l10n) ?? model.l10n.fileCount(urls.count)
         case .images: model.l10n("Images") + " · " + model.l10n.byteCount(group.items.reduce(0) { sum, item in if case .image(let info) = item.content { sum + info.byteCount } else { sum } })
         case .mixed: kinds
         }
@@ -153,7 +153,7 @@ private struct MixedPreview: View {
             LazyVStack(alignment: .leading, spacing: 14) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { place, item in
                     let row = ClipSummary(item), presentation = ClipPresentation(row)
-                    let size = FileSize.total(of: item.fileURLs, in: model.fileSizes).map(model.l10n.byteCount)
+                    let size = FileSize.total(of: item.fileURLs, in: model.sizes.known).map(model.l10n.byteCount)
                     let details = [presentation.label(model.l10n), size].compactMap(\.self).joined(separator: " · ")
                     HStack(spacing: 12) {
                         PartNumber(number: place + 1)

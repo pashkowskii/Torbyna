@@ -216,7 +216,7 @@ struct SecretsTests {
         try await repository.saveImageText("made up", secretAreas: [area], for: #require(await repository.nextUnreadImage()))
         await model.foundTextChanged()
         #expect(model.shown?.hasSecrets == true && model.shown?.item.hiddenAreas == [area] && model.list.items.first?.hiddenAreas == [area])
-        let images = try #require(await model.previewImage(id, hiding: [area]))
+        let images = try #require(await model.images.preview(id, hiding: [area]))
         #expect(try bytes(images.image) != bytes(images.hidden))
         // The original is pasted.
         var written: [ClipCapture.Payload] = []
