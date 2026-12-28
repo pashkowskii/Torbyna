@@ -46,7 +46,7 @@ public enum SecretFinder {
         #"gh[pousr]_[A-Za-z0-9]{20,}"#, #"github_pat_\w{20,}"#, #"gl(?:pat|dt|rt|cbt|ptt|ft|soat)-[\w-]{16,}"#, // GitHub, GitLab
         #"(?:AKIA|ASIA)[A-Z0-9]{16}\b"#, #"AIza[\w-]{30,}"#, #"ya29\.[\w-]{20,}"#, #"GOCSPX-[\w-]{20,}"#, // AWS, Google
         #"xox[a-z]-[\w-]{10,}"#, #"xapp-[\w-]{20,}"#, #"[sr]k_(?:live|test)_\w{10,}"#, #"whsec_[\w+/=]{16,}"#, // Slack, Stripe
-        #"sk-(?=[\w-]*\d)[\w-]{20,}"#, #"\d{8,10}:AA[\w-]{33}"#, #"npm_\w{30,}"#, #"pypi-[\w-]{40,}"#, // keys with `sk-`, Telegram, npm, PyPI
+        #"sk-(?=[\w-]{0,200}\d)[\w-]{20,}"#, #"\d{8,10}:AA[\w-]{33}"#, #"npm_\w{30,}"#, #"pypi-[\w-]{40,}"#, // keys with `sk-`, Telegram, npm, PyPI
         #"SG\.[\w-]{16,}\.[\w-]{16,}"#, #"hf_[A-Za-z0-9]{30,}"#, #"do[opr]_v1_[a-f0-9]{40,}"#, #"shp(?:at|ca|pa|ss)_[a-fA-F0-9]{30,}"#,
         #"dckr_pat_[\w-]{20,}"#, #"lin_api_\w{30,}"#, #"ntn_\w{30,}"#, #"hv[sb]\.[\w-]{24,}"#, #"AGE-SECRET-KEY-1[A-Z0-9]{50,}"#,
         #"eyJ[\w-]{10,}(?:\.[\w-]+)*"#, // JSON Web Token
@@ -142,7 +142,7 @@ public enum SecretFinder {
     /// A name on a line of its own and the value on the next one: a form on a screenshot or copied from a page.
     /// The value is one word with a digit and a letter.
     private static let labeled = rule(
-        #"(?im)^[ \t]*(?:[\p{L}\d]+[ _-]){0,3}(?:password|passwd|passphrase|passcode|secret|token|пароль|(?:api|access|secret|private|auth|signing|encryption|master|license)[ _-]?key)[ \t]*:?[ \t]*\r?\n"#
+        #"(?im)^[ \t]*(?:[\p{L}\d]+[ _-]){0,3}(?:password|passwd|passphrase|passcode|secret|token|пароль|(?:api|access|secret|private|auth|signing|encryption|master|license)[ _-]?key)[ \t]*+(?::[ \t]*+)?\r?\n"#
             + #"[ \t]*(?=\S*\d)(?=\S*\p{L})(?!\S*[(\[{<>|\\,;]|\S*=[^=\s]|\S*:$|\S+@\S+\.\w+[ \t]*$)(\S{6,256})[ \t]*$"#
     )
 
@@ -200,8 +200,9 @@ public enum SecretFinder {
         // Not the whole line: it may have a million characters.
         let place = max(0, match.range.location - 100), before = text.substring(with: NSRange(location: place, length: match.range.location - place))
         guard let name = before.range(of: #"(^|[\n;"'`])[ \t]*([\p{L}\d_.-]+[ \t]+){0,3}[\w.-]*$"#, options: .regularExpression), place == 0 || name.lowerBound > before.startIndex else { return nil }
-        let whole = text.substring(with: NSRange(location: start, length: min(text.length - start, 1000))).prefix { !$0.isNewline }
-        var line = String(whole)
+        let near = NSRange(location: start, length: min(text.length - start, 1000)), end = text.rangeOfCharacter(from: .newlines, range: near).location
+        let whole = text.substring(with: end == NSNotFound ? near : NSRange(location: start, length: end - start))
+        var line = whole
         // Inside quotes it ends with them or with a line break of the string.
         if let first = before[name].first, ";\"'`".contains(first), let end = line.range(of: first == ";" ? #"\\*["'`]|\\+[nrt]"# : #"\\+[nrt"'`]|"# + String(first), options: .regularExpression) {
             line = String(line[..<end.lowerBound])

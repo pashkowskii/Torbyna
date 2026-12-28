@@ -147,6 +147,11 @@ struct SecretFinderTests {
         #expect(hidden("{\"token\": \"" + String(repeating: String(repeating: "a", count: 98) + "\\\"", count: 5_000) + "\"}").first?.utf16.count == 500_000)
     }
 
+    @Test(arguments: ["Password" + String(repeating: " ", count: 60_000), String(repeating: "sk-", count: 20_000)])
+    func oddTextIsFast(_ text: String) {
+        #expect(ContinuousClock().measure { _ = hidden(text) } < allowed(.seconds(1)))
+    }
+
     // MARK: In the history
 
     @Test func listKnowsWhatToHide() async throws {
