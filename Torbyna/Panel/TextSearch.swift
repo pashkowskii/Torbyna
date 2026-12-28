@@ -152,12 +152,18 @@ final class TextSearch {
         findCurrent()
         guard let current else { return step(by: 1) }
         let place = places[current - 1]
-        guard view.replace([place], with: replacement) else { return NSSound.beep() }
+        guard isDone([place], in: view) || view.replace([place], with: replacement) else { return NSSound.beep() }
         refresh()
         replaced = nil
         let next = place.location + replacement.utf16.count
         view.setSelectedRange(NSRange(location: next, length: 0))
         choose(first(from: next))
+    }
+
+    /// The new letters are there already.
+    private func isDone(_ places: [NSRange], in view: CodeTextView) -> Bool {
+        let text = view.string as NSString
+        return places.allSatisfy { text.substring(with: $0) == replacement }
     }
 
     /// One step of undo
@@ -166,7 +172,7 @@ final class TextSearch {
         if isStale { refresh() }
         guard !places.isEmpty else { return NSSound.beep() }
         let count = places.count
-        guard view.replace(places, with: replacement) else { return NSSound.beep() }
+        guard isDone(places, in: view) || view.replace(places, with: replacement) else { return NSSound.beep() }
         refresh()
         current = nil
         findCurrent()

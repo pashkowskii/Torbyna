@@ -241,6 +241,20 @@ struct TextSearchTests {
         }
     }
 
+    @Test func theSameLettersAreReplacedToo() async throws {
+        let panel = try await Panel(html: "<p>tulip, <b>tulip</b> and tulip</p>")
+        let view = try await panel.edit(), search = panel.model.search
+        await panel.model.perform(.openFind)
+        search.type("tulip")
+        search.typeReplacement("tulip")
+        for next in [2, 3, 1] {
+            search.replace()
+            #expect(search.current == next && view.string.hasPrefix("tulip, tulip and tulip"))
+        }
+        search.replaceAll()
+        #expect(search.replaced == 3 && search.count == 3)
+    }
+
     @Test func aFoldedBlockOpensAtAFoundPlace() async throws {
         let panel = try await Panel(html: "<p>a <b>b</b></p><details><summary>More</summary><p>a hidden tulip</p></details><p>end</p>")
         let view = try #require(try await panel.edit() as? FormattedTextView)
