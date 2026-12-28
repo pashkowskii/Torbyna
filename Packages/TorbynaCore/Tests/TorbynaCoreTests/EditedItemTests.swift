@@ -33,6 +33,16 @@ struct EditedItemTests {
         }
     }
 
+    /// In a cancelled task the item is still written, but nothing can be read after it.
+    @Test func failureAfterSavingKeepsTheStyles() async throws {
+        let repository = try DatabaseClipRepository.temporary(), result = try edited("A red bed", "<p>A <b>red bed</b></p>")
+        let id = try await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await repository.add(result, limits: .unlimited)
+        }.value
+        #expect(try await repository.formats(#require(id)) == result.edit?.formats)
+    }
+
     @Test func resultIsAlwaysAText() async throws {
         let repository = try DatabaseClipRepository.temporary()
         let json = "{\"name\": \"made-up\", \"rows\": [1, 2]}"

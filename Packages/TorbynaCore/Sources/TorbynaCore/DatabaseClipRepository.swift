@@ -463,22 +463,22 @@ public actor DatabaseClipRepository: ClipRepository {
         var known: Set<String> = []
         if case .formatted(let shown) = FormattedText.read(edit.formats, text: text) { known = Set(shown.pictures.filter { $0.link != nil }.compactMap(\.key)) }
         try storage.write(data, hash: file)
-        do {
-            guard let id = try await add(capture, text: prepared, limits: limits) else { return nil }
-            // The same result may have been saved before.
-            if try await writer.read({ try Self.formatsFile(id, $0) }) != file { storage.remove([file]) }
-            for source in edit.sources where source != id {
-                for key in known {
-                    // The pictures are not a reason to lose the text.
-                    guard let picture = try? await picture(key, of: source), (try? await self.picture(key, of: id)) == nil else { continue }
-                    _ = try? await savePicture(picture, key: key, of: id)
-                }
-            }
-            return id
-        } catch {
+        let saved: UUID?
+        do { saved = try await add(capture, text: prepared, limits: limits) } catch {
             storage.remove([file])
             throw error
         }
+        guard let id = saved else { return nil }
+        // The same result may have been saved before. In doubt the file stays: the next opening removes it if it is not needed.
+        if (try? await writer.read { try Self.formatsFile(id, $0) == file }) == false { storage.remove([file]) }
+        for source in edit.sources where source != id {
+            for key in known {
+                // The pictures are not a reason to lose the text.
+                guard let picture = try? await picture(key, of: source), (try? await self.picture(key, of: id)) == nil else { continue }
+                _ = try? await savePicture(picture, key: key, of: id)
+            }
+        }
+        return id
     }
 
     /// The styles count too. The sign between them cannot be in a text that is copied, so it never looks like a text without styles.
