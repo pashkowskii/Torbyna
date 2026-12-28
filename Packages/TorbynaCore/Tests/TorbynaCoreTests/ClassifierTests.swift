@@ -11,7 +11,7 @@ struct ClassifierTests {
         ("dev@example.org", ClipType(.email)), ("550e8400-e29b-41d4-a716-446655440000", ClipType(.uuid)),
         ("#8B5CF6", ClipType(.color)), ("#0A5", ClipType(.color)),
         // Only braces, bare values, sentences and incomplete values stay text.
-        ("true", ClipType(.text)), ("123", ClipType(.text)), ("null", ClipType(.text)), ("{not json}", ClipType(.text)),
+        ("true", ClipType(.text)), ("123", ClipType(.text)), ("null", ClipType(.text)), ("{not json}", ClipType(.text)), ("{\"a\": 1,}", ClipType(.text)), ("[1, 2,]", ClipType(.text)),
         ("See https://example.org/pull/42", ClipType(.text)), ("https://", ClipType(.text)), ("ftp://example.org", ClipType(.text)),
         ("dev@example.org, qa@example.org", ClipType(.text)), ("#12345", ClipType(.text)), ("#hashtag", ClipType(.text)),
         ("", ClipType(.text)), (" \n\t ", ClipType(.text)), ("Привіт, як справи?", ClipType(.text)),

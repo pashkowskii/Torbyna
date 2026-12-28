@@ -2,16 +2,15 @@ import Foundation
 
 /// Detects the type and language of a text on this Mac. Never runs the text.
 enum ClipClassifier {
-    private static let jsonLimit = 5 << 20
     private static let codeLimit = 16 << 10
 
     /// Raise it when the rules change, so that saved items are detected again.
-    static let version = 3
+    static let version = 4
 
     static func classify(_ original: String, hint: ClipSourceHint? = nil) -> ClipType {
         let text = original.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return ClipType(.text) }
-        if isJSON(text) { return ClipType(.json) }
+        if JSONText(text) != nil { return ClipType(.json) }
         if let type = singleValue(text) { return type }
         // The beginning is enough to recognize a language, even in a huge file.
         let start = text.utf8.count > codeLimit ? String(decoding: text.utf8.prefix(codeLimit), as: UTF8.self) : text
@@ -39,13 +38,6 @@ enum ClipClassifier {
     }
 
     // MARK: Values
-
-    private static func isJSON(_ text: String) -> Bool {
-        guard ["{}", "[]"].contains("\(text.first!)\(text.last!)") else { return false }
-        // Foundation makes objects out of the whole text, this only looks through it.
-        if text.utf8.count > jsonLimit { return JSONText(text) != nil }
-        return (try? JSONSerialization.jsonObject(with: Data(text.utf8))) != nil
-    }
 
     private static func singleValue(_ text: String) -> ClipType? {
         guard text.utf8.count <= 8192, !text.contains(where: \.isWhitespace) else { return nil }
