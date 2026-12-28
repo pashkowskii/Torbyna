@@ -204,6 +204,12 @@ struct FormattedTextTests {
         #expect(try lines("<table><tr><td>a</td><td style='display:none'>b</td><td>c</td></tr></table>") == ["t0.0.0 a", "t0.0.1 ", "t0.0.2 c"])
     }
 
+    /// The paragraphs must be the same with places and without them.
+    @Test func accentAfterALineBreak() throws {
+        let html = "<pre>a\r\n\u{301}b</pre>"
+        #expect(try HTMLReader.traced(html).0 == HTMLReader.paragraphs(html))
+    }
+
     @Test(arguments: ["javascript:run()", " JavaScript:run()", "java\nscript:run()", "\u{1}javascript:run()", "vbscript:run", "data:text/html,x"]) func addressesThatRunSomething(_ address: String) throws {
         #expect(LinkAddress.isRefused(address))
         let rtf = NSAttributedString(string: "Made up", attributes: [.link: address]).rtf(from: NSRange(location: 0, length: 7), documentAttributes: [:])

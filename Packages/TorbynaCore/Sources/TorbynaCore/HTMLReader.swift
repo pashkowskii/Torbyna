@@ -158,7 +158,7 @@ struct HTMLReader {
             return append(text, context, places)
         }
         if isTracing { return addTraced(text, places, context) }
-        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r" }
+        let lines = text.split(omittingEmptySubsequences: false) { ["\n", "\r", "\r\n"].contains($0) }
         for (index, line) in lines.enumerated() {
             if index > 0 { finishLine() }
             append(clean(line), context)
