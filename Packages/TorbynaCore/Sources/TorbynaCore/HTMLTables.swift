@@ -1,7 +1,6 @@
 import Foundation
 
-/// New, deleted and moved rows and columns. They are put into the page first, with the tags that stood there, and then the page is written like any other one.
-/// So a cell that only got another place keeps its font, its color and its width.
+/// New, deleted and moved rows and columns, made in the page first, so that a moved cell keeps its font, color and width.
 extension HTMLWriter {
     private typealias Cell = FormattedText.Cell
 

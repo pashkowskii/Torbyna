@@ -1,8 +1,7 @@
 import AppKit
 import TorbynaCore
 
-/// Changing a formatted text in the view that shows it. Typing inside of a paragraph is left to the system,
-/// everything that touches the paragraphs, the signs of lists or the cells of a table goes through `FormattedEditing`.
+/// Edits a formatted text in place. The system types inside of a paragraph, everything that touches paragraphs, signs of lists or cells goes through `FormattedEditing`.
 class FormattedEditor: CodeTextView, NSTextStorageDelegate, NSLayoutManagerDelegate {
     /// What the view has now
     private(set) var edited = EditedText([])
@@ -430,8 +429,7 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate, NSLayoutManagerDeleg
         announce(name)
     }
 
-    /// What comes next is another step of undo, also within the same event.
-    /// The group stays open: the undo manager closes it with the event, and it wants to find one. An empty group would be an empty step.
+    /// Another step of undo, also within the same event. The group stays open, because the undo manager closes it with the event.
     func startStep() {
         let manager = holder.manager
         breakUndoCoalescing()

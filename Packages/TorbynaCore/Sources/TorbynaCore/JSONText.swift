@@ -1,5 +1,4 @@
-/// Changes only the spaces and line breaks between the parts of a JSON text. Keys, their order, numbers and strings stay byte for byte,
-/// which `JSONSerialization` cannot promise.
+/// Changes only the spaces between the parts of a JSON text. `JSONSerialization` would change numbers and the order of keys.
 struct JSONText {
     /// It is the same for the result, so that it can always be turned back. Deep nesting of a small text makes a huge one out of spaces.
     static let sizeLimit = 32 << 20

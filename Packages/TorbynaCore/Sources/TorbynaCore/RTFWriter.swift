@@ -1,7 +1,6 @@
 import AppKit
 
-/// Makes the changes of the user in the RTF of the copy itself. It is never written from scratch:
-/// programs that prefer RTF would get a poorer text than the one in HTML. If something is not certain, there is no RTF.
+/// Makes the changes of the user in the RTF of the copy, never from scratch: programs that prefer RTF would get a poorer text than in HTML. If something is not certain, there is no RTF.
 struct RTFWriter: Sendable {
     /// Everything the system knows about a letter. Spaces are not here: HTML and RTF may have different ones.
     private typealias Look = String

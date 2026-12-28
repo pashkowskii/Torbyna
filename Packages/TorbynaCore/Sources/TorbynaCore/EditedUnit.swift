@@ -12,9 +12,8 @@ struct EditedUnit {
 
     var pieces: [Piece] = []
 
-    /// One for every paragraph of the original. The new letters know which old ones they are.
-    /// - Parameter letters: the letters of the original, paragraph by paragraph
-    ///   - cells: the cells of its paragraphs. A new paragraph after a table does not get into its last cell.
+    /// One for every paragraph of the original. Its new letters know which old ones they are.
+    /// `letters` and `cells` are those of the original. `cells` keeps a new paragraph after a table out of its last cell.
     static func all(_ text: EditedText, _ letters: [[EditedLetter]], _ cells: [FormattedText.Cell?]) -> [EditedUnit]? {
         var units = [EditedUnit](repeating: EditedUnit(), count: letters.count), last = -1
         let origins = text.paragraphs.map { $0.origin.flatMap { letters.indices.contains($0) ? $0 : nil } }, inOrder = inOrder(origins)

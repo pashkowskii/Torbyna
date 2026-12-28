@@ -2,8 +2,7 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import Vision
 
-/// A sheet of paper, a page or a screen that was photographed at an angle, made straight and evenly lit.
-/// Small letters that are far from the camera are not read otherwise.
+/// A photographed sheet, page or screen, made straight and evenly lit. Otherwise small letters far from the camera are not read.
 struct PhotoSheet {
     let image: CGImage
     private let corners: Corners

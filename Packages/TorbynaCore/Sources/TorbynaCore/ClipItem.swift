@@ -9,7 +9,7 @@ public struct ImageInfo: Hashable, Sendable {
 public enum ClipContent: Hashable, Sendable {
     /// Kept exactly as copied.
     case text(String)
-    /// The original lies in the storage, see `ClipRepository.imageData`.
+    /// The original lies in the storage, see `ClipRepository.payload`.
     case image(ImageInfo)
     /// References to the user's files. The files themselves are not copied.
     case files([URL])

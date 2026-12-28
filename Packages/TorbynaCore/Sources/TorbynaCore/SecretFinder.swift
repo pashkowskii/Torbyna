@@ -1,12 +1,9 @@
 import Foundation
 
-/// Finds passwords, tokens and keys in a text, so that they can be blurred on the screen.
-/// It changes nothing: everything is still saved, found and pasted as it is.
+/// Finds passwords, tokens and keys, only to blur them on the screen. Saving, search and pasting do not change.
 public enum SecretFinder {
-    /// The places to hide as UTF-16 ranges, in order and without overlaps.
-    /// - Parameters:
-    ///   - isConcealed: the source app marked the whole copy as confidential.
-    ///   - isRecognized: the text was read from an image, so a password may have got spaces that it does not have.
+    /// The places to hide as UTF-16 ranges, in order and without overlaps. `isConcealed`: the source app marked the whole copy as confidential.
+    /// `isRecognized`: the text was read from an image, so a password may have stray spaces.
     public static func ranges(in text: String, isConcealed: Bool = false, isRecognized: Bool = false) -> [NSRange] {
         let string = text as NSString, all = NSRange(location: 0, length: string.length)
         if isConcealed { return trimmed(all, string).map { [$0] } ?? [] }

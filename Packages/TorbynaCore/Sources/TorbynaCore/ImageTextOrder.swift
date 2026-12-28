@@ -10,10 +10,8 @@ enum ImageTextOrder {
         let confidence: Float
     }
 
-    /// A screenshot of a window often has the beginnings or ends of the lines behind it at its edges. They mean nothing without the rest,
-    /// so they go after the text of the window.
-    /// - Parameter size: of the picture in pixels.
-    /// - Returns: the places of such pieces in `lines`.
+    /// The places in `lines` of cut-off pieces of a text behind a window. They mean nothing alone, so they go after the text of the window.
+    /// `size` is in pixels.
     static func pieces(in lines: [Line], size: CGSize) -> Set<Int> {
         let pieces = column(in: lines, size: size, start: \.minX, end: \.maxX).union(column(in: lines, size: size, start: { 1 - $0.maxX }, end: { 1 - $0.minX }))
         guard !pieces.isEmpty else { return [] }

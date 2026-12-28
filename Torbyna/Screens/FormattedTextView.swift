@@ -136,8 +136,7 @@ final class FormattedTextView: FormattedEditor {
         } else if old?.l10n != new.l10n {
             layoutText()
         }
-        // A view may get the changes before the passwords in them are looked for. Nothing is visible even for a moment.
-        // With the first letter they are where they were.
+        // The changes may come before their passwords are found. Nothing is visible even for a moment. With the first letter they are where they were.
         let changesHidden = isNew || isBack || old?.showsSecrets != new.showsSecrets || new.hidden != nil && old?.hidden != new.hidden
         if changesHidden { hideSecrets(new.showsSecrets ? [] : newDraft?.findSecrets() ?? new.hidden) }
         if changesHidden || old?.words != new.words { markWords(showsFirst: isNew || old?.words != new.words) }

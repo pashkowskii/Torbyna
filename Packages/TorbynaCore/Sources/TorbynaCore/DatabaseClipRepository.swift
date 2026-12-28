@@ -1086,8 +1086,7 @@ public actor DatabaseClipRepository: ClipRepository {
         }
     }
 
-    /// Forgets all recognized text, so it can no longer be found. The images stay, and so do the places of passwords in them:
-    /// turning the search off must not show a password that was hidden.
+    /// Forgets the recognized text but keeps the places of passwords: turning the search off must not show them.
     public func removeImageTexts() throws {
         try writeSync { db in
             try db.execute(sql: "DELETE FROM content_analysis WHERE kind = 'text' AND secretAreas IS NULL")

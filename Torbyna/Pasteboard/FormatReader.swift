@@ -1,11 +1,8 @@
 import AppKit
 import TorbynaCore
 
-/// Reads the formats of a copied text after the text itself is taken.
-///
-/// Some apps make their formats only when asked, and slowly. `NSPasteboard` cannot be used from two threads, so waiting for them would stop the panel.
-/// Therefore a short process of this same app asks for them. It can be ended at any moment, even while the source app does not answer.
-/// The formats pass through a pipe and never touch the disk. If they do not come in time, the item stays without them.
+/// Reads the formats of a copied text in a short process of this same app.
+/// A slow source app would stop the panel, and `NSPasteboard` cannot be used from two threads. If the formats do not come in time, the item stays without them.
 @MainActor
 final class FormatReader {
     nonisolated static let argument = "--read-formats"

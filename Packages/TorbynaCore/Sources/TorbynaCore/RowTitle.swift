@@ -44,8 +44,7 @@ struct RowTitle: Equatable, Sendable {
         return make(pieces.isEmpty ? source.firstLine().map { [.part($0)] } ?? [] : pieces, source, isConcealed)
     }
 
-    /// Puts the parts of the text together and finds the passwords in them. A password is often recognized
-    /// only by the words before it, and they may be left out of the title.
+    /// Puts the parts of the text together and finds the passwords in them: the words that reveal one may be left out of the title.
     private static func make(_ pieces: [TitlePiece], _ source: TitleSource, _ isConcealed: Bool, isRecognized: Bool = false) -> RowTitle {
         var title = "", places: [(shown: NSRange, original: NSRange)] = []
         var length = 0

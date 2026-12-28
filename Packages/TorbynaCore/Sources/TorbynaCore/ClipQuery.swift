@@ -1,6 +1,5 @@
 import Foundation
 
-
 public enum ClipFilter: Hashable, Sendable {
     case all
     case pinned

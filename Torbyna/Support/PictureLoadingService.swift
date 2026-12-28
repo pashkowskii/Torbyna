@@ -22,9 +22,7 @@ final class PictureLoadingService {
         (self.download, self.pause, self.onChange) = (download, pause, onChange)
     }
 
-    /// - Parameters:
-    ///   - downloads: `false` only looks what the copy has.
-    ///   - isForced: the user asked for it, so a recent failure does not matter.
+    /// `downloads`: `false` only looks what the copy has. `isForced`: the user asked for it, so a recent failure does not matter.
     func load(_ id: UUID, from repository: DatabaseClipRepository, downloads: Bool, isForced: Bool = false) async {
         while let running = tasks[id] {
             await running.task.value

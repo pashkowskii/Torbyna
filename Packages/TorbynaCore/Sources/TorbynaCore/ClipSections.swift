@@ -38,8 +38,7 @@ public enum ClipTimeLabel: Equatable, Sendable {
     case minutes(Int), hours(Int), days(Int)
     case clock(Date)
 
-    /// Regular items older than an hour show the time of day, because the group title shows the day.
-    /// Pinned items stand apart, so their time is always relative.
+    /// Pinned items stand apart, so their time is always relative. Others older than an hour show the time of day, their group has the day.
     public static func make(for item: ClipSummary, now: Date, calendar: Calendar) -> ClipTimeLabel {
         make(copiedAt: item.lastCopiedAt, isPinned: item.isPinned, now: now, calendar: calendar)
     }

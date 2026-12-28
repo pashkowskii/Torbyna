@@ -25,10 +25,8 @@ struct SyntaxRun: Equatable, Sendable {
     let role: Role
 }
 
-/// Finds the colors of code with highlight.js. The code is only read as text and never runs.
-///
-/// Rare texts, for example a word of 100 000 letters, keep the regular expressions of highlight.js busy for minutes, and JavaScriptCore cannot be interrupted.
-/// So every text goes to a short process of this same app, which macOS stops after `timeLimit`. The text passes through a pipe and never touches the disk.
+/// Finds the colors of code with highlight.js, which never runs the code.
+/// Some texts keep it busy for minutes and JavaScriptCore cannot be interrupted, so it works in a short process that is stopped after `timeLimit`.
 enum SyntaxHighlighter {
     static let argument = "--highlight-syntax"
     /// In UTF-16 units. Longer texts stay without colors.
@@ -177,8 +175,7 @@ enum SyntaxHighlighter {
     /// `Name: value` and `Options{` of Go.
     private static let field = try! NSRegularExpression(pattern: #"(?m)(?:^[ \t]*|[{,][ \t]*)([\p{L}_]\w*)(?=:(?:[ \t]|$))|\b(\p{Lu}\w*)(?=\{)"#)
 
-    /// highlight.js leaves calls of functions plain in many languages, so a piece of code that has nothing else would have no colors at all.
-    /// Only the parts that are still plain are colored.
+    /// highlight.js leaves calls of functions plain in many languages. Only the parts that are still plain are colored here.
     static func withCalls(_ runs: [SyntaxRun], in text: String, language: String) -> [SyntaxRun] {
         guard languagesWithCalls.contains(language) else { return runs }
         let all = NSRange(location: 0, length: text.utf16.count)

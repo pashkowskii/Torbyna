@@ -1,7 +1,7 @@
 import CoreGraphics
 
-/// Vision makes a picture smaller first, and the less text it has, the smaller. Small letters on a wide or long screenshot get lost then, often completely.
-/// Such a picture is also read in parts that lie over each other. Every part answers for its own zone, so nothing is read twice.
+/// Vision makes a picture smaller first, so small letters on a large screenshot get lost.
+/// It is also read in parts that lie over each other, each one responsible for its own zone.
 enum ImageParts {
     /// In pixels. In a part of 1400 pixels a few short lines of small letters are not found any more.
     static let side = 1_000

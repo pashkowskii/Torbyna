@@ -71,8 +71,7 @@ private extension View {
     }
 }
 
-/// The groups and their items in one row of lines. With a loop for every group an item that moves to another one,
-/// for example a pinned one, would keep its old row with the old data.
+/// One flat list: with a loop for every group, an item that moves to another one would keep its old row.
 private enum ListLine: Identifiable {
     enum ID: Hashable { case title(ClipSection.Title), item(UUID) }
 

@@ -68,8 +68,7 @@ final class AppController {
         history.onFormats = { id, isSaved in
             model.hasUnsavedCopies = history.hasFailed
             await model.historyChanged()
-            // The addresses of some pictures work only for a short time, so they are not left for later.
-            // What a password manager copied is never looked for on the internet.
+            // Some addresses expire soon, so the pictures are loaded now. Those of a confidential copy are never looked for on the internet.
             guard isSaved, let item = try? await history.repository?.item(id) else { return }
             Task { await loadPictures([id], model.settings.loadsPictures && !item.isConcealed, false) }
         }
@@ -164,8 +163,7 @@ final class AppController {
         for await _ in end {}
     }
 
-    /// Unfinished changes and copies that wait must not be lost, and deleted items that can still be brought back must not return after the next launch.
-    /// Waits here, because `terminateLater` hangs when the quitting starts from a task. The history does not need the main thread.
+    /// Saves unfinished changes and waiting copies and finishes a deletion. Waits here, because `terminateLater` hangs when the quitting starts from a task.
     func prepareToQuit() {
         let drafts = model.takeUnsavedDrafts(), hasDeleted = !model.deletedItems.isEmpty, saveCopies = history.lastTry()
         guard hasDeleted || !drafts.isEmpty || saveCopies != nil, let repository = model.repository else { return }

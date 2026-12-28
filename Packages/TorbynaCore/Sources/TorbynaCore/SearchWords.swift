@@ -5,9 +5,8 @@ enum SearchWords {
     /// A pasted text is found by its beginning. SQLite also limits the number of conditions.
     private static let limit = 20
 
-    /// Lowercase in Swift, because SQLite changes the case of Latin letters only.
-    /// One composed form, because file names often keep a letter and its accent as two characters.
-    /// One apostrophe, because the keyboard, web pages and recognition write different ones: "об'єкт".
+    /// Lowercase in Swift, because SQLite changes the case of Latin letters only. Composed, because file names often store a letter and its accent apart.
+    /// One apostrophe, because keyboards, web pages and recognition write different ones: "об'єкт".
     static func form(_ text: String) -> String {
         let form = text.lowercased().precomposedStringWithCanonicalMapping
         // The first bytes of these apostrophes. Most texts have none.
@@ -50,8 +49,7 @@ struct TextMatch: Hashable, Sendable {
 
     static let limit = 300
 
-    /// - Parameters:
-    ///   - search: the same lines in the form for search. They begin after `skipped` other lines, and more lines may follow.
+    /// `search` has the same lines in the form for search. They begin after `skipped` other lines, and more may follow.
     /// Works with bytes, because the text may have a million characters and the list has many rows.
     static func find(_ words: [String], in search: String, skipping skipped: Int = 0, original: String, isConcealed: Bool = false, isRecognized: Bool = false) -> TextMatch? {
         var search = search, original = original

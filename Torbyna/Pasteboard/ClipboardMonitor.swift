@@ -1,8 +1,7 @@
 import AppKit
 import TorbynaCore
 
-/// Watches the change counter of the given pasteboard.
-/// Content is read only while recording is on, macOS allows it and the active app is not excluded.
+/// Watches the change counter. Reads only while recording is on, macOS allows it and the active app is not excluded.
 @MainActor
 final class ClipboardMonitor {
     private let pasteboard: NSPasteboard

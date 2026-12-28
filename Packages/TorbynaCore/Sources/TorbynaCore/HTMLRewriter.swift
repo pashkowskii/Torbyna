@@ -1,7 +1,6 @@
 import Foundation
 
-/// Makes a part of a page that can stand next to parts of other pages: all tags are closed, and the styles are in the tags they belong to.
-/// Nothing that the copy itself shows is left out.
+/// Makes a part of a page that can stand next to parts of other pages: tags are closed, styles are in the tags. Nothing that the copy shows is left out.
 struct HTMLRewriter {
     /// - Parameter isInLine: leaves out the tags that start a new line. Throws if that is not possible.
     static func fragment(_ html: String, isInLine: Bool) throws -> (html: String, letters: Int) {

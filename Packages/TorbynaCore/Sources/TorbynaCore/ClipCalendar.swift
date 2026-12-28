@@ -16,8 +16,7 @@ public struct DaySelection: Hashable, Sendable {
     public var isOneDay: Bool { anchor == end }
     public func contains(_ day: Date) -> Bool { first <= day && day <= last }
 
-    /// The moments from the start of the first day to the start of the day after the last one.
-    /// A day may last 23 or 25 hours, so the calendar counts it.
+    /// From the start of the first day to the start of the day after the last one. The calendar counts it, because a day may last 23 or 25 hours.
     public func moments(_ calendar: Calendar) -> Range<Date> { first..<calendar.day(last, offset: 1) }
 }
 

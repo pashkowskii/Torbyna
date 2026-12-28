@@ -7,7 +7,7 @@ extension String {
 }
 
 /// Texts in the chosen interface language. Plural forms live in the string catalog.
-/// SwiftUI literals such as `Text("Back")` get the same language from the `\.locale` environment value.
+/// SwiftUI literals such as `Text("Settings")` get the same language from the `\.locale` environment value.
 struct L10n: Equatable {
     let locale: Locale
 

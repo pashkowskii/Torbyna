@@ -79,8 +79,7 @@ public protocol ClipRepository: Sendable {
     func thumbnail(_ id: UUID, maxPixelSize: Int) async throws -> CGImage
     /// A picture among the copied files, see `ClipItem.filePictures`.
     func fileImage(_ id: UUID, at position: Int, maxPixelSize: Int) async throws -> CGImage
-    /// Forgets what is known about the passwords in the pictures that have changed or could not be opened before.
-    /// Returns whether something has to be read again.
+    /// Forgets the passwords known in pictures that have changed or could not be opened before. Returns whether something has to be read again.
     func checkFiles(_ id: UUID) async throws -> Bool
     /// What is known about the pictures of a formatted text, by `FormattedText.Picture.key`. A picture on the internet is here after it was downloaded.
     func pictures(_ id: UUID) async throws -> [String: PictureFacts]

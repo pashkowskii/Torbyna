@@ -1,7 +1,6 @@
 import Dispatch
 
-/// Threads for reading images and files, apart from the few that all Swift tasks share, one for each core.
-/// Vision needs a shared thread itself while the caller waits for it: with all of them waiting, none would ever go on.
+/// Threads for reading images and files. On the shared ones Vision could wait for itself forever.
 public final class ReadingThreads: TaskExecutor {
     public static let shared = ReadingThreads()
 

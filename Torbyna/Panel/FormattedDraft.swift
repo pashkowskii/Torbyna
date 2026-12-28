@@ -2,8 +2,7 @@ import Foundation
 import Observation
 import TorbynaCore
 
-/// A formatted text that was changed in the preview and is not used yet. The item stays as it is.
-/// The result is written beside the typing after every pause, so Enter usually finds it ready.
+/// Unused changes of a formatted text. The result is written after every pause in typing, so Enter usually finds it ready.
 @MainActor @Observable
 final class FormattedDraft {
     /// What the item looks like without the changes

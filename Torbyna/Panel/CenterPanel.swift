@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The window of the panel when it is opened from the keyboard. It takes the keyboard, but the app under it stays active,
-/// so the cursor there does not move and a full-screen app stays in place.
+/// The window of the panel when it is opened from the keyboard. The app under it stays active, so its cursor and its full screen stay in place.
 @MainActor
 final class CenterPanel: NSPanel {
     override var canBecomeKey: Bool { true }

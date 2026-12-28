@@ -6,8 +6,7 @@ import TorbynaCore
 enum BlurredImage {
     private static let context = CIContext()
 
-    /// Every part is painted over with the color around it, and blurred made-up letters are drawn on top:
-    /// the real ones could be guessed even from their blurred shape.
+    /// Every part is painted over, and blurred made-up letters are drawn on top: the real ones could be guessed even from their blurred shape.
     nonisolated static func hide(_ areas: [ImageArea], in image: CGImage) -> CGImage? {
         guard !areas.isEmpty else { return image }
         guard let canvas = canvas(image.width, image.height) else { return nil }

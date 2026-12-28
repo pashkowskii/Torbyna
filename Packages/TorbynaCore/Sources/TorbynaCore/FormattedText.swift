@@ -1,7 +1,6 @@
 import Foundation
 
-/// A copied text the way its author made it: headings, lists, tables, links and styles. It is only for showing.
-/// The formats themselves are never changed, and nothing in them is run. Pictures on the internet are only named here, see `PictureDownloader`.
+/// A copied text the way its author made it: headings, lists, tables, links and styles. Nothing in it is run, and its formats never change.
 public struct FormattedText: Equatable, Sendable {
     public struct RGB: Hashable, Codable, Sendable {
         /// From 0 to 1

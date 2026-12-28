@@ -64,7 +64,7 @@ public enum TextRecognizer {
     /// Up to this size the letters may be small, so the second reading is of the enlarged picture. It is a whole screen that is not Retina.
     private static let smallImage = 2_600_000
 
-    /// Larger pictures are made smaller, otherwise they would take too much memory.
+    /// The second reading works on at most this many pixels.
     private static let largestImage = 100_000_000.0
 
     /// Lines from top to bottom. An empty text means that the picture has none.
@@ -118,8 +118,7 @@ public enum TextRecognizer {
         }
     }
 
-    /// Puts the pieces of a text behind a window after the text of the window. Nothing is left out.
-    /// Before the search for passwords: such a piece may lie between "Password" and its value.
+    /// Puts the pieces of a text behind a window last, before the search for passwords: a piece may lie between "Password" and its value.
     private static func ordered(_ lines: [Line], size: CGSize) -> [Line] {
         let usual = joined(lines), pieces = ImageTextOrder.pieces(in: lines.map { ImageTextOrder.Line(text: $0.text, box: $0.box, confidence: $0.confidence) }, size: size)
         guard !pieces.isEmpty else { return usual }
@@ -301,8 +300,7 @@ public enum TextRecognizer {
         return !common.isNull && common.width * common.height > 0.6 * other.width * other.height
     }
 
-    /// Vision reads a form column by column: all the names first and then all the values.
-    /// A value goes right after its name, otherwise nothing tells that it is a password.
+    /// Vision reads a form column by column. A value goes right after its name, otherwise nothing tells that it is a password.
     private static func joined(_ lines: [Line]) -> [Line] {
         var rest = lines, result: [Line] = []
         while !rest.isEmpty {
@@ -325,8 +323,7 @@ public enum TextRecognizer {
         }.min { boxes[$0].minX < boxes[$1].minX }
     }
 
-    /// Vision knows the places of whole words only, and `DB_PASSWORD=value` is one word for it.
-    /// The place of the value is then calculated from the widths of the letters, with some room to be safe.
+    /// Vision knows the places of whole words only, and `DB_PASSWORD=value` is one. The place of the value is calculated from the widths of the letters, with some room.
     private static func place(of range: Range<String.Index>, in text: VNRecognizedText) -> CGRect? {
         guard let box = (try? text.boundingBox(for: range))?.boundingBox else { return nil }
         let string = text.string

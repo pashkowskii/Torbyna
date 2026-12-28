@@ -8,8 +8,7 @@ enum KnownWords {
         return NSSpellChecker.shared.checkSpelling(of: word, startingAt: 0, language: language, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).length == 0
     }
 
-    /// A misspelled word of each language. macOS may name a language and still have no dictionary for it, then every word is right.
-    /// With a single dictionary the readings in the other language would always win.
+    /// A misspelled word of each language: without a dictionary macOS calls every word right, and that language would always win.
     private static let mistakes = ["зворін", "gadren"]
 
     static var isAvailable: Bool { checker.known(mistakes) == [] }
@@ -22,8 +21,7 @@ enum KnownWords {
     }
 }
 
-/// The dictionaries belong to another process of macOS. If it does not answer, images have to be read without it:
-/// until an image is read, the passwords on it are not blurred.
+/// The dictionaries belong to another process of macOS. If it does not answer, images are read without them, because passwords are blurred only after the reading.
 final class WordChecker: Sendable {
     private let isKnown: @Sendable (String) -> Bool
     private let limit: DispatchTimeInterval

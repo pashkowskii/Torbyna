@@ -21,8 +21,7 @@ struct TextReturn: Equatable {
     init(selection: NSRange, place: ReadingPlace?) { (self.selection, self.place) = (selection, place) }
 }
 
-/// A text view for code. The thin lines at the levels of indentation are only drawn behind the letters and are not a part of the text.
-/// Brackets, quotes, new lines and Tab follow the rules of `CodeEditing`.
+/// A text view for code. The lines at the levels of indentation are only drawn. Brackets, quotes, new lines and Tab follow `CodeEditing`.
 class CodeTextView: NSTextView {
     /// The panel wants the keyboard to be here. A click brings it here too and tells the panel.
     var wantsFocus = false { didSet { if wantsFocus != oldValue { scheduleFocus() } } }
@@ -44,8 +43,7 @@ class CodeTextView: NSTextView {
     static let margin: CGFloat = 9
     private var leastInset: CGFloat { Self.margin + partsWidth / 2 }
     private var partsWidth: CGFloat { parts.isEmpty ? 0 : (parts.last?.number ?? 0) > 99 ? 38 : 30 }
-    /// The container is as narrow as with equal margins, but all the room is on the left.
-    /// The usual way goes through all the lines again after every new one, and a text of half a million lines never gets ready.
+    /// All the room is on the left. The usual way lays out every line again after each new one and never finishes in a huge text.
     override var textContainerOrigin: NSPoint {
         var left = parts.isEmpty ? textContainerInset.width : Self.margin + partsWidth
         // The column stands in the middle of the block, also when a scroller takes a part of the room.

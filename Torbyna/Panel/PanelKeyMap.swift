@@ -1,9 +1,8 @@
 import AppKit
 import TorbynaCore
 
-/// `preview` is the whole column, `text` is the cursor in its text. `picker` is the search field of the type picker.
-/// `link` is the field for an address over the text, `find` and `replace` are the fields over the block with the text.
-/// `elsewhere` is the settings, an editor or a question: nothing in the columns has the focus.
+/// `preview` is the whole column, `text` the cursor in its text, `picker` the search field of the type picker, `link` the address field,
+/// `find` and `replace` the fields over the text, `elsewhere` the settings, an editor or a question.
 enum PanelFocus: Hashable { case search, sections, calendar, list, preview, text, link, find, replace, picker, elsewhere }
 
 enum PanelCommand: Equatable {

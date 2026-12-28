@@ -1,9 +1,7 @@
 import Foundation
 
 /// Downloads the pictures of copied texts. This is the only place in the app that uses the internet.
-///
-/// The site learns no more than the address of the picture that it gets: there are no cookies, passwords or page addresses in the request.
-/// Nothing is written to the disk here. Addresses of this Mac and of the local network are never opened.
+/// No cookies, passwords or page addresses are sent, nothing is written to the disk, and local addresses are never opened.
 public struct PictureDownloader: Sendable {
     private let session: URLSession
     private let allowsLocal: Bool
@@ -103,7 +101,7 @@ public struct PictureDownloader: Sendable {
     /// Collects the data in memory and stops as soon as it cannot be a picture.
     private final class Receiver: NSObject, URLSessionDataDelegate {
         private let check: @Sendable (URL) async -> URL?
-        /// Everything comes one after another in the queue of the session.
+        /// The answer is accepted before its data comes, so these are never used at the same time.
         nonisolated(unsafe) private var data = Data(), finish: ((Data?) -> Void)?, isRefused = false
 
         init(check: @escaping @Sendable (URL) async -> URL?, finish: @escaping (Data?) -> Void) { (self.check, self.finish) = (check, finish) }

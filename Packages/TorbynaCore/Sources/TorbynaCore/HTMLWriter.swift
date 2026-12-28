@@ -1,9 +1,7 @@
 import Foundation
 
-/// Writes the changes of the user into the HTML of the copy. What was not touched stays the same byte for byte.
-///
-/// Every result is read again and compared with the edited text. Where they differ, the paragraph or the cell is written anew,
-/// then the block around it, and only at last the whole document.
+/// Writes the changes of the user into the HTML of the copy and leaves the rest byte for byte.
+/// Every result is read again. Where it differs from the text, a larger part is written anew.
 struct HTMLWriter: Sendable {
     typealias Patch = HTMLPage.Patch
     typealias Paragraph = FormattedText.Paragraph
@@ -632,11 +630,8 @@ struct HTMLWriter: Sendable {
         }.min { abs($0 - near) < abs($1 - near) }.map { $0 + first }
     }
 
-    /// Letters with their own tags, to stand anywhere
-    /// - Parameters:
-    ///   - base: what they get from the block there
-    ///   - keepsSpaces: the spaces were not made hard, because the text around keeps them.
-    ///   - content: the paragraph they stand in now, if it is another one
+    /// Letters with their own tags, to stand anywhere. `base` is the style of the block there, `content` their paragraph if it is another one now.
+    /// `keepsSpaces`: the text around keeps the spaces, so they were not made hard.
     private func copied(_ letters: [(EditedLetter, isHard: Bool)], in base: FormattedText.Style, keepsSpaces: Bool = false, _ content: Paragraph? = nil) -> String {
         var result = "", place = 0, seen: Set<Range<Int>> = []
         while place < letters.count {

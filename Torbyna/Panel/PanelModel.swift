@@ -1219,8 +1219,7 @@ final class PanelModel {
         if let current { await choose(current, action, isPlain: isPlain) } else { await once { await self.putGroup(action, isPlain: isPlain) } }
     }
 
-    /// The panel closes only after the content is really on the pasteboard.
-    /// - Parameter isPlain: only the text, without the formatting it was copied with.
+    /// The panel closes only after the content is on the pasteboard. `isPlain` leaves out the formatting.
     func choose(_ id: UUID, _ action: PrimaryAction, isPlain: Bool = false) async { await once { await self.put(id, action, isPlain: isPlain) } }
 
     /// A second Enter while the content is still being read would paste it twice. Closing the panel gives it up.
