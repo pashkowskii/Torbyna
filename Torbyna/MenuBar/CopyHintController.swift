@@ -49,10 +49,7 @@ final class CopyHintController {
         panel.alphaValue = animates ? 0 : 1
         panel.orderFrontRegardless()
         if animates { fade(panel, to: 1) }
-        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
-            .announcement: l10n(hint.text),
-            .priority: NSAccessibilityPriorityLevel.high.rawValue,
-        ])
+        Announcement.post(l10n(hint.text))
 
         hideTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))

@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// Says in the settings or in an editor that a change was not written. Every place shows it only for its own changes.
@@ -17,9 +16,7 @@ struct FailedChangeNote: View {
             .padding(.vertical, 7)
             .frame(minHeight: 36)
             .background(Theme.warning, in: .rect(cornerRadius: 9))
-            .onAppear {
-                NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
-            }
+            .onAppear { Announcement.post(text) }
         }
     }
 }

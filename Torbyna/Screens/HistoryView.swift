@@ -321,7 +321,7 @@ struct BannerView: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: icon).font(.system(size: 12)).frame(width: 18).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 13, weight: .semibold))
+                    Text(verbatim: model.l10n(title)).font(.system(size: 13, weight: .semibold))
                     Text(verbatim: details).font(Theme.meta).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -331,6 +331,15 @@ struct BannerView: View {
         .foregroundStyle(Theme.onWarning)
         .padding(10)
         .background(Theme.warning, in: .rect(cornerRadius: 9))
+        .onAppear { if isProblem { Announcement.post("\(model.l10n(title)). \(details)") } }
+    }
+
+    /// The user asked for something and it did not happen. The state of the recording is not news.
+    private var isProblem: Bool {
+        switch banner {
+        case .diskError, .readFailed, .fileUnavailable, .imageUnavailable, .copyFailed: true
+        case .paused, .recordingOff: false
+        }
     }
 
     private var icon: String {
@@ -340,7 +349,7 @@ struct BannerView: View {
         }
     }
 
-    private var title: LocalizedStringKey {
+    private var title: LocalizedStringResource {
         switch banner {
         case .diskError: "History wasn’t saved"
         case .readFailed: "Couldn’t read history"

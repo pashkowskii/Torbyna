@@ -19,19 +19,15 @@ struct DeletedToast: View {
         // While it fades out the next click belongs to the list.
         .allowsHitTesting(note != nil && note != .copied)
         .onChange(of: note) { _, new in if let new { last = new } }
-        .onChange(of: model.deletedItems) { _, new in if !new.isEmpty { announce(model.l10n.deletedCount(new.count) + ". " + model.l10n("Undo ⌘Z")) } }
-        .onChange(of: model.resetChanges?.id) { _, new in if new != nil { announce(model.l10n("Changes reset") + ". " + model.l10n("Bring Back ⌘Z")) } }
-        .onChange(of: model.copiedPart) { _, new in if new != nil { announce(model.l10n("Copied as Markdown")) } }
+        .onChange(of: model.deletedItems) { _, new in if !new.isEmpty { Announcement.post(model.l10n.deletedCount(new.count) + ". " + model.l10n("Undo ⌘Z")) } }
+        .onChange(of: model.resetChanges?.id) { _, new in if new != nil { Announcement.post(model.l10n("Changes reset") + ". " + model.l10n("Bring Back ⌘Z")) } }
+        .onChange(of: model.copiedPart) { _, new in if new != nil { Announcement.post(model.l10n("Copied as Markdown")) } }
     }
 
     private var note: Note? {
         if model.copiedPart != nil { return .copied }
         if model.resetChanges != nil { return .reset }
         return model.deletedItems.isEmpty ? nil : .deleted(model.deletedItems.count)
-    }
-
-    private func announce(_ text: String) {
-        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
 
     private func content(_ note: Note) -> some View {
