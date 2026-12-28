@@ -136,6 +136,18 @@ struct PanelModelTests {
         #expect(model.recording == .paused(until: nil))
     }
 
+    @Test func pauseEndsAfterTheClockWasSetBack() async throws {
+        let model = await makeModel()
+        var shift = 0.0
+        model.currentTime = { Date() + shift }
+        model.setRecording(.paused(until: Date() + 0.4))
+        // The waiting has begun by then.
+        try await Task.sleep(for: .milliseconds(100))
+        shift = -0.4
+        for _ in 0..<250 where model.recording != .on { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.recording == .on)
+    }
+
     @Test func pauseStartsWithTheWholeTime() async {
         let model = await makeModel()
         // The panel has been open for a while, so its time is a little behind.

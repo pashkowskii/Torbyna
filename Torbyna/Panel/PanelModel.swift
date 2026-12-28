@@ -303,6 +303,8 @@ final class PanelModel {
     @ObservationIgnored private var waitingCommands: [CheckedContinuation<Bool, Never>] = []
     @ObservationIgnored private var isLoadingMore = false
     @ObservationIgnored private var resumeTask: Task<Void, Never>?
+    /// The clock of the Mac. Only tests replace it.
+    @ObservationIgnored var currentTime: () -> Date = { Date() }
     @ObservationIgnored private var deletionTask: Task<Void, Never>?
     /// How long a deleted item can be brought back.
     @ObservationIgnored var undoTime = Duration.seconds(5)
@@ -2391,9 +2393,10 @@ final class PanelModel {
         resumeTask?.cancel()
         recording = state
         guard case .paused(let until?) = state else { return }
-        resumeTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(max(0, until.timeIntervalSinceNow)))
-            if !Task.isCancelled { self?.tick() }
+        resumeTask = Task { [weak self, currentTime] in
+            // The clock may be set back meanwhile, and then the time has not come yet.
+            while !Task.isCancelled, currentTime() < until { try? await Task.sleep(for: .seconds(until.timeIntervalSince(currentTime()))) }
+            if !Task.isCancelled { self?.tick(currentTime()) }
         }
     }
 
