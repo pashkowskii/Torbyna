@@ -99,6 +99,8 @@ struct MarkdownTests {
         #expect(try written("<p><b>a <i>b</i></b> <code>c`d</code></p>") == "**a *b*** ``c`d``")
         #expect(try written("<p><b>x</b> 1. a*b*c snake_case 2 * 3 &lt;b&gt; <a href=\"https://example.com\">https://example.com</a></p>") == "**x** 1. a\\*b\\*c snake_case 2 * 3 \\<b> https://example.com")
         #expect(try written("<p><b>x</b></p><p>1. a</p><p># b</p><p>- c</p>") == "**x**\n\n1\\. a\n\n\\# b\n\n\\- c")
+        // An address has no signs of Markdown.
+        #expect(try written("<p><b>https://example.com/a\\</b> https://example.com/b\\- c</p>") == "**https://example.com/a\\** https://example.com/b\\- c")
     }
 
     /// What is written is read as the same text.
@@ -112,6 +114,12 @@ struct MarkdownTests {
         "<p><b>1.</b> x</p><p>2) y</p><p># z</p><p>+ w</p><p>* v *</p><p>_u_ [t](s) &amp;amp; &lt;br&gt; ~~r~~ \\* ![q](p)</p>",
         "<p><a href=\"https://example.com/a_b_(c)\">one <b>two</b></a> https://example.com/x_y_z <b>end</b></p>",
         "<ul><li><b>[x] a</b></li><li>1. b</li></ul>",
+        "<p><b>x</b></p><p>[1]: https://example.com/a</p><p>[a b]: c</p>",
+        "<p>Wow!<a href=\"https://example.com\">link</a> no! <a href=\"https://example.com\">link</a></p>",
+        "<h2>Learn C #</h2><h2>C#</h2><h2>#</h2><p>x</p>",
+        "<p><b>C:\\</b> <i>D:\\</i>. E:\\<b>F</b></p>",
+        "<p><a href=\"https://example.com\">C:\\</a> <a href=\"https://example.com\">t]t</a> <a href=\"https://example.com\">t[t</a></p>",
+        "<p><b>x</b></p><p>| a | b |<br>| --- | --- |<br>| c | d |</p><p>a<br>:-:</p>",
     ])
     func thereAndBack(_ html: String) throws {
         guard case .formatted(let text) = FormattedText.read(try #require(ClipFormats([[.init(type: "public.html", data: Data(html.utf8))]])), text: "") else { throw CocoaError(.formatting) }

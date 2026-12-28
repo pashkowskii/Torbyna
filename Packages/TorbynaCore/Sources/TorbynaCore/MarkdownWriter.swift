@@ -82,7 +82,7 @@ struct MarkdownWriter {
         var text = MarkdownLetters.write(content.runs)
         if case .heading(let level) = content.kind {
             separate(last, content)
-            return add(content, String(repeating: "#", count: min(max(level, 1), 6)) + " " + MarkdownLetters.write(content.runs, isBold: true))
+            return add(content, String(repeating: "#", count: min(max(level, 1), 6)) + " " + Self.escapedEnd(MarkdownLetters.write(content.runs, isBold: true)))
         }
         guard let marker = content.marker else {
             text = Self.escapedStart(text)
@@ -160,8 +160,14 @@ struct MarkdownWriter {
         let text = String(text.drop { $0 == " " || $0 == "\t" })
         if let number = text.firstMatch(of: /^(\d{1,9})([.)])(?=\s|$)/) { return number.1 + "\\" + number.2 + text[number.range.upperBound...] }
         if text.firstMatch(of: /^(?:#{1,6}(?:\s|$)|[-+*](?:\s|$)|>|=+\s*$|-{2,}\s*$|(?:-\s*){3,}$)/) != nil { return "\\" + text }
+        // The address of a link that stands apart, but not a footnote, and the line under the head of a table
+        if text.firstMatch(of: /^\[[^\^\]][^\]]*\]:/) != nil { return "\\" + text }
+        if text.contains(where: { "|:".contains($0) }), text.firstMatch(of: /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/) != nil { return "\\" + text }
         return text
     }
+
+    /// Signs of a heading may also stand after it.
+    private static func escapedEnd(_ text: String) -> String { text.replacing(/(^|\s)(#+\s*)$/) { "\($0.1)\\\($0.2)" } }
 }
 
 /// The letters of one line
@@ -170,6 +176,8 @@ private enum MarkdownLetters {
         var text: String
         var marks: Set<TextMark>
         var link: String?
+        /// Nothing is escaped in an address, there a backslash would be a part of it.
+        var isInAddress = false
         var isSpace: Bool { text.allSatisfy(\.isWhitespace) }
     }
 
@@ -191,7 +199,17 @@ private enum MarkdownLetters {
                 // GitHub makes a link of it by itself.
                 letters.append(Letter(text: run.text, marks: marks, link: nil))
             } else {
-                letters += escaped(run.text).map { Letter(text: String($0), marks: marks, link: link) }
+                letters += pieces(run.text).map { Letter(text: $0.text, marks: marks, link: link, isInAddress: $0.isInAddress) }
+            }
+        }
+        // The end of a style or of a link and the beginning of the next one are signs too.
+        for (index, letter) in letters.enumerated() where !letter.isInAddress {
+            let next = index + 1 < letters.count ? letters[index + 1] : nil, isEnd = next?.link != letter.link || (next?.marks ?? []) != letter.marks
+            switch letter.text {
+            case "\\" where isEnd || next?.text.first.map(isSign) == true: letters[index].text = "\\\\"
+            case "!" where next?.link != letter.link && next?.link != nil: letters[index].text = "\\!"
+            case "[" where letter.link != nil, "]" where letter.link != nil: letters[index].text = "\\" + letter.text
+            default: break
             }
         }
         // Signs next to a space are not read as styles.
@@ -243,10 +261,9 @@ private enum MarkdownLetters {
     }
 
     /// Only the signs that would be read as something else. Every sign stays together with its backslash.
-    private static func escaped(_ text: String) -> [String] {
+    private static func pieces(_ text: String) -> [(text: String, isInAddress: Bool)] {
         let signs = Array(text)
-        var result: [String] = []
-        // Nothing is escaped in an address, there a backslash would be a part of it.
+        var result: [(text: String, isInAddress: Bool)] = []
         var addresses: [Range<Int>] = []
         if text.contains("://") {
             for match in text.matches(of: /https?:\/\/[^\s<>"]+/) {
@@ -259,7 +276,7 @@ private enum MarkdownLetters {
             func isWord(_ sign: Character) -> Bool { sign.isLetter || sign.isNumber }
             let isRead: Bool = switch sign {
             case "`": true
-            case "\\": after.isASCII && (after.isPunctuation || after.isSymbol)
+            case "\\": isSign(after)
             case "*": !(before.isWhitespace && after.isWhitespace)
             case "_": !(isWord(before) && isWord(after)) && !(before.isWhitespace && after.isWhitespace)
             case "~": after == "~" || before == "~"
@@ -268,12 +285,14 @@ private enum MarkdownLetters {
             case "[": true && signs[index...].firstIndex(of: "]").map { $0 + 1 < signs.count && "([".contains(signs[$0 + 1]) } ?? false
             default: false
             }
-            result.append(isRead && !addresses.contains { $0.contains(index) } ? "\\" + String(sign) : String(sign))
+            let isInAddress = addresses.contains { $0.contains(index) }
+            result.append((isRead && !isInAddress ? "\\" + String(sign) : String(sign), isInAddress))
         }
         return result
     }
 
-    private static func escaped(_ text: String) -> String { escaped(text).joined() }
+    private static func escaped(_ text: String) -> String { pieces(text).map(\.text).joined() }
+    private static func isSign(_ letter: Character) -> Bool { letter.isASCII && (letter.isPunctuation || letter.isSymbol) }
 }
 
 extension FormattedText {
