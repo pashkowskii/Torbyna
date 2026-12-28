@@ -64,6 +64,26 @@ struct SecretsTests {
         #expect(field.accessibilitySelectedText() == "•••••••••")
     }
 
+    /// The blurred value in a moved line was not touched.
+    @Test func movingLinesOfCodeIsOneStep() throws {
+        let text = "a {\n  DB_PASSWORD=made-up-Pa55word\n  b\n}", (host, field) = try makeField(text), before = hidden(field)
+        let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 300, height: 200), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = host
+        #expect(!before.isEmpty)
+        field.setSelectedRange((text as NSString).range(of: "  DB_PASSWORD=made-up-Pa55word\n  b\n"))
+        field.insertTab(nil)
+        #expect(field.string == "a {\n    DB_PASSWORD=made-up-Pa55word\n    b\n}" && hidden(field) == before)
+        field.insertTab(nil)
+        field.insertBacktab(nil)
+        field.insertBacktab(nil)
+        #expect(field.string == text && hidden(field) == before)
+        field.insertTab(nil)
+        field.undoManager?.undo()
+        #expect(field.string == text)
+    }
+
     @Test func editingShowsOnlyThatValue() throws {
         var edited = ""
         let (_, field) = try makeField(text) { edited = $0 }

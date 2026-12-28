@@ -10,6 +10,15 @@ public struct CodeEdit: Equatable, Sendable {
     public var closer: Int?
 }
 
+/// The same change at the beginning of several lines. The rest of them stays as it is.
+public struct CodeShift: Equatable, Sendable {
+    public let places: [NSRange]
+    /// Comes to every place.
+    public let text: String
+    /// The selection after the change.
+    public let selection: NSRange
+}
+
 /// What brackets, quotes, new lines and Tab do in code. All places are UTF-16 offsets.
 public enum CodeEditing {
     private static let pairs: [unichar: unichar] = [40: 41, 91: 93, 123: 125] // () [] {}
@@ -77,6 +86,29 @@ public enum CodeEditing {
             new = String(repeating: " ", count: guides.step - column % guides.step)
         }
         return CodeEdit(range: selection, text: new, selection: NSRange(location: selection.location + new.utf16.count, length: 0))
+    }
+
+    /// Tab moves several selected lines a level deeper, ⇧Tab moves them or the line of the cursor back. Lines without code get no spaces.
+    /// - Returns: `nil` if Tab is about the cursor or a part of one line.
+    public static func shift(deeper: Bool, in text: NSString, selection: NSRange, guides: IndentGuides, style: CodeStyle) -> CodeShift? {
+        if deeper, text.rangeOfCharacter(from: .newlines, range: selection).location == NSNotFound { return nil }
+        let new = !deeper ? "" : guides.usesTabs ?? style.usesTabs ? "\t" : String(repeating: " ", count: guides.step)
+        var places: [NSRange] = [], start = 0, end = selection.location, contentsEnd = 0
+        repeat {
+            text.getLineStart(&start, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: end, length: 0))
+            let indentation = blank(in: text, from: start, to: contentsEnd) as NSString
+            if deeper {
+                if start + indentation.length < contentsEnd { places.append(NSRange(location: start, length: 0)) }
+            } else if indentation.length > 0 {
+                let spaces = indentation.range(of: "^ *", options: .regularExpression).length
+                places.append(NSRange(location: start, length: spaces == 0 ? 1 : min(spaces, guides.step)))
+            }
+        } while end < NSMaxRange(selection) && end > start
+        func moved(_ place: Int) -> Int {
+            places.prefix { $0.location < place }.reduce(place) { $0 + new.utf16.count - min($1.length, place - $1.location) }
+        }
+        let first = moved(selection.location)
+        return CodeShift(places: places, text: new, selection: NSRange(location: first, length: moved(NSMaxRange(selection)) - first))
     }
 
     /// Backspace between an opening sign and the closing one that was just added removes both.

@@ -34,6 +34,37 @@ struct CodeEditingTests {
         return result(text, CodeEditing.tab(in: text, selection: selection, guides: IndentGuides(text as String, usualStep: style.step), style: style))
     }
 
+    private func shift(deeper: Bool, _ marked: String, _ type: ClipType = .code(.typescript)) -> String? {
+        let (text, selection) = parse(marked), style = CodeStyle(type), new = NSMutableString(string: text)
+        guard let shift = CodeEditing.shift(deeper: deeper, in: text, selection: selection, guides: IndentGuides(text as String, usualStep: style.step), style: style) else { return nil }
+        for place in shift.places.reversed() { new.replaceCharacters(in: place, with: shift.text) }
+        if shift.selection.length > 0 { new.insert("|", at: NSMaxRange(shift.selection)) }
+        new.insert("|", at: shift.selection.location)
+        return new as String
+    }
+
+    @Test func tabMovesSelectedLines() {
+        #expect(shift(deeper: true, "if a {\n|\tone\n\ttwo\n|}") == "if a {\n|\t\tone\n\t\ttwo\n|}")
+        // The lines are taken whole, wherever the selection begins and ends.
+        #expect(shift(deeper: true, "a:\n    o|ne\n    tw|o\nb", .code(.python)) == "a:\n        o|ne\n        tw|o\nb")
+        #expect(shift(deeper: true, "|a\r\n\r\n  \r\nb|") == "|  a\r\n\r\n  \r\n  b|")
+        // The level of the language if there is none in the text
+        #expect(shift(deeper: true, "|a\nb|", .code(.go)) == "|\ta\n\tb|" && shift(deeper: true, "|a\nb|", .code(.python)) == "|    a\n    b|")
+        #expect(shift(deeper: true, "|a\n|b") == "|  a\n|b" && shift(deeper: true, "|\n\n|") == "|\n\n|")
+        // Inside one line Tab is typed as before.
+        #expect(shift(deeper: true, "a |b| c\nd") == nil && shift(deeper: true, "a|\nb") == nil && shift(deeper: true, "|") == nil && shift(deeper: true, "a\n|b|") == nil)
+    }
+
+    @Test func shiftTabMovesLinesBack() {
+        #expect(shift(deeper: false, "if a {\n|\t\tone\n\ttwo\n|}") == "if a {\n|\tone\ntwo\n|}")
+        #expect(shift(deeper: false, "a:\n    b:\n      |  one\n   two|", .code(.python)) == "a:\n    b:\n  |  one\ntwo|")
+        // A line that is not indented stays, and one line needs no selection.
+        #expect(shift(deeper: false, "|a\n  b|") == "|a\nb|" && shift(deeper: false, "a\n  b c|") == "a\nb c|" && shift(deeper: false, "a\n | b") == "a\n|b")
+        #expect(shift(deeper: false, "a|") == "a|" && shift(deeper: false, "|") == "|" && shift(deeper: false, "a\n|") == "a\n|")
+        let marked = "|one {\n    two\n\n    three\n}|"
+        #expect(shift(deeper: true, marked).flatMap { shift(deeper: false, $0) } == marked)
+    }
+
     @Test func openingBracketAddsTheClosingOne() {
         #expect(type("(", "a|") == "a(|)" && type("[", "|") == "[|]" && type("{", "🙂 | b") == "🙂 {|} b")
         #expect(type("(", "a(|)") == "a((|))" && type("(", "a|\nb") == "a(|)\nb" && type("(", "a|\r\nb") == "a(|)\r\nb")

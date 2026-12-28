@@ -344,7 +344,28 @@ class CodeTextView: NSTextView {
 
     override func insertTab(_ sender: Any?) {
         guard editsCode, let guides else { return super.insertTab(sender) }
+        if shiftLines(deeper: true) { return }
         apply(CodeEditing.tab(in: string as NSString, selection: selectedRange(), guides: guides, style: style))
+    }
+
+    override func insertBacktab(_ sender: Any?) {
+        if !shiftLines(deeper: false) { super.insertBacktab(sender) }
+    }
+
+    /// The text after the last shift and the level that was used for it
+    private var lastShift: (text: String, guides: IndentGuides)?
+
+    /// Only the beginnings of the lines change, so what is blurred in them stays so.
+    private func shiftLines(deeper: Bool) -> Bool {
+        guard editsCode, var guides else { return false }
+        // In a short text the moved lines themselves would look like a larger level, and ⇧Tab would not take back what Tab did.
+        if let lastShift, lastShift.text == string { guides = lastShift.guides }
+        guard let shift = CodeEditing.shift(deeper: deeper, in: string as NSString, selection: selectedRange(), guides: guides, style: style) else { return false }
+        if !shift.places.isEmpty, replace(shift.places, with: shift.text) {
+            setSelectedRange(shift.selection)
+            lastShift = (string, guides)
+        }
+        return true
     }
 
     /// One change is one step of undo.
