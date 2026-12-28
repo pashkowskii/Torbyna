@@ -1,6 +1,7 @@
 import Foundation
-import os
 import Testing
+import os
+
 @testable import TorbynaCore
 
 /// For the suites that read images: the tests run on the same threads as the reading in the app.
@@ -19,7 +20,8 @@ extension Trait where Self == ReadingImages {
 struct ReadingThreadsTests {
     /// Every task waits until all of them have started. The shared threads would not be enough for that.
     @Test func waitingTasksDoNotStopEachOther() async {
-        let count = ProcessInfo.processInfo.activeProcessorCount * 2, started = OSAllocatedUnfairLock(initialState: 0)
+        let count = ProcessInfo.processInfo.activeProcessorCount * 2
+        let started = OSAllocatedUnfairLock(initialState: 0)
         let met = await withTaskGroup(of: Bool.self) { group in
             for _ in 0..<count {
                 group.addTask(executorPreference: ReadingThreads.shared) {

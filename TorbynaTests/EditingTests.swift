@@ -1,7 +1,8 @@
 import AppKit
-import TorbynaCore
 import SwiftUI
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 @MainActor
@@ -19,10 +20,17 @@ struct EditingTests {
     private func makeModel(_ recording: RecordingState = .on) async throws -> (PanelModel, DatabaseClipRepository, ClipItem, Output) {
         let old = Date(timeIntervalSince1970: 1_700_000_000)
         let item = ClipItem(content: .text(original), type: .code(.go), sourceName: "GoLand", lastCopiedAt: old, pinnedAt: old)
-        let repository = try DatabaseClipRepository.temporary([item]), output = Output()
+        let repository = try DatabaseClipRepository.temporary([item])
+        let output = Output()
         let model = PanelModel(repository: repository, recording: recording)
-        model.onWrite = { output.written.append($0); return output.outcome }
-        model.onSaveEdited = { output.saved.append($0); return output.isSaving ? UUID() : nil }
+        model.onWrite = {
+            output.written.append($0)
+            return output.outcome
+        }
+        model.onSaveEdited = {
+            output.saved.append($0)
+            return output.isSaving ? UUID() : nil
+        }
         model.onChoose = { output.chosen.append($0) }
         await model.prepareForOpening(targetIsTerminal: false)
         return (model, repository, item, output)
@@ -109,14 +117,21 @@ struct EditingTests {
     /// The real text view: typing, a new line, undo and reset.
     @Test func fieldTakesFocusAndEditsExactly() async throws {
         let (model, _, item, _) = try await makeModel()
-        let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 880, height: 560), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -3000, y: 0, width: 880, height: 560),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let host = NSHostingView(rootView: PanelView(model: model))
         host.sizingOptions = []
         window.contentView = host
         window.orderFrontRegardless()
-        func find(_ view: NSView) -> NSTextView? { (view as? NSTextView).flatMap { $0.isFieldEditor ? nil : $0 } ?? view.subviews.lazy.compactMap(find).first }
+        func find(_ view: NSView) -> NSTextView? {
+            (view as? NSTextView).flatMap { $0.isFieldEditor ? nil : $0 } ?? view.subviews.lazy.compactMap(find).first
+        }
         let field = try await found { find(host) }
         // The selection only shows the text, ⌘E puts the cursor into it.
         #expect(window.firstResponder !== field && field.isEditable && field.string == original)
@@ -181,7 +196,9 @@ struct EditingTests {
     /// The guides follow the text while typing and never get into it.
     @Test func guidesAreOnlyDrawn() throws {
         let text = "a {\n\tb {\n\n\t\tc\n\t}\n}"
-        func view(_ isMonospaced: Bool) -> ExactTextView { ExactTextView(text: text, isMonospaced: isMonospaced, label: "", onEdit: { _ in }, pasteboard: .withUniqueName()) }
+        func view(_ isMonospaced: Bool) -> ExactTextView {
+            ExactTextView(text: text, isMonospaced: isMonospaced, label: "", onEdit: { _ in }, pasteboard: .withUniqueName())
+        }
         let host = NSHostingView(rootView: view(true))
         host.frame = NSRect(x: 0, y: 0, width: 300, height: 300)
         host.layoutSubtreeIfNeeded()
@@ -206,9 +223,23 @@ struct EditingTests {
     /// The keys reach the field the same way as from the keyboard.
     @Test func bracketsAndNewLinesInCode() throws {
         func make(_ text: String, isMonospaced: Bool = true) throws -> (NSWindow, CodeTextView) {
-            let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 300, height: 300), styleMask: .borderless, backing: .buffered, defer: false)
+            let window = NSWindow(
+                contentRect: NSRect(x: -3000, y: 0, width: 300, height: 300),
+                styleMask: .borderless,
+                backing: .buffered,
+                defer: false
+            )
             window.isReleasedWhenClosed = false
-            let host = NSHostingView(rootView: ExactTextView(text: text, isMonospaced: isMonospaced, label: "", style: CodeStyle(.code(.go)), onEdit: { _ in }, pasteboard: .withUniqueName()))
+            let host = NSHostingView(
+                rootView: ExactTextView(
+                    text: text,
+                    isMonospaced: isMonospaced,
+                    label: "",
+                    style: CodeStyle(.code(.go)),
+                    onEdit: { _ in },
+                    pasteboard: .withUniqueName()
+                )
+            )
             window.contentView = host
             host.layoutSubtreeIfNeeded()
             func find(_ view: NSView) -> CodeTextView? { view as? CodeTextView ?? view.subviews.lazy.compactMap(find).first }
@@ -217,13 +248,29 @@ struct EditingTests {
             field.setSelectedRange(NSRange(location: field.string.utf16.count, length: 0))
             return (window, field)
         }
-        func press(_ code: UInt16, _ characters: String, _ modifiers: NSEvent.ModifierFlags, _ window: NSWindow, _ field: CodeTextView) throws {
-            field.keyDown(with: try #require(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber, context: nil,
-                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
-            )))
+        func press(_ code: UInt16, _ characters: String, _ modifiers: NSEvent.ModifierFlags, _ window: NSWindow, _ field: CodeTextView)
+            throws
+        {
+            field.keyDown(
+                with: try #require(
+                    NSEvent.keyEvent(
+                        with: .keyDown,
+                        location: .zero,
+                        modifierFlags: modifiers,
+                        timestamp: 0,
+                        windowNumber: window.windowNumber,
+                        context: nil,
+                        characters: characters,
+                        charactersIgnoringModifiers: characters,
+                        isARepeat: false,
+                        keyCode: code
+                    )
+                )
+            )
         }
-        func type(_ text: String, _ field: CodeTextView) { field.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+        func type(_ text: String, _ field: CodeTextView) {
+            field.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
 
         for modifiers in [NSEvent.ModifierFlags.shift, .option, .control] {
             let (window, field) = try make("if a ")

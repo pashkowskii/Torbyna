@@ -9,16 +9,20 @@ extension DatabaseClipRepository {
     public func nextUnreadImage() throws -> UnreadImage? {
         while true {
             let row = try readSync { db in
-                try Row.fetchOne(db, sql: """
-                    SELECT attachments.id, hash FROM attachments
-                    JOIN item_attachments ON attachmentID = attachments.id
-                    JOIN clipboard_items ON clipboard_items.id = itemID
-                    WHERE NOT EXISTS (
-                        SELECT 1 FROM content_analysis AS done
-                        WHERE done.attachmentID = attachments.id AND done.kind = 'text' AND done.version >= ?
-                    )
-                    ORDER BY lastCopiedAt DESC LIMIT 1
-                    """, arguments: [TextRecognizer.version])
+                try Row.fetchOne(
+                    db,
+                    sql: """
+                        SELECT attachments.id, hash FROM attachments
+                        JOIN item_attachments ON attachmentID = attachments.id
+                        JOIN clipboard_items ON clipboard_items.id = itemID
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM content_analysis AS done
+                            WHERE done.attachmentID = attachments.id AND done.kind = 'text' AND done.version >= ?
+                        )
+                        ORDER BY lastCopiedAt DESC LIMIT 1
+                        """,
+                    arguments: [TextRecognizer.version]
+                )
             }
             guard let row else { return nil }
             if let data = try? storage.read(row["hash"]) { return UnreadImage(attachmentID: row["id"], data: data) }
@@ -31,7 +35,8 @@ extension DatabaseClipRepository {
     public func saveImageText(_ text: String?, secretAreas: [ImageArea] = [], for image: UnreadImage) throws {
         let areas = try Self.json(secretAreas)
         try writeSync { db in
-            guard try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM attachments WHERE id = ?)", arguments: [image.attachmentID])! else { return }
+            guard try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM attachments WHERE id = ?)", arguments: [image.attachmentID])!
+            else { return }
             try db.execute(
                 sql: "INSERT OR REPLACE INTO content_analysis (attachmentID, kind, version, text, secretAreas) VALUES (?, 'text', ?, ?, ?)",
                 arguments: [image.attachmentID, TextRecognizer.version, text, areas]
@@ -65,20 +70,33 @@ extension DatabaseClipRepository {
 
     private func imageTexts(in table: String, after last: Int64) throws -> [(rowID: Int64, text: String)]? {
         try readSync { db in
-            try Row.fetchAll(db, sql: """
-                SELECT rowID, text FROM \(table) WHERE rowID > ? AND version >= ? AND version < ? AND text IS NOT NULL AND secretAreas IS NULL
-                    \(table == "file_texts" ? "AND " + Self.isImageFile : "") ORDER BY rowID LIMIT 20
-                """, arguments: [last, TextRecognizer.textVersion, TextRecognizer.version]).map { ($0["rowID"], $0["text"]) }
+            try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT rowID, text FROM \(table) WHERE rowID > ? AND version >= ? AND version < ? AND text IS NOT NULL AND secretAreas IS NULL
+                        \(table == "file_texts" ? "AND " + Self.isImageFile : "") ORDER BY rowID LIMIT 20
+                    """,
+                arguments: [last, TextRecognizer.textVersion, TextRecognizer.version]
+            ).map { ($0["rowID"], $0["text"]) }
         }
     }
 
     private func keep(_ rows: [Int64], in table: String) throws {
         guard !rows.isEmpty else { return }
-        try writeSync { try $0.execute(sql: "UPDATE \(table) SET version = ? WHERE rowID IN (\(rows.map(String.init).joined(separator: ",")))", arguments: [TextRecognizer.version]) }
+        try writeSync {
+            try $0.execute(
+                sql: "UPDATE \(table) SET version = ? WHERE rowID IN (\(rows.map(String.init).joined(separator: ",")))",
+                arguments: [TextRecognizer.version]
+            )
+        }
     }
 
     private static func updateImageSearch(_ condition: String, _ arguments: StatementArguments, _ text: String?, _ db: Database) throws {
-        for row in try Row.fetchAll(db, sql: "SELECT rowID, id, sourceName, isConcealed FROM clipboard_items WHERE \(condition)", arguments: arguments) {
+        for row in try Row.fetchAll(
+            db,
+            sql: "SELECT rowID, id, sourceName, isConcealed FROM clipboard_items WHERE \(condition)",
+            arguments: arguments
+        ) {
             let search = searchForm([text, row["sourceName"]].compactMap(\.self).joined(separator: "\n"))
             try db.execute(sql: "UPDATE clipboard_items SET searchText = ? WHERE rowID = ?", arguments: [search, row["rowID"] as Int64])
             guard let id = UUID(uuidString: row["id"]), let info = try? imageInfo(id, db) else { continue }
@@ -90,10 +108,14 @@ extension DatabaseClipRepository {
     // MARK: Text in files
 
     /// The file of the newest item that has not been read by the current version of the reader. Pictures are read by `nextUnreadImageFile`.
-    nonisolated public func nextUnreadFile() async throws -> UnreadFile? { try await nextUnreadFile(isImage: false, version: FileTextReader.version) }
+    nonisolated public func nextUnreadFile() async throws -> UnreadFile? {
+        try await nextUnreadFile(isImage: false, version: FileTextReader.version)
+    }
 
     /// The same for the pictures among the files. Their text is recognized.
-    nonisolated public func nextUnreadImageFile() async throws -> UnreadFile? { try await nextUnreadFile(isImage: true, version: TextRecognizer.version) }
+    nonisolated public func nextUnreadImageFile() async throws -> UnreadFile? {
+        try await nextUnreadFile(isImage: true, version: TextRecognizer.version)
+    }
 
     nonisolated private func nextUnreadFile(isImage: Bool, version: Int) async throws -> UnreadFile? {
         guard let (id, position, file) = try await unreadFile(isImage: isImage, version: version) else { return nil }
@@ -106,14 +128,18 @@ extension DatabaseClipRepository {
 
     private func unreadFile(isImage: Bool, version: Int) throws -> (id: String, position: Int, file: CopiedFile)? {
         try readSync { db in
-            let row = try Row.fetchOne(db, sql: """
-                SELECT itemID, position FROM item_files JOIN clipboard_items ON clipboard_items.id = itemID
-                WHERE isImage = ? AND NOT EXISTS (
-                    SELECT 1 FROM file_texts AS done
-                    WHERE done.itemID = item_files.itemID AND done.position = item_files.position AND done.version >= ?
-                )
-                ORDER BY lastCopiedAt DESC, position LIMIT 1
-                """, arguments: [isImage, version])
+            let row = try Row.fetchOne(
+                db,
+                sql: """
+                    SELECT itemID, position FROM item_files JOIN clipboard_items ON clipboard_items.id = itemID
+                    WHERE isImage = ? AND NOT EXISTS (
+                        SELECT 1 FROM file_texts AS done
+                        WHERE done.itemID = item_files.itemID AND done.position = item_files.position AND done.version >= ?
+                    )
+                    ORDER BY lastCopiedAt DESC, position LIMIT 1
+                    """,
+                arguments: [isImage, version]
+            )
             guard let row, let id = UUID(uuidString: row["itemID"]) else { return nil }
             let position: Int = row["position"]
             return try Self.file(id, position, db).map { (id.uuidString, position, $0) }
@@ -121,7 +147,9 @@ extension DatabaseClipRepository {
     }
 
     /// `nil` means that the file has no text or could not be read. A result for an already deleted item is dropped.
-    public func saveFileText(_ text: String?, for file: UnreadFile) throws { try saveFile(text, areas: [], for: file, version: FileTextReader.version) }
+    public func saveFileText(_ text: String?, for file: UnreadFile) throws {
+        try saveFile(text, areas: [], for: file, version: FileTextReader.version)
+    }
 
     /// Without a text the file is tried again later, see `checkFiles`.
     public func saveImageFileText(_ text: String?, secretAreas: [ImageArea], for file: UnreadFile) throws {
@@ -131,7 +159,11 @@ extension DatabaseClipRepository {
     private func saveFile(_ text: String?, areas: [ImageArea], for file: UnreadFile, version: Int) throws {
         let json = try Self.json(areas)
         try writeSync { db in
-            let exists = try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM item_files WHERE itemID = ? AND position = ?)", arguments: [file.itemID, file.position])!
+            let exists = try Bool.fetchOne(
+                db,
+                sql: "SELECT EXISTS (SELECT 1 FROM item_files WHERE itemID = ? AND position = ?)",
+                arguments: [file.itemID, file.position]
+            )!
             guard exists else { return }
             try db.execute(
                 sql: "INSERT OR REPLACE INTO file_texts (itemID, position, version, text, secretAreas, fileDate) VALUES (?, ?, ?, ?, ?, ?)",
@@ -170,9 +202,13 @@ extension DatabaseClipRepository {
 
     private func readFiles(_ id: UUID) throws -> [ReadFile] {
         try readSync { db in
-            try Row.fetchAll(db, sql: """
-                SELECT position, fileDate, path, name, bookmark FROM item_files JOIN file_texts USING (itemID, position) WHERE itemID = ? AND isImage AND version > 0
-                """, arguments: [id.uuidString]).map { ($0["position"], $0["fileDate"], CopiedFile($0)) }
+            try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT position, fileDate, path, name, bookmark FROM item_files JOIN file_texts USING (itemID, position) WHERE itemID = ? AND isImage AND version > 0
+                    """,
+                arguments: [id.uuidString]
+            ).map { ($0["position"], $0["fileDate"], CopiedFile($0)) }
         }
     }
 
@@ -181,20 +217,25 @@ extension DatabaseClipRepository {
             var hasChanges = false
             for file in files {
                 // A file that was read meanwhile has another date.
-                try db.execute(sql: "UPDATE file_texts SET version = 0 WHERE itemID = ? AND position = ? AND fileDate IS ?", arguments: [id.uuidString, file.position, file.date])
+                try db.execute(
+                    sql: "UPDATE file_texts SET version = 0 WHERE itemID = ? AND position = ? AND fileDate IS ?",
+                    arguments: [id.uuidString, file.position, file.date]
+                )
                 hasChanges = hasChanges || db.changesCount > 0
             }
             return hasChanges
         }
     }
 
-    private static let isImageFile = "EXISTS (SELECT 1 FROM item_files WHERE item_files.itemID = file_texts.itemID AND item_files.position = file_texts.position AND isImage)"
+    private static let isImageFile =
+        "EXISTS (SELECT 1 FROM item_files WHERE item_files.itemID = file_texts.itemID AND item_files.position = file_texts.position AND isImage)"
 
     private static func updateFileSearch(_ condition: String, _ arguments: StatementArguments, _ db: Database) throws {
         for row in try Row.fetchAll(db, sql: "SELECT rowID, id, sourceName FROM clipboard_items WHERE \(condition)", arguments: arguments) {
             let id: String = row["id"]
             let names = try String.fetchAll(db, sql: "SELECT name FROM item_files WHERE itemID = ? ORDER BY position", arguments: [id])
-            let text = fileSearch(names, try String.fetchOne(db, sql: fileTextQuery + " = ?", arguments: [id])), source: String? = row["sourceName"]
+            let text = fileSearch(names, try String.fetchOne(db, sql: fileTextQuery + " = ?", arguments: [id]))
+            let source: String? = row["sourceName"]
             let search = searchForm([text, source].compactMap(\.self).joined(separator: "\n"))
             try db.execute(sql: "UPDATE clipboard_items SET searchText = ? WHERE rowID = ?", arguments: [search, row["rowID"] as Int64])
         }

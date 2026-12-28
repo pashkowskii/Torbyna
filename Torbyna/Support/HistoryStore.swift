@@ -7,9 +7,9 @@ final class HistoryStore {
     /// Debug builds have their own folder, so made-up data never mixes with the real history.
     static var defaultFolder: URL {
         #if DEBUG
-        let name = "Torbyna Debug" + TestRun.suffix
+            let name = "Torbyna Debug" + TestRun.suffix
         #else
-        let name = "Torbyna"
+            let name = "Torbyna"
         #endif
         return .applicationSupportDirectory.appending(path: name, directoryHint: .isDirectory)
     }
@@ -17,9 +17,9 @@ final class HistoryStore {
     /// The encryption key has the same separation.
     static var defaultKeys: KeychainKeyStore {
         #if DEBUG
-        KeychainKeyStore(service: "io.github.pashkowskii.Torbyna.debug\(TestRun.suffix).history")
+            KeychainKeyStore(service: "io.github.pashkowskii.Torbyna.debug\(TestRun.suffix).history")
         #else
-        KeychainKeyStore(service: "io.github.pashkowskii.Torbyna.history")
+            KeychainKeyStore(service: "io.github.pashkowskii.Torbyna.history")
         #endif
     }
 
@@ -46,7 +46,8 @@ final class HistoryStore {
     /// `false` means that the database did not open. Its files stay as they are.
     func open() async -> Bool {
         if repository == nil {
-            let folder = folder, keys = keys
+            let folder = folder
+            let keys = keys
             openingError = nil
             do {
                 repository = try await Task.detached { try DatabaseClipRepository(folder: folder, keys: keys) }.value
@@ -78,7 +79,9 @@ final class HistoryStore {
             guard let capture = unsaved[number], writing.insert(number).inserted else { continue }
             defer { writing.remove(number) }
             do {
-                if let id = try await repository.add(capture, limits: limits()), let formats = capture.formats { wait(for: formats, of: id) }
+                if let id = try await repository.add(capture, limits: limits()), let formats = capture.formats {
+                    wait(for: formats, of: id)
+                }
                 unsaved[number] = nil
                 failed.remove(number)
             } catch {
@@ -91,7 +94,9 @@ final class HistoryStore {
     /// Writes what still waits when the app quits. It does not need the main thread. `nil` if nothing waits.
     func lastTry() -> (@Sendable () async -> Void)? {
         guard let repository, !unsaved.isEmpty || !unsavedFormats.isEmpty else { return nil }
-        let copies = unsaved.sorted { $0.key < $1.key }.map(\.value), formats = unsavedFormats, limits = limits()
+        let copies = unsaved.sorted { $0.key < $1.key }.map(\.value)
+        let formats = unsavedFormats
+        let limits = limits()
         return {
             for copy in copies { _ = try? await repository.add(copy, limits: limits) }
             for (id, formats) in formats { try? await repository.setFormats(formats, id: id) }

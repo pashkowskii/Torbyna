@@ -19,7 +19,7 @@ public enum ClipLanguage: String, CaseIterable, Sendable {
 
     private static let formats: Set<ClipLanguage> = [
         .yaml, .dockercompose, .kubernetes, .githubactions, .dockerfile, .toml, .ini, .env, .xml, .nginx, .terraform,
-        .makefile, .cmake, .csv, .protobuf, .gomod, .gemfile, .ignorefile, .markdown, .latex, .diff, .log,
+        .makefile, .cmake, .csv, .protobuf, .gomod, .gemfile, .ignorefile, .markdown, .latex, .diff, .log
     ]
 
     /// Formats that look alike or contain each other. Inside a family the content says more than the name of the file.
@@ -29,7 +29,7 @@ public enum ClipLanguage: String, CaseIterable, Sendable {
 
     private static let families: [Set<ClipLanguage>] = [
         [.typescript, .tsx, .javascript, .jsx], [.c, .cpp, .objectivec], [.bash, .zsh, .env], [.css, .scss],
-        [.yaml, .dockercompose, .kubernetes, .githubactions], [.ini, .toml], [.ruby, .gemfile], [.html, .xml, .vue, .svelte, .erb],
+        [.yaml, .dockercompose, .kubernetes, .githubactions], [.ini, .toml], [.ruby, .gemfile], [.html, .xml, .vue, .svelte, .erb]
     ]
 }
 
@@ -92,17 +92,23 @@ public enum FileTypes {
     }
 
     private static let names: [String: ClipLanguage] = table([
-        .go: "go golang", .ruby: "ruby rb", .typescript: "typescript ts", .tsx: "typescriptreact tsx", .javascript: "javascript js node mjs",
+        .go: "go golang", .ruby: "ruby rb", .typescript: "typescript ts", .tsx: "typescriptreact tsx",
+        .javascript: "javascript js node mjs",
         .jsx: "javascriptreact jsx", .sql: "sql postgres postgresql mysql plsql", .python: "python py python3", .swift: "swift",
         .bash: "bash sh shell shellscript console", .zsh: "zsh", .java: "java", .kotlin: "kotlin kt kts", .c: "c", .cpp: "cpp c++ cc cxx",
-        .csharp: "csharp cs c#", .objectivec: "objective-c objectivec objc objective-cpp", .rust: "rust rs", .php: "php blade", .dart: "dart",
-        .scala: "scala", .lua: "lua", .perl: "perl pl", .r: "r rscript", .elixir: "elixir ex", .erlang: "erlang erl", .haskell: "haskell hs",
+        .csharp: "csharp cs c#", .objectivec: "objective-c objectivec objc objective-cpp", .rust: "rust rs", .php: "php blade",
+        .dart: "dart",
+        .scala: "scala", .lua: "lua", .perl: "perl pl", .r: "r rscript", .elixir: "elixir ex", .erlang: "erlang erl",
+        .haskell: "haskell hs",
         .clojure: "clojure clj", .groovy: "groovy gradle jenkinsfile", .powershell: "powershell ps1 pwsh", .batch: "bat batch cmd",
         .julia: "julia jl", .zig: "zig", .html: "html htm", .css: "css", .scss: "scss sass", .vue: "vue", .svelte: "svelte",
-        .erb: "erb html.erb", .graphql: "graphql gql", .yaml: "yaml yml", .dockercompose: "dockercompose", .githubactions: "github-actions-workflow",
+        .erb: "erb html.erb", .graphql: "graphql gql", .yaml: "yaml yml", .dockercompose: "dockercompose",
+        .githubactions: "github-actions-workflow",
         .dockerfile: "dockerfile docker", .toml: "toml", .ini: "ini properties systemd", .env: "dotenv", .xml: "xml xsl svg plist",
-        .nginx: "nginx", .terraform: "terraform hcl tf", .makefile: "makefile make", .cmake: "cmake", .csv: "csv", .protobuf: "proto proto3 protobuf",
-        .gomod: "go.mod gomod", .ignorefile: "ignore gitignore", .markdown: "markdown md mdx", .latex: "latex tex", .diff: "diff patch", .log: "log",
+        .nginx: "nginx", .terraform: "terraform hcl tf", .makefile: "makefile make", .cmake: "cmake", .csv: "csv",
+        .protobuf: "proto proto3 protobuf",
+        .gomod: "go.mod gomod", .ignorefile: "ignore gitignore", .markdown: "markdown md mdx", .latex: "latex tex", .diff: "diff patch",
+        .log: "log"
     ])
 
     private static let extensions: [String: ClipType] = table([
@@ -112,15 +118,19 @@ public enum FileTypes {
         .lua: "lua", .perl: "pl pm", .r: "r", .elixir: "ex exs", .erlang: "erl hrl", .haskell: "hs", .clojure: "clj cljs cljc edn",
         .groovy: "groovy gradle", .powershell: "ps1 psm1", .batch: "bat cmd", .julia: "jl", .zig: "zig", .html: "html htm", .css: "css",
         .scss: "scss", .vue: "vue", .svelte: "svelte", .erb: "erb", .graphql: "graphql gql", .yaml: "yaml yml", .dockerfile: "dockerfile",
-        .toml: "toml", .ini: "ini cfg conf service properties", .env: "env", .xml: "xml plist xsd svg csproj storyboard xib", .terraform: "tf tfvars hcl",
-        .makefile: "mk", .cmake: "cmake", .csv: "csv tsv", .protobuf: "proto", .markdown: "md mdx markdown", .latex: "tex", .diff: "diff patch", .log: "log",
+        .toml: "toml", .ini: "ini cfg conf service properties", .env: "env", .xml: "xml plist xsd svg csproj storyboard xib",
+        .terraform: "tf tfvars hcl",
+        .makefile: "mk", .cmake: "cmake", .csv: "csv tsv", .protobuf: "proto", .markdown: "md mdx markdown", .latex: "tex",
+        .diff: "diff patch", .log: "log"
     ]).mapValues { .code($0) }.merging(["json", "jsonc", "geojson", "webmanifest"].map { ($0, ClipType(.json)) }) { $1 }
 
     private static let fileNames: [String: ClipType] = table([
-        .gemfile: "gemfile", .ruby: "rakefile podfile fastfile brewfile vagrantfile", .makefile: "makefile gnumakefile", .cmake: "cmakelists.txt",
-        .gomod: "go.mod go.sum go.work", .bash: ".bashrc .bash_profile .profile", .zsh: ".zshrc .zprofile .zshenv", .env: ".env", .nginx: "nginx.conf",
+        .gemfile: "gemfile", .ruby: "rakefile podfile fastfile brewfile vagrantfile", .makefile: "makefile gnumakefile",
+        .cmake: "cmakelists.txt",
+        .gomod: "go.mod go.sum go.work", .bash: ".bashrc .bash_profile .profile", .zsh: ".zshrc .zprofile .zshenv", .env: ".env",
+        .nginx: "nginx.conf",
         .ignorefile: ".gitignore .dockerignore .npmignore .eslintignore .prettierignore", .ini: ".gitconfig .editorconfig .npmrc",
-        .groovy: "jenkinsfile", .toml: "pipfile cargo.lock poetry.lock",
+        .groovy: "jenkinsfile", .toml: "pipfile cargo.lock poetry.lock"
     ]).mapValues { .code($0) }
 
     private static func table(_ words: [ClipLanguage: String]) -> [String: ClipLanguage] {

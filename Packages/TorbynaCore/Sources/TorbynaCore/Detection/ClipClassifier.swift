@@ -18,7 +18,9 @@ enum ClipClassifier {
         // The indent of the first line matters for YAML and Makefile.
         let indent = original.prefix { $0.isWhitespace }.reversed().prefix { !$0.isNewline }.reversed()
         let sample = LanguageRules.Sample(String(indent) + start)
-        guard let hint else { return isCommand(text) ? ClipType(.command) : isCommandList(sample) ? .code(.bash) : LanguageRules.detect(sample) }
+        guard let hint else {
+            return isCommand(text) ? ClipType(.command) : isCommandList(sample) ? .code(.bash) : LanguageRules.detect(sample)
+        }
         if !hint.isExact, isCommand(text) { return ClipType(.command) }
         return combine(LanguageRules.detect(sample), with: hint, sample)
     }
@@ -44,7 +46,9 @@ enum ClipClassifier {
         if text.matches(#"^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$"#) { return ClipType(.color) }
         if text.utf8.count == 36, UUID(uuidString: text) != nil { return ClipType(.uuid) }
         if text.matches(#"^(?i)https?://"#), let host = URLComponents(string: text)?.host, !host.isEmpty { return ClipType(.url) }
-        if text.utf8.count <= 254, text.matches(#"^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$"#) { return ClipType(.email) }
+        if text.utf8.count <= 254, text.matches(#"^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$"#) {
+            return ClipType(.email)
+        }
         return nil
     }
 
@@ -69,8 +73,15 @@ enum ClipClassifier {
     // MARK: Commands
 
     private static let subcommands: [String: Set<String>] = [
-        "git": ["status", "add", "commit", "push", "pull", "fetch", "checkout", "switch", "branch", "merge", "rebase", "log", "diff", "show", "stash", "clone", "init", "reset", "restore", "revert", "remote", "tag", "cherry-pick", "blame", "config", "rm", "mv", "clean", "worktree", "submodule", "reflog", "bisect", "apply"],
-        "docker": ["compose", "ps", "run", "build", "exec", "logs", "images", "pull", "push", "stop", "start", "restart", "rm", "rmi", "inspect", "network", "volume", "system", "login", "tag", "cp", "stats", "image", "container", "buildx"],
+        "git": [
+            "status", "add", "commit", "push", "pull", "fetch", "checkout", "switch", "branch", "merge", "rebase", "log", "diff", "show",
+            "stash", "clone", "init", "reset", "restore", "revert", "remote", "tag", "cherry-pick", "blame", "config", "rm", "mv", "clean",
+            "worktree", "submodule", "reflog", "bisect", "apply"
+        ],
+        "docker": [
+            "compose", "ps", "run", "build", "exec", "logs", "images", "pull", "push", "stop", "start", "restart", "rm", "rmi", "inspect",
+            "network", "volume", "system", "login", "tag", "cp", "stats", "image", "container", "buildx"
+        ],
         "docker-compose": ["up", "down", "ps", "logs", "build", "run", "exec", "restart", "stop", "start"],
         "npm": ["install", "i", "ci", "run", "test", "start", "publish", "init", "update", "audit", "uninstall", "outdated"],
         "yarn": ["install", "add", "remove", "run", "test", "start", "build", "dev"],
@@ -87,30 +98,37 @@ enum ClipClassifier {
         "gh": ["pr", "issue", "repo", "run", "auth", "api", "release", "workflow"],
         "systemctl": ["status", "start", "stop", "restart", "enable", "disable"],
         "apt": ["install", "update", "upgrade", "remove"], "apt-get": ["install", "update", "upgrade", "remove"],
-        "flutter": ["run", "build", "test", "pub", "doctor", "clean", "create", "analyze"], "composer": ["install", "update", "require", "remove", "dump-autoload"],
+        "flutter": ["run", "build", "test", "pub", "doctor", "clean", "create", "analyze"],
+        "composer": ["install", "update", "require", "remove", "dump-autoload"],
         "mvn": ["clean", "install", "package", "test", "verify", "compile"], "gradle": ["build", "test", "clean", "run"],
-        "dotnet": ["build", "run", "test", "publish", "restore", "add", "new"], "bun": ["install", "add", "remove", "run", "test", "dev", "build"],
+        "dotnet": ["build", "run", "test", "publish", "restore", "add", "new"],
+        "bun": ["install", "add", "remove", "run", "test", "dev", "build"],
         "poetry": ["install", "add", "remove", "run", "update"], "uv": ["pip", "sync", "add", "run", "venv"], "pod": ["install", "update"],
-        "aws": ["s3", "ec2", "ecs", "sts", "iam", "lambda", "logs", "sso", "configure"], "launchctl": ["list", "load", "unload", "bootstrap", "bootout", "kickstart", "print"],
-        "make": ["build", "test", "clean", "install", "run", "all", "lint", "fmt", "format", "dev", "deploy", "release", "check", "docs"],
+        "aws": ["s3", "ec2", "ecs", "sts", "iam", "lambda", "logs", "sso", "configure"],
+        "launchctl": ["list", "load", "unload", "bootstrap", "bootout", "kickstart", "print"],
+        "make": ["build", "test", "clean", "install", "run", "all", "lint", "fmt", "format", "dev", "deploy", "release", "check", "docs"]
     ]
     /// These need an argument that looks like an option, a path or a quoted value.
     private static let tools: Set<String> = [
-        "ls", "cat", "grep", "rg", "curl", "wget", "ssh", "scp", "rsync", "rm", "cp", "mv", "chmod", "chown", "tail", "head", "less", "find",
+        "ls", "cat", "grep", "rg", "curl", "wget", "ssh", "scp", "rsync", "rm", "cp", "mv", "chmod", "chown", "tail", "head", "less",
+        "find",
         "sed", "awk", "tar", "zip", "unzip", "open", "touch", "ps", "kill", "killall", "lsof", "du", "df", "echo", "export", "source",
         "which", "man", "defaults", "xcodebuild", "psql", "mysql", "sqlite3", "redis-cli", "node", "python", "python3", "ruby", "java",
         "make", "cd", "mkdir", "go", "gcloud", "openssl", "ping", "dig", "code",
-        "ffmpeg", "jq", "vim", "nano", "ln", "xargs", "tmux", "pbcopy", "pbpaste", "xcode-select", "codesign",
+        "ffmpeg", "jq", "vim", "nano", "ln", "xargs", "tmux", "pbcopy", "pbpaste", "xcode-select", "codesign"
     ]
     /// Words that are not names of files, branches or packages, so the line is a sentence.
     private static let sentenceWords: Set<String> = [
-        "the", "of", "for", "to", "in", "on", "is", "are", "was", "were", "be", "not", "and", "or", "with", "my", "our", "your", "this", "that", "it", "its",
-        "from", "by", "at", "as", "when", "then", "because", "isn't", "doesn't", "don't", "can't", "about", "fails", "failed", "takes", "works",
+        "the", "of", "for", "to", "in", "on", "is", "are", "was", "were", "be", "not", "and", "or", "with", "my", "our", "your", "this",
+        "that", "it", "its",
+        "from", "by", "at", "as", "when", "then", "because", "isn't", "doesn't", "don't", "can't", "about", "fails", "failed", "takes",
+        "works"
     ]
     /// Any number of names may follow these.
     private static let listSubcommands: Set<String> = [
-        "install", "i", "add", "require", "remove", "uninstall", "rm", "run", "exec", "up", "down", "start", "stop", "restart", "logs", "get", "describe", "delete",
-        "create", "update", "upgrade", "generate", "g", "new", "config", "remote", "compose", "simctl", "pull", "pub", "pip",
+        "install", "i", "add", "require", "remove", "uninstall", "rm", "run", "exec", "up", "down", "start", "stop", "restart", "logs",
+        "get", "describe", "delete",
+        "create", "update", "upgrade", "generate", "g", "new", "config", "remote", "compose", "simctl", "pull", "pub", "pip"
     ]
 
     /// Several commands one under another make a script.
@@ -145,11 +163,14 @@ enum ClipClassifier {
         if name != "echo", isSentence(words) { return false }
         if let known = subcommands[name], known.contains(first) {
             // "swift test results look good" and "make docs better"
-            return listSubcommands.contains(first) && name != "make" || arguments.count <= (name == "make" ? 1 : 3) || arguments.contains { !$0.matches(#"^[A-Za-z]+$"#) } || arguments.allSatisfy(known.contains)
+            return listSubcommands.contains(first) && name != "make" || arguments.count <= (name == "make" ? 1 : 3)
+                || arguments.contains { !$0.matches(#"^[A-Za-z]+$"#) } || arguments.allSatisfy(known.contains)
         }
         if subcommands[name] != nil, first.matches(#"^--?[A-Za-z]"#) { return true }
         if name == "npx", first.matches(#"^@?[a-z][\w./@-]*$"#) { return true }
-        if name == "go", first == "mod" || arguments.count == 1, ["build", "test", "vet", "fmt", "version", "env"].contains(first) { return true }
+        if name == "go", first == "mod" || arguments.count == 1, ["build", "test", "vet", "fmt", "version", "env"].contains(first) {
+            return true
+        }
         if name == "export" { return first.matches(#"^\w+="#) }
         guard tools.contains(name) else { return false }
         return arguments.contains { $0.matches(#"^(-{1,2}\w|[~.$/"'|>]|&&|\w+=)|\w/|\w\.\w|^\w+@\w|^:?\d+$"#) }

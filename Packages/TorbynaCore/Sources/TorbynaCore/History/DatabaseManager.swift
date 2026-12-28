@@ -12,7 +12,8 @@ struct DatabaseManager {
         try AttachmentStorage.createPrivateFolder(folder)
         try AttachmentStorage.createPrivateFolder(databaseFolder)
         let file = databaseFolder.appending(path: "clipboard.sqlite")
-        let isNew = try isMissing(file), key = try key(keys, isNew: isNew)
+        let isNew = try isMissing(file)
+        let key = try key(keys, isNew: isNew)
         let storage = AttachmentStorage(folder: folder.appending(path: "Storage", directoryHint: .isDirectory), key: key.imageKey)
         if isNew {
             try setAside(storage.leftovers + leftLog(of: file), in: folder)
@@ -22,7 +23,15 @@ struct DatabaseManager {
 
         let pool = try DatabasePool(path: file.path, configuration: configuration(key))
         try migrate(pool)
-        let hashes = Set(try pool.read { try String.fetchAll($0, sql: "SELECT hash FROM attachments UNION ALL SELECT file FROM item_formats UNION ALL SELECT file FROM item_pictures WHERE file IS NOT NULL") })
+        let hashes = Set(
+            try pool.read {
+                try String.fetchAll(
+                    $0,
+                    sql:
+                        "SELECT hash FROM attachments UNION ALL SELECT file FROM item_formats UNION ALL SELECT file FROM item_pictures WHERE file IS NOT NULL"
+                )
+            }
+        )
         storage.cleanUp(keeping: hashes)
         return DatabaseManager(writer: pool, storage: storage)
     }
@@ -45,7 +54,9 @@ struct DatabaseManager {
     /// It waits in a folder of its own and is never deleted, so the old history can be put together again.
     private static func setAside(_ files: [URL], in folder: URL) throws {
         guard !files.isEmpty else { return }
-        let place = (1...).lazy.map { folder.appending(path: "Set Aside \($0)", directoryHint: .isDirectory) }.first { !FileManager.default.fileExists(atPath: $0.path) }!
+        let place = (1...).lazy.map { folder.appending(path: "Set Aside \($0)", directoryHint: .isDirectory) }.first {
+            !FileManager.default.fileExists(atPath: $0.path)
+        }!
         try AttachmentStorage.createPrivateFolder(place)
         for file in files { try FileManager.default.moveItem(at: file, to: place.appending(path: file.lastPathComponent)) }
     }

@@ -1,7 +1,8 @@
 import AppKit
-import TorbynaCore
 import SwiftUI
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 /// The bottom of the preview: the line of the state and the line of actions. All data is made up.
@@ -13,15 +14,33 @@ struct PreviewBottomTests {
         var hadStyles: Bool?
     }
 
-    private func formats(_ html: String) throws -> ClipFormats { try #require(ClipFormats([[.init(type: "public.html", data: Data(html.utf8))]])) }
+    private func formats(_ html: String) throws -> ClipFormats {
+        try #require(ClipFormats([[.init(type: "public.html", data: Data(html.utf8))]]))
+    }
 
     /// Every text gets a bold version, except the ones that begin with "plain".
-    private func make(_ texts: [String], type: ClipType = ClipType(.text), html: String? = nil) async throws -> (PanelModel, DatabaseClipRepository, Output, [UUID]) {
+    private func make(_ texts: [String], type: ClipType = ClipType(.text), html: String? = nil) async throws -> (
+        PanelModel, DatabaseClipRepository, Output, [UUID]
+    ) {
         let items = texts.enumerated().map { ClipItem(content: .text($1), type: type, lastCopiedAt: Date() - Double($0 * 60 + 60)) }
-        let repository = try DatabaseClipRepository.temporary(items), output = Output(), model = PanelModel(repository: repository, recording: .on)
-        for item in items { if let text = item.text, !text.hasPrefix("plain") { try await repository.setFormats(try formats(html ?? "<b>\(text)</b>"), id: item.id) } }
-        model.onWrite = { output.plain.append($0); output.hadStyles = false; return .written }
-        model.onWriteFormats = { output.formats.append($0); output.hadStyles = true; return .written }
+        let repository = try DatabaseClipRepository.temporary(items)
+        let output = Output()
+        let model = PanelModel(repository: repository, recording: .on)
+        for item in items {
+            if let text = item.text, !text.hasPrefix("plain") {
+                try await repository.setFormats(try formats(html ?? "<b>\(text)</b>"), id: item.id)
+            }
+        }
+        model.onWrite = {
+            output.plain.append($0)
+            output.hadStyles = false
+            return .written
+        }
+        model.onWriteFormats = {
+            output.formats.append($0)
+            output.hadStyles = true
+            return .written
+        }
         await model.prepareForOpening(targetIsTerminal: false)
         await model.waitForPreview()
         return (model, repository, output, items.map(\.id))
@@ -84,7 +103,8 @@ struct PreviewBottomTests {
     // MARK: The states
 
     @Test func statesHaveAnOrder() async throws {
-        let secret = "password: Qx7!vB2#mK9z", image = "<img src='https://example.org/a.png'>"
+        let secret = "password: Qx7!vB2#mK9z"
+        let image = "<img src='https://example.org/a.png'>"
         let (model, _, _, ids) = try await make([secret, "two"], html: "<b>\(secret)</b>\(image)")
         model.settings.loadsPictures = false
         #expect(model.previewStates == [.passwords(isShown: false), .pictures(.offer)])
@@ -138,9 +158,12 @@ struct PreviewBottomTests {
             for isEditing in [false, true] {
                 for conversion in conversions {
                     let tools = PreviewTools(canEdit: true, isEditing: isEditing, conversion: conversion, offersCopy: pastes)
-                    let line = ActionLine(model: model), rooms = tools.rooms.map { ($0, width(line.line(tools, $0), language)) }
+                    let line = ActionLine(model: model)
+                    let rooms = tools.rooms.map { ($0, width(line.line(tools, $0), language)) }
                     func room(_ width: CGFloat) -> PreviewTools.Room? { rooms.first { $0.1 <= width }?.0 }
-                    let narrow = try #require(room(374)), small = try #require(room(214)), collapsed = try #require(room(358))
+                    let narrow = try #require(room(374))
+                    let small = try #require(room(214))
+                    let collapsed = try #require(room(358))
                     // Every action stays in the usual widths.
                     for room in [narrow, collapsed, try #require(room(518))] {
                         #expect(room.hasEdit && room.hasCopy == pastes && (conversion == nil) == (room.conversion == .none))
@@ -164,7 +187,8 @@ struct PreviewBottomTests {
 
     /// The passwords have one short word, only the eye changes.
     @Test func eyeOfThePasswordsChanges() {
-        let hidden = PanelModel.PreviewState.passwords(isShown: false), visible = PanelModel.PreviewState.passwords(isShown: true)
+        let hidden = PanelModel.PreviewState.passwords(isShown: false)
+        let visible = PanelModel.PreviewState.passwords(isShown: true)
         #expect([hidden.sign, visible.sign] == ["eye.slash", "eye"])
         #expect(!hidden.isSentence && !visible.isSentence)
         for length in [StateLine.Length.words, .short] {
@@ -180,7 +204,10 @@ struct PreviewBottomTests {
     @Test(arguments: [AppLanguage.ukrainian, .english]) func sentencesFit(language: AppLanguage) async throws {
         let (model, _, _, _) = try await make(["one"])
         model.settings.language = language
-        let states: [PanelModel.PreviewState] = [.edited(.init()), .edited(.init(isSaved: false)), .edited(.init(losesMacros: true)), .pictures(.offer), .pictures(.loading), .pictures(.failed), .tooLarge]
+        let states: [PanelModel.PreviewState] = [
+            .edited(.init()), .edited(.init(isSaved: false)), .edited(.init(losesMacros: true)), .pictures(.offer), .pictures(.loading),
+            .pictures(.failed), .tooLarge
+        ]
         for state in states { #expect(width(Sentence(model: model, state: state), language) <= 358, "\(state)") }
     }
 
@@ -198,7 +225,8 @@ struct PreviewBottomTests {
         let (model, _, _, _) = try await make(["one", "two"])
         await model.perform(.extendChoice(1))
         await model.waitForPreview()
-        let group = try #require(model.shownGroup), tools = ActionLine(model: model, group: group).tools
+        let group = try #require(model.shownGroup)
+        let tools = ActionLine(model: model, group: group).tools
         #expect(tools == PreviewTools())
         model.isPasteAllowed = { true }
         model.settings.autoPaste = true
@@ -212,15 +240,23 @@ struct PreviewBottomTests {
         let (model, _, _, ids) = try await make([text])
         await model.startEditing(ids[0])
         let host = NSHostingView(rootView: PreviewColumn(model: model).environment(\.locale, model.l10n.locale))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 390, height: 540), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 390, height: 540),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         func find(_ view: NSView) -> CodeTextView? { view as? CodeTextView ?? view.subviews.lazy.compactMap(find).first }
-        let view = try await found { find(host) }, scroll = try #require(view.enclosingScrollView), height = scroll.frame.height
+        let view = try await found { find(host) }
+        let scroll = try #require(view.enclosingScrollView)
+        let height = scroll.frame.height
         window.makeFirstResponder(view)
         // The last line that is whole at the bottom
-        let layout = try #require(view.layoutManager), container = try #require(view.textContainer)
+        let layout = try #require(view.layoutManager)
+        let container = try #require(view.textContainer)
         let glyph = layout.glyphIndex(for: NSPoint(x: 5, y: scroll.contentView.bounds.maxY - 34), in: container)
         view.setSelectedRange(NSRange(location: layout.characterIndexForGlyph(at: glyph), length: 0))
         view.insertText("x", replacementRange: view.selectedRange())
@@ -229,7 +265,10 @@ struct PreviewBottomTests {
             try await Task.sleep(for: .milliseconds(20))
         }
         #expect(model.previewStates == [.edited(.init())] && scroll.frame.height == height - 36)
-        let line = layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: view.selectedRange().location), effectiveRange: nil).offsetBy(dx: 0, dy: view.textContainerOrigin.y)
+        let line = layout.lineFragmentRect(
+            forGlyphAt: layout.glyphIndexForCharacter(at: view.selectedRange().location),
+            effectiveRange: nil
+        ).offsetBy(dx: 0, dy: view.textContainerOrigin.y)
         #expect(scroll.contentView.bounds.minY <= line.minY && line.maxY <= scroll.contentView.bounds.maxY)
     }
 }

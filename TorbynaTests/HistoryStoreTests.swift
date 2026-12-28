@@ -1,6 +1,7 @@
 import AppKit
-import TorbynaCore
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 /// Copies that cannot be written. Originals of images lie in a folder of their own, and without the right to write there only texts are saved.
@@ -25,8 +26,19 @@ final class HistoryStoreTests {
     }
 
     private func png() -> Data {
-        NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 20, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-            .representation(using: .png, properties: [:])!
+        NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: 40,
+            pixelsHigh: 20,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        )!
+        .representation(using: .png, properties: [:])!
     }
 
     private func launch() async throws -> AppController {
@@ -71,7 +83,8 @@ final class HistoryStoreTests {
     }
 
     @Test func historyOfANewerVersionIsNamed() async throws {
-        let newer = NewerHistory(), app = AppController(folder: folder, defaults: try #require(UserDefaults(suiteName: suite)), keys: newer, pasteboard: pasteboard)
+        let newer = NewerHistory()
+        let app = AppController(folder: folder, defaults: try #require(UserDefaults(suiteName: suite)), keys: newer, pasteboard: pasteboard)
         await app.start(showsMenuBar: false)
         app.model.setRecording(.on)
         #expect(app.model.content == .openFailed && app.model.openingError == .newerDatabase && !app.model.isKeyUnavailable)
@@ -91,7 +104,8 @@ final class HistoryStoreTests {
 
     /// If the time ends, a deleted item may stay, but nothing that was written by the user may be lost.
     @Test func quittingWritesTheChangesFirst() async throws {
-        let app = try await launch(), items = ["one", "two"].map { ClipItem(content: .text($0), type: ClipType(.text), lastCopiedAt: Date()) }
+        let app = try await launch()
+        let items = ["one", "two"].map { ClipItem(content: .text($0), type: ClipType(.text), lastCopiedAt: Date()) }
         let repository = SlowRepository(try DatabaseClipRepository.temporary(items))
         await app.model.replaceRepository(repository)
         app.model.edit("one, edited", of: items[0])
@@ -102,7 +116,8 @@ final class HistoryStoreTests {
 
     /// Nobody moved a file: the copy inside the history is lost.
     @Test func lostImageIsNotCalledAFile() async throws {
-        let app = try await launch(), id = try #require(await app.model.onSaveImage(ClipCapture(.image(png()))))
+        let app = try await launch()
+        let id = try #require(await app.model.onSaveImage(ClipCapture(.image(png()))))
         await app.model.prepareForOpening(targetIsTerminal: false)
         try FileManager.default.removeItem(at: storage)
         await app.model.choose(id, .copy)

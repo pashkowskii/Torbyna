@@ -15,16 +15,21 @@ struct PhotoSheet {
         /// It stays as it is, otherwise the text around it would be read worse. A photo from a hand has no such sides.
         func isTilted(in size: CGSize) -> Bool {
             func slope(_ start: CGPoint, _ end: CGPoint) -> CGFloat {
-                let width = abs(end.x - start.x) * size.width, height = abs(end.y - start.y) * size.height
+                let width = abs(end.x - start.x) * size.width
+                let height = abs(end.y - start.y) * size.height
                 return min(width, height) / max(width, height, 1)
             }
-            let slopes = [(bottomLeft, bottomRight), (topLeft, topRight), (bottomLeft, topLeft), (bottomRight, topRight)].map { slope($0, $1) }
+            let slopes = [(bottomLeft, bottomRight), (topLeft, topRight), (bottomLeft, topLeft), (bottomRight, topRight)].map {
+                slope($0, $1)
+            }
             return slopes.max()! > 0.025 && slopes.count { $0 > 0.01 } >= 3
         }
 
         /// A place on the straight sheet as a place in the photo: the smallest box around it.
         func inPhoto(_ box: CGRect) -> CGRect {
-            let places = [(box.minX, box.minY), (box.maxX, box.minY), (box.maxX, box.maxY), (box.minX, box.maxY)].map { inPhoto(CGPoint(x: $0, y: $1)) }
+            let places = [(box.minX, box.minY), (box.maxX, box.minY), (box.maxX, box.maxY), (box.minX, box.maxY)].map {
+                inPhoto(CGPoint(x: $0, y: $1))
+            }
             let (x, y) = (places.map(\.x), places.map(\.y))
             return CGRect(x: x.min()!, y: y.min()!, width: x.max()! - x.min()!, height: y.max()! - y.min()!)
         }
@@ -33,9 +38,11 @@ struct PhotoSheet {
         func inPhoto(_ point: CGPoint) -> CGPoint {
             let (a, b, c, d) = (bottomLeft, bottomRight, topRight, topLeft)
             let sum = CGPoint(x: a.x - b.x + c.x - d.x, y: a.y - b.y + c.y - d.y)
-            let first = CGPoint(x: b.x - c.x, y: b.y - c.y), second = CGPoint(x: d.x - c.x, y: d.y - c.y)
+            let first = CGPoint(x: b.x - c.x, y: b.y - c.y)
+            let second = CGPoint(x: d.x - c.x, y: d.y - c.y)
             let all = first.x * second.y - second.x * first.y
-            let g = (sum.x * second.y - second.x * sum.y) / all, h = (first.x * sum.y - sum.x * first.y) / all
+            let g = (sum.x * second.y - second.x * sum.y) / all
+            let h = (first.x * sum.y - sum.x * first.y) / all
             let scale = g * point.x + h * point.y + 1
             return CGPoint(
                 x: ((b.x - a.x + g * b.x) * point.x + (d.x - a.x + h * d.x) * point.y + a.x) / scale,
@@ -56,7 +63,9 @@ struct PhotoSheet {
         let request = VNDetectDocumentSegmentationRequest()
         try? VNImageRequestHandler(cgImage: photo).perform([request])
         let size = CGSize(width: photo.width, height: photo.height)
-        guard let found = request.results?.first, found.confidence > 0.5, found.boundingBox.width * found.boundingBox.height > 0.1 else { return nil }
+        guard let found = request.results?.first, found.confidence > 0.5, found.boundingBox.width * found.boundingBox.height > 0.1 else {
+            return nil
+        }
         corners = Corners(bottomLeft: found.bottomLeft, bottomRight: found.bottomRight, topRight: found.topRight, topLeft: found.topLeft)
         guard corners.isTilted(in: size) else { return nil }
 
@@ -66,7 +75,8 @@ struct PhotoSheet {
         (filter.bottomLeft, filter.bottomRight) = (place(found.bottomLeft), place(found.bottomRight))
         (filter.topLeft, filter.topRight) = (place(found.topLeft), place(found.topRight))
         let context = CIContext(options: [.cacheIntermediates: false])
-        guard let sheet = filter.outputImage, let image = context.createCGImage(Self.evenlyLit(sheet, context), from: sheet.extent.integral) else { return nil }
+        guard let sheet = filter.outputImage, let image = context.createCGImage(Self.evenlyLit(sheet, context), from: sheet.extent.integral)
+        else { return nil }
         self.image = image
     }
 

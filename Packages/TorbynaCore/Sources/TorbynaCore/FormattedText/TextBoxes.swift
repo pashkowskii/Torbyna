@@ -28,10 +28,14 @@ extension FormattedText.Panel {
             self = Self(rawValue: type.lowercased()) ?? .info
             return
         }
-        guard let names = attributes["class"], names.contains("confluence-information-macro") || names.contains("markdown-alert") else { return nil }
+        guard let names = attributes["class"], names.contains("confluence-information-macro") || names.contains("markdown-alert") else {
+            return nil
+        }
         let signs: [(String, Self)] = [
-            ("confluence-information-macro-information", .info), ("confluence-information-macro-tip", .success), ("confluence-information-macro-note", .warning), ("confluence-information-macro-warning", .error),
-            ("markdown-alert-note", .info), ("markdown-alert-tip", .success), ("markdown-alert-important", .note), ("markdown-alert-warning", .warning), ("markdown-alert-caution", .error),
+            ("confluence-information-macro-information", .info), ("confluence-information-macro-tip", .success),
+            ("confluence-information-macro-note", .warning), ("confluence-information-macro-warning", .error),
+            ("markdown-alert-note", .info), ("markdown-alert-tip", .success), ("markdown-alert-important", .note),
+            ("markdown-alert-warning", .warning), ("markdown-alert-caution", .error)
         ]
         let all = Set(names.split(separator: " ").map(String.init))
         guard let found = signs.first(where: { all.contains($0.0) }) else { return nil }
@@ -57,7 +61,10 @@ extension FormattedText.Status {
             return
         }
         guard name == "span", let names = attributes["class"], names.contains("status-macro") else { return nil }
-        let signs: [(String, Self)] = [("aui-lozenge-success", .green), ("aui-lozenge-error", .red), ("aui-lozenge-current", .yellow), ("aui-lozenge-complete", .blue), ("aui-lozenge-progress", .blue), ("aui-lozenge-new", .purple)]
+        let signs: [(String, Self)] = [
+            ("aui-lozenge-success", .green), ("aui-lozenge-error", .red), ("aui-lozenge-current", .yellow), ("aui-lozenge-complete", .blue),
+            ("aui-lozenge-progress", .blue), ("aui-lozenge-new", .purple)
+        ]
         self = signs.first { names.contains($0.0) }?.1 ?? .neutral
     }
 
@@ -76,7 +83,8 @@ extension FormattedText.Status {
     /// Confluence and Jira make their own status of it, everything else shows the colors.
     var tag: String {
         let (back, text) = colors
-        return " data-node-type=\"status\" data-color=\"\(rawValue)\" data-style=\"bold\" style=\"background-color:\(HTMLRenderer.color(back));color:\(HTMLRenderer.color(text));font-weight:bold;border-radius:3px;padding:0 4px\""
+        return
+            " data-node-type=\"status\" data-color=\"\(rawValue)\" data-style=\"bold\" style=\"background-color:\(HTMLRenderer.color(back));color:\(HTMLRenderer.color(text));font-weight:bold;border-radius:3px;padding:0 4px\""
     }
 }
 
@@ -102,9 +110,12 @@ extension EditedText {
         guard paragraphs.indices.contains(index), let box = paragraphs[index].content.box else { return nil }
         let cell = paragraphs[index].content.cell
         func isIn(_ index: Int) -> Bool { paragraphs.indices.contains(index) && paragraphs[index].content.cell == cell }
-        var start = index, end = index + 1
+        var start = index
+        var end = index + 1
         if box.isFold {
-            while paragraphs[start].content.box == .inside, isIn(start - 1), paragraphs[start - 1].content.box?.isFold == true { start -= 1 }
+            while paragraphs[start].content.box == .inside, isIn(start - 1), paragraphs[start - 1].content.box?.isFold == true {
+                start -= 1
+            }
             while isIn(end), paragraphs[end].content.box == .inside { end += 1 }
         } else {
             while isIn(start - 1), paragraphs[start - 1].content.box == box { start -= 1 }
@@ -115,7 +126,9 @@ extension EditedText {
 
     /// What folds under this title
     public func folded(under title: Int) -> Range<Int>? {
-        guard paragraphs.indices.contains(title), paragraphs[title].content.box == .title, let all = box(at: title), all.count > 1 else { return nil }
+        guard paragraphs.indices.contains(title), paragraphs[title].content.box == .title, let all = box(at: title), all.count > 1 else {
+            return nil
+        }
         return title + 1..<all.upperBound
     }
 
@@ -123,15 +136,20 @@ extension EditedText {
     func boxing(_ panel: FormattedText.Panel?, _ range: Range<Int>, _ selection: TextSelection) -> ParagraphEdit? {
         let own = range.filter { paragraphs[$0].content.cell == nil }
         // One block does not stand in the other one.
-        guard let first = own.first, let last = own.last, !own.contains(where: { paragraphs[$0].content.box?.isFold == true }) else { return nil }
-        var new = Array(paragraphs[first...last]), all = first..<last + 1
+        guard let first = own.first, let last = own.last, !own.contains(where: { paragraphs[$0].content.box?.isFold == true }) else {
+            return nil
+        }
+        var new = Array(paragraphs[first...last])
+        var all = first..<last + 1
         let isOff = panel == nil || own.allSatisfy { paragraphs[$0].content.box == panel.map(FormattedText.Box.panel) }
         if isOff, own.count == 1, let whole = box(at: first) {
             // Without a selection the whole block goes.
             all = whole
             new = Array(paragraphs[whole])
         }
-        for index in new.indices where new[index].content.cell == nil { new[index].content.box = isOff ? nil : panel.map(FormattedText.Box.panel) }
+        for index in new.indices where new[index].content.cell == nil {
+            new[index].content.box = isOff ? nil : panel.map(FormattedText.Box.panel)
+        }
         return edit(all, new, selection)
     }
 
@@ -143,12 +161,18 @@ extension EditedText {
             return edit(own, new, selection)
         }
         guard paragraphs[range].allSatisfy({ $0.content.cell == nil && $0.content.box == nil }) else { return nil }
-        var new = Array(paragraphs[range]), selection = selection
+        var new = Array(paragraphs[range])
+        var selection = selection
         if new[0].content.kind == .line || new[0].content.kind == .code {
             // The new title gets the cursor.
             new.insert(Paragraph(.body(), origin: nil), at: 0)
             selection = TextSelection(TextPlace(range.lowerBound, 0), TextPlace(range.lowerBound, 0))
-        } else { new[0] = Paragraph(FormattedText.Paragraph(like: new[0].content, runs: new[0].content.runs).withMarker(nil), origin: new[0].origin) }
+        } else {
+            new[0] = Paragraph(
+                FormattedText.Paragraph(like: new[0].content, runs: new[0].content.runs).withMarker(nil),
+                origin: new[0].origin
+            )
+        }
         (new[0].content.box, new[0].content.level, new[0].content.quote) = (.title, 0, 0)
         if new.count == 1 { new.append(Paragraph(.body(), origin: nil)) }
         for index in new.indices.dropFirst() { new[index].content.box = .inside }
@@ -161,13 +185,20 @@ extension EditedText {
 extension EditedText {
     /// The status at the cursor with all of its letters
     func status(at place: TextPlace) -> (range: Range<Int>, status: FormattedText.Status)? {
-        var parts: [(range: Range<Int>, status: FormattedText.Status?)] = [], start = 0
+        var parts: [(range: Range<Int>, status: FormattedText.Status?)] = []
+        var start = 0
         for run in paragraphs[place.paragraph].content.runs {
             let end = start + run.text.utf16.count
-            if let last = parts.last, last.status == run.style.status { parts[parts.count - 1].range = last.range.lowerBound..<end } else { parts.append((start..<end, run.style.status)) }
+            if let last = parts.last, last.status == run.style.status {
+                parts[parts.count - 1].range = last.range.lowerBound..<end
+            } else {
+                parts.append((start..<end, run.style.status))
+            }
             start = end
         }
-        return parts.lazy.compactMap { part in part.status.map { (part.range, $0) } }.first { range, _ in range.lowerBound <= place.letter && range.upperBound >= place.letter }
+        return parts.lazy.compactMap { part in part.status.map { (part.range, $0) } }.first { range, _ in
+            range.lowerBound <= place.letter && range.upperBound >= place.letter
+        }
     }
 
     /// The selection, the status or the word at the cursor
@@ -175,25 +206,33 @@ extension EditedText {
         guard selection.isEmpty else {
             let hasLetters = (selection.start.paragraph...selection.end.paragraph).contains { index in
                 let content = paragraphs[index].content
-                return content.kind != .code && content.kind != .line && paragraphs[index].runs(letters(of: selection, in: index)).contains { $0.picture == nil && $0.text.contains { !$0.isWhitespace } }
+                return content.kind != .code && content.kind != .line
+                    && paragraphs[index].runs(letters(of: selection, in: index)).contains {
+                        $0.picture == nil && $0.text.contains { !$0.isWhitespace }
+                    }
             }
             return hasLetters ? selection : nil
         }
         let index = selection.start.paragraph
-        if let range = status(at: selection.start)?.range { return TextSelection(TextPlace(index, range.lowerBound), TextPlace(index, range.upperBound)) }
+        if let range = status(at: selection.start)?.range {
+            return TextSelection(TextPlace(index, range.lowerBound), TextPlace(index, range.upperBound))
+        }
         guard let word = linkPlace(selection)?.selection, !word.isEmpty else { return nil }
         return word
     }
 
     func labeling(_ status: FormattedText.Status?, _ selection: TextSelection) -> ParagraphEdit? {
         guard let place = statusPlace(selection) else { return nil }
-        let all = place.start.paragraph..<place.end.paragraph + 1, isOff = status == nil || state(of: selection).status == status
+        let all = place.start.paragraph..<place.end.paragraph + 1
+        let isOff = status == nil || state(of: selection).status == status
         var new = Array(paragraphs[all])
         for index in all {
             let content = paragraphs[index].content
             guard content.kind != .code, content.kind != .line else { continue }
             new[index - all.lowerBound] = paragraphs[index].changingStyles(in: letters(of: place, in: index)) { style in
-                if isOff { style.status = nil } else {
+                if isOff {
+                    style.status = nil
+                } else {
                     style.status = status
                     style = style.plainInStatus
                 }

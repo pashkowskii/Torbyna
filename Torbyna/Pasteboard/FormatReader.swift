@@ -52,10 +52,12 @@ final class FormatReader {
 
     private func ask() {
         process?.terminate()
-        let answer = Pipe(), process = Self.process(for: pasteboard, count: count, limit: limit, answer)
+        let answer = Pipe()
+        let process = Self.process(for: pasteboard, count: count, limit: limit, answer)
         guard (try? process.run()) != nil else { return }
         self.process = process
-        let file = answer.fileHandleForReading, id = process.processIdentifier
+        let file = answer.fileHandleForReading
+        let id = process.processIdentifier
         Task {
             let formats = await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
@@ -74,9 +76,12 @@ final class FormatReader {
     /// The same for ⌘V in the preview, which cannot go on without an answer. It waits no longer than this, whatever the source app does.
     static func readNow(_ pasteboard: NSPasteboard, limit: Duration) -> ClipFormats? {
         guard ClipFormats.areFormatted((pasteboard.types ?? []).map(\.rawValue)) else { return nil }
-        let answer = Pipe(), process = process(for: pasteboard, count: pasteboard.changeCount, limit: 2, answer)
+        let answer = Pipe()
+        let process = process(for: pasteboard, count: pasteboard.changeCount, limit: 2, answer)
         guard (try? process.run()) != nil else { return nil }
-        let box = AnswerBox(), isDone = DispatchSemaphore(value: 0), file = answer.fileHandleForReading
+        let box = AnswerBox()
+        let isDone = DispatchSemaphore(value: 0)
+        let file = answer.fileHandleForReading
         DispatchQueue.global(qos: .userInteractive).async {
             box.data = try? file.readToEnd()
             isDone.signal()
@@ -110,7 +115,9 @@ final class FormatReader {
         guard arguments.count == 5, let count = Int(arguments[3]), let limit = UInt32(arguments[4]) else { exit(1) }
         // The default action of this signal ends the process even while the source app is silent.
         alarm(limit)
-        if let answer = try? read(NSPasteboard(name: .init(arguments[2])), count: count)?.encoded() { FileHandle.standardOutput.write(answer) }
+        if let answer = try? read(NSPasteboard(name: .init(arguments[2])), count: count)?.encoded() {
+            FileHandle.standardOutput.write(answer)
+        }
         exit(0)
     }
 

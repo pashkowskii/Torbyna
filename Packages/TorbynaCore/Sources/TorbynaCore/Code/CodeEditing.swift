@@ -21,12 +21,13 @@ public struct CodeShift: Equatable, Sendable {
 
 /// What brackets, quotes, new lines and Tab do in code. All places are UTF-16 offsets.
 public enum CodeEditing {
-    private static let pairs: [unichar: unichar] = [40: 41, 91: 93, 123: 125] // () [] {}
+    private static let pairs: [unichar: unichar] = [40: 41, 91: 93, 123: 125]  // () [] {}
     private static let space: unichar = 32, tab: unichar = 9, backslash: unichar = 92
 
     /// `nil` means that the key types itself.
     /// - Parameter isAdded: whether the closing bracket or quote at this place was added without the user.
-    public static func typing(_ typed: String, in text: NSString, selection: NSRange, style: CodeStyle, isAdded: (Int) -> Bool) -> CodeEdit? {
+    public static func typing(_ typed: String, in text: NSString, selection: NSRange, style: CodeStyle, isAdded: (Int) -> Bool) -> CodeEdit?
+    {
         guard typed.utf16.count == 1, let key = typed.utf16.first else { return nil }
         let end = NSMaxRange(selection)
         let isQuote = style.quotes.contains(key)
@@ -41,7 +42,9 @@ public enum CodeEditing {
                 return CodeEdit(range: selection, text: typed + text.substring(with: selection) + closing, selection: inside)
             }
             // Before a word the sign is most likely added to what is already there.
-            guard end == text.length || isBoundary(text.character(at: end)), !isQuote || beginsString(key, in: text, at: end, style) else { return nil }
+            guard end == text.length || isBoundary(text.character(at: end)), !isQuote || beginsString(key, in: text, at: end, style) else {
+                return nil
+            }
             return CodeEdit(range: selection, text: typed + closing, selection: NSRange(location: end + 1, length: 0), closer: end + 1)
         }
         return nil
@@ -50,7 +53,8 @@ public enum CodeEditing {
     /// A quote may also end a string that was opened before, or be an apostrophe.
     private static func beginsString(_ quote: unichar, in text: NSString, at place: Int, _ style: CodeStyle) -> Bool {
         let start = text.lineRange(for: NSRange(location: place, length: 0)).location
-        var open: unichar?, index = start
+        var open: unichar?
+        var index = start
         while index < place {
             let unit = text.character(at: index)
             if unit == backslash {
@@ -93,7 +97,10 @@ public enum CodeEditing {
     public static func shift(deeper: Bool, in text: NSString, selection: NSRange, guides: IndentGuides, style: CodeStyle) -> CodeShift? {
         if deeper, text.rangeOfCharacter(from: .newlines, range: selection).location == NSNotFound { return nil }
         let new = !deeper ? "" : guides.usesTabs ?? style.usesTabs ? "\t" : String(repeating: " ", count: guides.step)
-        var places: [NSRange] = [], start = 0, end = selection.location, contentsEnd = 0
+        var places: [NSRange] = []
+        var start = 0
+        var end = selection.location
+        var contentsEnd = 0
         repeat {
             text.getLineStart(&start, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: end, length: 0))
             let indentation = blank(in: text, from: start, to: contentsEnd) as NSString
@@ -115,14 +122,16 @@ public enum CodeEditing {
     public static func deleting(in text: NSString, selection: NSRange, isAdded: (Int) -> Bool) -> CodeEdit? {
         let place = selection.location
         guard selection.length == 0, place > 0, place < text.length, isAdded(place),
-              closing(text.character(at: place - 1)) == text.character(at: place) else { return nil }
+            closing(text.character(at: place - 1)) == text.character(at: place)
+        else { return nil }
         return CodeEdit(range: NSRange(location: place - 1, length: 2), text: "", selection: NSRange(location: place - 1, length: 0))
     }
 
     /// A new line keeps the indentation. After an opening bracket it is a level deeper, and the closing one goes to a line of its own.
     /// - Parameter style: for a text without any indentation yet.
     public static func newLine(in text: NSString, selection: NSRange, guides: IndentGuides, style: CodeStyle) -> CodeEdit {
-        var lineStart = 0, contentsEnd = 0
+        var lineStart = 0
+        var contentsEnd = 0
         text.getLineStart(&lineStart, end: nil, contentsEnd: nil, for: NSRange(location: selection.location, length: 0))
         text.getLineStart(nil, end: nil, contentsEnd: &contentsEnd, for: NSRange(location: NSMaxRange(selection), length: 0))
         let indentation = blank(in: text, from: lineStart, to: selection.location)
@@ -142,25 +151,34 @@ public enum CodeEditing {
 
         if let close, after < contentsEnd, text.character(at: after) == close {
             let inside = "\n" + deeper
-            return CodeEdit(range: range, text: inside + "\n" + indentation, selection: NSRange(location: range.location + inside.utf16.count, length: 0))
+            return CodeEdit(
+                range: range,
+                text: inside + "\n" + indentation,
+                selection: NSRange(location: range.location + inside.utf16.count, length: 0)
+            )
         }
         var new = close == nil ? indentation : deeper
         // A copy from the middle of a line lacks the indentation of its first line. The next line shows the real one,
         // unless it is deeper because this line opens a block.
         let isCut = lineStart == 0 && indentation.isEmpty && hasCodeBefore && !opensBlock(text, to: contentsEnd)
         if close != nil || isCut, let next = nextIndentation(in: text, after: contentsEnd),
-           columns(next) > columns(indentation) { new = next }
+            columns(next) > columns(indentation)
+        {
+            new = next
+        }
         return CodeEdit(range: range, text: "\n" + new, selection: NSRange(location: range.location + 1 + new.utf16.count, length: 0))
     }
 
     private static func opensBlock(_ text: NSString, to end: Int) -> Bool {
         var last = end
         while last > 0, isBlank(text.character(at: last - 1)) { last -= 1 }
-        return last > 0 && (pairs[text.character(at: last - 1)] != nil || text.character(at: last - 1) == 58) // ":" in Python and YAML
+        return last > 0 && (pairs[text.character(at: last - 1)] != nil || text.character(at: last - 1) == 58)  // ":" in Python and YAML
     }
 
     private static func nextIndentation(in text: NSString, after place: Int) -> String? {
-        var start = 0, end = place, contentsEnd = 0
+        var start = 0
+        var end = place
+        var contentsEnd = 0
         text.getLineStart(nil, end: &end, contentsEnd: nil, for: NSRange(location: place, length: 0))
         while end < text.length {
             text.getLineStart(&start, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: end, length: 0))
@@ -184,7 +202,9 @@ public enum CodeEditing {
         pairs[unit] ?? ([CodeStyle.double, CodeStyle.single, CodeStyle.backtick].contains(unit) ? unit : nil)
     }
 
-    private static func isWord(_ unit: unichar) -> Bool { unit == 95 || UnicodeScalar(unit).map(CharacterSet.alphanumerics.contains) ?? true }
+    private static func isWord(_ unit: unichar) -> Bool {
+        unit == 95 || UnicodeScalar(unit).map(CharacterSet.alphanumerics.contains) ?? true
+    }
 
     private static func isBlank(_ unit: unichar) -> Bool { unit == space || unit == tab }
 

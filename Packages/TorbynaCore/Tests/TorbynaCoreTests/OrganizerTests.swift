@@ -1,14 +1,26 @@
 import Foundation
 import GRDB
 import Testing
+
 @testable import TorbynaCore
 
 struct OrganizerTests {
     private let goland = ClipSource(bundleID: "dev.example.goland", name: "GoLand")
     private let browser = ClipSource(bundleID: "dev.example.browser", name: "Browser")
 
-    private func add(_ text: String, _ repository: DatabaseClipRepository, source: ClipSource? = nil, daysAgo: Double = 0, limits: RetentionLimits = .unlimited) async throws -> UUID {
-        let capture = ClipCapture(.text(text), sourceBundleID: source?.bundleID, sourceName: source?.name, date: noon.addingTimeInterval(-daysAgo * 86_400))
+    private func add(
+        _ text: String,
+        _ repository: DatabaseClipRepository,
+        source: ClipSource? = nil,
+        daysAgo: Double = 0,
+        limits: RetentionLimits = .unlimited
+    ) async throws -> UUID {
+        let capture = ClipCapture(
+            .text(text),
+            sourceBundleID: source?.bundleID,
+            sourceName: source?.name,
+            date: noon.addingTimeInterval(-daysAgo * 86_400)
+        )
         return try #require(await repository.add(capture, limits: limits))
     }
 
@@ -18,11 +30,13 @@ struct OrganizerTests {
 
     @Test func itemHasSeveralTags() async throws {
         let repository = try DatabaseClipRepository.temporary()
-        let work = ClipTag(name: "  Робота\n", color: .blue), idea = ClipTag(name: "Idea", color: .yellow)
+        let work = ClipTag(name: "  Робота\n", color: .blue)
+        let idea = ClipTag(name: "Idea", color: .yellow)
         try await repository.saveTag(work)
         try await repository.saveTag(idea)
         #expect(try await repository.tags().map(\.name).sorted() == ["Idea", "Робота"])
-        let first = try await add("first", repository, daysAgo: 1), second = try await add("second", repository)
+        let first = try await add("first", repository, daysAgo: 1)
+        let second = try await add("second", repository)
         for tag in [work, idea, work] { try await repository.setTag(tag.id, true, itemID: first) }
         try await repository.setTag(work.id, true, itemID: second)
 
@@ -47,7 +61,9 @@ struct OrganizerTests {
         try await repository.saveTag(ClipTag(id: tag.id, name: "їжа", color: .green))
         for name in ["", " \n", "ЇЖА", " їжа "] {
             await #expect(throws: ClipRepositoryError.invalidName) { try await repository.saveTag(ClipTag(name: name, color: .red)) }
-            if name.count < 3 { await #expect(throws: ClipRepositoryError.invalidName) { try await repository.saveCollection(ClipCollection(name: name)) } }
+            if name.count < 3 {
+                await #expect(throws: ClipRepositoryError.invalidName) { try await repository.saveCollection(ClipCollection(name: name)) }
+            }
         }
         // A collection may be called like a tag.
         try await repository.saveCollection(ClipCollection(name: "Їжа", tagID: tag.id))
@@ -88,7 +104,8 @@ struct OrganizerTests {
         let go = ClipCollection(name: "Go from GoLand", type: .language(.go), source: goland)
         let all = [
             go, ClipCollection(name: "Code", type: .kind(.code)), ClipCollection(name: "Unknown", type: .language(nil)),
-            ClipCollection(name: "Browser", source: browser), ClipCollection(name: "Tagged Go", type: .language(.go), source: goland, tagID: tag.id),
+            ClipCollection(name: "Browser", source: browser),
+            ClipCollection(name: "Tagged Go", type: .language(.go), source: goland, tagID: tag.id)
         ]
         for collection in all { try await repository.saveCollection(collection) }
         #expect(try await Set(repository.collections()) == Set(all))
@@ -135,7 +152,8 @@ struct OrganizerTests {
 
     @Test func tagsSurviveReopening() async throws {
         try await withFolder { folder in
-            let tag = ClipTag(name: "Work", color: .purple), collection = ClipCollection(name: "Mine", type: .kind(.text), source: goland, tagID: tag.id)
+            let tag = ClipTag(name: "Work", color: .purple)
+            let collection = ClipCollection(name: "Mine", type: .kind(.text), source: goland, tagID: tag.id)
             let repository = try DatabaseClipRepository(folder: folder, keys: keys)
             let id = try await add("text", repository, source: goland)
             try await repository.saveTag(tag)
@@ -152,11 +170,12 @@ struct OrganizerTests {
     @Test func numbersOfSections() async throws {
         let repository = try DatabaseClipRepository.temporary()
         #expect(try await repository.sectionCounts(ClipQuery()) == SectionCounts())
-        let work = ClipTag(name: "Work", color: .blue), empty = ClipTag(name: "Empty", color: .red)
+        let work = ClipTag(name: "Work", color: .blue)
+        let empty = ClipTag(name: "Empty", color: .red)
         for tag in [work, empty] { try await repository.saveTag(tag) }
         let collections = [
             ClipCollection(name: "Go", type: .language(.go)), ClipCollection(name: "Tagged from GoLand", source: goland, tagID: work.id),
-            ClipCollection(name: "Code", type: .kind(.code)), ClipCollection(name: "Nothing", type: .kind(.uuid)),
+            ClipCollection(name: "Code", type: .kind(.code)), ClipCollection(name: "Nothing", type: .kind(.uuid))
         ]
         for collection in collections { try await repository.saveCollection(collection) }
         let first = try await add("func deal() { return }", repository, source: goland)
@@ -170,27 +189,40 @@ struct OrganizerTests {
         #expect(try await add("a deal note", repository, source: goland) == note)
 
         let yesterday = noon.addingTimeInterval(-1.5 * 86_400)..<noon.addingTimeInterval(-43_200)
-        for query in [ClipQuery(), ClipQuery(text: "deal"), ClipQuery(text: "УГОДА"), ClipQuery(text: "de"), ClipQuery(dates: yesterday), ClipQuery(text: "deal", dates: yesterday), ClipQuery(text: "missing")] {
+        for query in [
+            ClipQuery(), ClipQuery(text: "deal"), ClipQuery(text: "УГОДА"), ClipQuery(text: "de"), ClipQuery(dates: yesterday),
+            ClipQuery(text: "deal", dates: yesterday), ClipQuery(text: "missing")
+        ] {
             // The chosen section does not matter.
             var asked = query
             asked.filter = .kind(.json)
             let counts = try await repository.sectionCounts(asked)
-            func total(_ filter: ClipFilter) async throws -> Int { try await repository.list(ClipQuery(text: query.text, filter: filter, dates: query.dates)).total }
+            func total(_ filter: ClipFilter) async throws -> Int {
+                try await repository.list(ClipQuery(text: query.text, filter: filter, dates: query.dates)).total
+            }
             #expect(try await counts.all == total(.all))
             #expect(try await counts.pinned == total(.pinned))
             for kind in ClipKind.allCases { #expect(try await counts.kinds[kind] ?? 0 == total(.kind(kind))) }
-            for language in ClipLanguage.allCases.map(Optional.some) + [nil] { #expect(try await counts.languages[language] ?? 0 == total(.language(language))) }
+            for language in ClipLanguage.allCases.map(Optional.some) + [nil] {
+                #expect(try await counts.languages[language] ?? 0 == total(.language(language)))
+            }
             for tag in [work, empty] { #expect(try await counts.tags[tag.id] ?? 0 == total(.tag(tag.id))) }
             for collection in collections { #expect(try await counts.collections[collection.id] ?? 0 == total(.collection(collection))) }
         }
         let counts = try await repository.sectionCounts(ClipQuery())
-        #expect(counts.all == 5 && counts.pinned == 1 && counts.tags == [work.id: 2] && counts.collections.count == 3 && counts.languages.values.reduce(0, +) == 2)
+        #expect(
+            counts.all == 5 && counts.pinned == 1 && counts.tags == [work.id: 2] && counts.collections.count == 3
+                && counts.languages.values.reduce(0, +) == 2
+        )
     }
 
     @Test func countsWhatTheLimitsWouldDelete() async throws {
         let repository = try DatabaseClipRepository.temporary()
         for number in 1...6 { _ = try await add("item \(number)", repository, daysAgo: Double(number * 10)) }
-        for limits in [RetentionLimits(count: 4, days: nil), .init(count: nil, days: 35), .init(count: 2, days: 35), .init(count: 5, days: 35), .init(count: 1, days: 1), .unlimited, .init(count: 6, days: 90)] {
+        for limits in [
+            RetentionLimits(count: 4, days: nil), .init(count: nil, days: 35), .init(count: 2, days: 35), .init(count: 5, days: 35),
+            .init(count: 1, days: 1), .unlimited, .init(count: 6, days: 90)
+        ] {
             let copy = try DatabaseClipRepository.temporary()
             for number in 1...6 { _ = try await add("item \(number)", copy, daysAgo: Double(number * 10)) }
             let count = try await repository.count(over: limits, at: noon)
@@ -205,7 +237,9 @@ struct OrganizerTests {
         for text in ["", "item", "4"] {
             // Other tests keep the processor busy, so one measurement may be mostly waiting.
             var best = Duration.seconds(60)
-            for _ in 0..<3 { best = min(best, try await ContinuousClock().measure { _ = try await repository.sectionCounts(ClipQuery(text: text)) }) }
+            for _ in 0..<3 {
+                best = min(best, try await ContinuousClock().measure { _ = try await repository.sectionCounts(ClipQuery(text: text)) })
+            }
             #expect(best < allowed(.milliseconds(200)))
         }
     }

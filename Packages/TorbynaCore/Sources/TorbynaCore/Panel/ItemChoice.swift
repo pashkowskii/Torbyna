@@ -30,7 +30,8 @@ public struct ItemChoice: Equatable, Sendable {
             endRange()
             anchor = current
         }
-        let range = SelectionRules.range(from: anchor, to: end, in: items) ?? [end], old = Set(before)
+        let range = SelectionRules.range(from: anchor, to: end, in: items) ?? [end]
+        let old = Set(before)
         ids = before + range.filter { !old.contains($0) }
     }
 

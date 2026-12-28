@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import Testing
+
 @testable import TorbynaCore
 
 struct CalendarTests {
@@ -87,7 +88,7 @@ struct CalendarTests {
         let month = date(12, 1)..<date(1, 1, year: 2027)
         for (text, filter, expected) in [
             ("", ClipFilter.all, [date(12, 14): 2, date(12, 15): 1]), ("text", .all, [date(12, 14): 1]),
-            ("deal", .kind(.url), [date(12, 14): 1, date(12, 15): 1]), ("", .pinned, [date(12, 14): 1]), ("missing", .all, [:]),
+            ("deal", .kind(.url), [date(12, 14): 1, date(12, 15): 1]), ("", .pinned, [date(12, 14): 1]), ("missing", .all, [:])
         ] {
             // The dates of the query itself do not limit the calendar.
             let counts = try await repository.dayCounts(query(date(12, 14), text: text, filter: filter), in: month, calendar: kyiv)
@@ -118,19 +119,27 @@ struct CalendarTests {
         try Migrations.migrator.migrate(queue, upTo: "5-organizer")
         try queue.write { db in
             for (id, created, last) in [("a", date(12, 1), date(12, 9)), ("b", date(12, 3), date(12, 3))] {
-                try db.execute(sql: """
-                    INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
-                    VALUES (?, 'x', 'x', 'x', ?, 'text', ?, ?, ?)
-                    """, arguments: [id, id, created, last, last])
+                try db.execute(
+                    sql: """
+                        INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
+                        VALUES (?, 'x', 'x', 'x', ?, 'text', ?, ?, ?)
+                        """,
+                    arguments: [id, id, created, last, last]
+                )
             }
         }
         for _ in 0..<2 { try Migrations.migrator.migrate(queue) }
-        let copies = try queue.read { try Row.fetchAll($0, sql: "SELECT itemID, copiedAt FROM clipboard_copies ORDER BY copiedAt").map { ($0["itemID"] as String, $0["copiedAt"] as Date) } }
+        let copies = try queue.read {
+            try Row.fetchAll($0, sql: "SELECT itemID, copiedAt FROM clipboard_copies ORDER BY copiedAt").map {
+                ($0["itemID"] as String, $0["copiedAt"] as Date)
+            }
+        }
         #expect(copies.map(\.0) == ["a", "b", "a"] && copies.map(\.1) == [date(12, 1), date(12, 3), date(12, 9)])
     }
 
     @Test func monthGridFollowsFirstWeekday() {
-        var monday = kyiv, sunday = kyiv
+        var monday = kyiv
+        var sunday = kyiv
         monday.firstWeekday = 2
         sunday.firstWeekday = 1
         // 1 December 2026 is a Tuesday.

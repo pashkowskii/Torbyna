@@ -42,8 +42,11 @@ final class TextSearch {
             isOpen = true
             replaced = nil
             // A selected word is what the user is looking for.
-            let selection = view.selectedRange(), letters = view.string as NSString
-            if selection.length > 0, selection.length <= 200, !view.hiddenRanges.contains(where: { NSIntersectionRange($0, selection).length > 0 }) {
+            let selection = view.selectedRange()
+            let letters = view.string as NSString
+            if selection.length > 0, selection.length <= 200,
+                !view.hiddenRanges.contains(where: { NSIntersectionRange($0, selection).length > 0 })
+            {
                 let word = letters.substring(with: selection)
                 if !word.contains(where: { $0.isNewline || $0 == "\u{FFFC}" || $0 == "\t" }) { query = word }
             }
@@ -111,10 +114,13 @@ final class TextSearch {
         mark()
     }
 
-    private func mark() { view?.find(query.isEmpty ? nil : places, current: current.flatMap { places.indices.contains($0 - 1) ? places[$0 - 1] : nil }) }
+    private func mark() {
+        view?.find(query.isEmpty ? nil : places, current: current.flatMap { places.indices.contains($0 - 1) ? places[$0 - 1] : nil })
+    }
 
     private func findCurrent() {
-        let selection = view?.selectedRange(), new = places.firstIndex { $0 == selection }.map { $0 + 1 }
+        let selection = view?.selectedRange()
+        let new = places.firstIndex { $0 == selection }.map { $0 + 1 }
         guard new != current else { return }
         current = new
         mark()
@@ -140,7 +146,9 @@ final class TextSearch {
         replaced = nil
         if let current { return choose((current - 1 + offset + places.count) % places.count) }
         let selection = view.selectedRange()
-        choose(offset > 0 ? first(from: NSMaxRange(selection)) : places.lastIndex { NSMaxRange($0) <= selection.location } ?? places.count - 1)
+        choose(
+            offset > 0 ? first(from: NSMaxRange(selection)) : places.lastIndex { NSMaxRange($0) <= selection.location } ?? places.count - 1
+        )
     }
 
     // MARK: Replacing

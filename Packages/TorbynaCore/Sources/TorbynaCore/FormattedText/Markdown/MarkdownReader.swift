@@ -10,8 +10,16 @@ enum MarkdownReader {
         var text = source.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         let head = frontMatter(&text)
         // A sign that no text has. It keeps the reader from taking away what is not shown: footnotes and images without a name.
-        guard let mark = (0xE000...0xE0FF).lazy.compactMap(Unicode.Scalar.init).first(where: { !text.unicodeScalars.contains($0) }).map(String.init) else { return nil }
-        text = text.replacing(/(?m)^(\ {0,3}(?:>\ ?)*)(\[\^[^\]\n]+\]:)/) { "\($0.1)\(mark)\($0.2)" }.replacingOccurrences(of: "![](", with: "![\(mark)](").replacingOccurrences(of: "\\[", with: "\\[\(mark)")
+        guard
+            let mark = (0xE000...0xE0FF)
+                .lazy.compactMap(Unicode.Scalar.init)
+                .first(where: { !text.unicodeScalars.contains($0) })
+                .map(String.init)
+        else { return nil }
+        text = text.replacing(/(?m)^(\ {0,3}(?:>\ ?)*)(\[\^[^\]\n]+\]:)/) { "\($0.1)\(mark)\($0.2)" }.replacingOccurrences(
+            of: "![](",
+            with: "![\(mark)]("
+        ).replacingOccurrences(of: "\\[", with: "\\[\(mark)")
         let links = MarkdownLinks(&text)
         guard let read = try? AttributedString(markdown: text, options: options) else { return nil }
         var builder = Builder(mark: mark, links: links)
@@ -22,11 +30,16 @@ enum MarkdownReader {
         return FormattedText(paragraphs)
     }
 
-    static let options = AttributedString.MarkdownParsingOptions(allowsExtendedAttributes: false, interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
+    static let options = AttributedString.MarkdownParsingOptions(
+        allowsExtendedAttributes: false,
+        interpretedSyntax: .full,
+        failurePolicy: .returnPartiallyParsedIfPossible
+    )
 
     /// The settings of a document before its text. The reader would make a line and a heading of them.
     private static func frontMatter(_ text: inout String) -> String? {
-        guard text.hasPrefix("---\n"), let end = text.range(of: "\n---\n", range: text.index(text.startIndex, offsetBy: 3)..<text.endIndex) else { return nil }
+        guard text.hasPrefix("---\n"), let end = text.range(of: "\n---\n", range: text.index(text.startIndex, offsetBy: 3)..<text.endIndex)
+        else { return nil }
         let own = text[text.index(text.startIndex, offsetBy: 4)..<max(end.lowerBound, text.index(text.startIndex, offsetBy: 4))]
         guard own.contains(":"), !own.contains("\n\n") else { return nil }
         defer { text = String(text[end.upperBound...]) }
@@ -62,10 +75,18 @@ enum MarkdownReader {
 
         mutating func add(_ letters: String, _ run: AttributedString.Runs.Run) {
             var text = letters
-            let inline = run.inlinePresentationIntent ?? [], parts = run.presentationIntent?.components ?? []
+            let inline = run.inlinePresentationIntent ?? []
+            let parts = run.presentationIntent?.components ?? []
             // From the outer block to the inner one
             let outer = Array(parts.reversed())
-            var look = Paragraph(), isCode = false, isLine = false, list: (id: Int, isNumbered: Bool)?, item: (id: Int, number: Int)?, table: Int?, row = 0, column: Int?
+            var look = Paragraph()
+            var isCode = false
+            var isLine = false
+            var list: (id: Int, isNumbered: Bool)?
+            var item: (id: Int, number: Int)?
+            var table: Int?
+            var row = 0
+            var column: Int?
             for part in outer {
                 switch part.kind {
                 case .header(let level): look.kind = .heading(level)
@@ -81,7 +102,10 @@ enum MarkdownReader {
                 case .table(let columns):
                     if tables[part.identity] == nil {
                         endTable()
-                        tables[part.identity] = (tables.count, columns.count, columns.map { $0.alignment == .center ? .center : $0.alignment == .right ? .right : .natural })
+                        tables[part.identity] = (
+                            tables.count, columns.count,
+                            columns.map { $0.alignment == .center ? .center : $0.alignment == .right ? .right : .natural }
+                        )
                     }
                     table = part.identity
                 case .tableHeaderRow: row = 0
@@ -176,7 +200,8 @@ enum MarkdownReader {
             let address = run.link.map(\.absoluteString).flatMap { LinkAddress.isRefused($0) ? nil : $0 }
             style.link = address ?? links.open
             if let image = run.imageURL {
-                let source = image.absoluteString, name = links.source(text).replacingOccurrences(of: mark, with: "")
+                let source = image.absoluteString
+                let name = links.source(text).replacingOccurrences(of: mark, with: "")
                 var picture = FormattedText.Picture(host: image.host(), name: name.isEmpty ? nil : name)
                 if let found = pictures.find(source) { (picture.key, picture.link) = (found.key, found.link) }
                 let own = FormattedText.Run("\u{FFFC}", style: style, picture: picture)
@@ -200,10 +225,13 @@ enum MarkdownReader {
         /// GitHub makes links of bare addresses, the reader of the system does not.
         private static func withLinks(_ text: String, _ style: FormattedText.Style) -> [FormattedText.Run] {
             guard text.contains("://") else { return [FormattedText.Run(text, style: style)] }
-            var result: [FormattedText.Run] = [], place = text.startIndex
+            var result: [FormattedText.Run] = []
+            var place = text.startIndex
             for match in text.matches(of: /https?:\/\/[^\s<>"]+/) {
                 var address = match.output
-                while let last = address.last, ".,:;!?'*_~".contains(last) || last == ")" && address.count(where: { $0 == ")" }) > address.count(where: { $0 == "(" }) { address = address.dropLast() }
+                while let last = address.last,
+                    ".,:;!?'*_~".contains(last) || last == ")" && address.count(where: { $0 == ")" }) > address.count(where: { $0 == "(" })
+                { address = address.dropLast() }
                 guard address.count > 8, LinkAddress.normalized(String(address)) != nil else { continue }
                 if match.range.lowerBound > place { result.append(.init(String(text[place..<match.range.lowerBound]), style: style)) }
                 var own = style
@@ -226,7 +254,9 @@ enum MarkdownReader {
                     cell.isHeader = row == 0
                     for paragraph in own[[row, column]] ?? [Paragraph()] {
                         var paragraph = paragraph
-                        (paragraph.cell, paragraph.alignment) = (cell, table.alignments.indices.contains(column) ? table.alignments[column] : .natural)
+                        (paragraph.cell, paragraph.alignment) = (
+                            cell, table.alignments.indices.contains(column) ? table.alignments[column] : .natural
+                        )
                         paragraphs.append(paragraph)
                     }
                 }
@@ -236,13 +266,18 @@ enum MarkdownReader {
 
         /// `> [!NOTE]` of GitHub is a panel and not a quote.
         private mutating func findPanels() {
-            var panel: (part: Int, kind: FormattedText.Panel)?, result: [Paragraph] = []
+            var panel: (part: Int, kind: FormattedText.Panel)?
+            var result: [Paragraph] = []
             for var paragraph in paragraphs {
                 defer { result.append(paragraph) }
                 guard let part = paragraph.part else { continue }
                 paragraph.part = nil
-                if panel?.part != part, let first = paragraph.runs.first, first.picture == nil, first.style == .init(), let sign = first.text.prefixMatch(of: /(?i)\[!(note|tip|important|warning|caution)\]\s*/) {
-                    let kinds: [String: FormattedText.Panel] = ["note": .info, "tip": .success, "important": .note, "warning": .warning, "caution": .error]
+                if panel?.part != part, let first = paragraph.runs.first, first.picture == nil, first.style == .init(),
+                    let sign = first.text.prefixMatch(of: /(?i)\[!(note|tip|important|warning|caution)\]\s*/)
+                {
+                    let kinds: [String: FormattedText.Panel] = [
+                        "note": .info, "tip": .success, "important": .note, "warning": .warning, "caution": .error
+                    ]
                     panel = (part, kinds[sign.1.lowercased()] ?? .info)
                     paragraph.runs[0].text = String(first.text[sign.range.upperBound...])
                     if paragraph.runs[0].text.isEmpty { paragraph.runs.removeFirst() }
@@ -252,14 +287,18 @@ enum MarkdownReader {
             }
             // The sign may have had a paragraph of its own.
             paragraphs = result.enumerated().filter { index, paragraph in
-                guard case .panel = paragraph.box, paragraph.isEmpty, paragraph.marker == nil, paragraph.kind == .body, index + 1 < result.count, result[index + 1].box == paragraph.box else { return true }
+                guard case .panel = paragraph.box, paragraph.isEmpty, paragraph.marker == nil, paragraph.kind == .body,
+                    index + 1 < result.count, result[index + 1].box == paragraph.box
+                else { return true }
                 return index > 0 && result[index - 1].box == paragraph.box
             }.map(\.element)
         }
 
         private mutating func clean(_ index: Int) {
             guard paragraphs[index].runs.contains(where: { $0.text.contains(mark) }) else { return }
-            for run in paragraphs[index].runs.indices { paragraphs[index].runs[run].text = paragraphs[index].runs[run].text.replacingOccurrences(of: mark, with: "") }
+            for run in paragraphs[index].runs.indices {
+                paragraphs[index].runs[run].text = paragraphs[index].runs[run].text.replacingOccurrences(of: mark, with: "")
+            }
             paragraphs[index].runs.removeAll(where: \.text.isEmpty)
         }
 
@@ -271,7 +310,9 @@ enum MarkdownReader {
                 let next = index + 1 < paragraphs.count ? paragraphs[index + 1] : nil
                 if paragraphs[index].level > 0, next?.level == 0 { paragraphs[index].hasGap = true }
                 defer { clean(index) }
-                guard paragraphs[index].marker?.count == 1, let first = paragraphs[index].runs.first, first.picture == nil, first.style == .init(), let sign = first.text.firstMatch(of: /^\[([ xX])\](?:\s|$)/) else { continue }
+                guard paragraphs[index].marker?.count == 1, let first = paragraphs[index].runs.first, first.picture == nil,
+                    first.style == .init(), let sign = first.text.firstMatch(of: /^\[([ xX])\](?:\s|$)/)
+                else { continue }
                 paragraphs[index].marker = sign.1 == " " ? "☐" : "☑"
                 paragraphs[index].runs[0].text = String(first.text[sign.range.upperBound...])
                 if paragraphs[index].runs[0].text.isEmpty { paragraphs[index].runs.removeFirst() }
@@ -284,7 +325,9 @@ enum MarkdownReader {
 /// The reader of the system forgets styles and images inside of links. So the brackets of a link become other ones, which it does not know.
 private struct MarkdownLinks {
     /// Signs of the same kind as brackets, so the styles next to them are read the same way
-    private static let pairs: [(Unicode.Scalar, Unicode.Scalar)] = [("\u{27E6}", "\u{27E7}"), ("\u{2987}", "\u{2988}"), ("\u{2E28}", "\u{2E29}"), ("\u{27EC}", "\u{27ED}"), ("\u{2989}", "\u{298A}")]
+    private static let pairs: [(Unicode.Scalar, Unicode.Scalar)] = [
+        ("\u{27E6}", "\u{27E7}"), ("\u{2987}", "\u{2988}"), ("\u{2E28}", "\u{2E29}"), ("\u{27EC}", "\u{27ED}"), ("\u{2989}", "\u{298A}")
+    ]
     private var signs: (open: Character, close: Character) = ("[", "]")
     /// In the order of their closing brackets, which is also the order of the opening ones
     private var links: [(address: String, source: String)] = []
@@ -293,10 +336,15 @@ private struct MarkdownLinks {
     private(set) var open: String?
 
     init(_ text: inout String) {
-        guard text.contains("]("), let pair = Self.pairs.first(where: { !text.unicodeScalars.contains($0.0) && !text.unicodeScalars.contains($0.1) }) else { return }
+        guard text.contains("]("),
+            let pair = Self.pairs.first(where: { !text.unicodeScalars.contains($0.0) && !text.unicodeScalars.contains($0.1) })
+        else { return }
         signs = (Character(pair.0), Character(pair.1))
-        var letters = Array(text.unicodeScalars), result = String.UnicodeScalarView(), brackets: [(place: Int, isImage: Bool)] = []
-        var changes: [(range: Range<Int>, new: Unicode.Scalar)] = [], place = 0
+        var letters = Array(text.unicodeScalars)
+        var result = String.UnicodeScalarView()
+        var brackets: [(place: Int, isImage: Bool)] = []
+        var changes: [(range: Range<Int>, new: Unicode.Scalar)] = []
+        var place = 0
         while place < letters.count {
             switch letters[place] {
             case "\\": place += 1
@@ -310,10 +358,13 @@ private struct MarkdownLinks {
             case "]":
                 guard let start = brackets.popLast(), let end = Self.end(ofAddress: place + 1, letters) else { break }
                 if !start.isImage {
-                    let source = String(String.UnicodeScalarView(letters[place...end])), link = "[a" + source
+                    let source = String(String.UnicodeScalarView(letters[place...end]))
+                    let link = "[a" + source
                     if let address = (try? AttributedString(markdown: link, options: MarkdownReader.options))?.runs.first?.link {
                         // An address that runs something stays a text, so nothing of it is lost.
-                        if LinkAddress.isRefused(address.absoluteString) { changes.append((start.place..<start.place, "\\")) } else {
+                        if LinkAddress.isRefused(address.absoluteString) {
+                            changes.append((start.place..<start.place, "\\"))
+                        } else {
                             changes += [(start.place..<start.place + 1, pair.0), (place..<end + 1, pair.1)]
                             links.append((address.absoluteString, source))
                         }
@@ -341,7 +392,10 @@ private struct MarkdownLinks {
         var place = start
         while place < letters.count {
             if letters[place] == "\n", place + 1 < letters.count, letters[place + 1] == "\n" { return nil }
-            guard letters[place] == "`" else { place += 1; continue }
+            guard letters[place] == "`" else {
+                place += 1
+                continue
+            }
             var end = place
             while end < letters.count, letters[end] == "`" { end += 1 }
             if end - place == count { return end - 1 }
@@ -353,12 +407,22 @@ private struct MarkdownLinks {
     /// The place of the closing bracket of `(address "title")`
     private static func end(ofAddress start: Int, _ letters: [Unicode.Scalar]) -> Int? {
         guard start < letters.count, letters[start] == "(" else { return nil }
-        var depth = 0, place = start, quote: Unicode.Scalar?, isInBrackets = false
+        var depth = 0
+        var place = start
+        var quote: Unicode.Scalar?
+        var isInBrackets = false
         while place < letters.count, place - start < 8_000 {
             let sign = letters[place]
             if sign == "\n", place + 1 < letters.count, letters[place + 1] == "\n" { return nil }
-            if sign == "\\" { place += 2; continue }
-            if isInBrackets { if sign == ">" { isInBrackets = false } } else if let open = quote { if sign == open { quote = nil } } else {
+            if sign == "\\" {
+                place += 2
+                continue
+            }
+            if isInBrackets {
+                if sign == ">" { isInBrackets = false }
+            } else if let open = quote {
+                if sign == open { quote = nil }
+            } else {
                 switch sign {
                 case "<" where place == start + 1: isInBrackets = true
                 case "\"", "'": if letters[place - 1] == " " { quote = sign }
@@ -377,7 +441,8 @@ private struct MarkdownLinks {
     /// The letters with the link of every part
     mutating func parts(_ text: String) -> [(String, String?)] {
         guard !links.isEmpty, text.contains(where: { $0 == signs.open || $0 == signs.close }) else { return [(text, open)] }
-        var result: [(String, String?)] = [], part = ""
+        var result: [(String, String?)] = []
+        var part = ""
         for sign in text {
             if sign == signs.open, next < links.count {
                 result.append((part, open))
@@ -386,7 +451,9 @@ private struct MarkdownLinks {
                 result.append((part, open))
                 (part, open) = ("", nil)
                 next += 1
-            } else { part.append(sign) }
+            } else {
+                part.append(sign)
+            }
         }
         return result + [(part, open)]
     }
@@ -396,10 +463,14 @@ private struct MarkdownLinks {
         guard !links.isEmpty, text.contains(where: { $0 == signs.open || $0 == signs.close }) else { return text }
         var result = ""
         for sign in text {
-            if sign == signs.open, next < links.count { result += "[" } else if sign == signs.close, next < links.count {
+            if sign == signs.open, next < links.count {
+                result += "["
+            } else if sign == signs.close, next < links.count {
                 result += links[next].source
                 next += 1
-            } else { result.append(sign) }
+            } else {
+                result.append(sign)
+            }
         }
         return result
     }

@@ -5,9 +5,9 @@ extension UserDefaults {
     /// Consent given to made-up data must not turn on recording of the real pasteboard.
     static var app: UserDefaults {
         #if DEBUG
-        UserDefaults(suiteName: "io.github.pashkowskii.Torbyna.debug" + TestRun.suffix) ?? .standard
+            UserDefaults(suiteName: "io.github.pashkowskii.Torbyna.debug" + TestRun.suffix) ?? .standard
         #else
-        .standard
+            .standard
         #endif
     }
 }

@@ -54,15 +54,23 @@ final class BlurLayoutManager: NSLayoutManager {
     }
 
     @MainActor private static func drawLetters(from left: CGFloat, width: CGFloat, baseline: CGFloat, font: NSFont) {
-        let letter = ("0" as NSString).size(withAttributes: [.font: font]).width, count = max(1, Int((width / letter).rounded()))
-        let visible = NSGraphicsContext.current?.cgContext.boundingBoxOfClipPath ?? .infinite, margin = BlurredText.margin
+        let letter = ("0" as NSString).size(withAttributes: [.font: font]).width
+        let count = max(1, Int((width / letter).rounded()))
+        let visible = NSGraphicsContext.current?.cgContext.boundingBoxOfClipPath ?? .infinite
+        let margin = BlurredText.margin
         // A very long line consists of pieces, and only the visible ones are drawn.
         let piece = 64
         for start in stride(from: 0, to: count, by: piece) {
-            let x = left + CGFloat(start) * letter, pieceWidth = min(CGFloat(piece) * letter, left + width - x)
+            let x = left + CGFloat(start) * letter
+            let pieceWidth = min(CGFloat(piece) * letter, left + width - x)
             guard x - margin < visible.maxX, x + pieceWidth + margin > visible.minX else { continue }
             let image = BlurredText.image(min(piece, count - start), font: font, color: NSColor(named: "text") ?? .labelColor)
-            let place = NSRect(x: x - margin, y: baseline - font.ascender - margin, width: pieceWidth + 2 * margin, height: image.size.height)
+            let place = NSRect(
+                x: x - margin,
+                y: baseline - font.ascender - margin,
+                width: pieceWidth + 2 * margin,
+                height: image.size.height
+            )
             image.draw(in: place, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
     }

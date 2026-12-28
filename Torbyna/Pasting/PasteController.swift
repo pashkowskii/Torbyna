@@ -15,7 +15,8 @@ struct PasteTarget {
         AXUIElementSetMessagingTimeout(app, 0.2)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+            let value, CFGetTypeID(value) == AXUIElementGetTypeID()
+        else { return nil }
         return unsafeDowncast(value, to: AXUIElement.self)
     }
 
@@ -25,7 +26,8 @@ struct PasteTarget {
         AXUIElementSetMessagingTimeout(system, 0.2)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+            let value, CFGetTypeID(value) == AXUIElementGetTypeID()
+        else { return nil }
         var pid: pid_t = 0
         return AXUIElementGetPid(unsafeDowncast(value, to: AXUIElement.self), &pid) == .success ? pid : nil
     }
@@ -49,7 +51,9 @@ final class PasteController {
         var activeApp: @MainActor () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
         var focusedWindow: @MainActor (pid_t) -> AXUIElement? = PasteTarget.focusedWindow
         /// The panel in the middle of the screen takes the keyboard without making its app active, so the active app alone says nothing.
-        var ownsKeyboard: @MainActor () -> Bool = { NSApp.keyWindow != nil || PasteTarget.keyboardApp() == ProcessInfo.processInfo.processIdentifier }
+        var ownsKeyboard: @MainActor () -> Bool = {
+            NSApp.keyWindow != nil || PasteTarget.keyboardApp() == ProcessInfo.processInfo.processIdentifier
+        }
         var holdsOtherModifiers: @MainActor () -> Bool = {
             !CGEventSource.flagsState(.combinedSessionState).isDisjoint(with: [.maskShift, .maskAlternate, .maskControl])
         }
@@ -100,7 +104,8 @@ final class PasteController {
         let source = CGEventSource(stateID: .combinedSessionState)
         let key = keyCodeForPaste()
         guard let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true),
-              let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false) else { return false }
+            let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false)
+        else { return false }
         for event in [down, up] {
             event.flags = .maskCommand
             event.post(tap: .cgSessionEventTap)

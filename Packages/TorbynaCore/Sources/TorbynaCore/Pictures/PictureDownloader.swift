@@ -21,7 +21,8 @@ public struct PictureDownloader: Sendable {
         settings.httpMaximumConnectionsPerHost = 4
         // The usual one would tell the name of this app and the languages of the user.
         settings.httpAdditionalHeaders = [
-            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)", "Accept": "image/*,*/*;q=0.5", "Accept-Language": "en"
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+            "Accept": "image/*,*/*;q=0.5", "Accept-Language": "en"
         ]
         session = URLSession(configuration: settings)
     }
@@ -37,7 +38,9 @@ public struct PictureDownloader: Sendable {
                 task.delegate = Receiver(check: allowed) { continuation.resume(returning: $0) }
                 task.resume()
             }
-        } onCancel: { task.cancel() }
+        } onCancel: {
+            task.cancel()
+        }
         guard let data, PictureDecoder.size(of: data) != nil else { return nil }
         return data
     }
@@ -46,7 +49,9 @@ public struct PictureDownloader: Sendable {
 
     /// The same address, always with encryption
     @Sendable private func allowed(_ url: URL) async -> URL? {
-        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: true), let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme) else { return nil }
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: true), let scheme = parts.scheme?.lowercased(),
+            ["http", "https"].contains(scheme)
+        else { return nil }
         (parts.user, parts.password, parts.fragment) = (nil, nil, nil)
         if allowsLocal { return parts.url }
         parts.scheme = "https"
@@ -57,22 +62,31 @@ public struct PictureDownloader: Sendable {
 
     static func isPublicName(_ host: String) -> Bool {
         let name = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]."))
-        return name.contains { ".:".contains($0) } && ![".local", ".localhost", ".internal", ".lan", ".home", ".corp", ".intranet", ".home.arpa"].contains(where: name.hasSuffix)
+        return name.contains { ".:".contains($0) }
+            && ![".local", ".localhost", ".internal", ".lan", ".home", ".corp", ".intranet", ".home.arpa"].contains(where: name.hasSuffix)
     }
 
     /// A public name may still belong to a computer in the local network. A name that this Mac does not know may be known to its proxy.
     static func hasPublicAddress(_ host: String) -> Bool {
-        var hints = addrinfo(), list: UnsafeMutablePointer<addrinfo>?
+        var hints = addrinfo()
+        var list: UnsafeMutablePointer<addrinfo>?
         hints.ai_socktype = SOCK_STREAM
         guard getaddrinfo(host.trimmingCharacters(in: CharacterSet(charactersIn: "[]")), nil, &hints, &list) == 0 else { return true }
         defer { freeaddrinfo(list) }
         var next = list
         while let current = next {
-            let address: [UInt8] = switch current.pointee.ai_family {
-            case AF_INET: current.pointee.ai_addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { withUnsafeBytes(of: $0.pointee.sin_addr) { Array($0) } }
-            case AF_INET6: current.pointee.ai_addr.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { withUnsafeBytes(of: $0.pointee.sin6_addr) { Array($0) } }
-            default: []
-            }
+            let address: [UInt8] =
+                switch current.pointee.ai_family {
+                case AF_INET:
+                    current.pointee.ai_addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+                        withUnsafeBytes(of: $0.pointee.sin_addr) { Array($0) }
+                    }
+                case AF_INET6:
+                    current.pointee.ai_addr.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) {
+                        withUnsafeBytes(of: $0.pointee.sin6_addr) { Array($0) }
+                    }
+                default: []
+                }
             guard isPublic(address) else { return false }
             next = current.pointee.ai_next
         }
@@ -89,7 +103,9 @@ public struct PictureDownloader: Sendable {
         }
         guard address.count == 16 else { return false }
         // An address of version 4 inside version 6
-        if address.prefix(10).allSatisfy({ $0 == 0 }), address[10] == address[11], [0, 0xFF].contains(address[10]) { return isPublic(Array(address.suffix(4))) }
+        if address.prefix(10).allSatisfy({ $0 == 0 }), address[10] == address[11], [0, 0xFF].contains(address[10]) {
+            return isPublic(Array(address.suffix(4)))
+        }
         // The same through a gateway, NAT64 and 6to4
         if address.starts(with: [0, 0x64, 0xFF, 0x9B] + [UInt8](repeating: 0, count: 8)) { return isPublic(Array(address.suffix(4))) }
         if address.starts(with: [0x20, 2]) { return isPublic(Array(address[2..<6])) }
@@ -104,9 +120,13 @@ public struct PictureDownloader: Sendable {
         /// The answer is accepted before its data comes, so these are never used at the same time.
         nonisolated(unsafe) private var data = Data(), finish: ((Data?) -> Void)?, isRefused = false
 
-        init(check: @escaping @Sendable (URL) async -> URL?, finish: @escaping (Data?) -> Void) { (self.check, self.finish) = (check, finish) }
+        init(check: @escaping @Sendable (URL) async -> URL?, finish: @escaping (Data?) -> Void) {
+            (self.check, self.finish) = (check, finish)
+        }
 
-        func urlSession(_: URLSession, task: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
+        func urlSession(_: URLSession, task: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse, newRequest request: URLRequest)
+            async -> URLRequest?
+        {
             guard let url = request.url, let address = await check(url) else { return nil }
             var request = request
             request.url = address
@@ -115,12 +135,19 @@ public struct PictureDownloader: Sendable {
         }
 
         /// A site that asks for a name and a password does not get them.
-        func urlSession(_: URLSession, task _: URLSessionTask, didReceive challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
-            challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust ? (.performDefaultHandling, nil) : (.cancelAuthenticationChallenge, nil)
+        func urlSession(_: URLSession, task _: URLSessionTask, didReceive challenge: URLAuthenticationChallenge) async -> (
+            URLSession.AuthChallengeDisposition, URLCredential?
+        ) {
+            challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust
+                ? (.performDefaultHandling, nil) : (.cancelAuthenticationChallenge, nil)
         }
 
-        func urlSession(_: URLSession, dataTask _: URLSessionDataTask, didReceive response: URLResponse) async -> URLSession.ResponseDisposition {
-            isRefused = (response as? HTTPURLResponse)?.statusCode != 200 || response.expectedContentLength > Int64(PictureDecoder.largestFile) || response.mimeType?.hasPrefix("text/html") == true
+        func urlSession(_: URLSession, dataTask _: URLSessionDataTask, didReceive response: URLResponse) async
+            -> URLSession.ResponseDisposition
+        {
+            isRefused =
+                (response as? HTTPURLResponse)?.statusCode != 200 || response.expectedContentLength > Int64(PictureDecoder.largestFile)
+                || response.mimeType?.hasPrefix("text/html") == true
             return isRefused ? .cancel : .allow
         }
 

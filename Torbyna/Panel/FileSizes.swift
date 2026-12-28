@@ -17,14 +17,17 @@ final class FileSizes {
         guard !urls.isEmpty else { return }
         let wanted = Set(urls)
         if known.contains(where: { !wanted.contains($0.key) }) { known = known.filter { wanted.contains($0.key) } }
-        count = (urls, Task { [weak self] in
-            for await new in FileSize.sizes(of: urls) {
-                guard let self, !Task.isCancelled else { return }
-                let all = known.merging(new) { $1 }
-                if known != all { known = all }
+        count = (
+            urls,
+            Task { [weak self] in
+                for await new in FileSize.sizes(of: urls) {
+                    guard let self, !Task.isCancelled else { return }
+                    let all = known.merging(new) { $1 }
+                    if known != all { known = all }
+                }
+                if !Task.isCancelled { self?.count = nil }
             }
-            if !Task.isCancelled { self?.count = nil }
-        })
+        )
     }
 
     func stop() {

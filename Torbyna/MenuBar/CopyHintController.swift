@@ -31,7 +31,9 @@ final class CopyHintController {
         let size = content.fittingSize
         let panel = HintPanel(
             contentRect: NSRect(origin: origin(size), size: size),
-            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
         )
         panel.contentView = content
         panel.appearance = appearance
@@ -83,14 +85,14 @@ private struct HintBackground: ViewModifier {
 
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
-        if isGlass, #available(macOS 26, *) {
-            // The text is above the glass, not in it: over a light window the glass would turn a dark hint into a light one.
-            content.background(Theme.background, in: .capsule).background { Color.clear.glassEffect(.regular, in: .capsule) }
-        } else {
-            solid(content)
-        }
+            if isGlass, #available(macOS 26, *) {
+                // The text is above the glass, not in it: over a light window the glass would turn a dark hint into a light one.
+                content.background(Theme.background, in: .capsule).background { Color.clear.glassEffect(.regular, in: .capsule) }
+            } else {
+                solid(content)
+            }
         #else
-        solid(content)
+            solid(content)
         #endif
     }
 
@@ -100,7 +102,9 @@ private struct HintBackground: ViewModifier {
 }
 
 extension PanelModel.CopyHint {
-    var text: LocalizedStringResource { self == .markdown ? "Copied as Markdown. Press ⌘V where you need it" : "Copied. Press ⌘V where you need it" }
+    var text: LocalizedStringResource {
+        self == .markdown ? "Copied as Markdown. Press ⌘V where you need it" : "Copied. Press ⌘V where you need it"
+    }
 }
 
 struct HintView: View {

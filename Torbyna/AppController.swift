@@ -22,24 +22,40 @@ final class AppController {
     ///   - download: tests replace it, so they never use the internet.
     ///   - system: tests replace it, so they never press real keys.
     init(
-        folder: URL = HistoryStore.defaultFolder, defaults: UserDefaults = .app, keys: any HistoryKeyStore = HistoryStore.defaultKeys, pasteboard: NSPasteboard,
-        download: @escaping PictureLoadingService.Download = PictureDownloader().download, system: PasteController.System = .init()
+        folder: URL = HistoryStore.defaultFolder,
+        defaults: UserDefaults = .app,
+        keys: any HistoryKeyStore = HistoryStore.defaultKeys,
+        pasteboard: NSPasteboard,
+        download: @escaping PictureLoadingService.Download = PictureDownloader().download,
+        system: PasteController.System = .init()
     ) {
         self.folder = folder
         recordingStore = RecordingStore(defaults)
         let model = PanelModel(repository: nil, recording: recordingStore.load())
         model.settings = .load(from: defaults)
         #if !DEBUG
-        // A debug build must not start at login next to the daily one.
-        model.loginItem = (LoginItem.state, LoginItem.set)
+            // A debug build must not start at login next to the daily one.
+            model.loginItem = (LoginItem.state, LoginItem.set)
         #endif
         model.pasteboard = pasteboard
         self.model = model
         let history = HistoryStore(folder: folder, keys: keys, limits: { model.settings.limits })
         self.history = history
-        let imageText = TextReadingService(.images(), isEnabled: { model.settings.findsTextInImages }, onChange: { await model.foundTextChanged() })
-        let fileText = TextReadingService(.files(), isEnabled: { model.settings.findsTextInFiles }, onChange: { await model.foundTextChanged() })
-        let imageFileText = TextReadingService(.imageFiles(), isEnabled: { model.settings.findsTextInImages }, onChange: { await model.foundTextChanged() })
+        let imageText = TextReadingService(
+            .images(),
+            isEnabled: { model.settings.findsTextInImages },
+            onChange: { await model.foundTextChanged() }
+        )
+        let fileText = TextReadingService(
+            .files(),
+            isEnabled: { model.settings.findsTextInFiles },
+            onChange: { await model.foundTextChanged() }
+        )
+        let imageFileText = TextReadingService(
+            .imageFiles(),
+            isEnabled: { model.settings.findsTextInImages },
+            onChange: { await model.foundTextChanged() }
+        )
         (self.imageText, self.fileText, self.imageFileText) = (imageText, fileText, imageFileText)
         model.onReadFiles = { if let repository = history.repository { imageFileText.start(repository) } }
         let pictureText = TextReadingService(.pictures(), isEnabled: { true }, onChange: { await model.picturesChanged() })
@@ -85,7 +101,9 @@ final class AppController {
             return id
         }
         model.onSaveImage = { capture in
-            guard let repository = history.repository, let id = try? await repository.add(capture, limits: model.settings.limits) else { return nil }
+            guard let repository = history.repository, let id = try? await repository.add(capture, limits: model.settings.limits) else {
+                return nil
+            }
             imageText.start(repository)
             return id
         }
@@ -142,15 +160,16 @@ final class AppController {
         let isNew = !FileManager.default.fileExists(atPath: folder.path)
         await openHistory()
         #if DEBUG
-        if isNew, showsMenuBar, let repository = history.repository {
-            await DebugData.fill(repository, folder: folder)
-            await model.historyChanged()
-        }
-        DebugMenu.openSavedHistory = { [weak self] in await self?.showSavedHistory() }
+            if isNew, showsMenuBar, let repository = history.repository {
+                await DebugData.fill(repository, folder: folder)
+                await model.historyChanged()
+            }
+            DebugMenu.openSavedHistory = { [weak self] in await self?.showSavedHistory() }
         #endif
         if showsMenuBar { menuBar = MenuBarController(model: model, paster: paster) }
         monitor.start()
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) {
+            [weak self] _ in
             MainActor.assumeIsolated { self?.didWake() }
         }
     }
@@ -158,14 +177,22 @@ final class AppController {
     /// A copied file on a disk that does not answer is saved later, and the panel opens without it.
     static func wait(for task: Task<Void, Never>, atMost time: Duration) async {
         let (end, continuation) = AsyncStream.makeStream(of: Void.self)
-        Task { await task.value; continuation.finish() }
-        Task { try? await Task.sleep(for: time); continuation.finish() }
+        Task {
+            await task.value
+            continuation.finish()
+        }
+        Task {
+            try? await Task.sleep(for: time)
+            continuation.finish()
+        }
         for await _ in end {}
     }
 
     /// Saves unfinished changes and waiting copies and finishes a deletion. Waits here, because `terminateLater` hangs when the quitting starts from a task.
     func prepareToQuit() {
-        let drafts = model.takeUnsavedDrafts(), hasDeleted = !model.deletedItems.isEmpty, saveCopies = history.lastTry()
+        let drafts = model.takeUnsavedDrafts()
+        let hasDeleted = !model.deletedItems.isEmpty
+        let saveCopies = history.lastTry()
         guard hasDeleted || !drafts.isEmpty || saveCopies != nil, let repository = model.repository else { return }
         let isDone = DispatchSemaphore(value: 0)
         Task.detached {
@@ -209,7 +236,8 @@ final class AppController {
         }
         // After an update the saved items get the types and the titles of the new rules.
         Task {
-            let hasNewTypes = try? await repository.detectTypesAgain(), hasNewTitles = try? await repository.updateTitles()
+            let hasNewTypes = try? await repository.detectTypesAgain()
+            let hasNewTitles = try? await repository.updateTitles()
             if hasNewTypes == true || hasNewTitles == true { await model.historyChanged() }
         }
     }
@@ -221,11 +249,11 @@ final class AppController {
     }
 
     #if DEBUG
-    private func showSavedHistory() async {
-        model.accessDenied = false
-        model.diskError = false
-        model.showRecording(recordingStore.load())
-        await model.replaceRepository(history.repository)
-    }
+        private func showSavedHistory() async {
+            model.accessDenied = false
+            model.diskError = false
+            model.showRecording(recordingStore.load())
+            await model.replaceRepository(history.repository)
+        }
     #endif
 }

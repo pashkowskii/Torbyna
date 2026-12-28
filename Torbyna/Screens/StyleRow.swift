@@ -1,6 +1,6 @@
 import AppKit
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// The styles of a text, in the place of the header while the cursor is in the text. It stands exactly beside the search field.
 struct StyleRow: View {
@@ -73,15 +73,25 @@ struct StyleRow: View {
     // MARK: Buttons
 
     @ViewBuilder private func button(_ control: StyleControl, hasName: Bool) -> some View {
-        let isActive = isActive(control), isEnabled = isEnabled(control)
-        Button { press(control) } label: { label(control, hasName: hasName).foregroundStyle(isActive || isOpened(control) ? Theme.accent : Theme.text) }
-            .buttonStyle(QuietButtonStyle(fill: isOpened(control) ? PanelFill(Theme.pressed) : isActive ? Theme.selection : .clear, radius: .capsule(height: 28, solid: 6)))
-            .focusRing(styles.cursor == control, radius: .capsule(height: 28, solid: 6))
-            .disabled(!isEnabled)
-            .background { if let anchor = anchor(control) { MenuAnchorView(anchor: anchor) } }
-            .help(Text(verbatim: [title(control), key(control)].compactMap(\.self).joined(separator: " ")))
-            .accessibilityLabel(Text(verbatim: control == .paragraph ? l10n(state.kind.name) : title(control)))
-            .accessibilityAddTraits(isActive ? .isSelected : [])
+        let isActive = isActive(control)
+        let isEnabled = isEnabled(control)
+        Button {
+            press(control)
+        } label: {
+            label(control, hasName: hasName).foregroundStyle(isActive || isOpened(control) ? Theme.accent : Theme.text)
+        }
+        .buttonStyle(
+            QuietButtonStyle(
+                fill: isOpened(control) ? PanelFill(Theme.pressed) : isActive ? Theme.selection : .clear,
+                radius: .capsule(height: 28, solid: 6)
+            )
+        )
+        .focusRing(styles.cursor == control, radius: .capsule(height: 28, solid: 6))
+        .disabled(!isEnabled)
+        .background { if let anchor = anchor(control) { MenuAnchorView(anchor: anchor) } }
+        .help(Text(verbatim: [title(control), key(control)].compactMap(\.self).joined(separator: " ")))
+        .accessibilityLabel(Text(verbatim: control == .paragraph ? l10n(state.kind.name) : title(control)))
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
     private func key(_ control: StyleControl) -> String? {
@@ -100,7 +110,14 @@ struct StyleRow: View {
         switch control {
         case .paragraph:
             HStack(spacing: 5) {
-                if hasName { Text(verbatim: l10n(state.kind.name)).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading) } else { Self.sign(of: state.kind) }
+                if hasName {
+                    Text(verbatim: l10n(state.kind.name)).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1).frame(
+                        maxWidth: .infinity,
+                        alignment: .leading
+                    )
+                } else {
+                    Self.sign(of: state.kind)
+                }
                 arrow
             }
             .padding(.leading, hasName ? 9 : 6)
@@ -115,10 +132,17 @@ struct StyleRow: View {
         case .colors:
             VStack(spacing: 1.5) {
                 Image(systemName: "character").font(.system(size: 12, weight: .medium))
-                RoundedRectangle(cornerRadius: 1).fill(state.color.map { Color(nsColor: FormattedColors.text($0)) } ?? Theme.text).frame(width: 14, height: 3)
+                RoundedRectangle(cornerRadius: 1).fill(state.color.map { Color(nsColor: FormattedColors.text($0)) } ?? Theme.text).frame(
+                    width: 14,
+                    height: 3
+                )
             }
             .frame(width: StyleControl.button, height: StyleControl.button)
-        default: Image(systemName: symbol(control)).font(.system(size: 13, weight: .medium)).frame(width: StyleControl.button, height: StyleControl.button)
+        default:
+            Image(systemName: symbol(control)).font(.system(size: 13, weight: .medium)).frame(
+                width: StyleControl.button,
+                height: StyleControl.button
+            )
         }
     }
 
@@ -138,7 +162,8 @@ struct StyleRow: View {
 
     /// The same for every style, so nothing moves when the cursor goes through the text.
     static func paragraphWidth(_ l10n: L10n) -> CGFloat {
-        let kinds: [StyleState.Kind] = [.body, .heading(1), .quote, .code, .line, .table, .image], font = NSFont.systemFont(ofSize: 13)
+        let kinds: [StyleState.Kind] = [.body, .heading(1), .quote, .code, .line, .table, .image]
+        let font = NSFont.systemFont(ofSize: 13)
         let longest = kinds.map { (l10n($0.name) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         return max(112, (longest + 9 + 5 + 10 + 8).rounded(.up))
     }
@@ -266,13 +291,26 @@ struct StyleRow: View {
     }
 
     private func add(_ command: TextCommand, to menu: ActionMenu, isOn: Bool = false, isEnabled: Bool = true, font: NSFont? = nil) {
-        menu.add(l10n(command.name), key: command.key?.key ?? "", modifiers: command.key?.modifiers ?? [], isOn: isOn, isEnabled: isEnabled, font: font) { styles.perform(command) }
+        menu.add(
+            l10n(command.name),
+            key: command.key?.key ?? "",
+            modifiers: command.key?.modifiers ?? [],
+            isOn: isOn,
+            isEnabled: isEnabled,
+            font: font
+        ) { styles.perform(command) }
     }
 
     private func paragraphMenu() -> ActionMenu {
         let menu = ActionMenu()
         if state.kind == .image {
-            menu.addPicture(canEnlarge: styles.canEnlargePicture, l10n) { styles.enlargePicture() } delete: { styles.deletePicture() } perform: { styles.perform($0) }
+            menu.addPicture(canEnlarge: styles.canEnlargePicture, l10n) {
+                styles.enlargePicture()
+            } delete: {
+                styles.deletePicture()
+            } perform: {
+                styles.perform($0)
+            }
             return menu
         }
         if state.kind == .table, let table = state.table {
@@ -280,7 +318,15 @@ struct StyleRow: View {
             return menu
         }
         add(.body, to: menu, isOn: state.kind == .body)
-        for (level, size) in [(1, 19.0), (2, 17.0), (3, 15.5)] { add(.heading(level), to: menu, isOn: state.kind == .heading(level), isEnabled: state.canBeBlock, font: .systemFont(ofSize: size, weight: .bold)) }
+        for (level, size) in [(1, 19.0), (2, 17.0), (3, 15.5)] {
+            add(
+                .heading(level),
+                to: menu,
+                isOn: state.kind == .heading(level),
+                isEnabled: state.canBeBlock,
+                font: .systemFont(ofSize: size, weight: .bold)
+            )
+        }
         menu.addItem(.separator())
         add(.quote, to: menu, isOn: state.kind == .quote)
         add(.code, to: menu, isOn: state.kind == .code, isEnabled: state.canBeBlock)
@@ -294,8 +340,12 @@ struct StyleRow: View {
     private func panelMenu() -> ActionMenu {
         let menu = ActionMenu()
         for panel in FormattedText.Panel.allCases {
-            let sign = NSImage(systemSymbolName: panel.symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(paletteColors: [FormattedColors.panel(panel).sign]))
-            menu.add(l10n(panel.name), isOn: state.box == .panel(panel), image: sign) { styles.perform(.panel(state.box == .panel(panel) ? nil : panel)) }
+            let sign = NSImage(systemSymbolName: panel.symbol, accessibilityDescription: nil)?.withSymbolConfiguration(
+                .init(paletteColors: [FormattedColors.panel(panel).sign])
+            )
+            menu.add(l10n(panel.name), isOn: state.box == .panel(panel), image: sign) {
+                styles.perform(.panel(state.box == .panel(panel) ? nil : panel))
+            }
         }
         menu.addItem(.separator())
         menu.add(l10n(TextCommand.panel(nil).name), isEnabled: state.box != nil) { styles.perform(.panel(nil)) }
@@ -304,7 +354,11 @@ struct StyleRow: View {
 
     private func statusMenu() -> ActionMenu {
         let menu = ActionMenu()
-        for status in FormattedText.Status.allCases { menu.add(l10n(status.name), isOn: state.status == status, image: Self.pill(status)) { styles.perform(.status(state.status == status ? nil : status)) } }
+        for status in FormattedText.Status.allCases {
+            menu.add(l10n(status.name), isOn: state.status == status, image: Self.pill(status)) {
+                styles.perform(.status(state.status == status ? nil : status))
+            }
+        }
         menu.addItem(.separator())
         menu.add(l10n(TextCommand.status(nil).name), isEnabled: state.status != nil) { styles.perform(.status(nil)) }
         return menu
@@ -322,7 +376,8 @@ struct StyleRow: View {
     }
 
     private func listMenu() -> ActionMenu {
-        let menu = ActionMenu(), isEnabled = isEnabled(.lists)
+        let menu = ActionMenu()
+        let isEnabled = isEnabled(.lists)
         for kind in [ListKind.dots, .numbers, .tasks] { add(.list(kind), to: menu, isOn: state.list == kind, isEnabled: isEnabled) }
         add(.noList, to: menu, isEnabled: state.list != nil)
         menu.addItem(.separator())
@@ -337,11 +392,19 @@ struct StyleRow: View {
         let menu = ActionMenu()
         menu.addItem(.sectionHeader(title: l10n("Text Color")))
         menu.add(l10n("Default"), isOn: state.color == nil, image: Self.swatch(nil, isText: true)) { styles.perform(.color(nil)) }
-        for (name, color) in StylePalette.colors { menu.add(l10n(name), isOn: state.color == color, image: Self.swatch(color, isText: true)) { styles.perform(.color(color)) } }
+        for (name, color) in StylePalette.colors {
+            menu.add(l10n(name), isOn: state.color == color, image: Self.swatch(color, isText: true)) { styles.perform(.color(color)) }
+        }
         menu.addItem(.separator())
         menu.addItem(.sectionHeader(title: l10n("Highlight")))
-        menu.add(l10n("No Highlight"), isOn: state.highlight == nil, image: Self.swatch(nil, isText: false)) { styles.perform(.highlight(nil)) }
-        for (name, color) in StylePalette.highlights { menu.add(l10n(name), isOn: state.highlight == color, image: Self.swatch(color, isText: false)) { styles.perform(.highlight(color)) } }
+        menu.add(l10n("No Highlight"), isOn: state.highlight == nil, image: Self.swatch(nil, isText: false)) {
+            styles.perform(.highlight(nil))
+        }
+        for (name, color) in StylePalette.highlights {
+            menu.add(l10n(name), isOn: state.highlight == color, image: Self.swatch(color, isText: false)) {
+                styles.perform(.highlight(color))
+            }
+        }
         return menu
     }
 
@@ -349,7 +412,14 @@ struct StyleRow: View {
     static func swatch(_ color: FormattedText.RGB?, isText: Bool) -> NSImage {
         NSImage(size: NSSize(width: 16, height: 16), flipped: false) { area in
             if isText {
-                let text = NSAttributedString(string: "A", attributes: [.font: NSFont.systemFont(ofSize: 14, weight: .semibold), .foregroundColor: color.map(FormattedColors.text) ?? .labelColor]), size = text.size()
+                let text = NSAttributedString(
+                    string: "A",
+                    attributes: [
+                        .font: NSFont.systemFont(ofSize: 14, weight: .semibold),
+                        .foregroundColor: color.map(FormattedColors.text) ?? .labelColor
+                    ]
+                )
+                let size = text.size()
                 text.draw(at: NSPoint(x: area.midX - size.width / 2, y: area.midY - size.height / 2))
             } else {
                 let circle = NSBezierPath(ovalIn: area.insetBy(dx: 1.5, dy: 1.5))
@@ -367,29 +437,43 @@ struct StyleRow: View {
     private func alignmentMenu() -> ActionMenu {
         let menu = ActionMenu()
         for alignment in [FormattedText.Alignment.natural, .center, .right] {
-            menu.add(l10n(TextCommand.align(alignment).name), isOn: state.alignment == alignment, isEnabled: state.hasStyles, image: NSImage(systemSymbolName: alignment.symbol, accessibilityDescription: nil)) { styles.perform(.align(alignment)) }
+            menu.add(
+                l10n(TextCommand.align(alignment).name),
+                isOn: state.alignment == alignment,
+                isEnabled: state.hasStyles,
+                image: NSImage(systemSymbolName: alignment.symbol, accessibilityDescription: nil)
+            ) { styles.perform(.align(alignment)) }
         }
         return menu
     }
 
     private func moreMenu() -> ActionMenu {
-        let menu = ActionMenu(), visible = styles.visible
+        let menu = ActionMenu()
+        let visible = styles.visible
         if !visible.contains(.undo) {
             menu.add(l10n("Undo"), key: "z", modifiers: .command, isEnabled: styles.canUndo) { styles.undo() }
             menu.add(l10n("Redo"), key: "z", modifiers: [.shift, .command], isEnabled: styles.canRedo) { styles.redo() }
             menu.addItem(.separator())
         }
         // What the row has no room for
-        for mark in [TextMark.italic, .underlined, .struck, .code] where !visible.contains(.mark(mark)) { add(.mark(mark), to: menu, isOn: state.marks.contains(mark), isEnabled: state.hasStyles) }
+        for mark in [TextMark.italic, .underlined, .struck, .code] where !visible.contains(.mark(mark)) {
+            add(.mark(mark), to: menu, isOn: state.marks.contains(mark), isEnabled: state.hasStyles)
+        }
         for mark in [TextMark.above, .below] { add(.mark(mark), to: menu, isOn: state.marks.contains(mark), isEnabled: state.hasStyles) }
-        if !visible.contains(.highlight), let command = command(.highlight) { add(command, to: menu, isOn: state.highlight != nil, isEnabled: state.hasStyles) }
+        if !visible.contains(.highlight), let command = command(.highlight) {
+            add(command, to: menu, isOn: state.highlight != nil, isEnabled: state.hasStyles)
+        }
         menu.add(l10n("Status"), submenu: statusMenu(), isEnabled: state.canBeStatus)
         if !visible.contains(.colors) { menu.add(l10n("Colors"), submenu: colorMenu(), isEnabled: state.hasStyles) }
-        if !visible.contains(.lists), !visible.contains(.list(.dots)) { menu.add(l10n("List"), submenu: listMenu(), isEnabled: isEnabled(.lists)) }
+        if !visible.contains(.lists), !visible.contains(.list(.dots)) {
+            menu.add(l10n("List"), submenu: listMenu(), isEnabled: isEnabled(.lists))
+        }
         if !visible.contains(.alignment) { menu.add(l10n("Alignment"), submenu: alignmentMenu(), isEnabled: state.hasStyles) }
         menu.addItem(.separator())
         if visible.contains(.list(.dots)) {
-            if !visible.contains(.indent) { for command in [TextCommand.indent, .outdent] { add(command, to: menu, isEnabled: state.list != nil) } }
+            if !visible.contains(.indent) {
+                for command in [TextCommand.indent, .outdent] { add(command, to: menu, isEnabled: state.list != nil) }
+            }
             add(.done, to: menu, isOn: state.isDone, isEnabled: state.list == .tasks)
             menu.addItem(.separator())
         }
@@ -400,7 +484,9 @@ struct StyleRow: View {
         menu.addItem(.separator())
         if !visible.contains(.clear) { add(.clear, to: menu, isEnabled: isEnabled(.clear)) }
         menu.add(l10n("Find and Replace"), key: "f", modifiers: [.option, .command]) { Task { await model.perform(.openFind) } }
-        menu.add(l10n("Copy as Markdown"), key: "c", modifiers: [.shift, .command], isEnabled: model.isStyled) { Task { await model.perform(.copyOtherForm) } }
+        menu.add(l10n("Copy as Markdown"), key: "c", modifiers: [.shift, .command], isEnabled: model.isStyled) {
+            Task { await model.perform(.copyOtherForm) }
+        }
         if let lengths = styles.countNow() {
             menu.addItem(.separator())
             menu.add(l10n.lengths(lengths), isEnabled: false) {}

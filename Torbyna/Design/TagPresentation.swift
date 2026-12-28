@@ -1,6 +1,6 @@
 import AppKit
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 extension TagColor {
     private var assetName: String { "tag" + rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
@@ -22,7 +22,9 @@ extension TagColor {
     /// A colored dot for menus.
     @MainActor var menuImage: NSImage? {
         NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 9, weight: .regular).applying(.init(paletteColors: [NSColor(named: assetName) ?? .gray])))
+            .withSymbolConfiguration(
+                .init(pointSize: 9, weight: .regular).applying(.init(paletteColors: [NSColor(named: assetName) ?? .gray]))
+            )
     }
 }
 

@@ -2,19 +2,23 @@ import Foundation
 import GRDB
 import Synchronization
 import Testing
+
 @testable import TorbynaCore
 
 struct SearchAndPagesTests {
     /// The same data with the FTS5 index and without it.
     private func repositories(_ texts: [String]) async throws -> [DatabaseClipRepository] {
-        let indexed = try DatabaseManager.temporary(), plain = try DatabaseManager.temporary()
+        let indexed = try DatabaseManager.temporary()
+        let plain = try DatabaseManager.temporary()
         try await plain.writer.write { db in
             for name in ["insert", "delete", "update"] { try db.execute(sql: "DROP TRIGGER clipboard_search_\(name)") }
             try db.execute(sql: "DROP TABLE clipboard_search")
         }
         let result = [try DatabaseClipRepository(indexed), try DatabaseClipRepository(plain)]
         for repository in result {
-            for (index, text) in texts.enumerated() { try await repository.add(capture(text, minutesAgo: Double(index), source: "GoLand"), limits: .unlimited) }
+            for (index, text) in texts.enumerated() {
+                try await repository.add(capture(text, minutesAgo: Double(index), source: "GoLand"), limits: .unlimited)
+            }
         }
         return result
     }
@@ -24,9 +28,15 @@ struct SearchAndPagesTests {
     }
 
     @Test func searchIsTheSameWithAndWithoutIndex() async throws {
-        let texts = ["func ListDealHistory()", "std::vector", "say \"hi\" AND NOT 100%_*", "МІЙ ЇЖАК у лісі", "a b\tc", "👩‍💻 emoji", "x\u{0}yz word", "e\u{301}clair"]
+        let texts = [
+            "func ListDealHistory()", "std::vector", "say \"hi\" AND NOT 100%_*", "МІЙ ЇЖАК у лісі", "a b\tc", "👩‍💻 emoji", "x\u{0}yz word",
+            "e\u{301}clair"
+        ]
         let both = try await repositories(texts)
-        let queries = ["DealHist", "dealhistory()", "::", "std::", "\"hi\"", "AND NOT", "hi\" OR \"x", "%_*", "їжак", "ЇЖАК У", "ї", "b\tc", "👩‍💻", "\u{0}yz", "éclair", "goland", "missing", "*", "-", "vector*"]
+        let queries = [
+            "DealHist", "dealhistory()", "::", "std::", "\"hi\"", "AND NOT", "hi\" OR \"x", "%_*", "їжак", "ЇЖАК У", "ї", "b\tc", "👩‍💻",
+            "\u{0}yz", "éclair", "goland", "missing", "*", "-", "vector*"
+        ]
         for query in queries {
             let (indexed, plain) = (try await found(query, in: both[0]), try await found(query, in: both[1]))
             #expect(indexed == plain, "\(query.debugDescription)")
@@ -57,10 +67,12 @@ struct SearchAndPagesTests {
             let queue = try DatabaseQueue(path: file.path, configuration: DatabaseManager.configuration(#require(try keys.load())))
             try Migrations.migrator.migrate(queue, upTo: "2-attachments")
             try await queue.write { db in
-                try db.execute(sql: """
-                    INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
-                    VALUES ('\(UUID().uuidString)', 'Old Item', 'Old Item', 'old item', 'h', 'text', '2026-12-22 10:00:00.000', '2026-12-22 10:00:00.000', '2026-12-22 10:00:00.000')
-                    """)
+                try db.execute(
+                    sql: """
+                        INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
+                        VALUES ('\(UUID().uuidString)', 'Old Item', 'Old Item', 'old item', 'h', 'text', '2026-12-22 10:00:00.000', '2026-12-22 10:00:00.000', '2026-12-22 10:00:00.000')
+                        """
+                )
             }
             try queue.close()
             let repository = try DatabaseClipRepository(folder: folder, keys: keys)
@@ -77,10 +89,13 @@ struct SearchAndPagesTests {
             try Migrations.migrator.migrate(queue, upTo: "13-image-files")
             try await queue.write { db in
                 for (index, text) in ["Об\u{2019}єкт", "П\u{02BC}ять об\u{2018}єктів", "Garden"].enumerated() {
-                    try db.execute(sql: """
-                        INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
-                        VALUES (?, ?, ?, ?, ?, 'text', '2026-12-22 10:00:00.000', '2026-12-22 10:00:00.000', '2026-12-22 10:00:00.000')
-                        """, arguments: [UUID().uuidString, text, text, text.lowercased(), "h\(index)"])
+                    try db.execute(
+                        sql: """
+                            INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
+                            VALUES (?, ?, ?, ?, ?, 'text', '2026-12-22 10:00:00.000', '2026-12-22 10:00:00.000', '2026-12-22 10:00:00.000')
+                            """,
+                        arguments: [UUID().uuidString, text, text, text.lowercased(), "h\(index)"]
+                    )
                 }
             }
             try queue.close()
@@ -121,31 +136,44 @@ struct SearchAndPagesTests {
         try await repository.add(capture("new"), limits: .unlimited)
         for _ in 0..<2 { try await repository.markUsed(old, at: noon) }
         #expect(try await repository.list(ClipQuery()).items.map(\.snippet) == ["new", "old"])
-        #expect(try await database.writer.read { try Int.fetchOne($0, sql: "SELECT usageCount FROM clipboard_items WHERE id = ?", arguments: [old.uuidString]) } == 2)
+        #expect(
+            try await database.writer.read {
+                try Int.fetchOne($0, sql: "SELECT usageCount FROM clipboard_items WHERE id = ?", arguments: [old.uuidString])
+            } == 2
+        )
     }
 
     @Test func largeHistoryStaysFast() async throws {
         let database = try DatabaseManager.temporary()
         try await database.writer.write { db in
-            try db.execute(sql: """
-                WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
-                INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
-                SELECT printf('00000000-0000-0000-0000-%012d', i), 'made-up item ' || i, 'made-up item ' || i, 'made-up item ' || i || iif(i % 1000, '', replace(hex(zeroblob(100000)), '00', ' long')), i, 'text',
-                    '2026-12-22', datetime('2026-12-22', '+' || i || ' seconds') || '.000', '2026-12-22' FROM n
-                """)
+            try db.execute(
+                sql: """
+                    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+                    INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
+                    SELECT printf('00000000-0000-0000-0000-%012d', i), 'made-up item ' || i, 'made-up item ' || i, 'made-up item ' || i || iif(i % 1000, '', replace(hex(zeroblob(100000)), '00', ' long')), i, 'text',
+                        '2026-12-22', datetime('2026-12-22', '+' || i || ' seconds') || '.000', '2026-12-22' FROM n
+                    """
+            )
         }
         let repository = try DatabaseClipRepository(database)
         let clock = ContinuousClock()
         for query in ["", "item 19", "em"] {
             // Other tests run at the same time and can only make it slower, so the best of three counts.
             var best = Duration.seconds(100)
-            for _ in 1...3 { best = min(best, try await clock.measure { _ = try await repository.list(ClipQuery(text: query), after: nil, limit: 50) }) }
+            for _ in 1...3 {
+                best = min(best, try await clock.measure { _ = try await repository.list(ClipQuery(text: query), after: nil, limit: 50) })
+            }
             #expect(best < allowed(.milliseconds(200)), "\(query)")
         }
         // Every copy looks for items that are too old or too many.
         for limits in [RetentionLimits(count: nil, days: 30), RetentionLimits(count: 20_100, days: nil)] {
             var best = Duration.seconds(100)
-            for number in 1...3 { best = min(best, try await clock.measure { _ = try await repository.add(capture("short \(limits) \(number)"), limits: limits) }) }
+            for number in 1...3 {
+                best = min(
+                    best,
+                    try await clock.measure { _ = try await repository.add(capture("short \(limits) \(number)"), limits: limits) }
+                )
+            }
             #expect(best < allowed(.milliseconds(60)), "\(limits)")
         }
         // A 3 MB text is indexed together with the rest.
@@ -155,7 +183,8 @@ struct SearchAndPagesTests {
 
     /// Otherwise SQLite reads and sorts the whole history for every page.
     @Test func pageComesFromTheIndex() async throws {
-        let database = try DatabaseManager.temporary(), repository = try DatabaseClipRepository(database)
+        let database = try DatabaseManager.temporary()
+        let repository = try DatabaseClipRepository(database)
         for index in 0..<3 { try await repository.add(capture("item \(index)", minutesAgo: Double(index)), limits: .unlimited) }
         let statements = Mutex<[String]>([])
         try await database.writer.write { $0.trace { event in statements.withLock { $0.append(event.expandedDescription) } } }
@@ -164,8 +193,13 @@ struct SearchAndPagesTests {
         let pages = statements.withLock(\.self).filter { $0.contains("ORDER BY lastCopiedAt DESC") }
         #expect(pages.count == 2)
         for page in pages {
-            let plan = try await database.writer.read { try Row.fetchAll($0, sql: "EXPLAIN QUERY PLAN " + page).map { $0["detail"] as String } }
-            #expect(plan.contains { $0.contains("USING INDEX clipboard_items_copied") } && !plan.contains("USE TEMP B-TREE FOR ORDER BY"), "\(plan)")
+            let plan = try await database.writer.read {
+                try Row.fetchAll($0, sql: "EXPLAIN QUERY PLAN " + page).map { $0["detail"] as String }
+            }
+            #expect(
+                plan.contains { $0.contains("USING INDEX clipboard_items_copied") } && !plan.contains("USE TEMP B-TREE FOR ORDER BY"),
+                "\(plan)"
+            )
         }
     }
 }

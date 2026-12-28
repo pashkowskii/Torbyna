@@ -31,7 +31,9 @@ final class PreviewImages {
         // The user may change a file, so it is not remembered after the panel is closed.
         let thumbnails = isFile ? pictures : thumbnails
         if let cached = thumbnails.object(forKey: key) { return cached }
-        guard let image = try? await history().thumbnail(id, maxPixelSize: 160), let hidden = await Self.hide(areas, in: image) else { return nil }
+        guard let image = try? await history().thumbnail(id, maxPixelSize: 160), let hidden = await Self.hide(areas, in: image) else {
+            return nil
+        }
         thumbnails.setObject(hidden, forKey: key, cost: hidden.bytesPerRow * hidden.height)
         return hidden
     }
@@ -40,11 +42,12 @@ final class PreviewImages {
     func tile(_ tile: ImageTile, maxPixelSize: Int, hiding areas: [ImageArea]) async -> CGImage? {
         let key = "\(tile.id) \(tile.position ?? -1) \(maxPixelSize) \(areas.hashValue)" as NSString
         if let cached = pictures.object(forKey: key) { return cached }
-        let image = if let position = tile.position {
-            try? await history().fileImage(tile.id, at: position, maxPixelSize: maxPixelSize)
-        } else {
-            try? await history().thumbnail(tile.id, maxPixelSize: maxPixelSize)
-        }
+        let image =
+            if let position = tile.position {
+                try? await history().fileImage(tile.id, at: position, maxPixelSize: maxPixelSize)
+            } else {
+                try? await history().thumbnail(tile.id, maxPixelSize: maxPixelSize)
+            }
         guard let image, let hidden = await Self.hide(areas, in: image) else { return nil }
         pictures.setObject(hidden, forKey: key, cost: hidden.bytesPerRow * hidden.height)
         return hidden
@@ -55,7 +58,9 @@ final class PreviewImages {
         let key = HiddenImage(id: id, areas: areas)
         // Enlarging shows the image that the preview has just decoded.
         if let lastImage, lastImage.key == key { return lastImage.images }
-        guard let image = try? await history().thumbnail(id, maxPixelSize: 2000), let hidden = await Self.hide(areas, in: image) else { return nil }
+        guard let image = try? await history().thumbnail(id, maxPixelSize: 2000), let hidden = await Self.hide(areas, in: image) else {
+            return nil
+        }
         lastImage = (key, (image, hidden))
         return (image, hidden)
     }
@@ -72,7 +77,9 @@ final class PreviewImages {
             }
         }
         guard let data = own else { return nil }
-        let image = await Task.detached { PictureDecoder.image(data, maxPixelSize: maxPixelSize).flatMap { BlurredImage.hide(areas, in: $0) } }.value
+        let image = await Task.detached {
+            PictureDecoder.image(data, maxPixelSize: maxPixelSize).flatMap { BlurredImage.hide(areas, in: $0) }
+        }.value
         guard let image else { return nil }
         pictures.setObject(image, forKey: name, cost: image.bytesPerRow * image.height)
         return image

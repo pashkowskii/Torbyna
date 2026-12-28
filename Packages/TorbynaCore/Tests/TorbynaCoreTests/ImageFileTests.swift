@@ -1,16 +1,27 @@
 import AppKit
 import GRDB
 import Testing
+
 @testable import TorbynaCore
 
 /// Pictures among copied files. All of them are made up and lie in a temporary folder.
 struct ImageFileTests {
     private func picture(_ name: String, in folder: URL, width: Int = 40, height: Int = 20) throws -> URL {
         let url = folder.appending(path: name)
-        let rep = try #require(NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ))
+        let rep = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: width,
+                pixelsHigh: height,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            )
+        )
         try #require(rep.representation(using: .png, properties: [:])).write(to: url)
         return url
     }
@@ -22,7 +33,9 @@ struct ImageFileTests {
     }
 
     private func add(_ urls: [URL], to repository: DatabaseClipRepository, isConcealed: Bool = false) async throws -> UUID {
-        try #require(await repository.add(ClipCapture(.files(urls), sourceName: "Finder", isConcealed: isConcealed, date: noon), limits: .unlimited))
+        try #require(
+            await repository.add(ClipCapture(.files(urls), sourceName: "Finder", isConcealed: isConcealed, date: noon), limits: .unlimited)
+        )
     }
 
     private func row(_ id: UUID, _ repository: DatabaseClipRepository) async throws -> ClipSummary {
@@ -34,10 +47,18 @@ struct ImageFileTests {
     @Test func rowTellsWhatWasCopied() async throws {
         try await withFolder { folder in
             let repository = try DatabaseClipRepository.temporary()
-            let a = try picture("a, b.png", in: folder), b = try picture("b.PNG", in: folder), text = try note("c.txt", in: folder), other = try note("d.txt", in: folder)
-            let sets: [([URL], FileSet, Bool)] = [([a], .single(isImage: true), true), ([text], .single(isImage: false), false), ([a, b], .images, true), ([text, other], .files, false), ([text, a, b], .mixed, true)]
+            let a = try picture("a, b.png", in: folder)
+            let b = try picture("b.PNG", in: folder)
+            let text = try note("c.txt", in: folder)
+            let other = try note("d.txt", in: folder)
+            let sets: [([URL], FileSet, Bool)] = [
+                ([a], .single(isImage: true), true), ([text], .single(isImage: false), false), ([a, b], .images, true),
+                ([text, other], .files, false), ([text, a, b], .mixed, true)
+            ]
             for (urls, set, hasPicture) in sets {
-                let id = try await add(urls, to: repository), row = try await row(id, repository), item = try await repository.item(id)
+                let id = try await add(urls, to: repository)
+                let row = try await row(id, repository)
+                let item = try await repository.item(id)
                 #expect(row.fileSet == set && row.hasPicture == hasPicture && item.fileSet == set)
                 #expect(ClipSummary(item).fileSet == set)
             }
@@ -50,13 +71,18 @@ struct ImageFileTests {
     @Test func picturesOfFilesAreShown() async throws {
         try await withFolder { folder in
             let repository = try DatabaseClipRepository.temporary()
-            let text = try note("c.txt", in: folder), wide = try picture("wide.png", in: folder, width: 400, height: 100), tall = try picture("tall.png", in: folder, width: 50, height: 100)
-            let fake = try note("fake.png", in: folder), id = try await add([text, wide, tall, fake], to: repository)
+            let text = try note("c.txt", in: folder)
+            let wide = try picture("wide.png", in: folder, width: 400, height: 100)
+            let tall = try picture("tall.png", in: folder, width: 50, height: 100)
+            let fake = try note("fake.png", in: folder)
+            let id = try await add([text, wide, tall, fake], to: repository)
             #expect(try await repository.item(id).filePictures == [1: [], 2: [], 3: []])
             // The row shows the first picture and not the first file.
             #expect(try await repository.thumbnail(id, maxPixelSize: 80).width == 80)
             #expect(try await repository.fileImage(id, at: 2, maxPixelSize: 50).height == 50)
-            for place in [0, 3, 9] { await #expect(throws: ClipRepositoryError.self) { try await repository.fileImage(id, at: place, maxPixelSize: 50) } }
+            for place in [0, 3, 9] {
+                await #expect(throws: ClipRepositoryError.self) { try await repository.fileImage(id, at: place, maxPixelSize: 50) }
+            }
             // A moved file is found, a deleted one is not, and the user's files stay as they are.
             try FileManager.default.moveItem(at: tall, to: folder.appending(path: "moved.png"))
             #expect(try await repository.fileImage(id, at: 2, maxPixelSize: 50).height == 50)
@@ -68,7 +94,8 @@ struct ImageFileTests {
     @Test func manyPicturesAtOnceAreAllShown() async throws {
         try await withFolder { folder in
             let repository = try DatabaseClipRepository.temporary()
-            let urls = try (0..<30).map { try picture("\($0).png", in: folder, width: 100 + $0, height: 10) }, id = try await add(urls, to: repository)
+            let urls = try (0..<30).map { try picture("\($0).png", in: folder, width: 100 + $0, height: 10) }
+            let id = try await add(urls, to: repository)
             let count = try await withThrowingTaskGroup(of: Int.self) { group in
                 for place in urls.indices { group.addTask { try await repository.fileImage(id, at: place, maxPixelSize: 60).width } }
                 return try await group.reduce(0) { $0 + ($1 == 60 ? 1 : 0) }
@@ -82,7 +109,8 @@ struct ImageFileTests {
             let repository = try DatabaseClipRepository.temporary()
             let id = try await add([note("c.txt", in: folder), picture("a.png", in: folder)], to: repository)
             // The readers do not take each other's files.
-            let text = try #require(await repository.nextUnreadFile()), image = try #require(await repository.nextUnreadImageFile())
+            let text = try #require(await repository.nextUnreadFile())
+            let image = try #require(await repository.nextUnreadImageFile())
             #expect(text.url.lastPathComponent == "c.txt" && image.url.lastPathComponent == "a.png" && image.imageData() != nil)
             try await repository.saveFileText("contract", for: text)
             try await repository.saveImageFileText("first line\npassword: made-up-1", secretAreas: [area], for: image)
@@ -107,7 +135,8 @@ struct ImageFileTests {
 
     @Test func singlePictureHasItsText() async throws {
         try await withFolder { folder in
-            let repository = try DatabaseClipRepository.temporary(), id = try await add([picture("a.png", in: folder)], to: repository)
+            let repository = try DatabaseClipRepository.temporary()
+            let id = try await add([picture("a.png", in: folder)], to: repository)
             try await repository.saveImageFileText("made-up words", secretAreas: [], for: #require(await repository.nextUnreadImageFile()))
             #expect(try await repository.item(id).imageText == "made-up words")
             let concealed = try await add([picture("b.png", in: folder)], to: repository, isConcealed: true)
@@ -118,9 +147,12 @@ struct ImageFileTests {
 
     @Test func onlyPicturesThatMayHaveAPasswordAreReadAgain() async throws {
         try await withFolder { folder in
-            let database = try DatabaseManager.temporary(), repository = try DatabaseClipRepository(database)
+            let database = try DatabaseManager.temporary()
+            let repository = try DatabaseClipRepository(database)
             _ = try await add([picture("a.png", in: folder), picture("b.png", in: folder), note("c.txt", in: folder)], to: repository)
-            for text in ["usual words", "DB_PASSWORD=Qw7(x9!kLm"] { try await repository.saveImageFileText(text, secretAreas: [], for: #require(await repository.nextUnreadImageFile())) }
+            for text in ["usual words", "DB_PASSWORD=Qw7(x9!kLm"] {
+                try await repository.saveImageFileText(text, secretAreas: [], for: #require(await repository.nextUnreadImageFile()))
+            }
             try await repository.saveFileText("contract", for: #require(await repository.nextUnreadFile()))
             let old = try await database.writer.write { db in
                 try db.execute(sql: "UPDATE file_texts SET version = ? WHERE position < 2", arguments: [TextRecognizer.textVersion])
@@ -128,13 +160,19 @@ struct ImageFileTests {
             }
             try await repository.keepImageTexts()
             #expect(try await repository.nextUnreadImageFile()?.url.lastPathComponent == "b.png")
-            #expect(try await database.writer.read { try [Int].init(Int.fetchCursor($0, sql: "SELECT version FROM file_texts ORDER BY position")) } == [TextRecognizer.version, TextRecognizer.textVersion, old])
+            #expect(
+                try await database.writer.read {
+                    try [Int].init(Int.fetchCursor($0, sql: "SELECT version FROM file_texts ORDER BY position"))
+                } == [TextRecognizer.version, TextRecognizer.textVersion, old]
+            )
         }
     }
 
     @Test func changedPictureIsReadAgain() async throws {
         try await withFolder { folder in
-            let repository = try DatabaseClipRepository.temporary(), url = try picture("a.png", in: folder), id = try await add([url], to: repository)
+            let repository = try DatabaseClipRepository.temporary()
+            let url = try picture("a.png", in: folder)
+            let id = try await add([url], to: repository)
             #expect(try await repository.checkFiles(id) == false)
             try await repository.saveImageFileText("old", secretAreas: [area], for: #require(await repository.nextUnreadImageFile()))
             #expect(try await repository.checkFiles(id) == false)
@@ -156,12 +194,17 @@ struct ImageFileTests {
         let queue = try DatabaseQueue()
         try Migrations.migrator.migrate(queue, upTo: "12-pictures")
         try queue.write { db in
-            try db.execute(sql: """
-                INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
-                VALUES ('A', NULL, 'a.png, b.txt', 'a.png / b.txt', 'x', 'file', '2026-01-01', '2026-01-01', '2026-01-01')
-                """)
+            try db.execute(
+                sql: """
+                    INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
+                    VALUES ('A', NULL, 'a.png, b.txt', 'a.png / b.txt', 'x', 'file', '2026-01-01', '2026-01-01', '2026-01-01')
+                    """
+            )
             for (place, name) in ["a.png", "b.txt", "C.HEIC"].enumerated() {
-                try db.execute(sql: "INSERT INTO item_files (itemID, position, path, name) VALUES ('A', ?, ?, ?)", arguments: [place, "/made-up/" + name, name])
+                try db.execute(
+                    sql: "INSERT INTO item_files (itemID, position, path, name) VALUES ('A', ?, ?, ?)",
+                    arguments: [place, "/made-up/" + name, name]
+                )
             }
             try db.execute(sql: "INSERT INTO file_texts (itemID, position, version, text) VALUES ('A', 0, 1, NULL), ('A', 1, 1, 'made up')")
         }

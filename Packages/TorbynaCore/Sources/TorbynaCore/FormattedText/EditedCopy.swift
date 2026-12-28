@@ -32,21 +32,31 @@ public struct EditedCopy: Sendable {
         losesPrivateData = formats.items.joined().contains { !Self.known.contains($0.type) }
         let own = formats.items.compactMap(FormattedText.htmlData).map(HTMLReader.text)
         (macros, areMacrosInHTML) = (own.reduce(0) { $0 + Self.macros(in: $1) }, own.contains { $0.contains("data-pm-slice") })
-        html = [FormattedText.htmlData, FormattedText.rtfHTML].lazy.compactMap { read in Self.document(formats, read) }.compactMap { HTMLWriter($0, shown: shown) }.first
+        html =
+            [FormattedText.htmlData, FormattedText.rtfHTML].lazy.compactMap { read in Self.document(formats, read) }.compactMap {
+                HTMLWriter($0, shown: shown)
+            }.first
         let entries = formats.items.count == 1 ? formats.items[0] : []
         rtf = ["public.rtf", "com.apple.flat-rtfd"].compactMap { type in
-            entries.first { $0.type == type }.flatMap { RTFWriter($0.data, isPacked: type != "public.rtf", shown: shown) }.map { (type, $0) }
+            entries.first { $0.type == type }.flatMap { RTFWriter($0.data, isPacked: type != "public.rtf", shown: shown) }.map {
+                (type, $0)
+            }
         }
     }
 
     /// Formats that have the same text in another form, and what tells where it is from
     private static let known: Set<String> = [
-        "public.html", "Apple HTML pasteboard type", "public.rtf", "NeXT Rich Text Format v1.0 pasteboard type", "com.apple.flat-rtfd", "NeXT RTFD pasteboard type", "com.apple.webarchive", "Apple Web Archive pasteboard type",
-        "public.utf8-plain-text", "public.utf16-external-plain-text", "public.utf16-plain-text", "com.apple.traditional-mac-plain-text", "NSStringPboardType", "public.url", "public.url-name", "org.chromium.source-url",
+        "public.html", "Apple HTML pasteboard type", "public.rtf", "NeXT Rich Text Format v1.0 pasteboard type", "com.apple.flat-rtfd",
+        "NeXT RTFD pasteboard type", "com.apple.webarchive", "Apple Web Archive pasteboard type",
+        "public.utf8-plain-text", "public.utf16-external-plain-text", "public.utf16-plain-text", "com.apple.traditional-mac-plain-text",
+        "NSStringPboardType", "public.url", "public.url-name", "org.chromium.source-url"
     ]
 
     /// Atlassian editors, Slack and others mark them each in their own way.
-    private static let marks = (["mention", "status", "date", "extension", "inlineExtension", "bodiedExtension", "inlineCard", "blockCard"].map { "data-node-type=\"\($0)\"" } + ["data-extension-type=", "data-member-id=", "data-macro-name=", "data-type=\"mention\""])
+    private static let marks =
+        (["mention", "status", "date", "extension", "inlineExtension", "bodiedExtension", "inlineCard", "blockCard"].map {
+            "data-node-type=\"\($0)\""
+        } + ["data-extension-type=", "data-member-id=", "data-macro-name=", "data-type=\"mention\""])
         .map { Array($0.lowercased().utf8) }
     private static let macro = Array("<ac:structured-macro".utf8)
 
@@ -55,8 +65,11 @@ public struct EditedCopy: Sendable {
         guard html.contains("data-") || html.contains("ac:structured-macro") else { return 0 }
         let bytes = Array(html.utf8)
         func small(_ byte: UInt8) -> UInt8 { (65...90).contains(byte) ? byte + 32 : byte }
-        func has(_ word: [UInt8], _ place: Int) -> Bool { place + word.count <= bytes.count && word.indices.allSatisfy { small(bytes[place + $0]) == word[$0] } }
-        var result = 0, place = 0
+        func has(_ word: [UInt8], _ place: Int) -> Bool {
+            place + word.count <= bytes.count && word.indices.allSatisfy { small(bytes[place + $0]) == word[$0] }
+        }
+        var result = 0
+        var place = 0
         while let start = bytes[place...].firstIndex(of: UInt8(ascii: "<")) {
             place = start + 1
             guard place < bytes.count, (97...122).contains(small(bytes[place])) else { continue }
@@ -77,7 +90,9 @@ public struct EditedCopy: Sendable {
     /// Several items of the pasteboard are one document, like in the preview.
     private static func document(_ formats: ClipFormats, _ read: ([ClipFormats.Entry]) -> Data?) -> String? {
         if formats.items.count == 1 { return read(formats.items[0]).map(page) }
-        let parts = formats.items.compactMap { read($0).map(HTMLReader.text) }.compactMap { try? HTMLRewriter.fragment($0, isInLine: false).html }
+        let parts = formats.items.compactMap { read($0).map(HTMLReader.text) }.compactMap {
+            try? HTMLRewriter.fragment($0, isInLine: false).html
+        }
         return parts.isEmpty ? nil : "<meta charset=\"utf-8\">" + parts.map { "<div>\($0)</div>" }.joined()
     }
 
@@ -95,10 +110,17 @@ public struct EditedCopy: Sendable {
         for (type, writer) in rtf { if let data = writer.write(text) { entries.append(.init(type: type, data: data)) } }
         // The HTML is always there, so these are formats.
         entries.append(.init(type: "public.utf8-plain-text", data: Data(plain.utf8)))
-        return Result(formats: ClipFormats([entries])!, text: plain, isWrittenAnew: page.isWrittenAnew && lineEnd == nil, losesMacros: macros > 0 && (!areMacrosInHTML || Self.macros(in: page.html) < macros))
+        return Result(
+            formats: ClipFormats([entries])!,
+            text: plain,
+            isWrittenAnew: page.isWrittenAnew && lineEnd == nil,
+            losesMacros: macros > 0 && (!areMacrosInHTML || Self.macros(in: page.html) < macros)
+        )
     }
 }
 
 extension FormattedText {
-    static func rtfHTML(_ entries: [ClipFormats.Entry]) -> Data? { rtfData(entries).flatMap { RTFReader.html($0, isPacked: $1) }.map { Data($0.utf8) } }
+    static func rtfHTML(_ entries: [ClipFormats.Entry]) -> Data? {
+        rtfData(entries).flatMap { RTFReader.html($0, isPacked: $1) }.map { Data($0.utf8) }
+    }
 }

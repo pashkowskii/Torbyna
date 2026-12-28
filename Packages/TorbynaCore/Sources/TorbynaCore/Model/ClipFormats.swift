@@ -31,7 +31,9 @@ public struct ClipFormats: Hashable, Sendable, Codable {
 
     private static let text = "public.utf8-plain-text"
     /// macOS makes these from the text by itself, also after writing.
-    private static let derived: Set<String> = ["public.utf16-external-plain-text", "public.utf16-plain-text", "com.apple.traditional-mac-plain-text", "NSStringPboardType"]
+    private static let derived: Set<String> = [
+        "public.utf16-external-plain-text", "public.utf16-plain-text", "com.apple.traditional-mac-plain-text", "NSStringPboardType"
+    ]
 
     private static func withoutDerived(_ entries: [Entry]) -> [Entry] {
         entries.contains { $0.type == text } ? entries.filter { !derived.contains($0.type) } : entries
@@ -39,7 +41,8 @@ public struct ClipFormats: Hashable, Sendable, Codable {
 
     /// The text itself, the marks of nspasteboard.org and the address of the page change nothing in the pasted text.
     private static func isPlain(_ type: String) -> Bool {
-        type == text || derived.contains(type) || type.hasPrefix("org.nspasteboard.") || type.hasPrefix("org.chromium.internal.") || type == "org.chromium.source-url"
+        type == text || derived.contains(type) || type.hasPrefix("org.nspasteboard.") || type.hasPrefix("org.chromium.internal.")
+            || type == "org.chromium.source-url"
     }
 
     public func encoded() throws -> Data {

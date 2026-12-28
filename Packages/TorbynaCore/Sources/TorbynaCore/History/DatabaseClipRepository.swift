@@ -53,7 +53,10 @@ public actor DatabaseClipRepository: ClipRepository {
 
     private func update(_ ids: [UUID], _ assignments: String, _ arguments: StatementArguments) throws {
         try writeSync { db in
-            try db.execute(sql: "UPDATE clipboard_items SET \(assignments) WHERE id \(Self.isOneOf)", arguments: arguments + [Self.list(ids)])
+            try db.execute(
+                sql: "UPDATE clipboard_items SET \(assignments) WHERE id \(Self.isOneOf)",
+                arguments: arguments + [Self.list(ids)]
+            )
             guard db.changesCount > 0 else { throw ClipRepositoryError.itemNotFound }
         }
     }
@@ -69,7 +72,9 @@ public actor DatabaseClipRepository: ClipRepository {
 
     public func deleteLater(_ ids: [UUID]) throws {
         try finishDeletion()
-        let found = try readSync { try String.fetchAll($0, sql: "SELECT id FROM clipboard_items WHERE id \(Self.isOneOf)", arguments: [Self.list(ids)]) }.compactMap(UUID.init)
+        let found = try readSync {
+            try String.fetchAll($0, sql: "SELECT id FROM clipboard_items WHERE id \(Self.isOneOf)", arguments: [Self.list(ids)])
+        }.compactMap(UUID.init)
         guard !found.isEmpty else { throw ClipRepositoryError.itemNotFound }
         deleted.withLock { $0 = Set(found) }
     }
@@ -80,7 +85,10 @@ public actor DatabaseClipRepository: ClipRepository {
 
     public func finishDeletion() throws {
         // After an error the items are in the history again.
-        let ids = deleted.withLock { ids in defer { ids = [] }; return ids }
+        let ids = deleted.withLock { ids in
+            defer { ids = [] }
+            return ids
+        }
         guard !ids.isEmpty else { return }
         storage.remove(try writeSync { try Self.deleteItems(where: "id \(Self.isOneOf)", [Self.list(ids)], $0).hashes })
     }
@@ -107,10 +115,16 @@ public actor DatabaseClipRepository: ClipRepository {
     public func count(over limits: RetentionLimits, at date: Date) throws -> Int {
         let waiting = untouchedIDs
         return try writer.read { db in
-            let all = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM clipboard_items WHERE \(Self.isUnderLimits)", arguments: [waiting]) ?? 0
+            let all =
+                try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM clipboard_items WHERE \(Self.isUnderLimits)", arguments: [waiting]) ?? 0
             var recent = all
             if let days = limits.days {
-                recent = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM clipboard_items WHERE \(Self.isUnderLimits) AND lastCopiedAt >= ?", arguments: [waiting, Self.oldest(days, date)]) ?? 0
+                recent =
+                    try Int.fetchOne(
+                        db,
+                        sql: "SELECT COUNT(*) FROM clipboard_items WHERE \(Self.isUnderLimits) AND lastCopiedAt >= ?",
+                        arguments: [waiting, Self.oldest(days, date)]
+                    ) ?? 0
             }
             return all - min(recent, limits.count ?? recent)
         }
@@ -132,21 +146,31 @@ public actor DatabaseClipRepository: ClipRepository {
             hashes += try deleteItems(where: "\(isUnderLimits) AND lastCopiedAt < ?", [deleted, oldest(days, date)], db).hashes
         }
         if let count = limits.count {
-            hashes += try deleteItems(where: """
-                rowID IN (SELECT rowID FROM clipboard_items WHERE \(isUnderLimits) ORDER BY lastCopiedAt DESC, rowID DESC LIMIT -1 OFFSET ?)
-                """, [deleted, count], db).hashes
+            hashes += try deleteItems(
+                where: """
+                    rowID IN (SELECT rowID FROM clipboard_items WHERE \(isUnderLimits) ORDER BY lastCopiedAt DESC, rowID DESC LIMIT -1 OFFSET ?)
+                    """,
+                [deleted, count],
+                db
+            ).hashes
         }
         return hashes
     }
 
     /// Returns the originals, the formats and the pictures that no item refers to any more. Their files are removed after the transaction.
-    private static func deleteItems(where condition: String, _ arguments: StatementArguments, _ db: Database) throws -> (count: Int, hashes: [String]) {
+    private static func deleteItems(where condition: String, _ arguments: StatementArguments, _ db: Database) throws -> (
+        count: Int, hashes: [String]
+    ) {
         let ids = try String.fetchAll(db, sql: "SELECT id FROM clipboard_items WHERE \(condition)", arguments: arguments)
         // Almost every copy ends here.
         guard !ids.isEmpty else { return (0, []) }
         let items: StatementArguments = [String(decoding: try JSONEncoder().encode(ids), as: UTF8.self)]
         let formats = try String.fetchAll(db, sql: "SELECT file FROM item_formats WHERE itemID \(isOneOf)", arguments: items)
-        let pictures = try String.fetchAll(db, sql: "SELECT file FROM item_pictures WHERE file IS NOT NULL AND itemID \(isOneOf)", arguments: items)
+        let pictures = try String.fetchAll(
+            db,
+            sql: "SELECT file FROM item_pictures WHERE file IS NOT NULL AND itemID \(isOneOf)",
+            arguments: items
+        )
         try db.execute(sql: "DELETE FROM clipboard_items WHERE id \(isOneOf)", arguments: items)
         let unused = "id NOT IN (SELECT attachmentID FROM item_attachments)"
         let hashes = try String.fetchAll(db, sql: "SELECT hash FROM attachments WHERE \(unused)")
@@ -158,15 +182,24 @@ public actor DatabaseClipRepository: ClipRepository {
 
     nonisolated public func drafts() async throws -> [UUID: ItemDraft] {
         let rows = try await writer.read { db in
-            try Row.fetchAll(db, sql: "SELECT itemID, content, (SELECT content FROM clipboard_items WHERE id = itemID) AS text FROM item_drafts")
-                .map { (id: $0["itemID"] as String, content: $0["content"] as Data, text: $0["text"] as String?) }
+            try Row.fetchAll(
+                db,
+                sql: "SELECT itemID, content, (SELECT content FROM clipboard_items WHERE id = itemID) AS text FROM item_drafts"
+            )
+            .map { (id: $0["itemID"] as String, content: $0["content"] as Data, text: $0["text"] as String?) }
         }
         var result: [UUID: ItemDraft] = [:]
         for row in rows {
             // What cannot be read stays, a newer version may understand it.
-            guard let id = UUID(uuidString: row.id), let saved = try? JSONDecoder().decode(SavedDraft.self, from: row.content) else { continue }
+            guard let id = UUID(uuidString: row.id), let saved = try? JSONDecoder().decode(SavedDraft.self, from: row.content) else {
+                continue
+            }
             var embedded: [String: EmbeddedPicture] = [:]
-            if saved.hasPictures, let text = row.text, let formats = try? await formats(id), case .formatted(let formatted) = FormattedText.read(formats, text: text) { embedded = formatted.embedded }
+            if saved.hasPictures, let text = row.text, let formats = try? await formats(id),
+                case .formatted(let formatted) = FormattedText.read(formats, text: text)
+            {
+                embedded = formatted.embedded
+            }
             result[id] = saved.draft(embedded)
         }
         return result
@@ -180,10 +213,13 @@ public actor DatabaseClipRepository: ClipRepository {
                     try db.execute(sql: "DELETE FROM item_drafts WHERE itemID = ?", arguments: [id.uuidString])
                     continue
                 }
-                try db.execute(sql: """
-                    INSERT INTO item_drafts (itemID, content, changedAt) SELECT id, ?, ? FROM clipboard_items WHERE id = ?
-                    ON CONFLICT (itemID) DO UPDATE SET content = excluded.content, changedAt = excluded.changedAt
-                    """, arguments: [content, date, id.uuidString])
+                try db.execute(
+                    sql: """
+                        INSERT INTO item_drafts (itemID, content, changedAt) SELECT id, ?, ? FROM clipboard_items WHERE id = ?
+                        ON CONFLICT (itemID) DO UPDATE SET content = excluded.content, changedAt = excluded.changedAt
+                        """,
+                    arguments: [content, date, id.uuidString]
+                )
             }
         }
     }

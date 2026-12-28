@@ -17,7 +17,8 @@ public enum FileSize: Equatable, Sendable {
             continuation.onTermination = { _ in stop.set() }
             // A network disk may not answer for a while, so no thread of Swift concurrency waits for it.
             DispatchQueue.global(qos: .userInitiated).async {
-                var sizes: [URL: FileSize] = [:], folders: [URL] = []
+                var sizes: [URL: FileSize] = [:]
+                var folders: [URL] = []
                 for url in urls where sizes[url] == nil {
                     guard !stop.isSet else { return }
                     var info = stat()
@@ -45,7 +46,8 @@ public enum FileSize: Equatable, Sendable {
 
     /// The sum of everything together. `nil` until all is counted or if something is not known. Deleted files are left out.
     public static func total(of urls: [URL], in sizes: [URL: FileSize]) -> Int? {
-        var total = 0, hasFiles = false
+        var total = 0
+        var hasFiles = false
         for url in urls {
             switch sizes[url] {
             case .bytes(let count): (total, hasFiles) = (total + count, true)
@@ -58,10 +60,13 @@ public enum FileSize: Equatable, Sendable {
 
     /// `nil` if a part of the folder cannot be read: a smaller number would be wrong.
     static func folder(_ url: URL, home: URL = .homeDirectory, isStopped: () -> Bool = { false }) -> Int? {
-        let path = url.resolvingSymlinksInPath().path, library = home.resolvingSymlinksInPath().path + "/Library"
+        let path = url.resolvingSymlinksInPath().path
+        let library = home.resolvingSymlinksInPath().path + "/Library"
         // The home folder or the whole disk. macOS would ask about the data of every other app.
         guard path != "/", path != library, !library.hasPrefix(path + "/") else { return nil }
-        guard (try? URL(filePath: path).resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == true, let root = strdup(path) else { return nil }
+        guard (try? URL(filePath: path).resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == true, let root = strdup(path) else {
+            return nil
+        }
         defer { free(root) }
         var roots: [UnsafeMutablePointer<CChar>?] = [root, nil]
         guard let tree = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return nil }
@@ -72,7 +77,9 @@ public enum FileSize: Equatable, Sendable {
             switch Int32(entry.pointee.fts_info) {
             case FTS_D:
                 // Looking into a folder that only iCloud has would download its list. Photos has a permission of its own.
-                guard entry.pointee.fts_statp.pointee.st_flags & UInt32(SF_DATALESS) == 0, !String(cString: entry.pointee.fts_path).hasSuffix(".photoslibrary") else { return nil }
+                guard entry.pointee.fts_statp.pointee.st_flags & UInt32(SF_DATALESS) == 0,
+                    !String(cString: entry.pointee.fts_path).hasSuffix(".photoslibrary")
+                else { return nil }
             case FTS_DP: continue
             case FTS_DNR, FTS_ERR, FTS_NS: return nil
             default: total += Int(entry.pointee.fts_statp.pointee.st_size)

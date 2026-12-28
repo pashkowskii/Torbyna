@@ -56,7 +56,8 @@ private struct FoldedText {
             var end = place + 1
             while end < count, Self.simple(original, end) == nil { end += 1 }
             for character in String(decoding: original[place..<end], as: UTF16.self) {
-                let form = Array(SearchWords.form(String(character)).utf16), length = character.utf16.count
+                let form = Array(SearchWords.form(String(character)).utf16)
+                let length = character.utf16.count
                 if starts == nil, form.count != length || length > 1 { starts = (0..<Int32(units.count)).map { $0 } }
                 units += form
                 starts?.append(contentsOf: repeatElement(Int32(place), count: form.count))
@@ -66,14 +67,18 @@ private struct FoldedText {
     }
 
     func ranges(of word: [UInt16]) -> [NSRange] {
-        var result: [NSRange] = [], place = 0
+        var result: [NSRange] = []
+        var place = 0
         units.withUnsafeBytes { units in
             word.withUnsafeBytes { word in
                 guard let base = units.baseAddress, let wanted = word.baseAddress else { return }
                 while let found = memmem(base + place, units.count - place, wanted, word.count) {
                     let offset = UnsafeRawPointer(found) - base
                     // In the middle of a unit.
-                    guard offset.isMultiple(of: 2) else { place = offset + 1; continue }
+                    guard offset.isMultiple(of: 2) else {
+                        place = offset + 1
+                        continue
+                    }
                     result.append(original(offset / 2, word.count / 2))
                     place = offset + word.count
                 }

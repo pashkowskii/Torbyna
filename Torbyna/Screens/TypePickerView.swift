@@ -1,5 +1,5 @@
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// Chooses the type or the language of the item under its name in the preview.
 struct TypePickerView: View {
@@ -15,8 +15,11 @@ struct TypePickerView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(Theme.textSecondary).accessibilityHidden(true)
                 SearchField(
-                    placeholder: model.l10n("Find a type"), text: picker.text, isFocused: model.focus == .picker,
-                    onChange: { model.searchType($0) }, onFocus: { model.focus = .picker }
+                    placeholder: model.l10n("Find a type"),
+                    text: picker.text,
+                    isFocused: model.focus == .picker,
+                    onChange: { model.searchType($0) },
+                    onFocus: { model.focus = .picker }
                 )
             }
             .padding(.horizontal, 11)
@@ -45,7 +48,11 @@ struct TypePickerView: View {
                 VStack(spacing: 1) {
                     ForEach(picker.options, id: \.self) { type in option(type).id(type) }
                     if picker.options.isEmpty {
-                        Text("Nothing Found").foregroundStyle(Theme.textSecondary).frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).padding(.leading, 6)
+                        Text("Nothing Found").foregroundStyle(Theme.textSecondary).frame(
+                            maxWidth: .infinity,
+                            minHeight: 32,
+                            alignment: .leading
+                        ).padding(.leading, 6)
                     }
                 }
                 .padding(.horizontal, 10)
@@ -70,7 +77,9 @@ struct TypePickerView: View {
     private func option(_ type: ClipType) -> some View {
         let isCurrent = picker.current == type
         let isHighlighted = picker.highlighted == .type(type)
-        return Button { Task { await model.pick(.type(type)) } } label: {
+        return Button {
+            Task { await model.pick(.type(type)) }
+        } label: {
             HStack(spacing: 10) {
                 ClipIcon(type: type, content: content, size: 24, isSelected: isHighlighted)
                 Text(verbatim: type.optionLabel(model.l10n)).font(.system(size: 13)).lineLimit(1)

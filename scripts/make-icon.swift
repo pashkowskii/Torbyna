@@ -11,7 +11,9 @@ func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
 extension CGContext {
     /// Coordinates start at the top left.
     func fill(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, radius: CGFloat, _ color: CGColor) {
-        addPath(CGPath(roundedRect: CGRect(x: x, y: y, width: width, height: height), cornerWidth: radius, cornerHeight: radius, transform: nil))
+        addPath(
+            CGPath(roundedRect: CGRect(x: x, y: y, width: width, height: height), cornerWidth: radius, cornerHeight: radius, transform: nil)
+        )
         setFillColor(color)
         fillPath()
     }
@@ -53,7 +55,9 @@ extension CGContext {
     }
 
     func diamond(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, _ hex: UInt32) {
-        addLines(between: [CGPoint(x: x, y: y - radius), CGPoint(x: x + radius, y: y), CGPoint(x: x, y: y + radius), CGPoint(x: x - radius, y: y)])
+        addLines(between: [
+            CGPoint(x: x, y: y - radius), CGPoint(x: x + radius, y: y), CGPoint(x: x, y: y + radius), CGPoint(x: x - radius, y: y)
+        ])
         closePath()
         setFillColor(color(hex))
         fillPath()
@@ -64,7 +68,14 @@ extension CGContext {
         translateBy(x: center.x, y: center.y)
         rotate(by: degrees * .pi / 180)
         let box = CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height)
-        solid(CGPath(roundedRect: box, cornerWidth: 32, cornerHeight: 32, transform: nil), hex, hex, down: 6, blur: 16, color(0x03245C, 0.35))
+        solid(
+            CGPath(roundedRect: box, cornerWidth: 32, cornerHeight: 32, transform: nil),
+            hex,
+            hex,
+            down: 6,
+            blur: 16,
+            color(0x03245C, 0.35)
+        )
         if hasLines {
             fill(box.minX + 30, box.minY + 36, size.width - 60, 18, radius: 9, color(0xFFFFFF, 0.95))
             fill(box.minX + 30, box.minY + 72, (size.width - 60) * 0.62, 18, radius: 9, color(0xFFFFFF, 0.6))
@@ -74,7 +85,16 @@ extension CGContext {
 }
 
 /// Wider at the bottom, and the upper edge sags a little.
-func bagPath(top: CGFloat, bottom: CGFloat, upperHalf: CGFloat, lowerHalf: CGFloat, radius: CGFloat, sag: CGFloat, middle: CGFloat = 512, corner: CGFloat = 20) -> CGPath {
+func bagPath(
+    top: CGFloat,
+    bottom: CGFloat,
+    upperHalf: CGFloat,
+    lowerHalf: CGFloat,
+    radius: CGFloat,
+    sag: CGFloat,
+    middle: CGFloat = 512,
+    corner: CGFloat = 20
+) -> CGPath {
     let path = CGMutablePath()
     path.move(to: CGPoint(x: middle - upperHalf + corner, y: top))
     path.addQuadCurve(to: CGPoint(x: middle + upperHalf - corner, y: top), control: CGPoint(x: middle, y: top + sag))
@@ -92,7 +112,11 @@ func bagPath(top: CGFloat, bottom: CGFloat, upperHalf: CGFloat, lowerHalf: CGFlo
 func handlePath(half: CGFloat, base: CGFloat, top: CGFloat, middle: CGFloat = 512) -> CGPath {
     let path = CGMutablePath()
     path.move(to: CGPoint(x: middle - half, y: base))
-    path.addCurve(to: CGPoint(x: middle + half, y: base), control1: CGPoint(x: middle - half, y: top), control2: CGPoint(x: middle + half, y: top))
+    path.addCurve(
+        to: CGPoint(x: middle + half, y: base),
+        control1: CGPoint(x: middle - half, y: top),
+        control2: CGPoint(x: middle + half, y: top)
+    )
     return path
 }
 
@@ -115,7 +139,8 @@ func drawAppIcon(_ context: CGContext, isSmall: Bool) {
         context.card(CGPoint(x: 512, y: 412), CGSize(width: 176, height: 270), degrees: 0, 0xF0563F, hasLines: true)
     }
 
-    let bag = isSmall
+    let bag =
+        isSmall
         ? bagPath(top: 452, bottom: 836, upperHalf: 250, lowerHalf: 262, radius: 120, sag: 18)
         : bagPath(top: 470, bottom: 832, upperHalf: 232, lowerHalf: 250, radius: 120, sag: 22)
     context.solid(bag, 0xFFFFFF, 0xE1EBFA, down: 14, blur: 32, shade)
@@ -144,8 +169,13 @@ func drawAppIcon(_ context: CGContext, isSmall: Bool) {
 
 func png(_ pixels: Int, _ draw: (CGContext) -> Void) -> Data {
     let context = CGContext(
-        data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
-        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        data: nil,
+        width: pixels,
+        height: pixels,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
     )!
     context.interpolationQuality = .high
     let scale = CGFloat(pixels) / 1024

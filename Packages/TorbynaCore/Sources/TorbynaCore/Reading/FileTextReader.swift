@@ -15,7 +15,10 @@ public enum FileTextReader {
     public static func read(_ url: URL, limit: Int = limit) -> String? {
         let url = url.resolvingSymlinksInPath()
         guard isLocalFile(url), let text = text(of: url, limit: limit) else { return nil }
-        let clean = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").replacingOccurrences(of: "\0", with: "")
+        let clean = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").replacingOccurrences(
+            of: "\0",
+            with: ""
+        )
         return clean.contains { !$0.isWhitespace } ? String(clean.prefix(limit)) : nil
     }
 
@@ -39,7 +42,9 @@ public enum FileTextReader {
 
     private static func pdf(_ url: URL, _ limit: Int) -> String? {
         guard let document = PDFDocument(url: url), !document.isLocked else { return nil }
-        var pages: [String] = [], count = 0, scans = 0
+        var pages: [String] = []
+        var count = 0
+        var scans = 0
         for index in 0..<document.pageCount where count < limit && !Task.isCancelled {
             autoreleasepool {
                 guard let page = document.page(at: index) else { return }
@@ -62,7 +67,8 @@ public enum FileTextReader {
     }
 
     static func picture(of page: PDFPage) -> CGImage? {
-        let box = page.bounds(for: .cropBox).size, size = page.rotation % 180 == 0 ? box : CGSize(width: box.height, height: box.width)
+        let box = page.bounds(for: .cropBox).size
+        let size = page.rotation % 180 == 0 ? box : CGSize(width: box.height, height: box.width)
         // 200 dots per inch are enough for small print. A large poster is made smaller.
         let scale = min(200.0 / 72, 3_000 / max(size.width, size.height, 1))
         let picture = page.thumbnail(of: CGSize(width: size.width * scale, height: size.height * scale), for: .cropBox)
@@ -78,13 +84,18 @@ public enum FileTextReader {
 
     private static func plain(_ url: URL, _ limit: Int) -> String? {
         if let type = UTType(filenameExtension: url.pathExtension), !type.conforms(to: .text),
-           [UTType.image, .audiovisualContent, .archive, .executable, .font].contains(where: type.conforms) { return nil }
+            [UTType.image, .audiovisualContent, .archive, .executable, .font].contains(where: type.conforms)
+        {
+            return nil
+        }
         guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? file.close() }
         // Up to four bytes for a character.
         let size = limit * 4
         guard var data = try? file.read(upToCount: size), !data.isEmpty else { return nil }
-        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) { return String(data: data.count % 2 == 0 ? data : data.dropLast(), encoding: .utf16) }
+        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) {
+            return String(data: data.count % 2 == 0 ? data : data.dropLast(), encoding: .utf16)
+        }
         // Other control characters mean that it is not a text.
         guard !data.contains(where: { $0 < 32 && !(7...13).contains($0) && $0 != 27 }) else { return nil }
         if let text = String(data: data, encoding: .utf8) { return text }

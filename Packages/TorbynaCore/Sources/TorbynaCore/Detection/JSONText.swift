@@ -155,7 +155,8 @@ struct JSONText {
         }
 
         private mutating func word(_ word: StaticString) -> Bool {
-            let start = index, length = word.utf8CodeUnitCount
+            let start = index
+            let length = word.utf8CodeUnitCount
             guard index + length <= bytes.count, (0..<length).allSatisfy({ bytes[start + $0] == word.utf8Start[$0] }) else { return false }
             index += length
             put(from: start)

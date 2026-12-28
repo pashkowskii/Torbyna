@@ -1,5 +1,5 @@
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// Pictures side by side with their names. A click enlarges one.
 struct PictureGrid<Element, Caption: View>: View {
@@ -32,7 +32,9 @@ private struct TileButton: View {
     @State private var isHovered = false
 
     var body: some View {
-        Button { model.enlarge(tile) } label: {
+        Button {
+            model.enlarge(tile)
+        } label: {
             TileImage(model: model, tile: tile, maxPixelSize: 640)
                 .clipShape(.rect(cornerRadius: 8))
                 .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(isHovered ? Theme.accent : Theme.line) }
@@ -69,12 +71,16 @@ struct TileImage: View {
 
     /// A photo loses a little at its edges. A screenshot or a tall poster would lose too much, so it is shown whole.
     @ViewBuilder private func picture(_ image: CGImage, in place: CGSize) -> some View {
-        let shape = CGFloat(image.width) / CGFloat(max(image.height, 1)), frame = place.width / max(place.height, 1)
+        let shape = CGFloat(image.width) / CGFloat(max(image.height, 1))
+        let frame = place.width / max(place.height, 1)
         let picture = Image(decorative: image, scale: 1).resizable()
         if min(shape, frame) / max(shape, frame) > 0.8 {
             picture.scaledToFill().onPaper(image)
         } else {
-            picture.aspectRatio(shape, contentMode: .fit).onPaper(image).frame(maxWidth: CGFloat(image.width), maxHeight: CGFloat(image.height))
+            picture.aspectRatio(shape, contentMode: .fit).onPaper(image).frame(
+                maxWidth: CGFloat(image.width),
+                maxHeight: CGFloat(image.height)
+            )
         }
     }
 }
@@ -171,7 +177,11 @@ struct ShownFile {
         items.enumerated().flatMap { place, item -> [ShownFile] in
             guard case .files(let urls) = item.content else { return [] }
             return urls.enumerated().map { index, url in
-                ShownFile(url: url, tile: item.filePictures[index].map { ImageTile(id: item.id, position: index, areas: $0) }, number: isNumbered && index == 0 ? place + 1 : nil)
+                ShownFile(
+                    url: url,
+                    tile: item.filePictures[index].map { ImageTile(id: item.id, position: index, areas: $0) },
+                    number: isNumbered && index == 0 ? place + 1 : nil
+                )
             }
         }
     }
@@ -191,7 +201,12 @@ struct FilesPreview: View {
             PictureGrid(model: model, elements: files, tile: { $0.tile! }) { file in
                 HStack(spacing: 6) {
                     if let number = file.number { PartNumber(number: number, width: 0) }
-                    if model.hidesImageParts, file.tile?.areas.isEmpty == false { Image(systemName: "lock.fill").font(.system(size: 10)).foregroundStyle(Theme.textSecondary).accessibilityHidden(true) }
+                    if model.hidesImageParts, file.tile?.areas.isEmpty == false {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Theme.textSecondary)
+                            .accessibilityHidden(true)
+                    }
                     VStack(alignment: .leading, spacing: 1) {
                         FileName(url: file.url, words: model.foundWords, size: 12.5)
                         Group {
@@ -211,8 +226,8 @@ struct FilesPreview: View {
     }
 }
 
-private extension ShownFile {
-    var folder: String { (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath }
+extension ShownFile {
+    fileprivate var folder: String { (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath }
 }
 
 private struct FileName: View {
@@ -221,7 +236,8 @@ private struct FileName: View {
     let size: CGFloat
 
     var body: some View {
-        MarkedText(text: url.lastPathComponent, secrets: [], words: words, font: .systemFont(ofSize: size, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+        MarkedText(text: url.lastPathComponent, secrets: [], words: words, font: .systemFont(ofSize: size, weight: .semibold)).lineLimit(1)
+            .truncationMode(.middle)
     }
 }
 
@@ -256,15 +272,20 @@ private struct FileList: View {
     let files: [ShownFile]
 
     var body: some View {
-        let isNumbered = files.contains { $0.number != nil }, hasPictures = files.contains { $0.tile != nil }
+        let isNumbered = files.contains { $0.number != nil }
+        let hasPictures = files.contains { $0.tile != nil }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 ForEach(Array(files.enumerated()), id: \.offset) { _, file in
                     HStack(spacing: 12) {
                         if isNumbered { PartNumber(number: file.number) }
                         if let tile = file.tile {
-                            Button { model.enlarge(tile) } label: {
-                                TileImage(model: model, tile: tile, maxPixelSize: 160).frame(width: 44, height: 32).clipShape(.rect(cornerRadius: 6))
+                            Button {
+                                model.enlarge(tile)
+                            } label: {
+                                TileImage(model: model, tile: tile, maxPixelSize: 160)
+                                    .frame(width: 44, height: 32)
+                                    .clipShape(.rect(cornerRadius: 6))
                                     .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line) }.contentShape(.rect)
                             }
                             .buttonStyle(.plain)
@@ -299,15 +320,24 @@ private struct FilePicture: View {
                 VStack(spacing: 0) {
                     Group {
                         if let image {
-                            Button { model.enlarge(tile) } label: { WholePicture(image: image).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel(Text("Enlarge"))
+                            Button {
+                                model.enlarge(tile)
+                            } label: {
+                                WholePicture(image: image).contentShape(.rect)
+                            }.buttonStyle(.plain).accessibilityLabel(Text("Enlarge"))
                         } else {
                             Color.clear
                         }
                     }
                     .padding(10)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .overlay(alignment: .topTrailing) { if image != nil { EnlargeButton { model.enlarge(tile) }.accessibilityHidden(true) } }
-                    FileLine(model: model, file: file, hasSize: false).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.bottom, 12)
+                    .overlay(alignment: .topTrailing) {
+                        if image != nil { EnlargeButton { model.enlarge(tile) }.accessibilityHidden(true) }
+                    }
+                    FileLine(model: model, file: file, hasSize: false).frame(maxWidth: .infinity, alignment: .leading).padding(
+                        .horizontal,
+                        14
+                    ).padding(.bottom, 12)
                 }
             }
         }

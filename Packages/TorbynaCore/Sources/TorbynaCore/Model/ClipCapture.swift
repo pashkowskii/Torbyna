@@ -31,7 +31,16 @@ public struct ClipCapture: Sendable {
         public init(_ formats: ClipFormats, sources: [UUID]) { (self.formats, self.sources) = (formats, sources) }
     }
 
-    public init(_ payload: Payload, sourceBundleID: String? = nil, sourceName: String? = nil, hint: ClipSourceHint? = nil, isConcealed: Bool = false, date: Date = Date(), formats: AsyncStream<ClipFormats>? = nil, edit: Edit? = nil) {
+    public init(
+        _ payload: Payload,
+        sourceBundleID: String? = nil,
+        sourceName: String? = nil,
+        hint: ClipSourceHint? = nil,
+        isConcealed: Bool = false,
+        date: Date = Date(),
+        formats: AsyncStream<ClipFormats>? = nil,
+        edit: Edit? = nil
+    ) {
         self.payload = payload
         self.sourceBundleID = sourceBundleID
         self.sourceName = sourceName

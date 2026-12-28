@@ -3,7 +3,10 @@ import TorbynaCore
 
 /// What the type picker shows: the found types and the row that Enter takes.
 struct TypePicker: Equatable {
-    enum Choice: Hashable { case type(ClipType), automatic }
+    enum Choice: Hashable {
+        case type(ClipType)
+        case automatic
+    }
 
     let itemID: UUID
     /// The type of the item before choosing.
@@ -32,7 +35,10 @@ struct TypePicker: Equatable {
     /// "Detect Automatically" is under the list, so the arrow down reaches it after the last type.
     mutating func move(_ offset: Int) {
         let choices = options.map(Choice.type) + [.automatic]
-        guard let index = choices.firstIndex(where: { $0 == highlighted }) else { return highlighted = offset > 0 ? choices.first : choices.last }
+        guard let index = choices.firstIndex(where: { $0 == highlighted }) else {
+            highlighted = offset > 0 ? choices.first : choices.last
+            return
+        }
         highlighted = choices[min(max(index + offset, 0), choices.count - 1)]
     }
 

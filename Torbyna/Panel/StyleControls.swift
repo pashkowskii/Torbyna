@@ -33,7 +33,12 @@ final class StyleControls {
     @ObservationIgnored private weak var editor: FormattedEditor?
     @ObservationIgnored private weak var plain: NSTextView?
     /// What a plain text gets as soon as another view shows it
-    private enum FirstStyle { case command(TextCommand), link, address(String), content(PastedContent) }
+    private enum FirstStyle {
+        case command(TextCommand)
+        case link
+        case address(String)
+        case content(PastedContent)
+    }
     @ObservationIgnored private var waiting: (action: FirstStyle, selection: NSRange)?
 
     // MARK: Views
@@ -54,7 +59,8 @@ final class StyleControls {
                 switch waiting.action {
                 case .command(let command): view.perform(command)
                 case .link: openLink()
-                case .address(let address): view.setLink(address, at: .init(selection: view.textSelection), name: "Add Link", isPasted: true)
+                case .address(let address):
+                    view.setLink(address, at: .init(selection: view.textSelection), name: "Add Link", isPasted: true)
                 case .content(let content): view.insert(content)
                 }
             }
@@ -97,13 +103,16 @@ final class StyleControls {
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled, let letters = self?.letters else { return }
             // Words of a long text take a while.
-            let new = await Task.detached { Lengths(text: TextLength(letters.all), selected: letters.selected.map { TextLength($0) }) }.value
+            let new = await Task.detached { Lengths(text: TextLength(letters.all), selected: letters.selected.map { TextLength($0) }) }
+                .value
             if !Task.isCancelled, let self, lengths != new { lengths = new }
         }
     }
 
     private var letters: (all: String, selected: String?)? {
-        if let editor { return (editor.plainLetters(), editor.selectedRange().length > 0 ? editor.plainLetters(in: editor.textSelection) : nil) }
+        if let editor {
+            return (editor.plainLetters(), editor.selectedRange().length > 0 ? editor.plainLetters(in: editor.textSelection) : nil)
+        }
         return plain.map { ($0.string, $0.selectedRange().length > 0 ? ($0.string as NSString).substring(with: $0.selectedRange()) : nil) }
     }
 
@@ -113,11 +122,16 @@ final class StyleControls {
     func update(from view: FormattedEditor) {
         guard view === editor else { return }
         countSteps()
-        let new = view.styleState, old = state
+        let new = view.styleState
+        let old = state
         guard new != old else { return }
         state = new
         // Two pictures one after another are two things.
-        if new.kind == .image { return view.announce([view.edited.picture(in: view.textSelection)?.name, new.block(view.l10n)].compactMap(\.self).joined(separator: ", ")) }
+        if new.kind == .image {
+            return view.announce(
+                [view.edited.picture(in: view.textSelection)?.name, new.block(view.l10n)].compactMap(\.self).joined(separator: ", ")
+            )
+        }
         if new.kind != old.kind || new.list != old.list || new.list != nil && new.level != old.level { view.announce(new.block(view.l10n)) }
     }
 
@@ -128,14 +142,17 @@ final class StyleControls {
         guard let plain, !plain.hasMarkedText(), waiting == nil else { return }
         // Nothing of it changes a text that is plain already.
         switch command {
-        case .clear, .body, .noList, .indent, .outdent, .done, .align(.natural), .color(nil), .highlight(nil), .panel(nil), .status(nil), .table: return
+        case .clear, .body, .noList, .indent, .outdent, .done, .align(.natural), .color(nil), .highlight(nil), .panel(nil), .status(nil),
+            .table:
+            return
         default: wait(with: .command(command), for: plain)
         }
     }
 
     private func wait(with action: FirstStyle, for plain: NSTextView) {
         // The other view has one letter for a line break of Windows.
-        let text = plain.string as NSString, range = plain.selectedRange()
+        let text = plain.string as NSString
+        let range = plain.selectedRange()
         func place(_ location: Int) -> Int { location - text.substring(to: min(location, text.length)).utf16Count(of: "\r\n") }
         waiting = (action, NSRange(location: place(range.location), length: place(NSMaxRange(range)) - place(range.location)))
         if !onFirstStyle() { waiting = nil }
@@ -146,7 +163,9 @@ final class StyleControls {
     func paste(_ pasteboard: NSPasteboard) -> Bool {
         guard let plain, !plain.hasMarkedText(), waiting == nil else { return false }
         let selected = (plain.string as NSString).substring(with: plain.selectedRange())
-        if selected.contains(where: { !$0.isWhitespace }), LinkAddress.pasted(selected) == nil, let address = PastedContent.address(in: pasteboard) {
+        if selected.contains(where: { !$0.isWhitespace }), LinkAddress.pasted(selected) == nil,
+            let address = PastedContent.address(in: pasteboard)
+        {
             wait(with: .address(address), for: plain)
             return waiting != nil
         }
@@ -173,16 +192,24 @@ final class StyleControls {
             if case .styled(let text) = content, editor.edited.isPlainPlace(editor.textSelection.start) {
                 guard text.pictures.isEmpty else { return false }
                 editor.insert(.plain(text.plainString))
-            } else { editor.insert(content) }
+            } else {
+                editor.insert(content)
+            }
             return true
         }
         guard let plain, !plain.hasMarkedText(), waiting == nil else { return false }
-        if case .plain(let text) = content { plain.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) } else { wait(with: .content(content), for: plain) }
+        if case .plain(let text) = content {
+            plain.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        } else {
+            wait(with: .content(content), for: plain)
+        }
         return true
     }
 
     /// ⌘J in a formatted view. `false` if there is none with the cursor.
-    func replaceAll(with text: FormattedText, name: LocalizedStringResource) -> Bool? { editor.map { $0.replaceAll(with: text, name: $0.l10n(name)) } }
+    func replaceAll(with text: FormattedText, name: LocalizedStringResource) -> Bool? {
+        editor.map { $0.replaceAll(with: text, name: $0.l10n(name)) }
+    }
 
     func enlargePicture() { if let editor, let picture = editor.selectedPicture { editor.enlarge(picture) } }
     var canEnlargePicture: Bool { editor.flatMap { editor in editor.selectedPicture.map(editor.canEnlarge) } ?? false }
@@ -270,15 +297,17 @@ final class StyleControls {
     func pressCursor() { if let cursor { press(cursor) } }
 }
 
-private extension String {
-    func utf16Count(of part: String) -> Int { components(separatedBy: part).count - 1 }
+extension String {
+    fileprivate func utf16Count(of part: String) -> Int { components(separatedBy: part).count - 1 }
 }
 
 /// Everything that can be in the row
 enum StyleControl: Hashable {
     case paragraph
-    case mark(TextMark), link, highlight, colors
-    case list(ListKind), lists
+    case mark(TextMark)
+    case link, highlight, colors
+    case list(ListKind)
+    case lists
     case alignment, clear, more
     /// The button of the whole panel, there and back
     case whole
@@ -291,13 +320,19 @@ extension StyleControl {
     /// - Parameter paragraphWidth: the first control with the longest name
     static func fitting(_ width: CGFloat, paragraphWidth: CGFloat) -> (controls: [StyleControl], hasName: Bool) {
         let lists: [StyleControl] = [.list(.dots), .list(.numbers), .list(.tasks)]
-        var controls: [StyleControl] = [.paragraph, .mark(.bold), .mark(.italic), .mark(.underlined), .mark(.struck), .mark(.code), .link, .highlight, .colors] + lists + [.alignment, .clear, .more, .whole], hasName = true
+        var controls: [StyleControl] =
+            [.paragraph, .mark(.bold), .mark(.italic), .mark(.underlined), .mark(.struck), .mark(.code), .link, .highlight, .colors] + lists
+            + [.alignment, .clear, .more, .whole]
+        var hasName = true
         func isEnough() -> Bool { Self.width(controls, hasName ? paragraphWidth : signWidth) <= width }
         // What gives way first
         let steps: [() -> Void] = [
-            { controls.removeAll { $0 == .alignment } }, { controls.removeAll { $0 == .colors } }, { controls.removeAll { $0 == .highlight } }, { controls.removeAll { $0 == .mark(.underlined) } }, { controls.removeAll { $0 == .mark(.struck) } },
+            { controls.removeAll { $0 == .alignment } }, { controls.removeAll { $0 == .colors } },
+            { controls.removeAll { $0 == .highlight } }, { controls.removeAll { $0 == .mark(.underlined) } },
+            { controls.removeAll { $0 == .mark(.struck) } },
             { controls = controls.flatMap { $0 == lists[0] ? [.lists] : lists.contains($0) ? [] : [$0] } },
-            { controls.removeAll { $0 == .mark(.code) } }, { controls.removeAll { $0 == .clear } }, { controls.removeAll { $0 == .mark(.italic) } }, { controls.removeAll { $0 == .lists } }, { hasName = false },
+            { controls.removeAll { $0 == .mark(.code) } }, { controls.removeAll { $0 == .clear } },
+            { controls.removeAll { $0 == .mark(.italic) } }, { controls.removeAll { $0 == .lists } }, { hasName = false }
         ]
         for step in steps where !isEnough() { step() }
         return (controls, hasName)
@@ -320,10 +355,12 @@ extension StyleControl {
     static func wholeGroups(_ width: CGFloat, paragraphWidth: CGFloat) -> [[StyleControl]] {
         var groups: [[StyleControl]] = [
             [.paragraph], [.mark(.bold), .mark(.italic), .mark(.underlined), .mark(.struck), .mark(.code), .highlight, .colors, .link],
-            [.list(.dots), .list(.numbers), .list(.tasks), .outdent, .indent, .alignment], [.table, .line, .clear], [.undo, .redo, .more], [.whole],
+            [.list(.dots), .list(.numbers), .list(.tasks), .outdent, .indent, .alignment], [.table, .line, .clear], [.undo, .redo, .more],
+            [.whole]
         ]
         func isEnough() -> Bool {
-            groups.reduce(0) { $0 + $1.reduce(0) { $0 + ($1 == .paragraph ? paragraphWidth : button) } + 2 * margin } + CGFloat(groups.count - 1) * wholeGap <= width
+            let gaps = CGFloat(groups.count - 1) * wholeGap
+            return groups.reduce(gaps) { $0 + $1.reduce(0) { $0 + ($1 == .paragraph ? paragraphWidth : button) } + 2 * margin } <= width
         }
         func leave(_ left: [StyleControl]) {
             guard !isEnough() else { return }
@@ -389,7 +426,8 @@ struct StyleKey {
 
     var title: String {
         let signs: [(NSEvent.ModifierFlags, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
-        return signs.filter { modifiers.contains($0.0) }.map(\.1).joined() + (["\t": "⇥", "\u{F700}": "↑", "\u{F701}": "↓"][key] ?? key.uppercased())
+        return signs.filter { modifiers.contains($0.0) }.map(\.1).joined()
+            + (["\t": "⇥", "\u{F700}": "↑", "\u{F701}": "↓"][key] ?? key.uppercased())
     }
 }
 
@@ -492,7 +530,9 @@ extension StyleState {
         return parts.joined(separator: ", ")
     }
 
-    func spoken(_ l10n: L10n) -> String { ([block(l10n)] + TextMark.allCases.filter(marks.contains).map { l10n(TextCommand.mark($0).name) }).joined(separator: ", ") }
+    func spoken(_ l10n: L10n) -> String {
+        ([block(l10n)] + TextMark.allCases.filter(marks.contains).map { l10n(TextCommand.mark($0).name) }).joined(separator: ", ")
+    }
 }
 
 extension FormattedText.Panel {
@@ -549,10 +589,12 @@ enum StylePalette {
     static let highlight = FormattedText.RGB(0xFFF2A1)
 
     static let colors: [(name: LocalizedStringResource, color: FormattedText.RGB)] = [
-        ("Red", .init(0xC9372C)), ("Orange", .init(0xC25100)), ("Green", .init(0x1F845A)), ("Teal", .init(0x1D7F8C)), ("Blue", .init(0x0C66E4)), ("Purple", .init(0x6E5DC6)),
+        ("Red", .init(0xC9372C)), ("Orange", .init(0xC25100)), ("Green", .init(0x1F845A)), ("Teal", .init(0x1D7F8C)),
+        ("Blue", .init(0x0C66E4)), ("Purple", .init(0x6E5DC6))
     ]
     static let highlights: [(name: LocalizedStringResource, color: FormattedText.RGB)] = [
-        ("Yellow", highlight), ("Orange", .init(0xFFDDB8)), ("Green", .init(0xCDF3C4)), ("Blue", .init(0xCBE6FF)), ("Purple", .init(0xE4D7FF)), ("Pink", .init(0xFFD3E2)),
+        ("Yellow", highlight), ("Orange", .init(0xFFDDB8)), ("Green", .init(0xCDF3C4)), ("Blue", .init(0xCBE6FF)),
+        ("Purple", .init(0xE4D7FF)), ("Pink", .init(0xFFD3E2))
     ]
 }
 

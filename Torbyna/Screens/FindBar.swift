@@ -1,5 +1,5 @@
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// "Find and Replace" over the text, in the same block. The text goes down a little, so nothing is covered.
 struct FindBar: View {
@@ -13,11 +13,12 @@ struct FindBar: View {
 
     static func layout(isWhole: Bool, width: CGFloat) -> Layout { isWhole ? .line : width < 290 ? .narrow : .rows }
     static func height(_ layout: Layout) -> CGFloat {
-        let rows: CGFloat = switch layout {
-        case .line: 1
-        case .rows: 2
-        case .narrow: 3
-        }
+        let rows: CGFloat =
+            switch layout {
+            case .line: 1
+            case .rows: 2
+            case .narrow: 3
+            }
         return 2 * margin + rows * field + (rows - 1) * gap + 1
     }
 
@@ -71,8 +72,17 @@ struct FindBar: View {
     private var findField: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Theme.textSecondary).accessibilityHidden(true)
-            SearchField(placeholder: model.l10n("Find"), text: search.query, isFocused: model.focus == .find, size: 13, onChange: { search.type($0) }, onFocus: { model.focus = .find })
-            if let count { Text(verbatim: count).font(Theme.meta).monospacedDigit().foregroundStyle(Theme.textSecondary).lineLimit(1).fixedSize() }
+            SearchField(
+                placeholder: model.l10n("Find"),
+                text: search.query,
+                isFocused: model.focus == .find,
+                size: 13,
+                onChange: { search.type($0) },
+                onFocus: { model.focus = .find }
+            )
+            if let count {
+                Text(verbatim: count).font(Theme.meta).monospacedDigit().foregroundStyle(Theme.textSecondary).lineLimit(1).fixedSize()
+            }
         }
         .modifier(Box(isFocused: model.focus == .find))
     }
@@ -80,7 +90,14 @@ struct FindBar: View {
     private var replaceField: some View {
         HStack(spacing: 6) {
             Image(systemName: "pencil").font(.system(size: 12)).foregroundStyle(Theme.textSecondary).accessibilityHidden(true)
-            SearchField(placeholder: model.l10n("Replace with"), text: search.replacement, isFocused: model.focus == .replace, size: 13, onChange: { search.typeReplacement($0) }, onFocus: { model.focus = .replace })
+            SearchField(
+                placeholder: model.l10n("Replace with"),
+                text: search.replacement,
+                isFocused: model.focus == .replace,
+                size: 13,
+                onChange: { search.typeReplacement($0) },
+                onFocus: { model.focus = .replace }
+            )
         }
         .modifier(Box(isFocused: model.focus == .replace))
     }
@@ -100,7 +117,14 @@ struct FindBar: View {
     private var count: String? {
         if let replaced = search.replaced { return model.l10n("\(replaced) replaced") }
         guard !search.query.isEmpty else { return nil }
-        return search.count == 0 ? model.l10n(LocalizedStringResource("Nothing found (in the text)", defaultValue: "None", comment: "In the field \"Find\", there is little room")) : search.current.map { model.l10n("\($0) of \(search.count)") } ?? String(search.count)
+        return search.count == 0
+            ? model.l10n(
+                LocalizedStringResource(
+                    "Nothing found (in the text)",
+                    defaultValue: "None",
+                    comment: "In the field \"Find\", there is little room"
+                )
+            ) : search.current.map { model.l10n("\($0) of \(search.count)") } ?? String(search.count)
     }
 
     // MARK: Buttons
@@ -121,13 +145,17 @@ struct FindBar: View {
 
     @ViewBuilder private var buttons: some View {
         word("Replace", key: "↵") { search.replace() }
-        word(LocalizedStringResource("Replace All (button)", defaultValue: "All", comment: "Next to the button \"Replace\""), key: nil) { search.replaceAll() }
+        word(LocalizedStringResource("Replace All (button)", defaultValue: "All", comment: "Next to the button \"Replace\""), key: nil) {
+            search.replaceAll()
+        }
     }
 
     private func word(_ name: LocalizedStringResource, key: String?, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(verbatim: model.l10n(name)).font(.system(size: 13)).lineLimit(1).fixedSize().padding(.horizontal, 8).frame(height: 26) }
-            .buttonStyle(QuietButtonStyle(radius: .capsule(height: 26, solid: 6)))
-            .disabled(search.count == 0)
-            .help(Text(verbatim: [model.l10n(name), key].compactMap(\.self).joined(separator: " ")))
+        Button(action: action) {
+            Text(verbatim: model.l10n(name)).font(.system(size: 13)).lineLimit(1).fixedSize().padding(.horizontal, 8).frame(height: 26)
+        }
+        .buttonStyle(QuietButtonStyle(radius: .capsule(height: 26, solid: 6)))
+        .disabled(search.count == 0)
+        .help(Text(verbatim: [model.l10n(name), key].compactMap(\.self).joined(separator: " ")))
     }
 }

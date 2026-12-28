@@ -48,15 +48,20 @@ extension DatabaseClipRepository {
 
     public func list(_ query: ClipQuery, after last: ClipSummary?, limit: Int) throws -> ClipList {
         let (filter, filterArguments) = conditions(query)
-        let (items, itemArguments) = Self.items(copiedIn: query.dates), copiedAt = query.dates == nil ? "lastCopiedAt" : "datedAt"
+        let (items, itemArguments) = Self.items(copiedIn: query.dates)
+        let copiedAt = query.dates == nil ? "lastCopiedAt" : "datedAt"
         let arguments = itemArguments + filterArguments
         let words = query.text.isEmpty ? [] : SearchWords.words(Self.searchForm(query.text))
         // Read only while searching: the text may be long.
-        let foundText = words.isEmpty ? "NULL" : """
+        let foundText =
+            words.isEmpty
+            ? "NULL"
+            : """
             CASE kind WHEN 'image' THEN (\(Self.imageTextQuery) = clipboard_items.id) WHEN 'file' THEN (\(Self.fileTextQuery) = clipboard_items.id) END
             """
         let searchText = words.isEmpty ? "NULL" : "CASE WHEN kind IN ('image', 'file') THEN searchText END"
-        let secretAreas = "CASE kind WHEN 'image' THEN (\(Self.imageQuery("secretAreas")) = clipboard_items.id) WHEN 'file' THEN (SELECT secretAreas FROM \(Self.filePictures)) END"
+        let secretAreas =
+            "CASE kind WHEN 'image' THEN (\(Self.imageQuery("secretAreas")) = clipboard_items.id) WHEN 'file' THEN (SELECT secretAreas FROM \(Self.filePictures)) END"
         let files = """
             CASE kind WHEN 'file' THEN (SELECT COUNT(*) FROM item_files WHERE itemID = clipboard_items.id) ELSE 0 END AS files,
             CASE kind WHEN 'file' THEN (SELECT COUNT(*) FROM item_files WHERE itemID = clipboard_items.id AND isImage) ELSE 0 END AS fileImages,
@@ -74,10 +79,14 @@ extension DatabaseClipRepository {
                     start = " AND (\(key) < ? OR (\(key) = ? AND id > ?))"
                     arguments += [last.sortKey, last.sortKey, last.id.uuidString]
                 }
-                return try Row.fetchAll(db, sql: """
-                    SELECT id, snippet, titleVersion, titleSecrets, hasSecrets, \(Self.hasFormats) AS hasFormats, kind, language, isConcealed, sourceBundleID, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(foundText) AS foundText, \(searchText) AS searchText, \(secretAreas) AS secretAreas, \(files), \(Self.tagIDs) AS tagIDs FROM \(items)
-                    WHERE \(group)\(filter)\(start) ORDER BY \(key) DESC, id LIMIT ?
-                    """, arguments: arguments + [limit]).map { Self.summary($0, words: words, tags: tags) }
+                return try Row.fetchAll(
+                    db,
+                    sql: """
+                        SELECT id, snippet, titleVersion, titleSecrets, hasSecrets, \(Self.hasFormats) AS hasFormats, kind, language, isConcealed, sourceBundleID, sourceName, \(copiedAt) AS shownAt, pinnedAt, \(key) AS sortKey, \(foundText) AS foundText, \(searchText) AS searchText, \(secretAreas) AS secretAreas, \(files), \(Self.tagIDs) AS tagIDs FROM \(items)
+                        WHERE \(group)\(filter)\(start) ORDER BY \(key) DESC, id LIMIT ?
+                        """,
+                    arguments: arguments + [limit]
+                ).map { Self.summary($0, words: words, tags: tags) }
             }
             var rows: [ClipSummary] = []
             if last?.isPinned != false {
@@ -90,7 +99,13 @@ extension DatabaseClipRepository {
             }
             let group = query.filter == .pinned ? "pinnedAt IS NOT NULL" : "TRUE"
             let total = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(items) WHERE \(group)\(filter)", arguments: arguments)!
-            let isEmpty = try total == 0 && !Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM clipboard_items WHERE id \(Self.isNotOneOf))", arguments: [deleted])!
+            let isEmpty =
+                try total == 0
+                && !Bool.fetchOne(
+                    db,
+                    sql: "SELECT EXISTS (SELECT 1 FROM clipboard_items WHERE id \(Self.isNotOneOf))",
+                    arguments: [deleted]
+                )!
             return ClipList(items: rows, total: total, historyIsEmpty: isEmpty)
         }
     }
@@ -98,11 +113,13 @@ extension DatabaseClipRepository {
     /// The items copied in this time, each one once with its latest copy in `datedAt`.
     private static func items(copiedIn dates: Range<Date>?) -> (sql: String, arguments: StatementArguments) {
         guard let dates else { return ("clipboard_items", []) }
-        return ("""
+        return (
+            """
             clipboard_items JOIN (
                 SELECT itemID AS datedID, MAX(copiedAt) AS datedAt FROM clipboard_copies WHERE copiedAt >= ? AND copiedAt < ? GROUP BY itemID
             ) ON datedID = clipboard_items.id
-            """, [dates.lowerBound, dates.upperBound])
+            """, [dates.lowerBound, dates.upperBound]
+        )
     }
 
     /// Reads outside the actor, so counting never delays the list.
@@ -114,7 +131,7 @@ extension DatabaseClipRepository {
                 "SELECT 'kind' AS part, kind AS name, COUNT(*) AS number FROM found GROUP BY kind",
                 "SELECT 'language', IFNULL(language, ''), COUNT(*) FROM found WHERE kind = 'code' GROUP BY language",
                 "SELECT 'pinned', '', COUNT(pinnedAt) FROM found",
-                "SELECT 'tag', tagID, COUNT(*) FROM clipboard_item_tags JOIN found ON found.id = itemID GROUP BY tagID",
+                "SELECT 'tag', tagID, COUNT(*) FROM clipboard_item_tags JOIN found ON found.id = itemID GROUP BY tagID"
             ]
             var arguments = itemArguments + foundArguments
             // SQLite takes up to 500 parts in one statement.
@@ -125,11 +142,16 @@ extension DatabaseClipRepository {
             }
             var counts = SectionCounts()
             // The search runs once for all sections.
-            for row in try Row.fetchAll(db, sql: """
-                WITH found AS MATERIALIZED (SELECT id, kind, language, sourceBundleID, pinnedAt FROM \(items) WHERE TRUE\(found))
-                \(parts.joined(separator: " UNION ALL "))
-                """, arguments: arguments) {
-                let name: String = row["name"], number: Int = row["number"]
+            for row in try Row.fetchAll(
+                db,
+                sql: """
+                    WITH found AS MATERIALIZED (SELECT id, kind, language, sourceBundleID, pinnedAt FROM \(items) WHERE TRUE\(found))
+                    \(parts.joined(separator: " UNION ALL "))
+                    """,
+                arguments: arguments
+            ) {
+                let name: String = row["name"]
+                let number: Int = row["number"]
                 guard number > 0 else { continue }
                 switch row["part"] as String {
                 case "kind":
@@ -137,7 +159,11 @@ extension DatabaseClipRepository {
                     ClipKind(rawValue: name).map { counts.kinds[$0] = number }
                 case "language":
                     // A language that this version does not know has no filter either.
-                    if name.isEmpty { counts.languages[nil] = number } else if let language = ClipLanguage(rawValue: name) { counts.languages[language] = number }
+                    if name.isEmpty {
+                        counts.languages[nil] = number
+                    } else if let language = ClipLanguage(rawValue: name) {
+                        counts.languages[language] = number
+                    }
                 case "pinned": counts.pinned = number
                 case "tag": UUID(uuidString: name).map { counts.tags[$0] = number }
                 default: UUID(uuidString: name).map { counts.collections[$0] = number }
@@ -153,16 +179,28 @@ extension DatabaseClipRepository {
         return try readSync { db in
             // Days belong to the time zone of the Mac, so they are counted in Swift.
             var days: [Date: Set<String>] = [:]
-            let rows = try Row.fetchCursor(db, sql: """
-                SELECT itemID, copiedAt FROM clipboard_copies JOIN clipboard_items ON clipboard_items.id = itemID
-                WHERE copiedAt >= ? AND copiedAt < ? AND \(group)\(filter)
-                """, arguments: [dates.lowerBound, dates.upperBound] + arguments)
+            let rows = try Row.fetchCursor(
+                db,
+                sql: """
+                    SELECT itemID, copiedAt FROM clipboard_copies JOIN clipboard_items ON clipboard_items.id = itemID
+                    WHERE copiedAt >= ? AND copiedAt < ? AND \(group)\(filter)
+                    """,
+                arguments: [dates.lowerBound, dates.upperBound] + arguments
+            )
             while let row = try rows.next() { days[calendar.startOfDay(for: row["copiedAt"]), default: []].insert(row["itemID"]) }
             return days.mapValues(\.count)
         }
     }
 
-    public func firstCopyDate() throws -> Date? { try readSync { try Date.fetchOne($0, sql: "SELECT MIN(copiedAt) FROM clipboard_copies WHERE itemID \(Self.isNotOneOf)", arguments: [deletedIDs]) } }
+    public func firstCopyDate() throws -> Date? {
+        try readSync {
+            try Date.fetchOne(
+                $0,
+                sql: "SELECT MIN(copiedAt) FROM clipboard_copies WHERE itemID \(Self.isNotOneOf)",
+                arguments: [deletedIDs]
+            )
+        }
+    }
 
     nonisolated public func item(_ id: UUID) async throws -> ClipItem {
         var (item, files) = try await savedItem(id)
@@ -173,33 +211,60 @@ extension DatabaseClipRepository {
     /// The copied files come apart: looking for them may take long.
     private func savedItem(_ id: UUID) throws -> (item: ClipItem, files: [CopiedFile]) {
         try readSync { db in
-            guard let row = try Row.fetchOne(db, sql: "SELECT *, \(Self.tagIDs) AS tagIDs, \(Self.hasFormats) AS hasFormats FROM clipboard_items WHERE id = ?", arguments: [id.uuidString]) else {
+            guard
+                let row = try Row.fetchOne(
+                    db,
+                    sql: "SELECT *, \(Self.tagIDs) AS tagIDs, \(Self.hasFormats) AS hasFormats FROM clipboard_items WHERE id = ?",
+                    arguments: [id.uuidString]
+                )
+            else {
                 throw ClipRepositoryError.itemNotFound
             }
-            let type = Self.type(row), files = type.kind == .file ? try Self.files(id, db) : []
-            let content: ClipContent = switch type.kind {
-            case .image: try Self.imageInfo(id, db)
-            case .file: .files([])
-            default: .text(row["content"] ?? "")
-            }
+            let type = Self.type(row)
+            let files = type.kind == .file ? try Self.files(id, db) : []
+            let content: ClipContent =
+                switch type.kind {
+                case .image: try Self.imageInfo(id, db)
+                case .file: .files([])
+                default: .text(row["content"] ?? "")
+                }
             let isConcealed: Bool = row["isConcealed"]
-            var pictures: [Int: [ImageArea]] = [:], imageText = try String.fetchOne(db, sql: Self.imageTextQuery + " = ?", arguments: [id.uuidString])
+            var pictures: [Int: [ImageArea]] = [:]
+            var imageText = try String.fetchOne(db, sql: Self.imageTextQuery + " = ?", arguments: [id.uuidString])
             if type.kind == .file {
-                for file in try Row.fetchAll(db, sql: "SELECT position, secretAreas FROM item_files LEFT JOIN file_texts USING (itemID, position) WHERE itemID = ? AND isImage", arguments: [id.uuidString]) {
+                for file in try Row.fetchAll(
+                    db,
+                    sql:
+                        "SELECT position, secretAreas FROM item_files LEFT JOIN file_texts USING (itemID, position) WHERE itemID = ? AND isImage",
+                    arguments: [id.uuidString]
+                ) {
                     pictures[file["position"]] = isConcealed ? [.whole] : Self.areas(file["secretAreas"])
                 }
-                if files.count == 1, !pictures.isEmpty { imageText = try String.fetchOne(db, sql: Self.fileTextQuery + " = ?", arguments: [id.uuidString]) }
+                if files.count == 1, !pictures.isEmpty {
+                    imageText = try String.fetchOne(db, sql: Self.fileTextQuery + " = ?", arguments: [id.uuidString])
+                }
             }
-            return (ClipItem(
-                id: id, content: content, type: type, isManual: row["isManual"],
-                sourceBundleID: row["sourceBundleID"], sourceName: row["sourceName"],
-                lastCopiedAt: row["lastCopiedAt"], pinnedAt: row["pinnedAt"],
-                imageText: imageText.flatMap { $0.isEmpty ? nil : $0 },
-                tags: Self.tags(of: row, among: try Self.tags(db)), isConcealed: isConcealed,
-                hiddenAreas: Self.hiddenAreas(try String.fetchOne(db, sql: Self.imageQuery("secretAreas") + " = ?", arguments: [id.uuidString]), row),
-                filePictures: pictures,
-                hasFormats: row["hasFormats"]
-            ), files)
+            return (
+                ClipItem(
+                    id: id,
+                    content: content,
+                    type: type,
+                    isManual: row["isManual"],
+                    sourceBundleID: row["sourceBundleID"],
+                    sourceName: row["sourceName"],
+                    lastCopiedAt: row["lastCopiedAt"],
+                    pinnedAt: row["pinnedAt"],
+                    imageText: imageText.flatMap { $0.isEmpty ? nil : $0 },
+                    tags: Self.tags(of: row, among: try Self.tags(db)),
+                    isConcealed: isConcealed,
+                    hiddenAreas: Self.hiddenAreas(
+                        try String.fetchOne(db, sql: Self.imageQuery("secretAreas") + " = ?", arguments: [id.uuidString]),
+                        row
+                    ),
+                    filePictures: pictures,
+                    hasFormats: row["hasFormats"]
+                ), files
+            )
         }
     }
 
@@ -218,7 +283,13 @@ extension DatabaseClipRepository {
 
     /// Decoding runs outside the actor, so a large image does not delay the search.
     nonisolated public func thumbnail(_ id: UUID, maxPixelSize: Int) async throws -> CGImage {
-        let position = try await writer.read { try Int.fetchOne($0, sql: "SELECT position FROM item_files WHERE itemID = ? AND isImage ORDER BY position", arguments: [id.uuidString]) }
+        let position = try await writer.read {
+            try Int.fetchOne(
+                $0,
+                sql: "SELECT position FROM item_files WHERE itemID = ? AND isImage ORDER BY position",
+                arguments: [id.uuidString]
+            )
+        }
         if let position { return try await fileImage(id, at: position, maxPixelSize: maxPixelSize) }
         let hash = try await originalHash(id)
         guard let data = try? storage.read(hash), let image = AttachmentStorage.thumbnail(of: data, maxPixelSize: maxPixelSize) else {
@@ -233,7 +304,10 @@ extension DatabaseClipRepository {
         // Many large files at once would take the memory and all threads.
         await Self.fileImages.wait()
         // The row may have been scrolled away meanwhile.
-        let image = Task.isCancelled ? nil : await Task.detached(priority: .userInitiated) { file.flatMap { ImageFile.image($0.url, maxPixelSize: maxPixelSize) } }.value
+        let image =
+            Task.isCancelled
+            ? nil
+            : await Task.detached(priority: .userInitiated) { file.flatMap { ImageFile.image($0.url, maxPixelSize: maxPixelSize) } }.value
         await Self.fileImages.signal()
         guard let image else { throw ClipRepositoryError.imageUnavailable }
         return image
@@ -257,10 +331,14 @@ extension DatabaseClipRepository {
 
     private func originalHash(_ id: UUID) throws -> String {
         let hash = try readSync { db in
-            try String.fetchOne(db, sql: """
-                SELECT hash FROM attachments JOIN item_attachments ON attachmentID = attachments.id
-                WHERE itemID = ? ORDER BY position
-                """, arguments: [id.uuidString])
+            try String.fetchOne(
+                db,
+                sql: """
+                    SELECT hash FROM attachments JOIN item_attachments ON attachmentID = attachments.id
+                    WHERE itemID = ? ORDER BY position
+                    """,
+                arguments: [id.uuidString]
+            )
         }
         guard let hash else { throw ClipRepositoryError.itemNotFound }
         return hash
@@ -281,7 +359,8 @@ extension DatabaseClipRepository {
     static let fileTextQuery = "SELECT group_concat(text, char(10) ORDER BY position) FROM file_texts WHERE itemID"
 
     /// The first picture among the files of the item in `clipboard_items`
-    private static let filePictures = "(SELECT secretAreas FROM item_files LEFT JOIN file_texts USING (itemID, position) WHERE itemID = clipboard_items.id AND isImage ORDER BY position LIMIT 1)"
+    private static let filePictures =
+        "(SELECT secretAreas FROM item_files LEFT JOIN file_texts USING (itemID, position) WHERE itemID = clipboard_items.id AND isImage ORDER BY position LIMIT 1)"
 
     private static func hiddenAreas(_ json: String?, _ row: Row, hasPicture: Bool = false) -> [ImageArea] {
         guard hasPicture || type(row).kind == .image else { return [] }
@@ -290,11 +369,12 @@ extension DatabaseClipRepository {
 
     /// - Parameter foundText: the text in the image or in the files.
     static func searchText(_ content: ClipContent, foundText: String? = nil, source: String?) -> String {
-        let text: String? = switch content {
-        case .text(let text): text
-        case .image: foundText
-        case .files(let urls): fileSearch(urls.map(\.lastPathComponent), foundText)
-        }
+        let text: String? =
+            switch content {
+            case .text(let text): text
+            case .image: foundText
+            case .files(let urls): fileSearch(urls.map(\.lastPathComponent), foundText)
+            }
         return searchForm([text, source].compactMap(\.self).joined(separator: "\n"))
     }
 
@@ -309,22 +389,41 @@ extension DatabaseClipRepository {
     }
 
     private static func summary(_ row: Row, words: [String], tags: [ClipTag]) -> ClipSummary {
-        let type = type(row), files = FileSet(files: row["files"], images: row["fileImages"]), hasPicture = row["fileImages"] as Int > 0
+        let type = type(row)
+        let files = FileSet(files: row["files"], images: row["fileImages"])
+        let hasPicture = row["fileImages"] as Int > 0
         var match: TextMatch?
         if let text: String = row["foundText"], let search: String = row["searchText"] {
-            let snippet: String? = row["snippet"], source: String? = row["sourceName"]
+            let snippet: String? = row["snippet"]
+            let source: String? = row["sourceName"]
             let names = type.kind == .file ? searchForm([snippet, source].compactMap(\.self).joined(separator: "\n")) : ""
             // A file found by its name needs no explanation.
             if !words.allSatisfy(names.contains) {
-                match = .find(words, in: search, skipping: type.kind == .file ? 1 : 0, original: text, isConcealed: row["isConcealed"], isRecognized: type.kind == .image || hasPicture)
+                match = .find(
+                    words,
+                    in: search,
+                    skipping: type.kind == .file ? 1 : 0,
+                    original: text,
+                    isConcealed: row["isConcealed"],
+                    isRecognized: type.kind == .image || hasPicture
+                )
             }
         }
         return ClipSummary(
-            id: UUID(uuidString: row["id"])!, title: title(row, type), type: type,
-            sourceBundleID: row["sourceBundleID"], sourceName: row["sourceName"], lastCopiedAt: row["shownAt"], pinnedAt: row["pinnedAt"],
-            tags: self.tags(of: row, among: tags), match: match,
-            fileSet: files, hiddenAreas: hiddenAreas(row["secretAreas"], row, hasPicture: hasPicture), hasFileSecrets: row["hasFileSecrets"],
-            hasFormats: row["hasFormats"], sortKey: row["sortKey"]
+            id: UUID(uuidString: row["id"])!,
+            title: title(row, type),
+            type: type,
+            sourceBundleID: row["sourceBundleID"],
+            sourceName: row["sourceName"],
+            lastCopiedAt: row["shownAt"],
+            pinnedAt: row["pinnedAt"],
+            tags: self.tags(of: row, among: tags),
+            match: match,
+            fileSet: files,
+            hiddenAreas: hiddenAreas(row["secretAreas"], row, hasPicture: hasPicture),
+            hasFileSecrets: row["hasFileSecrets"],
+            hasFormats: row["hasFormats"],
+            sortKey: row["sortKey"]
         )
     }
 
@@ -344,31 +443,46 @@ extension DatabaseClipRepository {
     static func setTitle(_ title: RowTitle, _ condition: String, _ arguments: StatementArguments, _ db: Database) throws {
         let places = title.secrets.isEmpty ? nil : title.secrets.map { "\($0.location) \($0.length)" }.joined(separator: " ")
         try db.execute(
-            sql: "UPDATE clipboard_items SET snippet = ?, titleSecrets = ?, hasSecrets = ?, titleVersion = \(RowTitle.version) WHERE \(condition)",
+            sql:
+                "UPDATE clipboard_items SET snippet = ?, titleSecrets = ?, hasSecrets = ?, titleVersion = \(RowTitle.version) WHERE \(condition)",
             arguments: [title.text, places, title.hasSecrets] + arguments
         )
     }
 
     static func imageInfo(_ id: UUID, _ db: Database) throws -> ClipContent {
-        let row = try Row.fetchOne(db, sql: """
-            SELECT width, height, byteCount FROM attachments JOIN item_attachments ON attachmentID = attachments.id
-            WHERE itemID = ? ORDER BY position
-            """, arguments: [id.uuidString])
+        let row = try Row.fetchOne(
+            db,
+            sql: """
+                SELECT width, height, byteCount FROM attachments JOIN item_attachments ON attachmentID = attachments.id
+                WHERE itemID = ? ORDER BY position
+                """,
+            arguments: [id.uuidString]
+        )
         guard let row else { throw ClipRepositoryError.imageUnavailable }
         return .image(ImageInfo(width: row["width"], height: row["height"], byteCount: row["byteCount"]))
     }
 
     private static func files(_ id: UUID, _ db: Database) throws -> [CopiedFile] {
-        try Row.fetchAll(db, sql: "SELECT path, name, bookmark FROM item_files WHERE itemID = ? ORDER BY position", arguments: [id.uuidString]).map { CopiedFile($0) }
+        try Row.fetchAll(
+            db,
+            sql: "SELECT path, name, bookmark FROM item_files WHERE itemID = ? ORDER BY position",
+            arguments: [id.uuidString]
+        ).map { CopiedFile($0) }
     }
 
     static func file(_ id: UUID, _ position: Int, _ db: Database) throws -> CopiedFile? {
-        try Row.fetchOne(db, sql: "SELECT path, name, bookmark FROM item_files WHERE itemID = ? AND position = ?", arguments: [id.uuidString, position]).map { CopiedFile($0) }
+        try Row.fetchOne(
+            db,
+            sql: "SELECT path, name, bookmark FROM item_files WHERE itemID = ? AND position = ?",
+            arguments: [id.uuidString, position]
+        ).map { CopiedFile($0) }
     }
 
     static func json(_ areas: [ImageArea]) throws -> String? {
         areas.isEmpty ? nil : String(decoding: try JSONEncoder().encode(areas), as: UTF8.self)
     }
 
-    static func areas(_ json: String?) -> [ImageArea] { json.flatMap { try? JSONDecoder().decode([ImageArea].self, from: Data($0.utf8)) } ?? [] }
+    static func areas(_ json: String?) -> [ImageArea] {
+        json.flatMap { try? JSONDecoder().decode([ImageArea].self, from: Data($0.utf8)) } ?? []
+    }
 }

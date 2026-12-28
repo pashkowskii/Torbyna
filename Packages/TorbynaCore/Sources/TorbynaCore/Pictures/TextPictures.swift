@@ -28,7 +28,9 @@ final class PictureCollector {
     private(set) var embedded: [String: EmbeddedPicture] = [:]
     private var bytes = 0
     private let archives: () -> [Data]
-    private lazy var archived = archives().reduce(into: [String: Data]()) { result, archive in result.merge(WebArchive.pictures(archive)) { first, _ in first } }
+    private lazy var archived = archives().reduce(into: [String: Data]()) { result, archive in
+        result.merge(WebArchive.pictures(archive)) { first, _ in first }
+    }
 
     /// - Parameter archives: the web archives that Safari puts next to a text. They have the pictures of the page by their addresses.
     init(archives: @escaping () -> [Data] = { [] }) { self.archives = archives }
@@ -41,7 +43,9 @@ final class PictureCollector {
         guard data.count <= PictureDecoder.largestFile else { return nil }
         let key = Self.key(data)
         if embedded[key] != nil { return key }
-        guard embedded.count < Self.limits.count, bytes + data.count <= Self.limits.bytes, let size = inPoints ? PictureDecoder.sizeInPoints(of: data) : PictureDecoder.size(of: data) else { return nil }
+        guard embedded.count < Self.limits.count, bytes + data.count <= Self.limits.bytes,
+            let size = inPoints ? PictureDecoder.sizeInPoints(of: data) : PictureDecoder.size(of: data)
+        else { return nil }
         embedded[key] = EmbeddedPicture(data: data, size: size)
         bytes += data.count
         return key
@@ -53,7 +57,9 @@ final class PictureCollector {
         let address = source.hasPrefix("//") ? "https:" + source : source
         // Mail names pictures with addresses of its own kind.
         if let data = archived[address], let key = add(data) { return (key, nil) }
-        guard address.utf8.count <= 8_000, let url = URL(string: address), ["http", "https"].contains(url.scheme?.lowercased()), url.host()?.isEmpty == false else { return nil }
+        guard address.utf8.count <= 8_000, let url = URL(string: address), ["http", "https"].contains(url.scheme?.lowercased()),
+            url.host()?.isEmpty == false
+        else { return nil }
         return (Self.key(Data(url.absoluteString.utf8)), url)
     }
 
@@ -71,13 +77,19 @@ final class PictureCollector {
 enum WebArchive {
     private static let types = ["com.apple.webarchive", "Apple Web Archive pasteboard type"]
 
-    static func find(_ formats: ClipFormats) -> [Data] { formats.items.compactMap { entries in entries.first { types.contains($0.type) }?.data } }
+    static func find(_ formats: ClipFormats) -> [Data] {
+        formats.items.compactMap { entries in entries.first { types.contains($0.type) }?.data }
+    }
 
     static func pictures(_ archive: Data) -> [String: Data] {
-        guard archive.count <= 200_000_000, let page = try? PropertyListSerialization.propertyList(from: archive, format: nil) as? [String: Any] else { return [:] }
+        guard archive.count <= 200_000_000,
+            let page = try? PropertyListSerialization.propertyList(from: archive, format: nil) as? [String: Any]
+        else { return [:] }
         var result: [String: Data] = [:]
         for resource in page["WebSubresources"] as? [[String: Any]] ?? [] {
-            guard let address = resource["WebResourceURL"] as? String, let data = resource["WebResourceData"] as? Data, (resource["WebResourceMIMEType"] as? String)?.hasPrefix("image/") != false else { continue }
+            guard let address = resource["WebResourceURL"] as? String, let data = resource["WebResourceData"] as? Data,
+                (resource["WebResourceMIMEType"] as? String)?.hasPrefix("image/") != false
+            else { continue }
             result[address] = data
         }
         return result
@@ -90,7 +102,8 @@ enum RTFPictures {
         guard rtf.count <= 100_000_000 else { return [] }
         return rtf.withUnsafeBytes { bytes in
             let bytes = bytes.bindMemory(to: UInt8.self)
-            var result: [Data] = [], start = 0
+            var result: [Data] = []
+            var start = 0
             while result.count < PictureCollector.limits.count, let found = next(bytes, from: start) {
                 let (data, end) = hex(bytes, from: found)
                 if !data.isEmpty { result.append(data) }
@@ -107,7 +120,9 @@ enum RTFPictures {
         while place < bytes.count {
             guard let slash = memchr(bytes.baseAddress! + place, 0x5C, bytes.count - place) else { return nil }
             place = bytes.baseAddress!.distance(to: slash.assumingMemoryBound(to: UInt8.self))
-            for word in words where place + word.count <= bytes.count && word.indices.allSatisfy({ bytes[place + $0] == word[$0] }) { return place + word.count }
+            for word in words where place + word.count <= bytes.count && word.indices.allSatisfy({ bytes[place + $0] == word[$0] }) {
+                return place + word.count
+            }
             place += 1
         }
         return nil
@@ -123,7 +138,10 @@ enum RTFPictures {
             default: nil
             }
         }
-        var data = Data(), place = start, depth = 0, high: UInt8?
+        var data = Data()
+        var place = start
+        var depth = 0
+        var high: UInt8?
         while place < bytes.count {
             let byte = bytes[place]
             place += 1

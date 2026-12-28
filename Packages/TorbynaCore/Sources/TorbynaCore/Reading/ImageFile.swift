@@ -16,16 +16,19 @@ enum ImageFile {
     static func data(_ url: URL) -> Data? {
         let url = url.resolvingSymlinksInPath()
         guard FileTextReader.isLocalFile(url), let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= largestFile,
-              let data = try? Data(contentsOf: url) else { return nil }
+            let data = try? Data(contentsOf: url)
+        else { return nil }
         if PictureDecoder.isVector(data) { return PictureDecoder.size(of: data) == nil ? nil : data }
-        guard let info = AttachmentStorage.facts(of: data)?.info, info.width > 0, info.height > 0, info.width <= mostPixels / info.height else { return nil }
+        guard let info = AttachmentStorage.facts(of: data)?.info, info.width > 0, info.height > 0, info.width <= mostPixels / info.height
+        else { return nil }
         return data
     }
 
     static func image(_ url: URL, maxPixelSize: Int) -> CGImage? {
         autoreleasepool {
             guard let data = data(url) else { return nil }
-            return PictureDecoder.isVector(data) ? PictureDecoder.image(data, maxPixelSize: maxPixelSize) : AttachmentStorage.thumbnail(of: data, maxPixelSize: maxPixelSize)
+            return PictureDecoder.isVector(data)
+                ? PictureDecoder.image(data, maxPixelSize: maxPixelSize) : AttachmentStorage.thumbnail(of: data, maxPixelSize: maxPixelSize)
         }
     }
 
@@ -33,6 +36,8 @@ enum ImageFile {
     static func date(_ url: URL) -> Double? {
         let url = url.resolvingSymlinksInPath()
         guard FileTextReader.isLocalFile(url) else { return nil }
-        return (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate].flatMap { ($0 as? Date)?.timeIntervalSinceReferenceDate }
+        return (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate].flatMap {
+            ($0 as? Date)?.timeIntervalSinceReferenceDate
+        }
     }
 }

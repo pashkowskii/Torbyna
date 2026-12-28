@@ -65,10 +65,14 @@ enum PasteboardWriter {
 
         /// `nil` if it is not an image.
         init?(_ data: Data) {
-            guard let source = CGImageSourceCreateWithData(data as CFData, nil), let type = CGImageSourceGetType(source) as String? else { return nil }
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil), let type = CGImageSourceGetType(source) as String? else {
+                return nil
+            }
             (self.data, self.type) = (data, type)
             // Many apps accept only PNG or TIFF, so other formats get a PNG copy next to the original.
-            png = type == "public.png" || type == "public.tiff" ? nil : NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
+            png =
+                type == "public.png" || type == "public.tiff"
+                ? nil : NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
         }
     }
 }

@@ -1,5 +1,5 @@
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// The editor or the question on top of the panel. What is under it stays visible and does nothing.
 struct PanelBox: View {
@@ -10,7 +10,9 @@ struct PanelBox: View {
             if model.isCovered {
                 Color.black.opacity(0.25).ignoresSafeArea().allowsHitTesting(false).transition(.opacity)
                 // A click outside cancels a question. An editor stays, because it may have something typed.
-                ClickShield(isActive: { model.isCovered }, onClick: { if model.question != nil { model.cancelQuestion() } }).transition(.identity).accessibilityHidden(true)
+                ClickShield(isActive: { model.isCovered }, onClick: { if model.question != nil { model.cancelQuestion() } })
+                    .transition(.identity)
+                    .accessibilityHidden(true)
             }
             if let editor = model.editor {
                 Group {
@@ -72,7 +74,9 @@ private struct QuestionBox: View {
             HStack(spacing: 8) {
                 Spacer()
                 Button("Cancel") { model.cancelQuestion() }.buttonStyle(PanelButtonStyle(kind: .secondary))
-                Button("Delete") { Task { await model.confirm(question, includingKept: includesKept) } }.buttonStyle(PanelButtonStyle(kind: .deletion))
+                Button("Delete") { Task { await model.confirm(question, includingKept: includesKept) } }.buttonStyle(
+                    PanelButtonStyle(kind: .deletion)
+                )
             }
             .padding(.top, 16)
         }
@@ -90,9 +94,11 @@ private struct QuestionBox: View {
     private var details: Text {
         switch question {
         case .clearHistory: Text("The system clipboard won’t change.") + Text(verbatim: " ") + Text("This can’t be undone.")
-        case .deleteTag: Text("Its items stay in the history, but the history limits apply to them again. Collections with this tag are deleted.")
+        case .deleteTag:
+            Text("Its items stay in the history, but the history limits apply to them again. Collections with this tag are deleted.")
         case .deleteCollection: Text("Its items stay in the history.")
-        case .lowerLimits: Text("They are over the new limit. Pinned and tagged items stay.") + Text(verbatim: " ") + Text("This can’t be undone.")
+        case .lowerLimits:
+            Text("They are over the new limit. Pinned and tagged items stay.") + Text(verbatim: " ") + Text("This can’t be undone.")
         }
     }
 }
@@ -116,8 +122,12 @@ struct TagEditor: View {
 
     var body: some View {
         EditorBox(
-            model: model, title: isNew ? "New Tag" : "Tag", name: $draft.name, otherNames: model.tags.filter { $0.id != draft.id }.map(\.name),
-            deletion: isNew ? nil : .deleteTag(saved), onSave: { await model.save(draft, for: items) }
+            model: model,
+            title: isNew ? "New Tag" : "Tag",
+            name: $draft.name,
+            otherNames: model.tags.filter { $0.id != draft.id }.map(\.name),
+            deletion: isNew ? nil : .deleteTag(saved),
+            onSave: { await model.save(draft, for: items) }
         ) {
             HStack(spacing: 12) { ForEach(TagColor.allCases, id: \.self, content: swatch) }
                 .padding(.top, 14)
@@ -128,9 +138,13 @@ struct TagEditor: View {
 
     private func swatch(_ color: TagColor) -> some View {
         let isCurrent = draft.color == color
-        return Button { draft.color = color } label: {
+        return Button {
+            draft.color = color
+        } label: {
             Circle().fill(color.color).frame(width: 24, height: 24)
-                .overlay { if isCurrent { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.onAccent) } }
+                .overlay {
+                    if isCurrent { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.onAccent) }
+                }
                 .padding(4)
                 .overlay { if isCurrent { Circle().strokeBorder(Theme.text, lineWidth: 1.5).padding(1) } }
                 .contentShape(.circle)
@@ -157,17 +171,32 @@ struct CollectionEditor: View {
 
     var body: some View {
         EditorBox(
-            model: model, title: isNew ? "New Collection" : "Collection", name: $draft.name,
-            otherNames: model.collections.filter { $0.id != draft.id }.map(\.name), canSave: draft.hasConditions,
-            deletion: isNew ? nil : .deleteCollection(saved), onSave: { await model.save(draft) }
+            model: model,
+            title: isNew ? "New Collection" : "Collection",
+            name: $draft.name,
+            otherNames: model.collections.filter { $0.id != draft.id }.map(\.name),
+            canSave: draft.hasConditions,
+            deletion: isNew ? nil : .deleteCollection(saved),
+            onSave: { await model.save(draft) }
         ) {
             VStack(spacing: 0) {
                 condition("Type") {
-                    ChoiceButton(label: "Type", options: [nil] + ClipCollection.TypeRule.allOptions, title: { $0?.label(model.l10n) ?? model.l10n("Any type") }, selection: $draft.type)
+                    ChoiceButton(
+                        label: "Type",
+                        options: [nil] + ClipCollection.TypeRule.allOptions,
+                        title: { $0?.label(model.l10n) ?? model.l10n("Any type") },
+                        selection: $draft.type
+                    )
                 }
                 Theme.line.frame(height: 1)
                 condition("App") {
-                    ChoiceButton(label: "App", options: [nil] + sources, title: { $0?.name ?? model.l10n("Any app") }, image: { AppIcons.icon(of: $0?.bundleID) }, selection: $draft.source)
+                    ChoiceButton(
+                        label: "App",
+                        options: [nil] + sources,
+                        title: { $0?.name ?? model.l10n("Any app") },
+                        image: { AppIcons.icon(of: $0?.bundleID) },
+                        selection: $draft.source
+                    )
                 }
                 Theme.line.frame(height: 1)
                 condition("Tag") {
@@ -217,11 +246,18 @@ private struct EditorBox<Form: View>: View {
 
     var body: some View {
         BoxFrame(title: Text(title)) {
-            SearchField(placeholder: model.l10n("Name"), text: name, isFocused: isActive, onChange: { name = $0 }, onFocus: {}, onSubmit: save)
-                .padding(.horizontal, 12)
-                .frame(height: 36)
-                .fieldBox(radius: .capsule(height: 36, solid: 9))
-                .focusRing(isActive, radius: .capsule(height: 36, solid: 9), opacity: 0.55)
+            SearchField(
+                placeholder: model.l10n("Name"),
+                text: name,
+                isFocused: isActive,
+                onChange: { name = $0 },
+                onFocus: {},
+                onSubmit: save
+            )
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .fieldBox(radius: .capsule(height: 36, solid: 9))
+            .focusRing(isActive, radius: .capsule(height: 36, solid: 9), opacity: 0.55)
             if isTaken { Text("This name is already used.").font(Theme.meta).foregroundStyle(Theme.danger).padding(.top, 7) }
             form
             FailedChangeNote(model: model).padding(.top, 14)

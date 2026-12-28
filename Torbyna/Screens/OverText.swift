@@ -9,20 +9,32 @@ class OverText: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self))
+        addTrackingArea(
+            NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self)
+        )
     }
     override func mouseEntered(with event: NSEvent) { isUnderPointer = true }
     override func mouseExited(with event: NSEvent) { isUnderPointer = false }
     override func cursorUpdate(with event: NSEvent) { NSCursor.arrow.set() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    fileprivate func drawSign(_ name: String, size: CGFloat, weight: NSFont.Weight, color: NSColor, in area: NSRect, isTurned: Bool = false) {
+    fileprivate func drawSign(_ name: String, size: CGFloat, weight: NSFont.Weight, color: NSColor, in area: NSRect, isTurned: Bool = false)
+    {
         let look = NSImage.SymbolConfiguration(pointSize: size, weight: weight).applying(.init(paletteColors: [color]))
-        guard let sign = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(look), let context = NSGraphicsContext.current?.cgContext else { return }
+        guard let sign = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(look),
+            let context = NSGraphicsContext.current?.cgContext
+        else { return }
         context.saveGState()
         context.translateBy(x: area.midX, y: area.midY)
         if isTurned { context.rotate(by: .pi / 2) }
-        sign.draw(in: NSRect(x: -sign.size.width / 2, y: -sign.size.height / 2, width: sign.size.width, height: sign.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        sign.draw(
+            in: NSRect(x: -sign.size.width / 2, y: -sign.size.height / 2, width: sign.size.width, height: sign.size.height),
+            from: .zero,
+            operation: .sourceOver,
+            fraction: 1,
+            respectFlipped: true,
+            hints: nil
+        )
         context.restoreGState()
     }
 }
@@ -54,7 +66,14 @@ final class TableHandle: OverText {
             (NSColor(named: "line") ?? .separatorColor).setStroke()
             shape.stroke()
         }
-        drawSign("ellipsis", size: 9, weight: .bold, color: NSColor(named: isActive ? "onAccent" : "text") ?? .labelColor, in: bounds, isTurned: isRow)
+        drawSign(
+            "ellipsis",
+            size: 9,
+            weight: .bold,
+            color: NSColor(named: isActive ? "onAccent" : "text") ?? .labelColor,
+            in: bounds,
+            isTurned: isRow
+        )
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -93,7 +112,9 @@ final class PictureButtons: OverText {
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    private func area(isLast: Bool) -> NSRect { NSRect(x: Self.margin + (isLast && canEnlarge ? Self.button : 0), y: Self.margin, width: Self.button, height: Self.button) }
+    private func area(isLast: Bool) -> NSRect {
+        NSRect(x: Self.margin + (isLast && canEnlarge ? Self.button : 0), y: Self.margin, width: Self.button, height: Self.button)
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.height / 2, yRadius: Self.height / 2)
@@ -105,7 +126,15 @@ final class PictureButtons: OverText {
             (NSColor(named: "hover") ?? .quaternaryLabelColor).setFill()
             NSBezierPath(ovalIn: area(isLast: isLastUnderPointer)).fill()
         }
-        if canEnlarge { drawSign("arrow.up.left.and.arrow.down.right", size: 12, weight: .medium, color: NSColor(named: "text") ?? .labelColor, in: area(isLast: false)) }
+        if canEnlarge {
+            drawSign(
+                "arrow.up.left.and.arrow.down.right",
+                size: 12,
+                weight: .medium,
+                color: NSColor(named: "text") ?? .labelColor,
+                in: area(isLast: false)
+            )
+        }
         drawSign("trash", size: 12.5, weight: .medium, color: NSColor(named: "danger") ?? .systemRed, in: area(isLast: true))
     }
 
@@ -143,6 +172,8 @@ final class EdgeShadow: NSView {
         let color = NSColor(named: "text") ?? .labelColor
         guard let gradient = NSGradient(starting: color.withAlphaComponent(0.14), ending: color.withAlphaComponent(0)) else { return }
         if edges.left { gradient.draw(in: NSRect(x: 0, y: 0, width: Self.width, height: bounds.height), angle: 0) }
-        if edges.right { gradient.draw(in: NSRect(x: bounds.maxX - Self.width, y: 0, width: Self.width, height: bounds.height), angle: 180) }
+        if edges.right {
+            gradient.draw(in: NSRect(x: bounds.maxX - Self.width, y: 0, width: Self.width, height: bounds.height), angle: 180)
+        }
     }
 }

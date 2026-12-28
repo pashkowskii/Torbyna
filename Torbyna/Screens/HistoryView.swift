@@ -1,5 +1,5 @@
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// The three columns: sections, the list and the preview of the selected item.
 struct HistoryView: View {
@@ -120,7 +120,9 @@ struct HistoryView: View {
     static func listWidth(isCollapsed: Bool) -> CGFloat { isCollapsed ? 290 : 304 }
 
     /// The left edge of something on top of the preview. On a narrow screen there may be no room, then its right edge stays in the panel.
-    static func overlayLeft(width: CGFloat, indent: CGFloat = 0, panelWidth: CGFloat, isCollapsed: Bool, isGlass: Bool) -> (left: CGFloat, coversList: Bool) {
+    static func overlayLeft(width: CGFloat, indent: CGFloat = 0, panelWidth: CGFloat, isCollapsed: Bool, isGlass: Bool) -> (
+        left: CGFloat, coversList: Bool
+    ) {
         let preview = SidebarView.room(isCollapsed: isCollapsed, isGlass: isGlass) + listWidth(isCollapsed: isCollapsed) + 4
         let left = min(preview + indent, panelWidth - 8 - width)
         return (left, left < preview)
@@ -129,7 +131,13 @@ struct HistoryView: View {
     private var overlays: some View {
         GeometryReader { panel in
             let place = { (width: CGFloat, indent: CGFloat) in
-                Self.overlayLeft(width: width, indent: indent, panelWidth: panel.size.width, isCollapsed: model.isSidebarCollapsed, isGlass: isGlass)
+                Self.overlayLeft(
+                    width: width,
+                    indent: indent,
+                    panelWidth: panel.size.width,
+                    isCollapsed: model.isSidebarCollapsed,
+                    isGlass: isGlass
+                )
             }
             let calendar = place(CalendarView.width, 0)
             ZStack(alignment: .topLeading) {
@@ -141,19 +149,34 @@ struct HistoryView: View {
                         .transition(appearing)
                 }
                 if let link = model.styles.link, link.isReady {
-                    let height = LinkFieldView.height(of: link), isWhole = model.isWholePanel, block = isWhole ? 12 : place(0, 0).left
-                    let bar = model.search.isOpen ? FindBar.height(FindBar.layout(isWhole: isWhole, width: panel.size.width - block - 12)) : 0
-                    ClickShield(isActive: { model.styles.link != nil }, onClick: { model.styles.closeLink() }).transition(.identity).accessibilityHidden(true)
+                    let height = LinkFieldView.height(of: link)
+                    let isWhole = model.isWholePanel
+                    let block = isWhole ? 12 : place(0, 0).left
+                    let bar =
+                        model.search.isOpen ? FindBar.height(FindBar.layout(isWhole: isWhole, width: panel.size.width - block - 12)) : 0
+                    ClickShield(isActive: { model.styles.link != nil }, onClick: { model.styles.closeLink() }).transition(.identity)
+                        .accessibilityHidden(true)
                     LinkFieldView(model: model, field: link)
                         .offset(
                             // Its right edge is not further than the one of the text.
-                            x: min(isWhole ? block + max(0, link.line.minX - 9) : place(LinkFieldView.width, max(0, link.line.minX - 9)).left, panel.size.width - 12 - LinkFieldView.width),
-                            y: LinkFieldView.top(for: link.line.offsetBy(dx: block, dy: (isWhole ? PreviewColumn.wholeMargin : PreviewColumn.blockTop) + bar), height: height, panelHeight: panel.size.height)
+                            x: min(
+                                isWhole ? block + max(0, link.line.minX - 9) : place(LinkFieldView.width, max(0, link.line.minX - 9)).left,
+                                panel.size.width - 12 - LinkFieldView.width
+                            ),
+                            y: LinkFieldView.top(
+                                for: link.line.offsetBy(
+                                    dx: block,
+                                    dy: (isWhole ? PreviewColumn.wholeMargin : PreviewColumn.blockTop) + bar
+                                ),
+                                height: height,
+                                panelHeight: panel.size.height
+                            )
                         )
                         .transition(appearing)
                 }
                 if let picker = model.picker {
-                    ClickShield(isActive: { model.picker != nil }, onClick: { model.closePicker() }).transition(.identity).accessibilityHidden(true)
+                    ClickShield(isActive: { model.picker != nil }, onClick: { model.closePicker() }).transition(.identity)
+                        .accessibilityHidden(true)
                     TypePickerView(model: model, picker: picker, content: model.shown?.item.text ?? "")
                         .frame(width: TypePickerView.size.width, height: min(TypePickerView.size.height, panel.size.height - 50))
                         .offset(x: place(TypePickerView.size.width, 40).left, y: 38)
@@ -184,8 +207,13 @@ struct HistoryView: View {
             if model.query.text.isEmpty {
                 Text(verbatim: "⌘F").font(Theme.meta).foregroundStyle(Theme.textSecondary).accessibilityHidden(true)
             } else {
-                Button { Task { await model.search("") } } label: {
-                    Image(systemName: "xmark").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.textSecondary).frame(width: 24, height: 24)
+                Button {
+                    Task { await model.search("") }
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.textSecondary).frame(
+                        width: 24,
+                        height: 24
+                    )
                 }
                 .buttonStyle(QuietButtonStyle(radius: 7))
                 .help(Text("Clear Search"))
@@ -205,12 +233,19 @@ struct HistoryView: View {
     /// Stays colored while dates are chosen, also when the calendar is closed.
     private var calendarButton: some View {
         let hasDays = model.selectedDays != nil
-        return Button { Task { await model.toggleCalendar() } } label: {
+        return Button {
+            Task { await model.toggleCalendar() }
+        } label: {
             Image(systemName: "calendar").font(.system(size: 14))
                 .foregroundStyle(hasDays ? Theme.onAccent : model.isCalendarOpen ? Theme.accent : Theme.text)
                 .frame(width: 30, height: 26)
         }
-        .buttonStyle(QuietButtonStyle(fill: hasDays ? PanelFill(Theme.accent) : model.isCalendarOpen ? Theme.selection : .clear, radius: .capsule(height: 26, solid: 7)))
+        .buttonStyle(
+            QuietButtonStyle(
+                fill: hasDays ? PanelFill(Theme.accent) : model.isCalendarOpen ? Theme.selection : .clear,
+                radius: .capsule(height: 26, solid: 7)
+            )
+        )
         .help(Text(verbatim: model.l10n("Calendar") + " ⌘D"))
         .accessibilityLabel(Text("Calendar"))
         .accessibilityValue(Text(verbatim: model.selectedDays.map { model.l10n.days($0, now: model.now, calendar: model.calendar) } ?? ""))
@@ -266,10 +301,14 @@ struct HistoryView: View {
         HStack(spacing: 6) {
             Image(systemName: "calendar").font(.system(size: 12)).accessibilityHidden(true)
             Text(verbatim: name)
-            Button { Task { await model.choose(nil) } } label: { Image(systemName: "xmark").font(.system(size: 10)).frame(width: 22, height: 22) }
-                .buttonStyle(QuietButtonStyle(radius: .capsule(height: 22, solid: 6)))
-                .help(Text("Reset Dates"))
-                .accessibilityLabel(Text("Reset Dates"))
+            Button {
+                Task { await model.choose(nil) }
+            } label: {
+                Image(systemName: "xmark").font(.system(size: 10)).frame(width: 22, height: 22)
+            }
+            .buttonStyle(QuietButtonStyle(radius: .capsule(height: 22, solid: 6)))
+            .help(Text("Reset Dates"))
+            .accessibilityLabel(Text("Reset Dates"))
         }
         .padding(.leading, 10)
         .padding(.trailing, 4)
@@ -292,7 +331,12 @@ struct HistoryView: View {
                 language.isFormat == isFormat && (model.languages.contains(language) || model.query.filter == .language(language))
             }
             for language in languages {
-                add(ClipPresentation.name(of: language), .language(language), count: model.count(of: language), image: ClipPresentation(.code(language)).menuImage)
+                add(
+                    ClipPresentation.name(of: language),
+                    .language(language),
+                    count: model.count(of: language),
+                    image: ClipPresentation(.code(language)).menuImage
+                )
             }
             if !languages.isEmpty { menu.addItem(.separator()) }
         }
@@ -304,8 +348,10 @@ struct HistoryView: View {
         let menu = ActionMenu()
         for kind in PanelSection.otherKinds {
             menu.add(
-                SidebarView.name(of: kind, model.l10n), isOn: model.query.filter == .kind(kind),
-                count: model.counts.kinds[kind] ?? 0, image: ClipPresentation(ClipType(kind)).menuImage
+                SidebarView.name(of: kind, model.l10n),
+                isOn: model.query.filter == .kind(kind),
+                count: model.counts.kinds[kind] ?? 0,
+                image: ClipPresentation(ClipType(kind)).menuImage
             ) { Task { await model.apply(.kind(kind)) } }
         }
         otherAnchor.open(menu)

@@ -2,12 +2,13 @@ import Foundation
 import GRDB
 import Synchronization
 import Testing
+
 @testable import TorbynaCore
 
 private let standard = RetentionLimits(count: 500, days: 30)
 
-private extension DatabaseClipRepository {
-    func snippets(_ text: String = "", _ filter: ClipFilter = .all) async throws -> [String] {
+extension DatabaseClipRepository {
+    fileprivate func snippets(_ text: String = "", _ filter: ClipFilter = .all) async throws -> [String] {
         try await list(ClipQuery(text: text, filter: filter)).items.map(\.snippet)
     }
 }
@@ -22,7 +23,10 @@ struct TextHistoryTests {
         #expect(try await repository.snippets() == ["A", "B"])
         #expect(try await repository.item(again).sourceName == "Slack")
         // The list knows the app too, to show its icon.
-        try await repository.add(ClipCapture(.text("with an app"), sourceBundleID: "dev.example.app", sourceName: "App", date: noon + 60), limits: .unlimited)
+        try await repository.add(
+            ClipCapture(.text("with an app"), sourceBundleID: "dev.example.app", sourceName: "App", date: noon + 60),
+            limits: .unlimited
+        )
         #expect(try await repository.list(ClipQuery()).items.first?.sourceBundleID == "dev.example.app")
         #expect(try await repository.snippets("slack") == ["A"])
         #expect(try await repository.snippets("mail").isEmpty)
@@ -208,7 +212,8 @@ struct AttachmentTests {
     @Test func renamedFileIsFoundAndNeverTouched() async throws {
         try await withFolder { folder in
             let repository = try DatabaseClipRepository(folder: folder.appending(path: "History"), keys: keys)
-            let file = folder.appending(path: "report.pdf"), other = folder.appending(path: "notes.txt")
+            let file = folder.appending(path: "report.pdf")
+            let other = folder.appending(path: "notes.txt")
             try Data("made-up".utf8).write(to: file)
             try Data("made-up".utf8).write(to: other)
             let id = try #require(await repository.add(ClipCapture(.files([file, other]), date: noon), limits: standard))
@@ -216,7 +221,10 @@ struct AttachmentTests {
             #expect(try await repository.snippets("REPORT") == ["report.pdf, notes.txt"])
             let renamed = folder.appending(path: "final.pdf")
             try FileManager.default.moveItem(at: file, to: renamed)
-            guard case .files(let urls) = try await repository.item(id).content else { Issue.record("Not files"); return }
+            guard case .files(let urls) = try await repository.item(id).content else {
+                Issue.record("Not files")
+                return
+            }
             #expect(urls.map(\.lastPathComponent) == ["final.pdf", "notes.txt"])
             try await repository.setManualType(ClipType(.text), id: id)
             #expect(try await repository.item(id).type == ClipType(.file))
@@ -227,13 +235,15 @@ struct AttachmentTests {
 
     /// The files are on a network disk that does not answer.
     @Test func silentDiskDoesNotHoldUpTheHistory() async throws {
-        let disk = DispatchQueue(label: "Silent disk"), repository = try DatabaseClipRepository(DatabaseManager.temporary(), disk: disk)
-        let copy = ClipCapture(.files([URL(filePath: "/Volumes/Made up/1.png")]), date: noon), id = try #require(await repository.add(copy, limits: standard))
+        let disk = DispatchQueue(label: "Silent disk")
+        let repository = try DatabaseClipRepository(DatabaseManager.temporary(), disk: disk)
+        let copy = ClipCapture(.files([URL(filePath: "/Volumes/Made up/1.png")]), date: noon)
+        let id = try #require(await repository.add(copy, limits: standard))
         try await repository.saveImageFileText("made up", secretAreas: [], for: #require(await repository.nextUnreadImageFile()))
         let calls: [@Sendable () async throws -> Void] = [
             { _ = try await repository.item(id) }, { _ = try await repository.payload(id) }, { _ = try await repository.checkFiles(id) },
             // After another copy the picture has to be read again.
-            { try await repository.add(copy, limits: standard) }, { _ = try await repository.nextUnreadImageFile() },
+            { try await repository.add(copy, limits: standard) }, { _ = try await repository.nextUnreadImageFile() }
         ]
         for (number, call) in calls.enumerated() {
             let isDone = Mutex(false)
@@ -271,12 +281,17 @@ struct DatabaseFileTests {
             let root = folder.appending(path: "History")
             let repository = try DatabaseClipRepository(folder: root, keys: keys)
             try await repository.add(ClipCapture(.image(pngData()), date: noon), limits: standard)
-            func mode(_ url: URL) throws -> Int { try #require(FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) }
+            func mode(_ url: URL) throws -> Int {
+                try #require(FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int)
+            }
             let database = root.appending(path: "Database")
             #expect(files(in: database).contains("clipboard.sqlite-wal"))
             for name in files(in: database) { #expect(try mode(database.appending(path: name)) == 0o600, "\(name)") }
             for url in [root, database, root.appending(path: "Storage")] { #expect(try mode(url) == 0o700) }
-            let original = try #require(FileManager.default.enumerator(at: root.appending(path: "Storage"), includingPropertiesForKeys: nil)?.allObjects.last as? URL)
+            let original = try #require(
+                FileManager.default.enumerator(at: root.appending(path: "Storage"), includingPropertiesForKeys: nil)?.allObjects.last
+                    as? URL
+            )
             #expect(try mode(original) == 0o600)
         }
     }
@@ -294,7 +309,9 @@ struct DatabaseFileTests {
 
     /// The app was stopped, so its latest copy is only in the log. Then somebody moved the database file away.
     private func makeHistoryWithoutDatabase(in folder: URL, _ keys: MemoryKeyStore) async throws -> (database: URL, image: UUID) {
-        let running = folder.appending(path: "Running"), stopped = folder.appending(path: "Stopped"), moved = folder.appending(path: "moved.sqlite")
+        let running = folder.appending(path: "Running")
+        let stopped = folder.appending(path: "Stopped")
+        let moved = folder.appending(path: "moved.sqlite")
         let repository = try DatabaseClipRepository(folder: running, keys: keys)
         let image = try #require(await repository.add(ClipCapture(.image(pngData()), date: noon), limits: .unlimited))
         try await repository.add(capture("copied last", minutesAgo: -1), limits: .unlimited)
@@ -305,8 +322,10 @@ struct DatabaseFileTests {
 
     @Test func restOfAMovedDatabaseIsSetAside() async throws {
         try await withFolder { root in
-            let keys = MemoryKeyStore(), (moved, image) = try await makeHistoryWithoutDatabase(in: root, keys)
-            let folder = root.appending(path: "Stopped"), aside = folder.appending(path: "Set Aside 1")
+            let keys = MemoryKeyStore()
+            let (moved, image) = try await makeHistoryWithoutDatabase(in: root, keys)
+            let folder = root.appending(path: "Stopped")
+            let aside = folder.appending(path: "Set Aside 1")
             let left = files(in: folder.appending(path: "Storage"))
             for launch in 1...3 {
                 let repository = try DatabaseClipRepository(folder: folder, keys: keys)
@@ -322,7 +341,10 @@ struct DatabaseFileTests {
                 try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true)
             }
             try FileManager.default.moveItem(at: moved, to: folder.appending(path: "Database/clipboard.sqlite"))
-            try FileManager.default.moveItem(at: aside.appending(path: "clipboard.sqlite-wal"), to: folder.appending(path: "Database/clipboard.sqlite-wal"))
+            try FileManager.default.moveItem(
+                at: aside.appending(path: "clipboard.sqlite-wal"),
+                to: folder.appending(path: "Database/clipboard.sqlite-wal")
+            )
             try FileManager.default.moveItem(at: aside.appending(path: "Originals"), to: folder.appending(path: "Storage/Originals"))
             let old = try DatabaseClipRepository(folder: folder, keys: keys)
             #expect(try await old.snippets() == ["copied last", "40 × 20"])
@@ -332,7 +354,8 @@ struct DatabaseFileTests {
 
     @Test func restOfAMovedDatabaseStaysInPlaceWithoutTheKey() async throws {
         try await withFolder { root in
-            let keys = MemoryKeyStore(), folder = root.appending(path: "Stopped")
+            let keys = MemoryKeyStore()
+            let folder = root.appending(path: "Stopped")
             _ = try await makeHistoryWithoutDatabase(in: root, keys)
             let before = files(in: folder)
             keys.lockKeychain(true)
@@ -359,10 +382,12 @@ struct DatabaseFileTests {
         let queue = try DatabaseQueue()
         try Migrations.migrator.migrate(queue, upTo: "1-history")
         try queue.write { db in
-            try db.execute(sql: """
-                INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
-                VALUES ('\(UUID().uuidString)', 'a', 'a', 'a', 'h', 'text', '2026-12-22', '2026-12-22', '2026-12-22')
-                """)
+            try db.execute(
+                sql: """
+                    INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
+                    VALUES ('\(UUID().uuidString)', 'a', 'a', 'a', 'h', 'text', '2026-12-22', '2026-12-22', '2026-12-22')
+                    """
+            )
         }
         for _ in 0..<2 { try Migrations.migrator.migrate(queue) }
         #expect(try queue.read { try String.fetchAll($0, sql: "SELECT content FROM clipboard_items") } == ["a"])

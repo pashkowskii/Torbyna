@@ -1,7 +1,7 @@
 import AppKit
 import CoreImage.CIFilterBuiltins
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// Blurred letters in place of a password. They are always the same made-up ones: a real password could be guessed even from its blurred shape.
 @MainActor
@@ -20,14 +20,24 @@ enum BlurredText {
     /// The image is larger than the line of letters by `margin` on every side.
     static func image(_ count: Int, font: NSFont, color: NSColor, scale: CGFloat = 2) -> NSImage {
         let rgb = color.usingColorSpace(.sRGB) ?? .gray
-        let key = "\(count) \(font.fontName) \(font.pointSize) \(rgb.redComponent) \(rgb.greenComponent) \(rgb.blueComponent) \(rgb.alphaComponent) \(scale)" as NSString
+        let key =
+            "\(count) \(font.fontName) \(font.pointSize) \(rgb.redComponent) \(rgb.greenComponent) \(rgb.blueComponent) \(rgb.alphaComponent) \(scale)"
+            as NSString
         if let image = cache.object(forKey: key) { return image }
         let text = NSAttributedString(string: letters(count), attributes: [.font: font, .foregroundColor: rgb])
         let size = NSSize(width: ceil(text.size().width) + 2 * margin, height: ceil(font.ascender - font.descender) + 2 * margin)
         let result = NSImage(size: size)
         if let bitmap = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale), bitsPerSample: 8,
-            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+            bitmapDataPlanes: nil,
+            pixelsWide: Int(size.width * scale),
+            pixelsHigh: Int(size.height * scale),
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
         ) {
             bitmap.size = size
             NSGraphicsContext.saveGraphicsState()
@@ -56,7 +66,8 @@ struct ItemTitle: View {
     var body: some View {
         let isMonospaced = ClipPresentation(item.type).isMonospaced
         MarkedText(
-            text: item.title(model.l10n), secrets: model.settings.hidesSecrets && item.fileMatch == nil ? item.secrets : [],
+            text: item.title(model.l10n),
+            secrets: model.settings.hidesSecrets && item.fileMatch == nil ? item.secrets : [],
             // The text for an item without letters is not its own.
             words: item.snippet.isEmpty && item.match == nil ? FoundWords() : model.foundWords,
             font: isMonospaced ? .monospacedSystemFont(ofSize: 12.5, weight: .regular) : .systemFont(ofSize: 13.5)
@@ -73,10 +84,15 @@ struct FileMatch: View {
     let item: ClipSummary
 
     var body: some View {
-        MarkedText(text: item.fileMatch ?? "", secrets: model.settings.hidesSecrets ? item.secrets : [], words: model.foundWords, font: .systemFont(ofSize: 12))
-            .foregroundStyle(Theme.textSecondary)
-            .lineLimit(1)
-            .frame(height: 15)
+        MarkedText(
+            text: item.fileMatch ?? "",
+            secrets: model.settings.hidesSecrets ? item.secrets : [],
+            words: model.foundWords,
+            font: .systemFont(ofSize: 12)
+        )
+        .foregroundStyle(Theme.textSecondary)
+        .lineLimit(1)
+        .frame(height: 15)
     }
 }
 
@@ -98,7 +114,8 @@ struct MarkedText: View {
     }
 
     private func pieces(_ text: NSString, _ marks: [NSRange]) -> Text {
-        var result = Text(verbatim: ""), place = 0
+        var result = Text(verbatim: "")
+        var place = 0
         // A mark never touches a blurred part.
         let parts = (secrets.map { ($0, true) } + marks.map { ($0, false) }).sorted { $0.0.location < $1.0.location }
         for (number, (range, isSecret)) in parts.enumerated() {
@@ -106,7 +123,9 @@ struct MarkedText: View {
             if isSecret {
                 result = result + Text(verbatim: BlurredText.letters(min(max(range.length, 6), Self.limit))).customAttribute(SecretMark())
             } else {
-                result = result + Text(verbatim: text.substring(with: range)).foregroundStyle(Theme.text).customAttribute(WordMark(number: number))
+                result =
+                    result
+                    + Text(verbatim: text.substring(with: range)).foregroundStyle(Theme.text).customAttribute(WordMark(number: number))
             }
             place = NSMaxRange(range)
         }
@@ -133,7 +152,9 @@ private struct MarkRenderer: TextRenderer {
                 guard let word = run[WordMark.self] else { continue }
                 words[word.number] = run.typographicBounds.rect.union(words[word.number] ?? run.typographicBounds.rect)
             }
-            for area in words.values { context.fill(Path(roundedRect: area.insetBy(dx: -0.5, dy: 0), cornerRadius: 3), with: .color(Theme.mark)) }
+            for area in words.values {
+                context.fill(Path(roundedRect: area.insetBy(dx: -0.5, dy: 0), cornerRadius: 3), with: .color(Theme.mark))
+            }
             for run in line {
                 var part = context
                 if run[SecretMark.self] != nil { part.addFilter(.blur(radius: BlurredText.radius)) }

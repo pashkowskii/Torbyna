@@ -1,14 +1,17 @@
 import AppKit
-import TorbynaCore
 import SwiftUI
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 /// Deleting with "Undo", and the menu of the icon.
 @MainActor
 struct DeletionModelTests {
     private func makeRepository(_ texts: [String] = ["one", "two", "three"]) throws -> DatabaseClipRepository {
-        try .temporary(texts.enumerated().map { ClipItem(content: .text($1), type: ClipType(.text), lastCopiedAt: Date() - Double($0 * 60 + 60)) })
+        try .temporary(
+            texts.enumerated().map { ClipItem(content: .text($1), type: ClipType(.text), lastCopiedAt: Date() - Double($0 * 60 + 60)) }
+        )
     }
 
     private func makeModel(_ repository: any ClipRepository) async -> PanelModel {
@@ -41,7 +44,8 @@ struct DeletionModelTests {
     }
 
     @Test func timeRunsOut() async throws {
-        let repository = try makeRepository(), model = await makeModel(repository)
+        let repository = try makeRepository()
+        let model = await makeModel(repository)
         model.undoTime = .milliseconds(60)
         let id = try #require(model.selection)
         await model.delete(id)
@@ -53,7 +57,8 @@ struct DeletionModelTests {
     }
 
     @Test func onlyTheLastOfTwoDeletionsCanBeUndone() async throws {
-        let repository = try makeRepository(), model = await makeModel(repository)
+        let repository = try makeRepository()
+        let model = await makeModel(repository)
         model.undoTime = .seconds(1)
         let first = try #require(model.selection)
         await model.perform(.delete)
@@ -68,7 +73,8 @@ struct DeletionModelTests {
     }
 
     @Test func copyingTheSameTextKeepsTheItem() async throws {
-        let repository = try makeRepository(), model = await makeModel(repository)
+        let repository = try makeRepository()
+        let model = await makeModel(repository)
         let id = try #require(model.list.items.last?.id)
         await model.delete(id)
         try await repository.add(ClipCapture(.text("other")), limits: .unlimited)
@@ -82,7 +88,9 @@ struct DeletionModelTests {
     }
 
     @Test func closingThePanelFinishesTheDeletion() async throws {
-        let repository = try makeRepository(), model = await makeModel(repository), id = try #require(model.selection)
+        let repository = try makeRepository()
+        let model = await makeModel(repository)
+        let id = try #require(model.selection)
         await model.perform(.delete)
         await model.finishDeletion()
         await model.prepareForOpening(targetIsTerminal: false)
@@ -109,7 +117,8 @@ struct DeletionModelTests {
     }
 
     @Test func fullDiskBringsTheItemBack() async throws {
-        let repository = SlowRepository(try makeRepository()), model = await makeModel(repository)
+        let repository = SlowRepository(try makeRepository())
+        let model = await makeModel(repository)
         await repository.failToDelete(true)
         await model.perform(.delete)
         #expect(texts(model) == ["two", "three"] && !model.diskError)
@@ -121,7 +130,8 @@ struct DeletionModelTests {
     }
 
     @Test func clearingLeavesNothingToUndo() async throws {
-        let repository = try makeRepository(), model = await makeModel(repository)
+        let repository = try makeRepository()
+        let model = await makeModel(repository)
         try await repository.setPinned(true, id: try #require(model.selection), at: Date())
         await model.perform(.delete)
         await model.clearHistory(includingKept: false)
@@ -130,7 +140,8 @@ struct DeletionModelTests {
     }
 
     @Test func clearingKeepsTheChangesOfPinnedItems() async throws {
-        let repository = try makeRepository(), model = await makeModel(repository)
+        let repository = try makeRepository()
+        let model = await makeModel(repository)
         let pinned = try #require(model.selection)
         try await repository.setPinned(true, id: pinned, at: Date())
         await model.waitForPreview()
@@ -148,7 +159,8 @@ struct DeletionModelTests {
     }
 
     @Test func lowerLimitAsksBeforeItDeletes() async throws {
-        let repository = try makeRepository((1...5).map { "item \($0)" }), model = await makeModel(repository)
+        let repository = try makeRepository((1...5).map { "item \($0)" })
+        let model = await makeModel(repository)
         model.settings.limits = .unlimited
         // Nothing is over this limit.
         await model.changeLimits(RetentionLimits(count: 5, days: nil))
@@ -168,12 +180,16 @@ struct DeletionModelTests {
 
     /// The banners of the list cannot be seen from the settings.
     @Test func settingsTellThatNothingWasDeleted() async throws {
-        let repository = SlowRepository(try makeRepository()), model = await makeModel(repository)
+        let repository = SlowRepository(try makeRepository())
+        let model = await makeModel(repository)
         model.openSettings()
         await repository.failToChange(true)
         model.ask(.clearHistory)
         await model.confirm(.clearHistory)
-        #expect(model.failedChange == .deletion && model.settingsSection != nil && model.question == nil && model.banners.isEmpty && texts(model).count == 3)
+        #expect(
+            model.failedChange == .deletion && model.settingsSection != nil && model.question == nil && model.banners.isEmpty
+                && texts(model).count == 3
+        )
         // It belongs to the place and to the last try.
         model.showSettings(.history)
         #expect(model.failedChange == nil)
@@ -206,8 +222,10 @@ struct DeletionModelTests {
 
     @Test func quittingFinishesTheDeletion() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)")
-        let suite = temporarySuite(), defaults = try #require(UserDefaults(suiteName: suite))
-        let pasteboard = NSPasteboard(name: NSPasteboard.Name(suite)), keys = MemoryKeyStore()
+        let suite = temporarySuite()
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name(suite))
+        let keys = MemoryKeyStore()
         defer {
             defaults.removePersistentDomain(forName: suite)
             pasteboard.releaseGlobally()
@@ -238,13 +256,18 @@ struct DeletionModelTests {
         let model = PanelModel(repository: try makeRepository(), recording: .on)
         model.settings.language = .english
         var events: [String] = []
-        func menu() -> ActionMenu { StatusMenu.make(for: model, openSettings: { events.append("settings") }, quit: { events.append("quit") }) }
+        func menu() -> ActionMenu {
+            StatusMenu.make(for: model, openSettings: { events.append("settings") }, quit: { events.append("quit") })
+        }
 
         #expect(titles(menu()) == ["Pause Recording", "Settings…", "-", "Quit Torbyna"])
         let periods = try #require(menu().items[0].submenu)
         #expect(titles(periods) == ["For 15 Minutes", "For 1 Hour", "Until Resumed"])
         try press("For 1 Hour", in: periods)
-        guard case .paused(let until?) = model.recording else { Issue.record("Not paused"); return }
+        guard case .paused(let until?) = model.recording else {
+            Issue.record("Not paused")
+            return
+        }
         #expect(abs(until.timeIntervalSinceNow - 3600) < 5)
         #expect(titles(menu())[0] == "Resume Recording")
         try press("Resume Recording", in: menu())

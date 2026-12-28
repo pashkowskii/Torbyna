@@ -44,7 +44,7 @@ enum PanelGlass {
     /// The system gives a popover its glass only if the app was built with the SDK of macOS 26.
     static var isAvailable: Bool {
         #if compiler(>=6.2)
-        if #available(macOS 26, *) { return true }
+            if #available(macOS 26, *) { return true }
         #endif
         return false
     }
@@ -61,7 +61,10 @@ private struct GlassReader: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        content.environment(\.isGlass, PanelGlass.isUsed(isAvailable: isAvailable, reducesTransparency: reducesTransparency, increasesContrast: contrast == .increased))
+        content.environment(
+            \.isGlass,
+            PanelGlass.isUsed(isAvailable: isAvailable, reducesTransparency: reducesTransparency, increasesContrast: contrast == .increased)
+        )
     }
 }
 
@@ -101,7 +104,13 @@ private struct FieldBox: ViewModifier {
     func body(content: Content) -> some View {
         let shape = radius.shape(isGlass)
         content
-            .background { if isGlass, isRaised { shape.fill(fill.shadow(.drop(color: .black.opacity(0.12), radius: 1.5, y: 1))) } else { shape.fill(fill) } }
+            .background {
+                if isGlass, isRaised {
+                    shape.fill(fill.shadow(.drop(color: .black.opacity(0.12), radius: 1.5, y: 1)))
+                } else {
+                    shape.fill(fill)
+                }
+            }
             .overlay { shape.strokeBorder(Theme.line).allowsHitTesting(false) }
     }
 }
@@ -123,7 +132,8 @@ private struct FocusRing: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay {
             if isFocused {
-                radius.shape(isGlass, outset: 2).strokeBorder(Theme.accent.opacity(contrast == .increased ? 1 : opacity), lineWidth: 2).padding(-2).allowsHitTesting(false)
+                radius.shape(isGlass, outset: 2).strokeBorder(Theme.accent.opacity(contrast == .increased ? 1 : opacity), lineWidth: 2)
+                    .padding(-2).allowsHitTesting(false)
             }
         }
     }

@@ -20,7 +20,11 @@ struct RowTitle: Equatable, Sendable {
         case .text(let text): return make(text, type, isConcealed)
         case .image(let info): return make(imageText: imageText, width: info.width, height: info.height, isConcealed: isConcealed)
         case .files(let urls):
-            return RowTitle(text: String(urls.map(\.lastPathComponent).joined(separator: ", ").prefix(limit)), secrets: [], hasSecrets: false)
+            return RowTitle(
+                text: String(urls.map(\.lastPathComponent).joined(separator: ", ").prefix(limit)),
+                secrets: [],
+                hasSecrets: false
+            )
         }
     }
 
@@ -29,24 +33,30 @@ struct RowTitle: Equatable, Sendable {
         guard let imageText else { return RowTitle(text: "\(width) × \(height)", secrets: [], hasSecrets: isConcealed) }
         let source = TitleSource(imageText)
         guard let line = source.lines(limit: .max).first(where: { source.string($0).count { $0.isLetter } >= 3 }) else {
-            return RowTitle(text: "\(width) × \(height)", secrets: [], hasSecrets: isConcealed || !SecretFinder.ranges(in: imageText, isRecognized: true).isEmpty)
+            return RowTitle(
+                text: "\(width) × \(height)",
+                secrets: [],
+                hasSecrets: isConcealed || !SecretFinder.ranges(in: imageText, isRecognized: true).isEmpty
+            )
         }
         return make([.part(line)], source, isConcealed, isRecognized: true)
     }
 
     private static func make(_ text: String, _ type: ClipType, _ isConcealed: Bool) -> RowTitle {
         let source = TitleSource(text)
-        let pieces: [TitlePiece] = switch type.kind {
-        case .json: source.json()
-        case .code: source.code(type.language, limit: searchedLength)
-        default: []
-        }
+        let pieces: [TitlePiece] =
+            switch type.kind {
+            case .json: source.json()
+            case .code: source.code(type.language, limit: searchedLength)
+            default: []
+            }
         return make(pieces.isEmpty ? source.firstLine().map { [.part($0)] } ?? [] : pieces, source, isConcealed)
     }
 
     /// Puts the parts of the text together and finds the passwords in them: the words that reveal one may be left out of the title.
     private static func make(_ pieces: [TitlePiece], _ source: TitleSource, _ isConcealed: Bool, isRecognized: Bool = false) -> RowTitle {
-        var title = "", places: [(shown: NSRange, original: NSRange)] = []
+        var title = ""
+        var places: [(shown: NSRange, original: NSRange)] = []
         var length = 0
         for piece in pieces where length < limit {
             switch piece {
@@ -64,7 +74,9 @@ struct RowTitle: Equatable, Sendable {
         for place in places {
             for secret in all {
                 let part = NSIntersectionRange(secret, place.original)
-                if part.length > 0 { secrets.append(NSRange(location: part.location - place.original.location + place.shown.location, length: part.length)) }
+                if part.length > 0 {
+                    secrets.append(NSRange(location: part.location - place.original.location + place.shown.location, length: part.length))
+                }
             }
         }
         return RowTitle(text: title, secrets: SecretFinder.merged(secrets), hasSecrets: !all.isEmpty || !secrets.isEmpty)
@@ -116,13 +128,16 @@ struct TitleSource {
     }
 
     private func trimmed(_ range: NSRange) -> NSRange? {
-        var start = range.location, end = NSMaxRange(range)
+        var start = range.location
+        var end = NSMaxRange(range)
         while start < end, isSpace(start) { start += 1 }
         while end > start, isSpace(end - 1) { end -= 1 }
         return start < end ? NSRange(location: start, length: end - start) : nil
     }
 
-    private func indent(of line: NSRange) -> Int { line.location - string.lineRange(for: NSRange(location: line.location, length: 0)).location }
+    private func indent(of line: NSRange) -> Int {
+        line.location - string.lineRange(for: NSRange(location: line.location, length: 0)).location
+    }
 
     private func match(_ pattern: NSRegularExpression, _ range: NSRange) -> NSTextCheckingResult? {
         pattern.firstMatch(in: text, range: range)
@@ -134,12 +149,19 @@ struct TitleSource {
     func json() -> [TitlePiece] {
         guard let first = firstLine() else { return [] }
         // A code block may stand before it.
-        let opening = string.rangeOfCharacter(from: CharacterSet(charactersIn: "{["), range: NSRange(location: first.location, length: string.length - first.location))
+        let opening = string.rangeOfCharacter(
+            from: CharacterSet(charactersIn: "{["),
+            range: NSRange(location: first.location, length: string.length - first.location)
+        )
         guard opening.location != NSNotFound else { return [] }
         let (quote, slash) = (UInt16(UInt8(ascii: "\"")), UInt16(UInt8(ascii: "\\")))
         let (open, close) = (Set("{[".utf16), Set("}],:".utf16))
-        var pieces: [TitlePiece] = [], start = opening.location, place = start, length = 0
-        var isInString = false, last: UInt16 = 0
+        var pieces: [TitlePiece] = []
+        var start = opening.location
+        var place = start
+        var length = 0
+        var isInString = false
+        var last: UInt16 = 0
         func add(_ end: Int) {
             guard end > start else { return }
             pieces.append(.part(NSRange(location: start, length: end - start)))
@@ -172,13 +194,14 @@ struct TitleSource {
     // MARK: Code
 
     func code(_ language: ClipLanguage?, limit: Int) -> [TitlePiece] {
-        let named: [TitlePiece] = switch language {
-        case .env: variables(limit)
-        case .dockercompose: services(limit)
-        case .kubernetes: resources(limit)
-        case .githubactions: topValue("name", in: Array(lines(limit: limit))).map { [.part($0)] } ?? []
-        default: []
-        }
+        let named: [TitlePiece] =
+            switch language {
+            case .env: variables(limit)
+            case .dockercompose: services(limit)
+            case .kubernetes: resources(limit)
+            case .githubactions: topValue("name", in: Array(lines(limit: limit))).map { [.part($0)] } ?? []
+            default: []
+            }
         return named.isEmpty ? meaningfulLine(CodeSyntax(language), limit).map { [.part($0)] } ?? [] : named
     }
 
@@ -189,13 +212,16 @@ struct TitleSource {
 
     /// The names of the variables of an .env file, never their values.
     private func variables(_ limit: Int) -> [TitlePiece] {
-        var names: [NSRange] = [], end = 0
+        var names: [NSRange] = []
+        var end = 0
         for line in lines(limit: limit) where line.location >= end {
             guard let match = match(Self.variable, line) else { continue }
             names.append(match.range(at: 1))
             // A value in quotation marks may take several lines, for example a key.
             let value = NSMaxRange(match.range)
-            guard value < NSMaxRange(line), ["\"", "'"].contains(string.substring(with: NSRange(location: value, length: 1))) else { continue }
+            guard value < NSMaxRange(line), ["\"", "'"].contains(string.substring(with: NSRange(location: value, length: 1))) else {
+                continue
+            }
             let mark = string.substring(with: NSRange(location: value, length: 1))
             let closing = string.range(of: mark, range: NSRange(location: value + 1, length: string.length - value - 1))
             if closing.location != NSNotFound { end = closing.location }
@@ -207,7 +233,9 @@ struct TitleSource {
 
     /// The names of the services of a Docker Compose file.
     private func services(_ limit: Int) -> [TitlePiece] {
-        var names: [NSRange] = [], level: Int?, isInside = false
+        var names: [NSRange] = []
+        var level: Int?
+        var isInside = false
         for line in lines(limit: limit) where string.character(at: line.location) != UInt16(UInt8(ascii: "#")) {
             let indent = indent(of: line)
             if indent == 0 {
@@ -228,21 +256,28 @@ struct TitleSource {
         let documents = Array(lines(limit: limit)).split { string($0) == "---" }
         var pieces: [TitlePiece] = []
         for document in documents.prefix(100) {
-            guard let kind = topValue("kind", in: document), let metadata = document.firstIndex(where: { indent(of: $0) == 0 && string($0).hasPrefix("metadata:") }) else { continue }
+            guard let kind = topValue("kind", in: document),
+                let metadata = document.firstIndex(where: { indent(of: $0) == 0 && string($0).hasPrefix("metadata:") })
+            else { continue }
             let children = document[(metadata + 1)...].prefix { indent(of: $0) > 0 }
-            guard let level = children.map(indent).min(), let name = value("name", in: children.filter { indent(of: $0) == level }) else { continue }
+            guard let level = children.map(indent).min(), let name = value("name", in: children.filter { indent(of: $0) == level }) else {
+                continue
+            }
             pieces += (pieces.isEmpty ? [] : [.text(", ")]) + [.part(kind), .text(" "), .part(name)]
         }
         return pieces
     }
 
-    private func topValue(_ name: String, in lines: some Sequence<NSRange>) -> NSRange? { value(name, in: lines.filter { indent(of: $0) == 0 }) }
+    private func topValue(_ name: String, in lines: some Sequence<NSRange>) -> NSRange? {
+        value(name, in: lines.filter { indent(of: $0) == 0 })
+    }
 
     /// The value of a YAML key without quotation marks and a comment.
     private func value(_ name: String, in lines: [NSRange]) -> NSRange? {
         for line in lines where string(line).hasPrefix(name + ":") {
             guard let value = trimmed(NSRange(location: line.location + name.utf16.count + 1, length: line.length - name.utf16.count - 1)),
-                  let match = match(Self.yamlValue, value) else { continue }
+                let match = match(Self.yamlValue, value)
+            else { continue }
             return unquoted(match.range(at: 1))
         }
         return nil
@@ -293,7 +328,8 @@ struct TitleSource {
 
     /// The end of the line where all brackets are closed again.
     private func end(ofStatement line: NSRange) -> Int {
-        var line = line, depth = 0
+        var line = line
+        var depth = 0
         while true {
             for place in line.location..<NSMaxRange(line) {
                 switch Unicode.Scalar(string.character(at: place)) {
@@ -304,7 +340,8 @@ struct TitleSource {
             }
             let isContinued = string.character(at: NSMaxRange(line) - 1) == UInt16(UInt8(ascii: "\\"))
             guard depth > 0 || isContinued else { return NSMaxRange(line) }
-            var next: NSRange?, place = NSMaxRange(string.lineRange(for: NSRange(location: line.location, length: 0)))
+            var next: NSRange?
+            var place = NSMaxRange(string.lineRange(for: NSRange(location: line.location, length: 0)))
             while next == nil, place < string.length {
                 let range = string.lineRange(for: NSRange(location: place, length: 0))
                 (next, place) = (trimmed(range), NSMaxRange(range))
@@ -352,7 +389,9 @@ private struct CodeSyntax {
     private static let includes = pattern(#"^(?:#\s*(?:include|import)\b|#pragma once|@import\s|using\s[\w:\s]+;$|import\s[\w.:<>"]+;$)"#)
     private static let csharpImports = pattern(#"^(?:global\s+)?using\s+(?:static\s+)?[\w.]+(?:\s*=\s*[^;(]+)?;$|^namespace\s+[\w.]+;$"#)
     private static let rustImports = pattern(#"^(?:pub(?:\([\w\s:]+\))?\s+)?(?:use|extern\s+crate)\s"#)
-    private static let phpImports = pattern(#"^(?:(?:use|namespace)\s[^;]*(?:;|$)|(?:require|include)(?:_once)?[\s(]|declare\s*\(strict_types)"#)
+    private static let phpImports = pattern(
+        #"^(?:(?:use|namespace)\s[^;]*(?:;|$)|(?:require|include)(?:_once)?[\s(]|declare\s*\(strict_types)"#
+    )
     private static let rubyImports = pattern(#"^require(?:_relative)?[\s(]"#)
     private static let perlImports = pattern(#"^(?:package|use|require)\s[^;{]*;"#)
     private static let luaImports = pattern(#"^(?:local\s+[\w\s,]+=\s*)?require\s*[("'\[]"#)
@@ -363,10 +402,13 @@ private struct CodeSyntax {
     private static let zigImports = pattern(#"^(?:pub\s+)?const\s+\w+\s*=\s*@import\([^)]*\)[\w.]*;$"#)
     private static let protoImports = pattern(#"^(?:syntax|edition)\s*=|^(?:package|import)\s"#)
     private static let styleImports = pattern(#"^@(?:import|use|forward|charset)\s"#)
-    private static let anyImports = pattern(#"^(?:(?:package|import|using|use|require(?:_relative)?)\s+["'<{(*\w.:\\/@-]+;?$|#include\b|from\s+[\w.]+\s+import\b|import\s.*\sfrom\s+["'])"#)
+    private static let anyImports = pattern(
+        #"^(?:(?:package|import|using|use|require(?:_relative)?)\s+["'<{(*\w.:\\/@-]+;?$|#include\b|from\s+[\w.]+\s+import\b|import\s.*\sfrom\s+["'])"#
+    )
 
     init(_ language: ClipLanguage?) {
-        let c = ("/*", "*/"), html = ("<!--", "-->")
+        let c = ("/*", "*/")
+        let html = ("<!--", "-->")
         switch language {
         case nil: (blocks, comment, imports) = ([c, html], Self.anyComment, Self.anyImports)
         case .go, .java, .kotlin, .dart, .scala, .groovy: (blocks, comment, imports) = ([c], Self.slashes, Self.imports)
@@ -390,7 +432,8 @@ private struct CodeSyntax {
         case .powershell: (blocks, comment, imports) = ([("<#", "#>")], Self.hash, Self.powershellImports)
         case .cmake: (blocks, comment) = ([("#[[", "]]")], Self.hash)
         case .terraform: (blocks, comment) = ([c], Self.slashesOrHash)
-        case .bash, .zsh, .graphql, .yaml, .dockercompose, .kubernetes, .githubactions, .dockerfile, .toml, .env, .nginx, .makefile, .ignorefile:
+        case .bash, .zsh, .graphql, .yaml, .dockercompose, .kubernetes, .githubactions, .dockerfile, .toml, .env, .nginx, .makefile,
+            .ignorefile:
             comment = Self.hash
         case .ini: comment = Self.iniComment
         case .sql: (blocks, comment) = ([c], Self.dashes)

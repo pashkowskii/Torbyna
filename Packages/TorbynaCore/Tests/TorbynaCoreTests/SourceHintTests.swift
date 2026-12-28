@@ -1,29 +1,38 @@
 import Foundation
 import Testing
+
 @testable import TorbynaCore
 
 struct SourceHintTests {
-    @Test(arguments: [
-        ("main.go", .code(.go)), ("/a/b/View.TSX", .code(.tsx)), ("docker-compose.prod.yml", .code(.dockercompose)), ("compose.yaml", .code(.dockercompose)),
-        ("Dockerfile", .code(.dockerfile)), ("Dockerfile.dev", .code(.dockerfile)), (".env.local", .code(.env)), (".gitignore", .code(.ignorefile)),
-        ("index.html.erb", .code(.erb)), ("Gemfile", .code(.gemfile)), ("CMakeLists.txt", .code(.cmake)), ("package.json", ClipType(.json)),
-        ("notes.txt", nil), ("photo.png", nil), ("README", nil), ("", nil), (".", nil), ("a.", nil),
-    ] as [(String, ClipType?)])
+    @Test(
+        arguments: [
+            ("main.go", .code(.go)), ("/a/b/View.TSX", .code(.tsx)), ("docker-compose.prod.yml", .code(.dockercompose)),
+            ("compose.yaml", .code(.dockercompose)),
+            ("Dockerfile", .code(.dockerfile)), ("Dockerfile.dev", .code(.dockerfile)), (".env.local", .code(.env)),
+            (".gitignore", .code(.ignorefile)),
+            ("index.html.erb", .code(.erb)), ("Gemfile", .code(.gemfile)), ("CMakeLists.txt", .code(.cmake)),
+            ("package.json", ClipType(.json)),
+            ("notes.txt", nil), ("photo.png", nil), ("README", nil), ("", nil), (".", nil), ("a.", nil)
+        ] as [(String, ClipType?)]
+    )
     func fileNames(_ name: String, _ expected: ClipType?) {
         #expect(FileTypes.ofFile(name) == expected)
     }
 
-    @Test(arguments: [
-        ("shop – main.go", .code(.go)), ("main.go — shop", .code(.go)), ("shop – docker-compose.yml [shop]", .code(.dockercompose)),
-        ("● main.rs - shop - Editor", .code(.rust)), ("shop – ~/work/shop/app.py", .code(.python)),
-        ("Inbox – Mail", nil), ("example.org", nil), ("https://example.org/a.go", nil), ("", nil),
-    ] as [(String, ClipType?)])
+    @Test(
+        arguments: [
+            ("shop – main.go", .code(.go)), ("main.go — shop", .code(.go)), ("shop – docker-compose.yml [shop]", .code(.dockercompose)),
+            ("● main.rs - shop - Editor", .code(.rust)), ("shop – ~/work/shop/app.py", .code(.python)),
+            ("Inbox – Mail", nil), ("example.org", nil), ("https://example.org/a.go", nil), ("", nil)
+        ] as [(String, ClipType?)]
+    )
     func windowTitles(_ title: String, _ expected: ClipType?) {
         #expect(ClipSourceHint(windowTitle: title)?.type == expected)
     }
 
     @Test func textWinsOverWindowButNotOverEditor() {
-        let window = ClipSourceHint(windowTitle: "main.go"), editor = ClipSourceHint(editorLanguage: "go")
+        let window = ClipSourceHint(windowTitle: "main.go")
+        let editor = ClipSourceHint(editorLanguage: "go")
         // Too little for the text alone.
         #expect(ClipClassifier.classify("x = 5;") != .code(.go))
         #expect(ClipClassifier.classify("total := sum(a)", hint: window) == .code(.go))
@@ -49,7 +58,10 @@ struct SourceHintTests {
     @Test func copyFromEditorCorrectsSavedTypeButNotManualOne() async throws {
         let repository = try DatabaseClipRepository.temporary()
         func copy(_ language: String?) async throws -> UUID? {
-            try await repository.add(ClipCapture(.text("total"), hint: language.flatMap(ClipSourceHint.init(editorLanguage:)), date: noon), limits: .unlimited)
+            try await repository.add(
+                ClipCapture(.text("total"), hint: language.flatMap(ClipSourceHint.init(editorLanguage:)), date: noon),
+                limits: .unlimited
+            )
         }
         let id = try #require(try await copy(nil))
         #expect(try await repository.item(id).type == ClipType(.text))
@@ -66,13 +78,19 @@ struct SourceHintTests {
     @Test func languageOfEditorStaysWhenTypesAreDetectedAgain() async throws {
         let compose = "services:\n  web:\n    image: nginx\n    ports:\n      - \"80:80\"\n"
         let samples: [(String, String, ClipLanguage)] = [
-            ("const fs = require('fs');", "typescript", .typescript), ("int main(void) {\n  return 0;\n}", "cpp", .cpp), ("if [ -f a ]; then\n  echo 1\nfi", "zsh", .zsh),
-            ("git status", "shellscript", .bash), ("total", "go", .go), (compose, "yaml", .dockercompose),
+            ("const fs = require('fs');", "typescript", .typescript), ("int main(void) {\n  return 0;\n}", "cpp", .cpp),
+            ("if [ -f a ]; then\n  echo 1\nfi", "zsh", .zsh),
+            ("git status", "shellscript", .bash), ("total", "go", .go), (compose, "yaml", .dockercompose)
         ]
         let repository = try DatabaseClipRepository.temporary()
         var ids: [UUID] = []
         for (text, name, language) in samples {
-            let id = try #require(try await repository.add(ClipCapture(.text(text), hint: ClipSourceHint(editorLanguage: name), date: noon), limits: .unlimited))
+            let id = try #require(
+                try await repository.add(
+                    ClipCapture(.text(text), hint: ClipSourceHint(editorLanguage: name), date: noon),
+                    limits: .unlimited
+                )
+            )
             #expect(try await repository.item(id).type == .code(language))
             ids.append(id)
         }

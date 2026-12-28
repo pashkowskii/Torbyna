@@ -1,7 +1,8 @@
 import AppKit
 import Foundation
-import TorbynaCore
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 @MainActor
@@ -86,7 +87,10 @@ struct CalendarModelTests {
         #expect(model.dayCursor == calendar.month(of: day(42)))
 
         var seen: [PanelFocus] = []
-        for _ in 0..<5 { await model.perform(.focusNext); seen.append(model.focus) }
+        for _ in 0..<5 {
+            await model.perform(.focusNext)
+            seen.append(model.focus)
+        }
         #expect(seen == [.list, .preview, .search, .sections, .calendar])
 
         // Esc closes the calendar and keeps the dates. The next opening starts from everything.
@@ -114,9 +118,23 @@ struct CalendarModelTests {
         let view = DayMouseArea.AreaView(frame: NSRect(x: 0, y: 0, width: 70, height: 10))
         view.area = DayMouseArea { point in
             (0..<60).contains(point.x) && (0..<10).contains(point.y) ? calendar.day(first, offset: Int(point.x / 10)) : nil
-        } onClick: { log.append("click \(number($0))\($1 ? " shift" : "")") } onDrag: { log.append("drag \(number($0.anchor))-\(number($0.end))") }
+        } onClick: {
+            log.append("click \(number($0))\($1 ? " shift" : "")")
+        } onDrag: {
+            log.append("drag \(number($0.anchor))-\(number($0.end))")
+        }
         func event(_ type: NSEvent.EventType, _ x: Double, _ y: Double = 5, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
-            NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: y), modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            NSEvent.mouseEvent(
+                with: type,
+                location: NSPoint(x: x, y: y),
+                modifierFlags: flags,
+                timestamp: 0,
+                windowNumber: 0,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1
+            )!
         }
         func gesture(_ points: [(Double, Double)], _ flags: NSEvent.ModifierFlags = []) -> [String] {
             log = []
@@ -137,11 +155,19 @@ struct CalendarModelTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Europe/Kyiv")!
         calendar.firstWeekday = 2
-        func date(_ year: Int, _ month: Int, _ day: Int) -> Date { calendar.date(from: DateComponents(year: year, month: month, day: day))! }
+        func date(_ year: Int, _ month: Int, _ day: Int) -> Date {
+            calendar.date(from: DateComponents(year: year, month: month, day: day))!
+        }
         let now = date(2026, 12, 23).addingTimeInterval(3600)
-        let uk = L10n(.ukrainian), en = L10n(.english)
-        #expect(uk.month(date(2026, 12, 1), calendar: calendar) == "Грудень 2026" && en.month(date(2026, 12, 1), calendar: calendar) == "December 2026")
-        #expect(uk.weekdays(calendar).first?.lowercased() == "пн" && en.weekdays(calendar) == ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])
+        let uk = L10n(.ukrainian)
+        let en = L10n(.english)
+        #expect(
+            uk.month(date(2026, 12, 1), calendar: calendar) == "Грудень 2026"
+                && en.month(date(2026, 12, 1), calendar: calendar) == "December 2026"
+        )
+        #expect(
+            uk.weekdays(calendar).first?.lowercased() == "пн" && en.weekdays(calendar) == ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        )
         #expect(uk.days(DaySelection(date(2026, 12, 22)), now: now, calendar: calendar) == "Вчора, 22 грудня")
         #expect(uk.days(DaySelection(date(2026, 12, 18), date(2026, 12, 14)), now: now, calendar: calendar) == "14 грудня – 18 грудня")
         #expect(en.days(DaySelection(date(2025, 12, 14)), now: now, calendar: calendar).contains("2025"))

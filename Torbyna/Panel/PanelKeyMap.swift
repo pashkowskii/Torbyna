@@ -7,23 +7,38 @@ enum PanelFocus: Hashable { case search, sections, calendar, list, preview, text
 
 enum PanelCommand: Equatable {
     case focusSearch, focusNext, focusPrevious
-    case move(Int), moveToEnd(Int), openRowMenu, moveSection(Int), openSectionMenu
+    case move(Int)
+    case moveToEnd(Int)
+    case openRowMenu
+    case moveSection(Int)
+    case openSectionMenu
     /// Chooses the neighbors too, or takes them off on the way back.
     case extendChoice(Int)
     /// Space outside a text: the sidebar or the menu of "Other…".
     case space, toggleSidebar
-    case toggleCalendar, moveDay(Int, extending: Bool), chooseDay
+    case toggleCalendar
+    case moveDay(Int, extending: Bool)
+    case chooseDay
     /// The arrows and Enter in the type picker.
-    case moveType(Int), chooseType
+    case moveType(Int)
+    case chooseType
     /// `primaryPlain` leaves the styles out, whatever the switch says.
-    case primary, primaryPlain, copy, primaryForShortcut(Int)
+    case primary, primaryPlain, copy
+    case primaryForShortcut(Int)
     /// The harmless button of a message on the whole panel
     case confirmMessage
     case togglePin, openTags, edit, convert, delete, undoDeletion, undoReset
     /// Only with the cursor in a text that has the row of styles
-    case style(TextCommand), enterStyles, moveStyle(Int), pressStyle, leaveStyles
-    case openLink, moveLink(Int), confirmLink
-    case openFind, stepFind(Int), confirmFind, switchFindField
+    case style(TextCommand)
+    case enterStyles
+    case moveStyle(Int)
+    case pressStyle, leaveStyles
+    case openLink
+    case moveLink(Int)
+    case confirmLink
+    case openFind
+    case stepFind(Int)
+    case confirmFind, switchFindField
     case pastePlain
     /// The editor takes the whole panel or goes back to the column.
     case toggleWholePanel
@@ -34,12 +49,15 @@ enum PanelCommand: Equatable {
     case closeImage
     /// A key that must not reach the search field under the enlarged image.
     case nothing
-    case escape, hide, openSettings, moveSettings(Int)
+    case escape, hide, openSettings
+    case moveSettings(Int)
 
     /// About the chosen item or a row of the list, so it waits until the list follows what was typed. Nothing else is held up.
     var needsSelection: Bool {
         switch self {
-        case .move, .moveToEnd, .extendChoice, .openRowMenu, .primary, .primaryPlain, .copy, .primaryForShortcut, .togglePin, .openTags, .edit, .convert, .delete, .undoDeletion, .copyOtherForm, .toggleWholePanel: true
+        case .move, .moveToEnd, .extendChoice, .openRowMenu, .primary, .primaryPlain, .copy, .primaryForShortcut, .togglePin, .openTags,
+            .edit, .convert, .delete, .undoDeletion, .copyOtherForm, .toggleWholePanel:
+            true
         default: false
         }
     }
@@ -49,7 +67,14 @@ enum PanelCommand: Equatable {
 enum PanelKeyMap {
     enum Place: Equatable {
         /// The three columns.
-        case history(PanelFocus, hasQuery: Bool, canUndoDeletion: Bool = false, canUndoReset: Bool = false, canStyle: Bool = false, isInRow: Bool = false)
+        case history(
+            PanelFocus,
+            hasQuery: Bool,
+            canUndoDeletion: Bool = false,
+            canUndoReset: Bool = false,
+            canStyle: Bool = false,
+            isInRow: Bool = false
+        )
         /// The field of a link is open. It takes all other keys.
         case link
         /// The cursor is in one of the fields of "Find and Replace".
@@ -79,16 +104,26 @@ enum PanelKeyMap {
         let isReturn = keyCode == 36 || keyCode == 76
         if modifiers == .command, character == "h" { return .hide }
         if case .history(.text, _, _, _, _, _) = place, let command = findCommand(character, modifiers) { return command }
-        if case .history(.text, _, _, _, true, let isInRow) = place, let command = styleCommand(keyCode, character, isReturn: isReturn, isInRow: isInRow, modifiers) { return command }
-        if case .wholePanel(_, let isInRow) = place, let command = styleCommand(keyCode, character, isReturn: isReturn, isInRow: isInRow, modifiers) { return command }
+        if case .history(.text, _, _, _, true, let isInRow) = place,
+            let command = styleCommand(keyCode, character, isReturn: isReturn, isInRow: isInRow, modifiers)
+        {
+            return command
+        }
+        if case .wholePanel(_, let isInRow) = place,
+            let command = styleCommand(keyCode, character, isReturn: isReturn, isInRow: isInRow, modifiers)
+        {
+            return command
+        }
         if keyCode == 53, modifiers.isEmpty { return .escape }
         switch place {
         case .question: return isReturn ? .nothing : nil
         case .editor: return nil
         case .settings: return modifiers.isEmpty ? [125: .moveSettings(1), 126: .moveSettings(-1)][keyCode] : nil
         case .image: return imageCommand(keyCode, character, isReturn: isReturn, modifiers)
-        case .imageOverText: return isReturn ? modifiers == .command ? .primary : .nothing : imageCommand(keyCode, character, isReturn: false, modifiers)
-        case .wholePanel(let canUndoReset, _): return wholePanelCommand(character, isReturn: isReturn, canUndoReset: canUndoReset, modifiers)
+        case .imageOverText:
+            return isReturn ? modifiers == .command ? .primary : .nothing : imageCommand(keyCode, character, isReturn: false, modifiers)
+        case .wholePanel(let canUndoReset, _):
+            return wholePanelCommand(character, isReturn: isReturn, canUndoReset: canUndoReset, modifiers)
         case .link: return linkCommand(keyCode, character, isReturn: isReturn, modifiers)
         case .find(let isWholePanel): return fieldCommand(keyCode, character, isReturn: isReturn, isWholePanel: isWholePanel, modifiers)
         case .history, .picker, .other: break
@@ -100,7 +135,9 @@ enum PanelKeyMap {
         if modifiers == [.command, .control], character == "f", place != .picker { return .toggleWholePanel }
         if modifiers == .command, character == "f" { return .focusSearch }
         if modifiers == .command, character == "d" { return .toggleCalendar }
-        guard case .history(let focus, let hasQuery, let canUndoDeletion, let canUndoReset, _, _) = place else { return pickerCommand(keyCode, isReturn: isReturn, modifiers) }
+        guard case .history(let focus, let hasQuery, let canUndoDeletion, let canUndoReset, _, _) = place else {
+            return pickerCommand(keyCode, isReturn: isReturn, modifiers)
+        }
 
         // From the search field the keys of the list work too.
         let isInList = focus == .search || focus == .list
@@ -157,28 +194,40 @@ enum PanelKeyMap {
     }
 
     /// The digits go by the place of their key: with ⇧ and ⌥ it gives another sign.
-    private static func styleCommand(_ keyCode: UInt16, _ character: String, isReturn: Bool, isInRow: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
+    private static func styleCommand(
+        _ keyCode: UInt16,
+        _ character: String,
+        isReturn: Bool,
+        isInRow: Bool,
+        _ modifiers: NSEvent.ModifierFlags
+    ) -> PanelCommand? {
         if isInRow {
             if keyCode == 53 || keyCode == 48, modifiers.subtracting([.shift, .control]).isEmpty { return .leaveStyles }
             if modifiers.isEmpty {
                 if let offset = [123: -1, 124: 1][keyCode] { return .moveStyle(offset) }
                 return isReturn || keyCode == 49 || keyCode == 125 ? .pressStyle : .leaveStyles
             }
-        } else if keyCode == 48, modifiers == .control { return .enterStyles }
-        if modifiers == .command, character == "k" { return .openLink }
-        let command: TextCommand? = switch modifiers {
-        case .command: ["b": .mark(.bold), "i": .mark(.italic), "u": .mark(.underlined)][character]
-        case [.command, .shift]:
-            [29: .clear, 26: .list(.numbers), 28: .list(.dots), 25: .list(.tasks)][keyCode] ?? ["x": .mark(.struck), "m": .mark(.code), "h": .highlight(StylePalette.highlight), "u": .done][character]
-        case [.command, .option]: [29: .body, 18: .heading(1), 19: .heading(2), 20: .heading(3), 21: .quote, 23: .code][keyCode]
-        case [.command, .control]: [126: .moveUp, 125: .moveDown][keyCode]
-        default: nil
+        } else if keyCode == 48, modifiers == .control {
+            return .enterStyles
         }
+        if modifiers == .command, character == "k" { return .openLink }
+        let command: TextCommand? =
+            switch modifiers {
+            case .command: ["b": .mark(.bold), "i": .mark(.italic), "u": .mark(.underlined)][character]
+            case [.command, .shift]:
+                [29: .clear, 26: .list(.numbers), 28: .list(.dots), 25: .list(.tasks)][keyCode]
+                    ?? ["x": .mark(.struck), "m": .mark(.code), "h": .highlight(StylePalette.highlight), "u": .done][character]
+            case [.command, .option]: [29: .body, 18: .heading(1), 19: .heading(2), 20: .heading(3), 21: .quote, 23: .code][keyCode]
+            case [.command, .control]: [126: .moveUp, 125: .moveDown][keyCode]
+            default: nil
+            }
         return command.map(PanelCommand.style)
     }
 
     /// Enter never pastes from here.
-    private static func linkCommand(_ keyCode: UInt16, _ character: String, isReturn: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
+    private static func linkCommand(_ keyCode: UInt16, _ character: String, isReturn: Bool, _ modifiers: NSEvent.ModifierFlags)
+        -> PanelCommand?
+    {
         if modifiers == .command, character == "k" { return .escape }
         if isReturn { return modifiers.isEmpty ? .confirmLink : .nothing }
         guard modifiers.isEmpty || modifiers == .shift && keyCode == 48 else { return nil }
@@ -201,7 +250,13 @@ enum PanelKeyMap {
     }
 
     /// Enter never pastes from here.
-    private static func fieldCommand(_ keyCode: UInt16, _ character: String, isReturn: Bool, isWholePanel: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
+    private static func fieldCommand(
+        _ keyCode: UInt16,
+        _ character: String,
+        isReturn: Bool,
+        isWholePanel: Bool,
+        _ modifiers: NSEvent.ModifierFlags
+    ) -> PanelCommand? {
         if let command = findCommand(character, modifiers) { return command }
         if isReturn { return modifiers.isEmpty ? .confirmFind : modifiers == .shift ? .stepFind(-1) : .nothing }
         if keyCode == 48, modifiers.isEmpty || modifiers == .shift { return .switchFindField }
@@ -209,7 +264,9 @@ enum PanelKeyMap {
         return character == "f" && modifiers == [.command, .control] ? .toggleWholePanel : nil
     }
 
-    private static func imageCommand(_ keyCode: UInt16, _ character: String, isReturn: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
+    private static func imageCommand(_ keyCode: UInt16, _ character: String, isReturn: Bool, _ modifiers: NSEvent.ModifierFlags)
+        -> PanelCommand?
+    {
         if isReturn, modifiers.isEmpty { return .primary }
         if isReturn, modifiers == .command { return .copy }
         if keyCode == 49, modifiers.isEmpty { return .closeImage }
@@ -218,7 +275,9 @@ enum PanelKeyMap {
     }
 
     /// Enter belongs to the text here, so it takes ⌘ to paste. Whatever is about the hidden columns does nothing.
-    private static func wholePanelCommand(_ character: String, isReturn: Bool, canUndoReset: Bool, _ modifiers: NSEvent.ModifierFlags) -> PanelCommand? {
+    private static func wholePanelCommand(_ character: String, isReturn: Bool, canUndoReset: Bool, _ modifiers: NSEvent.ModifierFlags)
+        -> PanelCommand?
+    {
         if isReturn {
             return switch modifiers {
             case .command: .primary
@@ -270,13 +329,23 @@ enum PanelKeyMap {
     }
 
     static func command(for event: NSEvent, place: Place) -> PanelCommand? {
-        guard let command = command(keyCode: event.keyCode, character: latinCharacter(of: event), modifiers: event.modifierFlags, place: place) else { return nil }
+        guard
+            let command = command(
+                keyCode: event.keyCode,
+                character: latinCharacter(of: event),
+                modifiers: event.modifierFlags,
+                place: place
+            )
+        else { return nil }
         // A key that is still held after choosing a type would copy the item too.
-        return event.isARepeat && [.primary, .primaryPlain, .copy, .confirmMessage, .chooseType, .chooseDay].contains(command) ? .nothing : command
+        return event.isARepeat && [.primary, .primaryPlain, .copy, .confirmMessage, .chooseType, .chooseDay].contains(command)
+            ? .nothing : command
     }
 
     /// Non-Latin layouts report their own letter for ⌘F. The key position decides in that case.
-    private static func latinCharacter(of event: NSEvent) -> String { latinCharacter(event.characters(byApplyingModifiers: .command) ?? "", keyCode: event.keyCode) }
+    private static func latinCharacter(of event: NSEvent) -> String {
+        latinCharacter(event.characters(byApplyingModifiers: .command) ?? "", keyCode: event.keyCode)
+    }
 
     static func latinCharacter(_ character: String, keyCode: UInt16) -> String {
         let character = character.lowercased()

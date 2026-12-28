@@ -7,21 +7,23 @@ enum PanelSection: Hashable {
     case kind(ClipKind)
     /// Emails, UUID and colors. The menu chooses one of them.
     case other
-    case tag(UUID), collection(UUID)
+    case tag(UUID)
+    case collection(UUID)
 
     static let kinds: [ClipKind] = [.text, .code, .image, .url, .command, .json, .file]
     static let otherKinds: [ClipKind] = [.email, .uuid, .color]
 
     /// The section that shows this filter.
     init(_ filter: ClipFilter) {
-        self = switch filter {
-        case .all: .all
-        case .pinned: .pinned
-        case .kind(let kind): Self.kinds.contains(kind) ? .kind(kind) : .other
-        case .language: .kind(.code)
-        case .tag(let id): .tag(id)
-        case .collection(let collection): .collection(collection.id)
-        }
+        self =
+            switch filter {
+            case .all: .all
+            case .pinned: .pinned
+            case .kind(let kind): Self.kinds.contains(kind) ? .kind(kind) : .other
+            case .language: .kind(.code)
+            case .tag(let id): .tag(id)
+            case .collection(let collection): .collection(collection.id)
+            }
     }
 }
 
@@ -44,7 +46,8 @@ extension PanelModel {
     }
 
     var sectionStops: [PanelSection] {
-        let all: [PanelSection] = [.all, .pinned] + PanelSection.kinds.map { .kind($0) } + [.other]
+        let all: [PanelSection] =
+            [.all, .pinned] + PanelSection.kinds.map { .kind($0) } + [.other]
             + tags.map { .tag($0.id) } + collections.map { .collection($0.id) }
         return all.filter(isEnabled)
     }
@@ -68,7 +71,9 @@ extension PanelModel {
         case .pinned: counts.pinned
         case .kind(let kind): counts.kinds[kind] ?? 0
         case .other:
-            if case .kind(let kind) = query.filter, self.section == .other { counts.kinds[kind] ?? 0 } else {
+            if case .kind(let kind) = query.filter, self.section == .other {
+                counts.kinds[kind] ?? 0
+            } else {
                 PanelSection.otherKinds.reduce(0) { $0 + (counts.kinds[$1] ?? 0) }
             }
         case .tag(let id): counts.tags[id] ?? 0

@@ -1,5 +1,5 @@
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// Several chosen items: what they give together and what can be done with all of them.
 struct GroupPreview: View {
@@ -30,11 +30,19 @@ struct GroupPreview: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    Text(verbatim: model.l10n.itemCount(group.items.count)).font(.system(size: 14, weight: .semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
-                    Button { model.clearChoice() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.textSecondary).frame(width: 22, height: 20) }
-                        .buttonStyle(QuietButtonStyle(radius: 6))
-                        .help(Text(verbatim: "\(model.l10n("Clear Choice")) Esc"))
-                        .accessibilityLabel(Text("Clear Choice"))
+                    Text(verbatim: model.l10n.itemCount(group.items.count)).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                    Button {
+                        model.clearChoice()
+                    } label: {
+                        Image(systemName: "xmark").font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.textSecondary).frame(
+                            width: 22,
+                            height: 20
+                        )
+                    }
+                    .buttonStyle(QuietButtonStyle(radius: 6))
+                    .help(Text(verbatim: "\(model.l10n("Clear Choice")) Esc"))
+                    .accessibilityLabel(Text("Clear Choice"))
                 }
                 HStack(spacing: 0) {
                     Text(verbatim: details).lineLimit(1)
@@ -54,7 +62,11 @@ struct GroupPreview: View {
         switch group.result {
         case .text(let joined, _): model.l10n("Texts") + " · " + model.l10n.byteCount(joined.text.utf8.count)
         case .files(let urls): model.sizes.facts(urls, model.l10n) ?? model.l10n.fileCount(urls.count)
-        case .images: model.l10n("Images") + " · " + model.l10n.byteCount(group.items.reduce(0) { sum, item in if case .image(let info) = item.content { sum + info.byteCount } else { sum } })
+        case .images:
+            model.l10n("Images") + " · "
+                + model.l10n.byteCount(
+                    group.items.reduce(0) { sum, item in if case .image(let info) = item.content { sum + info.byteCount } else { sum } }
+                )
         case .mixed: kinds
         }
     }
@@ -71,7 +83,9 @@ struct GroupPreview: View {
             let name = ClipPresentation(ClipType(item.type.kind)).label(model.l10n)
             if !names.contains(name) { names.append(name) }
         }
-        return names.enumerated().map { $0 == 0 || $1 == $1.uppercased() ? $1 : $1.lowercased(with: model.l10n.locale) }.joined(separator: ", ")
+        return names.enumerated()
+            .map { $0 == 0 || $1 == $1.uppercased() ? $1 : $1.lowercased(with: model.l10n.locale) }
+            .joined(separator: ", ")
     }
 
     /// Takes the items from the model: ⌘T keeps this function from the first drawing.
@@ -86,14 +100,26 @@ struct GroupPreview: View {
         switch group.result {
         case .text(_, .text(let text, let places)):
             FormattedTextPreview(
-                text: text, hidden: hidesSecrets ? places : [], words: model.foundWords, l10n: model.l10n,
-                parts: text.parts.map { TextPart(number: $0.number + 1, start: $0.start) }, pictures: model.picturesOfText, isFocused: model.focus == .preview, onFocus: { model.focus = .preview },
-                pasteboard: model.pasteboard, isConcealed: isConcealed
+                text: text,
+                hidden: hidesSecrets ? places : [],
+                words: model.foundWords,
+                l10n: model.l10n,
+                parts: text.parts.map { TextPart(number: $0.number + 1, start: $0.start) },
+                pictures: model.picturesOfText,
+                isFocused: model.focus == .preview,
+                onFocus: { model.focus = .preview },
+                pasteboard: model.pasteboard,
+                isConcealed: isConcealed
             )
-        case .text(let joined, _): JoinedTextPreview(model: model, group: group, joined: joined, hidesSecrets: hidesSecrets, isConcealed: isConcealed)
+        case .text(let joined, _):
+            JoinedTextPreview(model: model, group: group, joined: joined, hidesSecrets: hidesSecrets, isConcealed: isConcealed)
         case .files: FilesPreview(model: model, files: ShownFile.files(of: group.items, isNumbered: true))
         case .images:
-            PictureGrid(model: model, elements: Array(group.items.enumerated()), tile: { ImageTile(id: $0.element.id, areas: $0.element.hiddenAreas) }) { place, item in
+            PictureGrid(
+                model: model,
+                elements: Array(group.items.enumerated()),
+                tile: { ImageTile(id: $0.element.id, areas: $0.element.hiddenAreas) }
+            ) { place, item in
                 HStack(spacing: 6) {
                     PartNumber(number: place + 1, width: 0)
                     ItemTitle(model: model, item: ClipSummary(item))
@@ -114,13 +140,26 @@ private struct JoinedTextPreview: View {
     @State private var colors: (text: String, runs: [SyntaxRun])?
 
     var body: some View {
-        let types = Set(group.items.map(\.type)), type = types.count == 1 ? types.first : nil
-        let isCode = group.items.map { ClipPresentation($0.type).isMonospaced }, isMonospaced = isCode.allSatisfy(\.self)
+        let types = Set(group.items.map(\.type))
+        let type = types.count == 1 ? types.first : nil
+        let isCode = group.items.map { ClipPresentation($0.type).isMonospaced }
+        let isMonospaced = isCode.allSatisfy(\.self)
         ExactTextView(
-            text: joined.text, runs: colors?.text.isExactly(joined.text) == true ? colors?.runs : nil,
-            isMonospaced: isMonospaced, growsIfFits: model.isSidebarCollapsed, label: model.l10n("Item content"),
-            secrets: hidesSecrets ? .hidden : .shown, known: .init(text: joined.text, secrets: joined.secrets), parts: parts, codeRanges: isMonospaced ? [] : codeRanges(isCode), words: model.foundWords,
-            style: CodeStyle(type ?? .code(nil)), isFocused: model.focus == .preview, onFocus: { model.focus = .preview }, pasteboard: model.pasteboard, isConcealed: isConcealed
+            text: joined.text,
+            runs: colors?.text.isExactly(joined.text) == true ? colors?.runs : nil,
+            isMonospaced: isMonospaced,
+            growsIfFits: model.isSidebarCollapsed,
+            label: model.l10n("Item content"),
+            secrets: hidesSecrets ? .hidden : .shown,
+            known: .init(text: joined.text, secrets: joined.secrets),
+            parts: parts,
+            codeRanges: isMonospaced ? [] : codeRanges(isCode),
+            words: model.foundWords,
+            style: CodeStyle(type ?? .code(nil)),
+            isFocused: model.focus == .preview,
+            onFocus: { model.focus = .preview },
+            pasteboard: model.pasteboard,
+            isConcealed: isConcealed
         )
         .task(id: joined.text) {
             try? await Task.sleep(for: .milliseconds(200))
@@ -139,7 +178,9 @@ private struct JoinedTextPreview: View {
     private var parts: [TextPart] {
         guard group.separator == .newLine || group.separator == .blankLine else { return [] }
         let starts = joined.starts
-        return starts.indices.filter { $0 + 1 == starts.count || starts[$0] != starts[$0 + 1] }.map { TextPart(number: $0 + 1, start: starts[$0]) }
+        return starts.indices.filter { $0 + 1 == starts.count || starts[$0] != starts[$0 + 1] }.map {
+            TextPart(number: $0 + 1, start: starts[$0])
+        }
     }
 }
 
@@ -152,7 +193,8 @@ private struct MixedPreview: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { place, item in
-                    let row = ClipSummary(item), presentation = ClipPresentation(row)
+                    let row = ClipSummary(item)
+                    let presentation = ClipPresentation(row)
                     let size = FileSize.total(of: item.fileURLs, in: model.sizes.known).map(model.l10n.byteCount)
                     let details = [presentation.label(model.l10n), size].compactMap(\.self).joined(separator: " · ")
                     HStack(spacing: 12) {
@@ -163,10 +205,21 @@ private struct MixedPreview: View {
                             Text(verbatim: details).font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        if row.hasPicture { RowThumbnail(model: model, id: row.id, isFile: row.type.kind == .file, hiddenAreas: model.settings.hidesSecrets ? row.hiddenAreas : []) }
+                        if row.hasPicture {
+                            RowThumbnail(
+                                model: model,
+                                id: row.id,
+                                isFile: row.type.kind == .file,
+                                hiddenAreas: model.settings.hidesSecrets ? row.hiddenAreas : []
+                            )
+                        }
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: "\(place + 1), \(details), \(row.spokenTitle(model.l10n, hidesSecrets: model.settings.hidesSecrets))"))
+                    .accessibilityLabel(
+                        Text(
+                            verbatim: "\(place + 1), \(details), \(row.spokenTitle(model.l10n, hidesSecrets: model.settings.hidesSecrets))"
+                        )
+                    )
                 }
             }
             .padding(14)
@@ -180,7 +233,10 @@ struct PartNumber: View {
     var width: CGFloat = 16
 
     var body: some View {
-        Text(verbatim: number.map(String.init) ?? "").font(.system(size: 11.5, weight: .semibold).monospacedDigit()).foregroundStyle(Theme.accent).frame(minWidth: width, alignment: .trailing)
+        Text(verbatim: number.map(String.init) ?? "")
+            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+            .foregroundStyle(Theme.accent)
+            .frame(minWidth: width, alignment: .trailing)
     }
 }
 

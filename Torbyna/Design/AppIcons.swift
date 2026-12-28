@@ -15,7 +15,8 @@ enum AppIcons {
         guard let bundleID, !missing.contains(bundleID) else { return nil }
         if let icon = icons[bundleID] { return icon }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID),
-              let icon = NSWorkspace.shared.icon(forFile: url.path).copy() as? NSImage else {
+            let icon = NSWorkspace.shared.icon(forFile: url.path).copy() as? NSImage
+        else {
             missing.insert(bundleID)
             return nil
         }

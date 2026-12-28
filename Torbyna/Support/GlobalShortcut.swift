@@ -19,7 +19,12 @@ final class GlobalShortcut {
         guard let new else { return true }
         guard installHandler() else { return false }
         let status = RegisterEventHotKey(
-            UInt32(new.keyCode), UInt32(new.carbonModifiers), EventHotKeyID(signature: Self.signature, id: 1), GetApplicationEventTarget(), 0, &hotKey
+            UInt32(new.keyCode),
+            UInt32(new.carbonModifiers),
+            EventHotKeyID(signature: Self.signature, id: 1),
+            GetApplicationEventTarget(),
+            0,
+            &hotKey
         )
         guard status == noErr, hotKey != nil else { return false }
         shortcut = new
@@ -30,15 +35,30 @@ final class GlobalShortcut {
         guard handler == nil else { return true }
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         // The handler keeps the object, because it is never removed.
-        return InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
-            var id = EventHotKeyID()
-            guard let context, GetEventParameter(
-                event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id
-            ) == noErr, id.signature == GlobalShortcut.signature else { return OSStatus(eventNotHandledErr) }
-            let object = Unmanaged<GlobalShortcut>.fromOpaque(context).takeUnretainedValue()
-            // Carbon calls it on the main thread.
-            MainActor.assumeIsolated { object.onPress() }
-            return noErr
-        }, 1, &type, Unmanaged.passRetained(self).toOpaque(), &handler) == noErr
+        return InstallEventHandler(
+            GetApplicationEventTarget(),
+            { _, event, context in
+                var id = EventHotKeyID()
+                guard let context,
+                    GetEventParameter(
+                        event,
+                        EventParamName(kEventParamDirectObject),
+                        EventParamType(typeEventHotKeyID),
+                        nil,
+                        MemoryLayout<EventHotKeyID>.size,
+                        nil,
+                        &id
+                    ) == noErr, id.signature == GlobalShortcut.signature
+                else { return OSStatus(eventNotHandledErr) }
+                let object = Unmanaged<GlobalShortcut>.fromOpaque(context).takeUnretainedValue()
+                // Carbon calls it on the main thread.
+                MainActor.assumeIsolated { object.onPress() }
+                return noErr
+            },
+            1,
+            &type,
+            Unmanaged.passRetained(self).toOpaque(),
+            &handler
+        ) == noErr
     }
 }

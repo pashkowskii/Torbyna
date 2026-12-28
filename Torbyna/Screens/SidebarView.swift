@@ -1,5 +1,5 @@
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// The sections of the history. Collapsed, it shows only the icons.
 struct SidebarView: View {
@@ -25,12 +25,21 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { model.toggleSidebar() } label: { Image(systemName: "sidebar.left").font(.system(size: 14)).frame(width: 34, height: 28) }
-                .buttonStyle(QuietButtonStyle())
-                .help(Text(verbatim: [model.l10n(isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"), model.l10n("Space"), "⌃⌘S"].joined(separator: " · ")))
-                .accessibilityLabel(Text(isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"))
-                .padding(.leading, Self.collapsedInset)
-                .padding(.vertical, 7)
+            Button {
+                model.toggleSidebar()
+            } label: {
+                Image(systemName: "sidebar.left").font(.system(size: 14)).frame(width: 34, height: 28)
+            }
+            .buttonStyle(QuietButtonStyle())
+            .help(
+                Text(
+                    verbatim: [model.l10n(isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"), model.l10n("Space"), "⌃⌘S"]
+                        .joined(separator: " · ")
+                )
+            )
+            .accessibilityLabel(Text(isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"))
+            .padding(.leading, Self.collapsedInset)
+            .padding(.vertical, 7)
             sections
             bottomButtons
         }
@@ -53,7 +62,9 @@ struct SidebarView: View {
                     row(.other).background(MenuAnchorView(anchor: otherAnchor))
                     title("Tags", isEmpty: model.tags.isEmpty, add: "New Tag…") { await model.open(.tag(model.newTag())) }
                     ForEach(model.tags) { row(.tag($0.id)) }
-                    title("Collections", isEmpty: model.collections.isEmpty, add: "New Collection…") { await model.open(.collection(ClipCollection(name: ""))) }
+                    title("Collections", isEmpty: model.collections.isEmpty, add: "New Collection…") {
+                        await model.open(.collection(ClipCollection(name: "")))
+                    }
                     ForEach(model.collections) { row(.collection($0.id)) }
                 }
                 // On the right it is the room for the focus ring of a row.
@@ -72,8 +83,11 @@ struct SidebarView: View {
 
     private func row(_ section: PanelSection) -> some View {
         let isChosen = model.section == section
-        let count = model.count(of: section), name = name(of: section)
-        return Button { Task { await model.choose(section) } } label: {
+        let count = model.count(of: section)
+        let name = name(of: section)
+        return Button {
+            Task { await model.choose(section) }
+        } label: {
             HStack(spacing: 0) {
                 icon(of: section).foregroundStyle(Theme.accent).frame(width: isCollapsed ? 34 : 16).padding(.leading, isCollapsed ? 0 : 9)
                 HStack(spacing: 6) {
@@ -92,7 +106,9 @@ struct SidebarView: View {
         .buttonStyle(QuietButtonStyle(fill: isChosen ? Theme.selection : .clear))
         .clipShape(.rect(cornerRadius: 8))
         .overlay(alignment: .leading) {
-            if isChosen, isCollapsed { RoundedRectangle(cornerRadius: 1.5).fill(Theme.accent).frame(width: 3, height: 16).offset(x: -Self.collapsedInset + 1) }
+            if isChosen, isCollapsed {
+                RoundedRectangle(cornerRadius: 1.5).fill(Theme.accent).frame(width: 3, height: 16).offset(x: -Self.collapsedInset + 1)
+            }
         }
         .focusRing(model.focus == .sections && model.focusedSection == section, radius: 8)
         .disabled(!model.isEnabled(section))
@@ -111,18 +127,27 @@ struct SidebarView: View {
     }
 
     /// The collapsed sidebar has only a line there, and none above nothing.
-    @ViewBuilder private func title(_ name: LocalizedStringKey, isEmpty: Bool = false, add: LocalizedStringKey? = nil, action: @escaping () async -> Void = {}) -> some View {
+    @ViewBuilder private func title(
+        _ name: LocalizedStringKey,
+        isEmpty: Bool = false,
+        add: LocalizedStringKey? = nil,
+        action: @escaping () async -> Void = {}
+    ) -> some View {
         ZStack(alignment: .leading) {
             Theme.line.frame(width: 22, height: 1).padding(.leading, 6).opacity(isCollapsed && !isEmpty ? 1 : 0)
             HStack(spacing: 0) {
                 Text(name).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.textSecondary).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if let add {
-                    Button { Task { await action() } } label: { Image(systemName: "plus").font(.system(size: 11, weight: .medium)).frame(width: 24, height: 22) }
-                        .buttonStyle(QuietButtonStyle(radius: 6))
-                        .foregroundStyle(Theme.textSecondary)
-                        .help(Text(add))
-                        .accessibilityLabel(Text(add))
+                    Button {
+                        Task { await action() }
+                    } label: {
+                        Image(systemName: "plus").font(.system(size: 11, weight: .medium)).frame(width: 24, height: 22)
+                    }
+                    .buttonStyle(QuietButtonStyle(radius: 6))
+                    .foregroundStyle(Theme.textSecondary)
+                    .help(Text(add))
+                    .accessibilityLabel(Text(add))
                 }
             }
             .padding(.leading, 9)
@@ -142,7 +167,12 @@ struct SidebarView: View {
         case .all: model.l10n("All History")
         case .pinned: model.l10n("Pinned")
         case .kind(let kind): Self.name(of: kind, model.l10n)
-        case .other: if case .kind(let kind) = model.query.filter, model.section == .other { Self.name(of: kind, model.l10n) } else { model.l10n("Other…") }
+        case .other:
+            if case .kind(let kind) = model.query.filter, model.section == .other {
+                Self.name(of: kind, model.l10n)
+            } else {
+                model.l10n("Other…")
+            }
         case .tag(let id): model.tags.first { $0.id == id }?.name ?? ""
         case .collection(let id): model.collections.first { $0.id == id }?.name ?? ""
         }
@@ -226,10 +256,14 @@ struct SidebarView: View {
         let layout = isCollapsed ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 4))
         return layout {
             pauseButton
-            Button { model.openSettings() } label: { bottomIcon("slider.horizontal.3") }
-                .buttonStyle(QuietButtonStyle())
-                .help(Text(verbatim: model.l10n("Settings") + " ⌘,"))
-                .accessibilityLabel(Text("Settings"))
+            Button {
+                model.openSettings()
+            } label: {
+                bottomIcon("slider.horizontal.3")
+            }
+            .buttonStyle(QuietButtonStyle())
+            .help(Text(verbatim: model.l10n("Settings") + " ⌘,"))
+            .accessibilityLabel(Text("Settings"))
         }
         .padding(.leading, Self.collapsedInset)
         .padding(.vertical, 6)
@@ -239,16 +273,22 @@ struct SidebarView: View {
         if model.recording == .on {
             Button {
                 pauseAnchor.open(StatusMenu.pauseMenu(for: model))
-            } label: { bottomIcon("pause.fill") }
-                .buttonStyle(QuietButtonStyle())
-                .background(MenuAnchorView(anchor: pauseAnchor))
-                .help(Text("Pause Recording"))
-                .accessibilityLabel(Text("Pause Recording"))
+            } label: {
+                bottomIcon("pause.fill")
+            }
+            .buttonStyle(QuietButtonStyle())
+            .background(MenuAnchorView(anchor: pauseAnchor))
+            .help(Text("Pause Recording"))
+            .accessibilityLabel(Text("Pause Recording"))
         } else {
-            Button { model.resume() } label: { bottomIcon("play.fill").foregroundStyle(Theme.onWarning) }
-                .buttonStyle(QuietButtonStyle(fill: PanelFill(Theme.warning)))
-                .help(Text("Resume Recording"))
-                .accessibilityLabel(Text("Resume Recording"))
+            Button {
+                model.resume()
+            } label: {
+                bottomIcon("play.fill").foregroundStyle(Theme.onWarning)
+            }
+            .buttonStyle(QuietButtonStyle(fill: PanelFill(Theme.warning)))
+            .help(Text("Resume Recording"))
+            .accessibilityLabel(Text("Resume Recording"))
         }
     }
 
@@ -262,7 +302,13 @@ private struct SidebarBox: ViewModifier {
         let radius: CGFloat = isGlass ? 15 : 0
         content
             .clipShape(.rect(cornerRadius: radius))
-            .background { if isGlass { Color.clear.fieldBox(radius: PanelRadius(solid: 0, glass: radius), fill: Theme.sidebar) } else { Rectangle().fill(Theme.sidebar) } }
+            .background {
+                if isGlass {
+                    Color.clear.fieldBox(radius: PanelRadius(solid: 0, glass: radius), fill: Theme.sidebar)
+                } else {
+                    Rectangle().fill(Theme.sidebar)
+                }
+            }
             .overlay(alignment: .trailing) { if !isGlass { Theme.line.frame(width: 1) } }
             .padding([.leading, .vertical], isGlass ? SidebarView.glassMargin : 0)
     }

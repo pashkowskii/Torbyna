@@ -1,6 +1,7 @@
 import Foundation
-import TorbynaCore
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 @MainActor
@@ -12,7 +13,7 @@ struct PanelModelTests {
             ClipItem(content: .text("docker ps"), type: ClipType(.command), lastCopiedAt: now - 500, pinnedAt: now - 500),
             ClipItem(content: .text("func a()"), type: .code(.go), lastCopiedAt: now - 10),
             ClipItem(content: .text("const b = 1"), type: .code(nil), lastCopiedAt: now - 20),
-            ClipItem(content: .text("a note"), type: ClipType(.text), lastCopiedAt: now - 30),
+            ClipItem(content: .text("a note"), type: ClipType(.text), lastCopiedAt: now - 30)
         ]
         let model = PanelModel(repository: try! DatabaseClipRepository.temporary(items), recording: recording)
         await model.prepareForOpening(targetIsTerminal: false)
@@ -153,14 +154,20 @@ struct PanelModelTests {
         // The panel has been open for a while, so its time is a little behind.
         model.tick(Date().addingTimeInterval(-10))
         model.pause(.fifteenMinutes)
-        guard case .paused(let until) = model.recording else { Issue.record("Not paused"); return }
+        guard case .paused(let until) = model.recording else {
+            Issue.record("Not paused")
+            return
+        }
         #expect(model.l10n.pauseDetails(until: until, now: model.now).contains("15"))
     }
 
     @Test func tabCyclesThroughTheColumns() async {
         let model = await makeModel()
         var seen: [PanelFocus] = []
-        for _ in 0..<4 { await model.perform(.focusNext); seen.append(model.focus) }
+        for _ in 0..<4 {
+            await model.perform(.focusNext)
+            seen.append(model.focus)
+        }
         #expect(seen == [.sections, .list, .preview, .search])
         await model.perform(.focusPrevious)
         #expect(model.focus == .preview)
@@ -218,10 +225,17 @@ struct PanelModelTests {
         let model = PanelModel(repository: repository, recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
         let id = try #require(model.selection)
-        var written = 0, chosen = 0
-        model.onWrite = { _ in written += 1; return .written }
+        var written = 0
+        var chosen = 0
+        model.onWrite = { _ in
+            written += 1
+            return .written
+        }
         // As in the app, where the panel closes at once.
-        model.onChoose = { [weak model] _ in chosen += 1; model?.panelClosed() }
+        model.onChoose = { [weak model] _ in
+            chosen += 1
+            model?.panelClosed()
+        }
         await repository.delayPayloads(.milliseconds(200))
         let first = Task { await model.perform(.primary) }
         try await Task.sleep(for: .milliseconds(60))
@@ -238,8 +252,12 @@ struct PanelModelTests {
         let repository = SlowRepository(try .temporary([ClipItem(content: .text("made-up"), type: ClipType(.text), lastCopiedAt: now)]))
         let model = PanelModel(repository: repository, recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
-        var written = 0, chosen = 0
-        model.onWrite = { _ in written += 1; return .written }
+        var written = 0
+        var chosen = 0
+        model.onWrite = { _ in
+            written += 1
+            return .written
+        }
         model.onChoose = { _ in chosen += 1 }
         await repository.delayPayloads(.milliseconds(200))
         let first = Task { await model.perform(.primary) }
@@ -273,8 +291,11 @@ struct PanelModelTests {
 
     /// Every list takes a moment. All items match "item", the last two match "item 1".
     private func makeSlowModel() async throws -> (PanelModel, SlowRepository) {
-        let items = ["item 0", "item 2", "item 10", "item 11"].enumerated().map { ClipItem(content: .text($1), type: ClipType(.text), lastCopiedAt: now - Double($0)) }
-        let repository = SlowRepository(try .temporary(items)), model = PanelModel(repository: repository, recording: .on)
+        let items = ["item 0", "item 2", "item 10", "item 11"].enumerated().map {
+            ClipItem(content: .text($1), type: ClipType(.text), lastCopiedAt: now - Double($0))
+        }
+        let repository = SlowRepository(try .temporary(items))
+        let model = PanelModel(repository: repository, recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
         await repository.delayLists { _ in .milliseconds(80) }
         return (model, repository)
@@ -289,7 +310,10 @@ struct PanelModelTests {
     @Test func keysAfterTypingAreAboutTheNewList() async throws {
         let (model, _) = try await makeSlowModel()
         var written: [ClipCapture.Payload] = []
-        model.onWrite = { written.append($0); return .written }
+        model.onWrite = {
+            written.append($0)
+            return .written
+        }
         model.type("item 1")
         await press(.primary, in: model)
         #expect(written == [.text("item 10")])
@@ -311,7 +335,10 @@ struct PanelModelTests {
         let (model, repository) = try await makeSlowModel()
         await repository.delayLists { _ in .milliseconds(5) }
         var written: [ClipCapture.Payload] = []
-        model.onWrite = { written.append($0); return .written }
+        model.onWrite = {
+            written.append($0)
+            return .written
+        }
         for _ in 0..<40 {
             model.type("item")
             await press(.move(1), .move(1), .move(1), .move(-1), .primary, in: model)
@@ -365,8 +392,12 @@ struct PanelModelTests {
 
     @Test func waitingKeysAreGivenUp() async throws {
         let (model, repository) = try await makeSlowModel()
-        var written = 0, closed = 0
-        model.onWrite = { _ in written += 1; return .written }
+        var written = 0
+        var closed = 0
+        model.onWrite = { _ in
+            written += 1
+            return .written
+        }
         model.onClose = { closed += 1 }
         // An answer that never comes, as far as this test goes
         await repository.delayLists { $0.text == "item 1" ? .seconds(60) : .zero }
@@ -403,7 +434,9 @@ struct PanelModelTests {
     }
 
     @Test func failedReadingIsNotCalledSaving() async throws {
-        let repository = SlowRepository(try DatabaseClipRepository.temporary([ClipItem(content: .text("made up"), type: ClipType(.text), lastCopiedAt: now)]))
+        let repository = SlowRepository(
+            try DatabaseClipRepository.temporary([ClipItem(content: .text("made up"), type: ClipType(.text), lastCopiedAt: now)])
+        )
         let model = PanelModel(repository: repository, recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
         await repository.failToList(true)
@@ -429,7 +462,9 @@ struct PanelModelTests {
     }
 
     @Test func firstSelectionSkipsManyPinnedItems() async throws {
-        let pinned = (0..<130).map { ClipItem(content: .text("pin \($0)"), type: ClipType(.text), lastCopiedAt: now, pinnedAt: now - Double($0)) }
+        let pinned = (0..<130).map {
+            ClipItem(content: .text("pin \($0)"), type: ClipType(.text), lastCopiedAt: now, pinnedAt: now - Double($0))
+        }
         let regular = ClipItem(content: .text("regular"), type: ClipType(.text), lastCopiedAt: now)
         let model = PanelModel(repository: try DatabaseClipRepository.temporary(pinned + [regular]), recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
@@ -469,9 +504,12 @@ struct PanelModelTests {
     @Test func appWithoutAnIdentifierIsExplained() throws {
         let app = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)/Garden.app")
         defer { try? FileManager.default.removeItem(at: app.deletingLastPathComponent()) }
-        let contents = app.appending(path: "Contents"), check = ApplicationCheck(l10n: L10n(.english))
+        let contents = app.appending(path: "Contents")
+        let check = ApplicationCheck(l10n: L10n(.english))
         try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
-        try PropertyListSerialization.data(fromPropertyList: ["CFBundleName": "Garden"], format: .xml, options: 0).write(to: contents.appending(path: "Info.plist"))
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleName": "Garden"], format: .xml, options: 0).write(
+            to: contents.appending(path: "Info.plist")
+        )
         let error = #expect(throws: CocoaError.self) { try check.panel(self, validate: app) }
         #expect(error?.localizedDescription == "This app can’t be added.")
         try check.panel(self, validate: Bundle.main.bundleURL)
@@ -491,7 +529,8 @@ struct PanelModelTests {
 
     @Test func pasteIsOfferedOnlyWhenPossible() async throws {
         let model = await makeModel()
-        var isAllowed = false, requests = 0
+        var isAllowed = false
+        var requests = 0
         model.isPasteAllowed = { isAllowed }
         model.onRequestPastePermission = { requests += 1 }
         model.setAutoPaste(true)
@@ -511,14 +550,18 @@ struct PanelModelTests {
     @Test func launchAtLoginFollowsMacOS() async {
         struct Refused: Error {}
         let model = await makeModel()
-        var state = LoginItemState.off, isRefused = false
+        var state = LoginItemState.off
+        var isRefused = false
         // Not offered in debug builds.
         model.setLaunchAtLogin(true)
         #expect(model.loginState == .off && !model.loginChangeFailed)
-        model.loginItem = ({ state }, { isOn in
-            if isRefused { throw Refused() }
-            state = isOn ? .on : .off
-        })
+        model.loginItem = (
+            { state },
+            { isOn in
+                if isRefused { throw Refused() }
+                state = isOn ? .on : .off
+            }
+        )
         model.openSettings()
         model.setLaunchAtLogin(true)
         #expect(model.loginState == .on && !model.loginChangeFailed)
@@ -536,7 +579,10 @@ struct PanelModelTests {
         model.openSettings()
         #expect(!model.loginChangeFailed)
         // macOS throws an error, but only waits for the user.
-        model.loginItem?.set = { _ in state = .needsApproval; throw Refused() }
+        model.loginItem?.set = { _ in
+            state = .needsApproval
+            throw Refused()
+        }
         model.setLaunchAtLogin(true)
         #expect(model.loginState == .needsApproval && !model.loginChangeFailed)
     }
@@ -546,7 +592,14 @@ struct PanelModelTests {
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         #expect(PanelSettings.load(from: defaults) == PanelSettings())
-        var settings = PanelSettings(autoPaste: true, findsTextInImages: false, findsTextInFiles: false, limits: RetentionLimits(count: nil, days: 7), theme: .dark, language: .ukrainian)
+        var settings = PanelSettings(
+            autoPaste: true,
+            findsTextInImages: false,
+            findsTextInFiles: false,
+            limits: RetentionLimits(count: nil, days: 7),
+            theme: .dark,
+            language: .ukrainian
+        )
         settings.excludedApps.add("com.example.app")
         settings.save(to: defaults)
         #expect(PanelSettings.load(from: defaults) == settings)

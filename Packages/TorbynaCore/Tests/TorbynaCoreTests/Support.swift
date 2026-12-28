@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import os
+
 @testable import TorbynaCore
 
 /// Made-up data: 22 December 2026, 12:00 Kyiv time.
@@ -37,8 +38,13 @@ func capture(_ text: String, minutesAgo: Double = 0, source: String? = nil) -> C
 /// A made-up picture of one color.
 func pngData(width: Int = 40, height: Int = 20, gray: CGFloat = 0.5) -> Data {
     let context = CGContext(
-        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        data: nil,
+        width: width,
+        height: height,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
     )!
     context.setFillColor(gray: gray, alpha: 1)
     context.fill(CGRect(x: 0, y: 0, width: width, height: height))
@@ -70,7 +76,8 @@ func allowed(_ limit: Duration) -> Duration { limit * (ProcessInfo.processInfo.e
 
 /// `nil` if it takes longer than ten seconds. A thread that never returns ends with the process and does not stop the other tests.
 func finished<Value: Sendable>(_ body: @escaping @Sendable () -> Value) -> Value? {
-    let result = OSAllocatedUnfairLock<Value?>(initialState: nil), done = DispatchSemaphore(value: 0)
+    let result = OSAllocatedUnfairLock<Value?>(initialState: nil)
+    let done = DispatchSemaphore(value: 0)
     Thread.detachNewThread {
         let value = body()
         result.withLock { $0 = value }
@@ -94,7 +101,9 @@ final class MemoryKeyStore: HistoryKeyStore, @unchecked Sendable {
 
     func lockKeychain(_ isLocked: Bool) { lock.withLock { self.isLocked = isLocked } }
     func load() throws -> HistoryKey? { try lock.withLock { if isLocked { throw ClipRepositoryError.keyUnavailable } else { key } } }
-    func save(_ key: HistoryKey) throws { try lock.withLock { if isLocked || self.key != nil { throw ClipRepositoryError.keyUnavailable } else { self.key = key } } }
+    func save(_ key: HistoryKey) throws {
+        try lock.withLock { if isLocked || self.key != nil { throw ClipRepositoryError.keyUnavailable } else { self.key = key } }
+    }
 }
 
 let keys = MemoryKeyStore(.random())

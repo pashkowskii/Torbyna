@@ -26,11 +26,13 @@ public struct CodeStyle: Equatable, Sendable {
     /// Their style guides and formatters take four spaces. The others and unknown code take two.
     private static let fourSpaces: Set<ClipLanguage> = [
         .python, .java, .kotlin, .csharp, .c, .cpp, .objectivec, .swift, .rust, .php, .perl, .groovy, .powershell, .batch, .julia, .zig,
-        .erlang, .nginx, .dockerfile, .go, .gomod, .makefile,
+        .erlang, .nginx, .dockerfile, .go, .gomod, .makefile
     ]
     /// Here an apostrophe is not a pair: a lifetime, a quoted symbol, a part of a name or of a sentence.
-    private static let otherApostrophe: Set<ClipLanguage> = [.rust, .clojure, .haskell, .latex, .markdown, .batch, .csv, .diff, .log, .ignorefile]
+    private static let otherApostrophe: Set<ClipLanguage> = [
+        .rust, .clojure, .haskell, .latex, .markdown, .batch, .csv, .diff, .log, .ignorefile
+    ]
     private static let backticks: Set<ClipLanguage> = [
-        .javascript, .jsx, .typescript, .tsx, .vue, .svelte, .go, .bash, .zsh, .sql, .ruby, .perl, .php, .kotlin, .scala, .markdown,
+        .javascript, .jsx, .typescript, .tsx, .vue, .svelte, .go, .bash, .zsh, .sql, .ruby, .perl, .php, .kotlin, .scala, .markdown
     ]
 }

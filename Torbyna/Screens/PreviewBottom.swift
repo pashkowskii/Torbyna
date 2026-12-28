@@ -1,5 +1,5 @@
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// The block with the content. The line of the state is its bottom, so the content scrolls above it.
 struct PreviewBlock<Content: View>: View {
@@ -32,7 +32,12 @@ private struct BlockOutline: View {
     let isShown: Bool
     @Environment(\.isGlass) private var isGlass
 
-    var body: some View { Theme.blockRadius.shape(isGlass).strokeBorder(Theme.accent.opacity(isShown ? 0.6 : 0)).allowsHitTesting(false).accessibilityHidden(true) }
+    var body: some View {
+        Theme.blockRadius.shape(isGlass)
+            .strokeBorder(Theme.accent.opacity(isShown ? 0.6 : 0))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
 }
 
 // MARK: The line of the state
@@ -88,7 +93,9 @@ struct StateLine: View {
     private func groupLine(_ group: ShownGroup, _ states: [PanelModel.PreviewState], _ length: Length, hasTitle: Bool = true) -> some View {
         HStack(spacing: 4) {
             if case .text = group.result {
-                if hasTitle { Text("Between").foregroundStyle(Theme.textSecondary).lineLimit(1).padding(.leading, 6).accessibilityHidden(true) }
+                if hasTitle {
+                    Text("Between").foregroundStyle(Theme.textSecondary).lineLimit(1).padding(.leading, 6).accessibilityHidden(true)
+                }
                 separatorButton(group.separator)
                 reverseButton(hasName: false)
             } else {
@@ -122,7 +129,9 @@ struct StateLine: View {
     }
 
     private func reverseButton(hasName: Bool) -> some View {
-        Button { model.reverseChoice() } label: {
+        Button {
+            model.reverseChoice()
+        } label: {
             HStack(spacing: 6) {
                 Image(systemName: "arrow.up.arrow.down").font(.system(size: 12, weight: .medium))
                 if hasName { Text("Reverse").lineLimit(1) }
@@ -162,7 +171,9 @@ struct Sentence: View {
                 Image(systemName: state.sign).font(.system(size: state == .tooLarge ? 11 : 13)).foregroundStyle(Theme.textSecondary)
                 if case .edited(let edited) = state {
                     (Text("Edited").fontWeight(.semibold) + Text(verbatim: " · ").foregroundStyle(Theme.textSecondary)
-                        + Text(!edited.isSaved ? "won’t be a new item" : edited.losesMacros ? "macros will become text" : "will be a new item").foregroundStyle(Theme.textSecondary)).lineLimit(1)
+                        + Text(
+                            !edited.isSaved ? "won’t be a new item" : edited.losesMacros ? "macros will become text" : "will be a new item"
+                        ).foregroundStyle(Theme.textSecondary)).lineLimit(1)
                 } else {
                     Text(verbatim: model.l10n(state.sentence)).lineLimit(1)
                 }
@@ -173,7 +184,11 @@ struct Sentence: View {
             .accessibilityLabel(Text(verbatim: state.spoken(model.l10n)))
             Spacer(minLength: 0)
             if let name = state.action(isOnly: true) {
-                Button { model.act(on: state) } label: { StateAction.label(Text(verbatim: model.l10n(name))) }.buttonStyle(QuietButtonStyle(radius: 6)).fixedSize().padding(.leading, 6)
+                Button {
+                    model.act(on: state)
+                } label: {
+                    StateAction.label(Text(verbatim: model.l10n(name)))
+                }.buttonStyle(QuietButtonStyle(radius: 6)).fixedSize().padding(.leading, 6)
             }
         }
     }
@@ -187,18 +202,26 @@ struct StateAction: View {
 
     var body: some View {
         if let action = state.action(isOnly: false) {
-            Button { model.act(on: state) } label: {
-                Self.label(HStack(spacing: 6) {
-                    Image(systemName: state.sign).font(.system(size: 12.5))
-                    if let name = state.name(length) { Text(verbatim: model.l10n(name)).lineLimit(1) }
-                })
+            Button {
+                model.act(on: state)
+            } label: {
+                Self.label(
+                    HStack(spacing: 6) {
+                        Image(systemName: state.sign).font(.system(size: 12.5))
+                        if let name = state.name(length) { Text(verbatim: model.l10n(name)).lineLimit(1) }
+                    }
+                )
             }
             .buttonStyle(QuietButtonStyle(radius: 6))
             .fixedSize()
             .help(Text(verbatim: "\(state.spoken(model.l10n)) · \(model.l10n(action))"))
             .accessibilityLabel(Text(verbatim: "\(state.spoken(model.l10n)). \(model.l10n(action))"))
         } else {
-            Image(systemName: state.sign).font(.system(size: 13)).foregroundStyle(Theme.textSecondary).padding(.horizontal, 6).frame(height: 24)
+            Image(systemName: state.sign)
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.horizontal, 6)
+                .frame(height: 24)
                 .help(Text(verbatim: state.explained(model.l10n)))
                 .accessibilityLabel(Text(verbatim: state.explained(model.l10n)))
         }
@@ -236,7 +259,9 @@ extension PanelModel.PreviewState {
     /// The tooltip and VoiceOver have room for everything.
     func explained(_ l10n: L10n) -> String {
         guard case .edited(let edited) = self else { return l10n(sentence) }
-        var sentences: [LocalizedStringResource] = [edited.isSaved ? "Will be a new item, this one stays" : "Not recording, so it won’t be a new item. The changes stay here"]
+        var sentences: [LocalizedStringResource] = [
+            edited.isSaved ? "Will be a new item, this one stays" : "Not recording, so it won’t be a new item. The changes stay here"
+        ]
         if edited.losesMacros { sentences.append("Macros will become text") }
         if edited.mayChangeFonts { sentences.append("Fonts and sizes may change") }
         if edited.losesPrivateData { sentences.append("What only its app understands will be lost") }
@@ -270,8 +295,8 @@ extension PanelModel.PreviewState {
     }
 }
 
-private extension PanelModel {
-    func act(on state: PreviewState) {
+extension PanelModel {
+    fileprivate func act(on state: PreviewState) {
         switch state {
         case .edited: if let id = shown?.item.id { resetEdit(of: id) }
         case .passwords: showsSecrets.toggle()
@@ -307,7 +332,13 @@ struct PreviewTools: Equatable {
     }
 
     var rooms: [Room] {
-        var room = Room(hasNewLineHint: isEditing, hasEditName: canEdit, conversion: conversion == nil ? .none : .full, hasEdit: canEdit, hasCopy: offersCopy)
+        var room = Room(
+            hasNewLineHint: isEditing,
+            hasEditName: canEdit,
+            conversion: conversion == nil ? .none : .full,
+            hasEdit: canEdit,
+            hasCopy: offersCopy
+        )
         var rooms = [room]
         func give(_ change: (inout Room) -> Void) {
             change(&room)
@@ -336,8 +367,11 @@ struct ActionLine: View {
         guard let item = model.shown?.item else { return PreviewTools() }
         let isText = item.text != nil
         return PreviewTools(
-            canEdit: isText, isEditing: isText && model.isEditing, conversion: model.offeredConversion,
-            offersCopy: model.primaryAction == .paste, isEmpty: model.drafts[item.id] == "" || model.styledDrafts[item.id]?.hasLetters == false
+            canEdit: isText,
+            isEditing: isText && model.isEditing,
+            conversion: model.offeredConversion,
+            offersCopy: model.primaryAction == .paste,
+            isEmpty: model.drafts[item.id] == "" || model.styledDrafts[item.id]?.hasLetters == false
         )
     }
 
@@ -371,7 +405,9 @@ struct ActionLine: View {
     // MARK: On the left
 
     private func editButton(hasName: Bool) -> some View {
-        Button { Task { await model.perform(.edit) } } label: {
+        Button {
+            Task { await model.perform(.edit) }
+        } label: {
             HStack(spacing: 6) {
                 Image(systemName: "pencil").font(.system(size: 14)).frame(width: 16)
                 if hasName {
@@ -386,7 +422,9 @@ struct ActionLine: View {
     }
 
     private func doneButton(hasKey: Bool) -> some View {
-        Button { model.leaveText() } label: {
+        Button {
+            model.leaveText()
+        } label: {
             HStack(spacing: 6) {
                 Text("Done")
                 if hasKey { Self.key("Esc") }
@@ -399,7 +437,9 @@ struct ActionLine: View {
 
     /// A long conversion shows a spinner in the place of the key, or of what is left of the button. Nothing moves.
     fileprivate func conversionButton(_ conversion: TextConversion, _ room: PreviewTools.Room.Conversion) -> some View {
-        Button { Task { await model.perform(.convert) } } label: {
+        Button {
+            Task { await model.perform(.convert) }
+        } label: {
             HStack(spacing: 6) {
                 switch room {
                 case .none: EmptyView()
@@ -421,12 +461,16 @@ struct ActionLine: View {
         content.opacity(model.isConvertingLong ? 0 : 1).overlay { if model.isConvertingLong { ProgressView().controlSize(.small) } }
     }
 
-    fileprivate static func key(_ name: String) -> some View { Text(verbatim: name).font(.system(size: 12)).foregroundStyle(Theme.textSecondary) }
+    fileprivate static func key(_ name: String) -> some View {
+        Text(verbatim: name).font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+    }
 
     // MARK: On the right
 
     fileprivate func copyButton(key: String = "⌘↵") -> some View {
-        Button { Task { await model.perform(.copy) } } label: {
+        Button {
+            Task { await model.perform(.copy) }
+        } label: {
             Image(systemName: "square.on.square").font(.system(size: 13)).frame(width: 36, height: 32)
         }
         .buttonStyle(QuietButtonStyle(radius: .capsule(height: 32, solid: 8)))
@@ -436,18 +480,25 @@ struct ActionLine: View {
     }
 
     private var mainButton: some View {
-        Button { Task { await model.perform(.primary) } } label: { Text(verbatim: mainTitle) }.buttonStyle(PanelButtonStyle(kind: .primary)).fixedSize()
+        Button {
+            Task { await model.perform(.primary) }
+        } label: {
+            Text(verbatim: mainTitle)
+        }.buttonStyle(PanelButtonStyle(kind: .primary)).fixedSize()
             .accessibilityLabel(Text(verbatim: mainTitle.withoutKey))
             .help(Text(verbatim: mainHelp))
     }
 
     var mainHelp: String {
-        let l10n = model.l10n, onlyCopies = model.settings.autoPaste && model.canPaste && model.targetIsTerminal
-        return [onlyCopies ? l10n("In terminal apps it only copies.") : nil, model.offersPlain ? l10n("Without styles: ⇧↵") : nil].compactMap(\.self).joined(separator: "\n")
+        let l10n = model.l10n
+        let onlyCopies = model.settings.autoPaste && model.canPaste && model.targetIsTerminal
+        return [onlyCopies ? l10n("In terminal apps it only copies.") : nil, model.offersPlain ? l10n("Without styles: ⇧↵") : nil]
+            .compactMap(\.self).joined(separator: "\n")
     }
 
     private var mainTitle: String {
-        let l10n = model.l10n, pastes = model.primaryAction == .paste
+        let l10n = model.l10n
+        let pastes = model.primaryAction == .paste
         if let count = group?.items.count { return pastes ? l10n("Paste \(count) ↵") : l10n("Copy \(count) ↵") }
         return pastes ? l10n("Paste ↵") : model.shown?.item.type.kind == .image ? l10n("Copy Image ↵") : l10n("Copy ↵")
     }
@@ -464,14 +515,17 @@ struct WholePanelLine: View {
         var hasKey = true
 
         static func all(conversion: TextConversion?) -> [Room] {
-            var room = Room(conversion: conversion == nil ? .none : .full), rooms = [room]
+            var room = Room(conversion: conversion == nil ? .none : .full)
+            var rooms = [room]
             func give(_ change: (inout Room) -> Void) {
                 change(&room)
                 rooms.append(room)
             }
             give { $0.hasLengths = false }
             give { $0.hasHint = false }
-            while room.conversion.rawValue > PreviewTools.Room.Conversion.sign.rawValue { give { $0.conversion = .init(rawValue: $0.conversion.rawValue - 1) ?? .none } }
+            while room.conversion.rawValue > PreviewTools.Room.Conversion.sign.rawValue {
+                give { $0.conversion = .init(rawValue: $0.conversion.rawValue - 1) ?? .none }
+            }
             give { $0.states = .resetShort }
             give { $0.states = .short }
             give { $0.hasKey = false }
@@ -493,10 +547,13 @@ struct WholePanelLine: View {
     }
 
     func line(_ room: Room) -> some View {
-        let actions = ActionLine(model: model), tools = actions.tools
+        let actions = ActionLine(model: model)
+        let tools = actions.tools
         let title = tools.offersCopy ? model.l10n("Paste ⌘↵") : model.l10n("Copy ⌘↵")
         return HStack(spacing: 4) {
-            Button { Task { await model.toggleWholePanel() } } label: {
+            Button {
+                Task { await model.toggleWholePanel() }
+            } label: {
                 HStack(spacing: 6) {
                     Text("To Column")
                     if room.hasKey, !model.hasReturned { ActionLine.key("Esc") }
@@ -513,14 +570,21 @@ struct WholePanelLine: View {
             }
             Spacer(minLength: 0)
             if room.hasLengths, let lengths = model.styles.lengths {
-                Text(verbatim: model.l10n.lengths(lengths)).font(Theme.meta).monospacedDigit().foregroundStyle(Theme.textSecondary).padding(.horizontal, 10)
+                Text(verbatim: model.l10n.lengths(lengths)).font(Theme.meta).monospacedDigit().foregroundStyle(Theme.textSecondary).padding(
+                    .horizontal,
+                    10
+                )
             }
             if tools.offersCopy { actions.copyButton(key: "⇧⌘↵").disabled(tools.isEmpty).padding(.trailing, 4) }
-            Button { Task { await model.perform(.primary) } } label: { Text(verbatim: title) }
-                .accessibilityLabel(Text(verbatim: title.withoutKey))
-                .buttonStyle(PanelButtonStyle(kind: .primary))
-                .fixedSize()
-                .disabled(tools.isEmpty)
+            Button {
+                Task { await model.perform(.primary) }
+            } label: {
+                Text(verbatim: title)
+            }
+            .accessibilityLabel(Text(verbatim: title.withoutKey))
+            .buttonStyle(PanelButtonStyle(kind: .primary))
+            .fixedSize()
+            .disabled(tools.isEmpty)
         }
         .lineLimit(1)
         .fixedSize(horizontal: false, vertical: true)
@@ -538,8 +602,8 @@ private struct ToolButtonStyle: PrimitiveButtonStyle {
     }
 }
 
-private extension TextConversion {
-    var name: LocalizedStringResource {
+extension TextConversion {
+    fileprivate var name: LocalizedStringResource {
         switch self {
         case .formatJSON: "Format JSON"
         case .compactJSON: "In One Line"
@@ -548,16 +612,21 @@ private extension TextConversion {
         }
     }
 
-    var shortName: LocalizedStringResource {
+    fileprivate var shortName: LocalizedStringResource {
         switch self {
         case .formatJSON: "Format"
         case .compactJSON: "In One Line"
         case .decodeText, .decodeImage: "Decode"
-        case .formatMarkdown: LocalizedStringResource("Format (Markdown)", defaultValue: "Format", comment: "Turns the signs of Markdown into styles. The same word for JSON has another translation.")
+        case .formatMarkdown:
+            LocalizedStringResource(
+                "Format (Markdown)",
+                defaultValue: "Format",
+                comment: "Turns the signs of Markdown into styles. The same word for JSON has another translation."
+            )
         }
     }
 
-    var sign: String {
+    fileprivate var sign: String {
         switch self {
         case .formatJSON, .compactJSON: "curlybraces"
         case .decodeText, .decodeImage: "textformat.abc"

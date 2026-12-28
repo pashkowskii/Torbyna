@@ -1,7 +1,8 @@
 import AppKit
-import TorbynaCore
 import SwiftUI
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 /// Several chosen items in the panel. All data is made up.
@@ -12,21 +13,40 @@ struct SeveralItemsTests {
         var outcome = PasteboardWriter.Outcome.written
     }
 
-    private func text(_ text: String, _ type: ClipType = ClipType(.text), isConcealed: Bool = false) -> (ClipContent, ClipType, Bool) { (.text(text), type, isConcealed) }
+    private func text(_ text: String, _ type: ClipType = ClipType(.text), isConcealed: Bool = false) -> (ClipContent, ClipType, Bool) {
+        (.text(text), type, isConcealed)
+    }
 
     private func make(_ contents: [(ClipContent, ClipType, Bool)]) async throws -> (PanelModel, DatabaseClipRepository, Output, [UUID]) {
-        let items = contents.enumerated().map { ClipItem(content: $1.0, type: $1.1, lastCopiedAt: Date() - Double($0 * 60 + 60), isConcealed: $1.2) }
-        let repository = try DatabaseClipRepository.temporary(items), model = PanelModel(repository: repository, recording: .on), output = Output()
-        model.onWrite = { output.written.append($0); return output.outcome }
-        model.onWriteFormats = { output.formats.append($0); return output.outcome }
+        let items = contents.enumerated().map {
+            ClipItem(content: $1.0, type: $1.1, lastCopiedAt: Date() - Double($0 * 60 + 60), isConcealed: $1.2)
+        }
+        let repository = try DatabaseClipRepository.temporary(items)
+        let model = PanelModel(repository: repository, recording: .on)
+        let output = Output()
+        model.onWrite = {
+            output.written.append($0)
+            return output.outcome
+        }
+        model.onWriteFormats = {
+            output.formats.append($0)
+            return output.outcome
+        }
         model.onChoose = { output.actions.append($0) }
-        model.onSaveEdited = { _ in output.saved += 1; return UUID() }
+        model.onSaveEdited = { _ in
+            output.saved += 1
+            return UUID()
+        }
         await model.prepareForOpening(targetIsTerminal: false)
         return (model, repository, output, items.map(\.id))
     }
 
-    private func makeTexts(_ texts: String...) async throws -> (PanelModel, DatabaseClipRepository, Output, [UUID]) { try await make(texts.map { text($0) }) }
-    private func joined(_ model: PanelModel) -> String? { if case .text(let joined, _) = model.shownGroup?.result { joined.text } else { nil } }
+    private func makeTexts(_ texts: String...) async throws -> (PanelModel, DatabaseClipRepository, Output, [UUID]) {
+        try await make(texts.map { text($0) })
+    }
+    private func joined(_ model: PanelModel) -> String? {
+        if case .text(let joined, _) = model.shownGroup?.result { joined.text } else { nil }
+    }
 
     // MARK: Choosing
 
@@ -99,17 +119,28 @@ struct SeveralItemsTests {
     // MARK: Images
 
     @Test func imagesArePastedTogether() async throws {
-        let repository = try DatabaseClipRepository.temporary(), images = (1...3).map { DebugData.sampleImage(hue: 0.2 * Double($0)) }, now = Date()
-        for (index, image) in images.enumerated() { try await repository.add(ClipCapture(.image(image), date: now - Double(index)), limits: .unlimited) }
+        let repository = try DatabaseClipRepository.temporary()
+        let images = (1...3).map { DebugData.sampleImage(hue: 0.2 * Double($0)) }
+        let now = Date()
+        for (index, image) in images.enumerated() {
+            try await repository.add(ClipCapture(.image(image), date: now - Double(index)), limits: .unlimited)
+        }
         let model = PanelModel(repository: repository, recording: .on)
-        var written: [[Data]] = [], actions = 0
-        model.onWriteImages = { written.append($0); return .written }
+        var written: [[Data]] = []
+        var actions = 0
+        model.onWriteImages = {
+            written.append($0)
+            return .written
+        }
         model.onChoose = { _ in actions += 1 }
         await model.prepareForOpening(targetIsTerminal: false)
         await model.perform(.extendChoice(1))
         await model.perform(.extendChoice(1))
         await model.waitForPreview()
-        guard case .images = model.shownGroup?.result else { Issue.record("Not images"); return }
+        guard case .images = model.shownGroup?.result else {
+            Issue.record("Not images")
+            return
+        }
         #expect(model.shownGroup?.isMixed == false)
         await model.perform(.primary)
         // The one in the middle is taken off.
@@ -131,7 +162,8 @@ struct SeveralItemsTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let urls = (1...2).map { folder.appending(path: "\($0).png") }
         for (place, url) in urls.enumerated() { try DebugData.sampleImage(hue: 0.3 * Double(place)).write(to: url) }
-        let repository = try DatabaseClipRepository.temporary(), id = try #require(await repository.add(ClipCapture(.files(urls)), limits: .unlimited))
+        let repository = try DatabaseClipRepository.temporary()
+        let id = try #require(await repository.add(ClipCapture(.files(urls)), limits: .unlimited))
         let area = ImageArea(x: 0, y: 0, width: 0.5, height: 0.5)
         try await repository.saveImageFileText("made-up", secretAreas: [area], for: #require(await repository.nextUnreadImageFile()))
         let model = PanelModel(repository: repository, recording: .on)
@@ -139,10 +171,15 @@ struct SeveralItemsTests {
         model.onReadFiles = { asked += 1 }
         await model.prepareForOpening(targetIsTerminal: false)
         await model.waitForPreview()
-        let item = try #require(model.shown?.item), files = ShownFile.files(of: [item], isNumbered: false)
-        #expect(files.map(\.tile) == [ImageTile(id: id, position: 0, areas: [area]), ImageTile(id: id, position: 1)] && files.allSatisfy { $0.number == nil })
+        let item = try #require(model.shown?.item)
+        let files = ShownFile.files(of: [item], isNumbered: false)
+        #expect(
+            files.map(\.tile) == [ImageTile(id: id, position: 0, areas: [area]), ImageTile(id: id, position: 1)]
+                && files.allSatisfy { $0.number == nil }
+        )
         #expect(model.shown?.hasSecrets == true && model.hidesImageParts)
-        let tile = try #require(files[0].tile), hidden = try #require(await model.image(tile, maxPixelSize: 50))
+        let tile = try #require(files[0].tile)
+        let hidden = try #require(await model.image(tile, maxPixelSize: 50))
         model.showsSecrets = true
         let open = try #require(await model.image(tile, maxPixelSize: 50))
         #expect(hidden !== open && hidden.width == 50 && open.width == 50)
@@ -165,15 +202,28 @@ struct SeveralItemsTests {
         let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder.appending(path: "Reports"), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        func write(_ name: String, _ count: Int) throws -> URL { let url = folder.appending(path: name); try Data(count: count).write(to: url); return url }
-        let a = try write("a.bin", 2_000_000), b = try write("b.bin", 1_000_000), reports = folder.appending(path: "Reports", directoryHint: .isDirectory)
+        func write(_ name: String, _ count: Int) throws -> URL {
+            let url = folder.appending(path: name)
+            try Data(count: count).write(to: url)
+            return url
+        }
+        let a = try write("a.bin", 2_000_000)
+        let b = try write("b.bin", 1_000_000)
+        let reports = folder.appending(path: "Reports", directoryHint: .isDirectory)
         _ = try write("Reports/one.bin", 1_000_000)
-        let repository = try DatabaseClipRepository.temporary(), now = Date()
-        for (place, urls) in [[a], [a, b, reports], [reports]].enumerated() { try await repository.add(ClipCapture(.files(urls), date: now - Double(place)), limits: .unlimited) }
+        let repository = try DatabaseClipRepository.temporary()
+        let now = Date()
+        for (place, urls) in [[a], [a, b, reports], [reports]].enumerated() {
+            try await repository.add(ClipCapture(.files(urls), date: now - Double(place)), limits: .unlimited)
+        }
         let model = PanelModel(repository: repository, recording: .on)
         model.settings.language = .english
         await model.prepareForOpening(targetIsTerminal: false)
-        func facts() async -> String? { await model.waitForPreview(); await model.sizes.wait(); return model.sizes.facts(model.shownGroup?.items.flatMap(\.fileURLs) ?? model.shown?.item.fileURLs ?? [], model.l10n) }
+        func facts() async -> String? {
+            await model.waitForPreview()
+            await model.sizes.wait()
+            return model.sizes.facts(model.shownGroup?.items.flatMap(\.fileURLs) ?? model.shown?.item.fileURLs ?? [], model.l10n)
+        }
         #expect(await facts() == "2 MB" && model.sizes.known == [a: .bytes(2_000_000)])
         await model.perform(.move(1))
         #expect(await facts() == "3 files · 4 MB" && model.sizes.known.count == 3)
@@ -202,12 +252,15 @@ struct SeveralItemsTests {
     @Test func separatorIsRemembered() async throws {
         let (model, _, _, _) = try await makeTexts("one", "two")
         await model.perform(.extendChoice(1))
-        for (separator, text) in [(ClipSeparator.blankLine, "one\n\ntwo"), (.space, "one two"), (.comma, "one, two"), (.newLine, "one\ntwo")] {
+        for (separator, text) in [
+            (ClipSeparator.blankLine, "one\n\ntwo"), (.space, "one two"), (.comma, "one, two"), (.newLine, "one\ntwo")
+        ] {
             model.setSeparator(separator)
             await model.waitForPreview()
             #expect(joined(model) == text)
         }
-        let name = temporarySuite(), defaults = try #require(UserDefaults(suiteName: name))
+        let name = temporarySuite()
+        let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         #expect(PanelSettings.load(from: defaults).separator == .newLine)
         PanelSettings(separator: .comma).save(to: defaults)
@@ -224,7 +277,9 @@ struct SeveralItemsTests {
         #expect(group.hasFormats)
         if case .text(_, .text(let text, _)) = group.result {
             #expect(text.string == "bold\nplain\n" && text.parts.map(\.start) == [0, 5] && text.parts.map(\.number) == [0, 1])
-        } else { Issue.record("No formatting") }
+        } else {
+            Issue.record("No formatting")
+        }
         await model.perform(.primary)
         let html = String(decoding: output.formats.first?.items.first?.first?.data ?? Data(), as: UTF8.self)
         #expect(html.contains("<b>bold</b>") && html.contains("<div>plain</div>") && output.written.isEmpty)
@@ -255,7 +310,10 @@ struct SeveralItemsTests {
         let (model, _, _, _) = try await make([text("password: Qx7!vB2#mK9z"), text("whole", isConcealed: true)])
         await model.perform(.extendChoice(1))
         await model.waitForPreview()
-        guard case .text(let joined, _) = model.shownGroup?.result else { Issue.record("Not a text"); return }
+        guard case .text(let joined, _) = model.shownGroup?.result else {
+            Issue.record("Not a text")
+            return
+        }
         #expect(joined.secrets.map((joined.text as NSString).substring) == ["Qx7!vB2#mK9z", "whole"])
         model.showsSecrets = true
         model.reverseChoice()
@@ -267,7 +325,12 @@ struct SeveralItemsTests {
     @Test(arguments: [false, true]) func copiedPartOfConfidentialItemIsMarked(hasFormats: Bool) async throws {
         for isConcealed in [false, true] {
             let (model, repository, _, ids) = try await make([text("one"), text("whole", isConcealed: isConcealed)])
-            if hasFormats { try await repository.setFormats(#require(ClipFormats([[.init(type: "public.html", data: Data("<b>one</b>".utf8))]])), id: ids[0]) }
+            if hasFormats {
+                try await repository.setFormats(
+                    #require(ClipFormats([[.init(type: "public.html", data: Data("<b>one</b>".utf8))]])),
+                    id: ids[0]
+                )
+            }
             model.pasteboard = .withUniqueName()
             defer { model.pasteboard.releaseGlobally() }
             await model.perform(.extendChoice(1))
@@ -286,7 +349,9 @@ struct SeveralItemsTests {
 
     /// Only what a password manager marked. A password that the app found itself is written as usual.
     @Test func confidentialItemsAreWrittenWithTheMark() async throws {
-        let (model, repository, output, ids) = try await make([text("password: Qx7!vB2#mK9z"), text("usual"), text("whole", isConcealed: true)])
+        let (model, repository, output, ids) = try await make([
+            text("password: Qx7!vB2#mK9z"), text("usual"), text("whole", isConcealed: true)
+        ])
         var marks = 0
         model.onConceal = { marks += 1 }
         model.onWriteImages = { _ in .written }
@@ -323,10 +388,15 @@ struct SeveralItemsTests {
     }
 
     @Test func imagesAndFilesAreWrittenWithTheMark() async throws {
-        let repository = try DatabaseClipRepository.temporary(), model = PanelModel(repository: repository, recording: .on), url = URL(filePath: "/made-up/a.txt"), start = Date()
+        let repository = try DatabaseClipRepository.temporary()
+        let model = PanelModel(repository: repository, recording: .on)
+        let url = URL(filePath: "/made-up/a.txt")
+        let start = Date()
         var marks = 0
         model.onConceal = { marks += 1 }
-        for (index, payload) in [ClipCapture.Payload.files([url]), .image(DebugData.sampleImage(hue: 0.2)), .image(DebugData.sampleImage(hue: 0.6))].enumerated() {
+        for (index, payload) in [
+            ClipCapture.Payload.files([url]), .image(DebugData.sampleImage(hue: 0.2)), .image(DebugData.sampleImage(hue: 0.6))
+        ].enumerated() {
             try await repository.add(ClipCapture(payload, isConcealed: index < 2, date: start - Double(index)), limits: .unlimited)
         }
         await model.prepareForOpening(targetIsTerminal: false)
@@ -344,7 +414,9 @@ struct SeveralItemsTests {
     }
 
     @Test func filesGoTogetherAndOtherKindsDoNot() async throws {
-        let a = URL(filePath: "/made-up/a.txt"), b = URL(filePath: "/made-up/b.txt"), c = URL(filePath: "/made-up/c.txt")
+        let a = URL(filePath: "/made-up/a.txt")
+        let b = URL(filePath: "/made-up/b.txt")
+        let c = URL(filePath: "/made-up/c.txt")
         let (model, repository, output, _) = try await makeTexts("one")
         try await repository.add(ClipCapture(.files([c]), date: Date() + 1), limits: .unlimited)
         try await repository.add(ClipCapture(.files([a, b]), date: Date() + 2), limits: .unlimited)
@@ -400,7 +472,10 @@ struct SeveralItemsTests {
         model.select(ids[0])
         model.addToChoice(ids[2])
         await model.perform(.delete)
-        #expect(model.list.items.map(\.id) == [ids[1], ids[3]] && model.selection == ids[3] && model.choice.isEmpty && model.deletedItems == [ids[0], ids[2]])
+        #expect(
+            model.list.items.map(\.id) == [ids[1], ids[3]] && model.selection == ids[3] && model.choice.isEmpty
+                && model.deletedItems == [ids[0], ids[2]]
+        )
         await model.perform(.undoDeletion)
         #expect(model.list.items.map(\.id) == ids && model.selection == ids[0] && model.deletedItems.isEmpty)
         // An item of the choice deleted elsewhere leaves it.
@@ -429,15 +504,28 @@ struct SeveralItemsTests {
         let (model, _, output, _) = try await makeTexts(long, long + "2", "end")
         await model.perform(.extendChoice(1))
         await model.perform(.extendChoice(1))
-        let clock = ContinuousClock(), time = await clock.measure { await model.perform(.primary) }
+        let clock = ContinuousClock()
+        let time = await clock.measure { await model.perform(.primary) }
         #expect(output.written == [.text(long + "\n" + long + "2\nend")] && time < allowed(.seconds(10)))
     }
 
     // MARK: The numbers in the preview
 
     @Test func numbersHaveTheirPlace() throws {
-        let view = ExactTextView(text: "one\ntwo", isMonospaced: false, label: "", parts: [TextPart(number: 1, start: 0), TextPart(number: 2, start: 4)], pasteboard: .withUniqueName())
-        let host = NSHostingView(rootView: view), window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: .borderless, backing: .buffered, defer: false)
+        let view = ExactTextView(
+            text: "one\ntwo",
+            isMonospaced: false,
+            label: "",
+            parts: [TextPart(number: 1, start: 0), TextPart(number: 2, start: 4)],
+            pasteboard: .withUniqueName()
+        )
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = host
         host.layoutSubtreeIfNeeded()

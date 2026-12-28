@@ -40,7 +40,8 @@ struct HTMLRewriter {
     private static let empty: Set<String> = ["br", "img", "hr", "input", "col", "wbr", "area", "embed", "source", "track", "param"]
     /// A tag of the first set ends an open tag of the same set, unless there is one of the others between them.
     private static let ends: [(Set<String>, until: Set<String>)] = [
-        (["li"], ["ul", "ol", "menu", "table"]), (["dt", "dd"], ["dl", "table"]), (["td", "th"], ["table"]), (["tr"], ["table"]), (["thead", "tbody", "tfoot"], ["table"]),
+        (["li"], ["ul", "ol", "menu", "table"]), (["dt", "dd"], ["dl", "table"]), (["td", "th"], ["table"]), (["tr"], ["table"]),
+        (["thead", "tbody", "tfoot"], ["table"]),
         (["p"], ["div", "td", "th", "li", "blockquote", "table", "section", "article"])
     ]
     private static let depth = 1_000
@@ -62,7 +63,9 @@ struct HTMLRewriter {
     private mutating func close(all place: Int) { while stack.count > place { result += "</\(stack.removeLast())>" } }
 
     private mutating func open(_ name: String, _ attributes: [String: String]) throws {
-        guard !Self.ofPage.contains(name), name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "-:_".contains($0)) }) else { return }
+        guard !Self.ofPage.contains(name), name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "-:_".contains($0)) }) else {
+            return
+        }
         // Browsers add it only for old programs.
         if name == "br", attributes["class"] == "Apple-interchange-newline" { return }
         // A picture in a file of another app cannot be reached.
@@ -70,17 +73,24 @@ struct HTMLRewriter {
         var name = name
         if isInLine {
             if ["table", "hr", "img"].contains(name) { throw NotPossible() }
-            if name == "br" { return result += " " }
+            if name == "br" {
+                result += " "
+                return
+            }
             if name == "pre" { name = "code" } else if HTMLReader.blocks.contains(name) { return }
         }
         for (names, borders) in Self.ends where names.contains(name) {
-            if let place = stack.lastIndex(where: { names.contains($0) || borders.contains($0) }), names.contains(stack[place]) { close(all: place) }
+            if let place = stack.lastIndex(where: { names.contains($0) || borders.contains($0) }), names.contains(stack[place]) {
+                close(all: place)
+            }
         }
         result += "<\(name)"
         let style = style(of: name, attributes)
         for key in attributes.keys.sorted() where key != "style" {
             // The classes belong to the styles that are in the tags now.
-            guard key != HTMLReader.partMark, !key.hasPrefix("on"), rules.isEmpty || key != "class", let value = attributes[key], key.allSatisfy({ $0.isASCII && !"\"'<>`".contains($0) }) else { continue }
+            guard key != HTMLReader.partMark, !key.hasPrefix("on"), rules.isEmpty || key != "class", let value = attributes[key],
+                key.allSatisfy({ $0.isASCII && !"\"'<>`".contains($0) })
+            else { continue }
             if ["href", "xlink:href", "action", "formaction"].contains(key), LinkAddress.isRefused(value) { continue }
             result += " \(key)=\"\(Self.escaped(value, inQuotes: true))\""
         }

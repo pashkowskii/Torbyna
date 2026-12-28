@@ -9,14 +9,18 @@ public struct EditedText: Equatable, Sendable {
         /// The numbered list that the item was put into. `nil` if it is still in the one of its origin.
         public var list: ListReference?
 
-        public init(_ content: FormattedText.Paragraph, origin: Int?, list: ListReference? = nil) { (self.content, self.origin, self.list) = (content, origin, list) }
+        public init(_ content: FormattedText.Paragraph, origin: Int?, list: ListReference? = nil) {
+            (self.content, self.origin, self.list) = (content, origin, list)
+        }
     }
 
     public var paragraphs: [Paragraph]
     /// The pictures that came with the copy and the ones pasted into the text
     public private(set) var embedded: [String: EmbeddedPicture]
 
-    public init(_ paragraphs: [Paragraph], embedded: [String: EmbeddedPicture] = [:]) { (self.paragraphs, self.embedded) = (paragraphs, embedded) }
+    public init(_ paragraphs: [Paragraph], embedded: [String: EmbeddedPicture] = [:]) {
+        (self.paragraphs, self.embedded) = (paragraphs, embedded)
+    }
 
     public mutating func add(_ pictures: [String: EmbeddedPicture]) { embedded.merge(pictures) { first, _ in first } }
 
@@ -35,21 +39,31 @@ public struct EditedText: Equatable, Sendable {
     }
 
     /// Something that can be pasted. Images alone are not a text.
-    public var hasLetters: Bool { paragraphs.contains { $0.content.runs.contains { $0.picture == nil && $0.text.contains { !$0.isWhitespace } } } }
+    public var hasLetters: Bool {
+        paragraphs.contains { $0.content.runs.contains { $0.picture == nil && $0.text.contains { !$0.isWhitespace } } }
+    }
 
     /// What goes next to the formatting: the signs of lists are written the way people type them.
     public var plainText: String {
         var result = ""
         for (index, paragraph) in paragraphs.enumerated() {
-            let content = paragraph.content, next = index + 1 < paragraphs.count ? paragraphs[index + 1].content : nil
-            if content.kind == .line { result += "---" } else {
+            let content = paragraph.content
+            let next = index + 1 < paragraphs.count ? paragraphs[index + 1].content : nil
+            if content.kind == .line {
+                result += "---"
+            } else {
                 if content.cell == nil, let marker = content.marker {
-                    result += String(repeating: "  ", count: max(content.level - 1, 0)) + (["☐": "[ ]", "☑": "[x]"][marker] ?? (ListNumber(marker) == nil && marker.count == 1 ? "-" : marker)) + " "
+                    result +=
+                        String(repeating: "  ", count: max(content.level - 1, 0))
+                        + (["☐": "[ ]", "☑": "[x]"][marker] ?? (ListNumber(marker) == nil && marker.count == 1 ? "-" : marker)) + " "
                 }
                 result += content.runs.filter { $0.picture == nil }.map(\.text).joined()
             }
             if let next {
-                let isSameRow = content.cell.map { cell in next.cell.map { $0.table == cell.table && $0.row == cell.row && $0.column != cell.column } ?? false } ?? false
+                let isSameRow =
+                    content.cell.map { cell in
+                        next.cell.map { $0.table == cell.table && $0.row == cell.row && $0.column != cell.column } ?? false
+                    } ?? false
                 result += isSameRow ? "\t" : "\n"
             }
         }
@@ -62,14 +76,19 @@ public struct EditedText: Equatable, Sendable {
     /// - Returns: the places of the paragraphs that got another number.
     @discardableResult
     public mutating func countAgain(_ lists: NumberedLists) -> [Int] {
-        var last: [Int: (number: Int, level: Int)] = [:], seen: Set<Int> = [], changed: [Int] = []
+        var last: [Int: (number: Int, level: Int)] = [:]
+        var seen: Set<Int> = []
+        var changed: [Int] = []
         for index in paragraphs.indices {
             guard let marker = paragraphs[index].content.marker else { continue }
             let level = paragraphs[index].content.level
             // Under another item the numbers begin again.
             for (id, list) in last where list.level > level { last[id] = nil }
-            guard let list = paragraphs[index].list ?? paragraphs[index].origin.flatMap(lists.list), ListNumber(marker) != nil else { continue }
-            let number = (last[list.id]?.number ?? (seen.contains(list.id) ? 0 : list.start - 1)) + 1, new = list.sign.text(number)
+            guard let list = paragraphs[index].list ?? paragraphs[index].origin.flatMap(lists.list), ListNumber(marker) != nil else {
+                continue
+            }
+            let number = (last[list.id]?.number ?? (seen.contains(list.id) ? 0 : list.start - 1)) + 1
+            let new = list.sign.text(number)
             last[list.id] = (number, level)
             seen.insert(list.id)
             if new != marker {
@@ -105,11 +124,13 @@ struct ListNumber: Hashable, Codable, Sendable {
 
     /// `i.` may be a Roman number or a letter.
     static func readings(_ marker: String) -> [(sign: ListNumber, value: Int)] {
-        let digits = marker.prefix { $0.isASCII && ($0.isLetter || $0.isNumber) }, end = String(marker.dropFirst(digits.count))
+        let digits = marker.prefix { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        let end = String(marker.dropFirst(digits.count))
         guard !digits.isEmpty, digits.count <= 12, end.count <= 1, end.isEmpty || end == "." || end == ")" else { return [] }
         if digits.allSatisfy(\.isNumber) { return Int(digits).map { [(ListNumber(.decimal, end: end), $0)] } ?? [] }
         guard digits.allSatisfy(\.isLetter), !end.isEmpty else { return [] }
-        let text = String(digits), lower = text.lowercased()
+        let text = String(digits)
+        let lower = text.lowercased()
         guard text == lower || text == text.uppercased() else { return [] }
         let isUpper = text != lower
         var result: [(ListNumber, Int)] = []
@@ -123,7 +144,8 @@ struct ListNumber: Hashable, Codable, Sendable {
 
     private static func roman(_ text: String) -> Int? {
         let values: [Character: Int] = ["i": 1, "v": 5, "x": 10, "l": 50, "c": 100, "d": 500, "m": 1_000]
-        var result = 0, last = Int.max
+        var result = 0
+        var last = Int.max
         for sign in text {
             guard let value = values[sign] else { return nil }
             result += value > last ? value - 2 * last : value
@@ -162,10 +184,15 @@ public struct NumberedLists: Sendable {
         }
         for (index, paragraph) in text.paragraphs.enumerated() {
             // A paragraph on the left ends the lists that are deeper.
-            for level in open.keys where level > paragraph.level || (level == paragraph.level && paragraph.marker == nil && paragraph.level == 0) { close(level) }
+            for level in open.keys
+            where level > paragraph.level || (level == paragraph.level && paragraph.marker == nil && paragraph.level == 0) { close(level) }
             guard let marker = paragraph.marker else { continue }
-            let level = paragraph.level, readings = ListNumber.readings(marker)
-            guard !readings.isEmpty else { close(level); continue }
+            let level = paragraph.level
+            let readings = ListNumber.readings(marker)
+            guard !readings.isEmpty else {
+                close(level)
+                continue
+            }
             if let list = open[level] {
                 let fitting = readings.filter { reading in list.last.contains { $0.sign == reading.sign && $0.value + 1 == reading.value } }
                 if !fitting.isEmpty {
@@ -204,7 +231,9 @@ extension FormattedText.Paragraph {
     }
 
     /// The space after a paragraph follows from its neighbors, so it is not compared.
-    func isSame(as other: FormattedText.Paragraph) -> Bool { hasSameLook(as: other) && marker == other.marker && joinedRuns == other.joinedRuns }
+    func isSame(as other: FormattedText.Paragraph) -> Bool {
+        hasSameLook(as: other) && marker == other.marker && joinedRuns == other.joinedRuns
+    }
 
     /// Neighbors may still be apart because of their size in the source.
     private var joinedRuns: [FormattedText.Run] {
@@ -215,7 +244,8 @@ extension FormattedText.Paragraph {
 
     /// - Returns: whether the block around the text is the same. The number of an item does not matter.
     func hasSameLook(as other: FormattedText.Paragraph) -> Bool {
-        kind == other.kind && level == other.level && quote == other.quote && box == other.box && alignment == other.alignment && cell == other.cell && markerKind == other.markerKind
+        kind == other.kind && level == other.level && quote == other.quote && box == other.box && alignment == other.alignment
+            && cell == other.cell && markerKind == other.markerKind
     }
 
     enum MarkerKind { case none, dot, task, number, other }
@@ -231,5 +261,7 @@ extension FormattedText.Paragraph {
 }
 
 extension FormattedText.Run {
-    public init(_ text: String, style: FormattedText.Style, picture: FormattedText.Picture? = nil) { (self.text, self.style, self.picture) = (text, style, picture) }
+    public init(_ text: String, style: FormattedText.Style, picture: FormattedText.Picture? = nil) {
+        (self.text, self.style, self.picture) = (text, style, picture)
+    }
 }

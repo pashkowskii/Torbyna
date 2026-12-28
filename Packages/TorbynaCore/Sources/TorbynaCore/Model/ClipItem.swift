@@ -136,7 +136,22 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
     /// The row has a picture: the image itself or the first one among the copied files.
     public var hasPicture: Bool { type.kind == .image || [.images, .mixed, .single(isImage: true)].contains(fileSet) }
 
-    init(id: UUID, title: RowTitle, type: ClipType, sourceBundleID: String? = nil, sourceName: String?, lastCopiedAt: Date, pinnedAt: Date?, tags: [ClipTag] = [], match: TextMatch? = nil, fileSet: FileSet = .single(isImage: false), hiddenAreas: [ImageArea] = [], hasFileSecrets: Bool = false, hasFormats: Bool = false, sortKey: String? = nil) {
+    init(
+        id: UUID,
+        title: RowTitle,
+        type: ClipType,
+        sourceBundleID: String? = nil,
+        sourceName: String?,
+        lastCopiedAt: Date,
+        pinnedAt: Date?,
+        tags: [ClipTag] = [],
+        match: TextMatch? = nil,
+        fileSet: FileSet = .single(isImage: false),
+        hiddenAreas: [ImageArea] = [],
+        hasFileSecrets: Bool = false,
+        hasFormats: Bool = false,
+        sortKey: String? = nil
+    ) {
         self.id = id
         snippet = title.text
         self.type = type
@@ -157,9 +172,18 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
     public init(_ item: ClipItem) {
         let picture = item.filePictures.min { $0.key < $1.key }
         self.init(
-            id: item.id, title: .make(item.content, type: item.type, imageText: item.imageText, isConcealed: item.isConcealed), type: item.type,
-            sourceBundleID: item.sourceBundleID, sourceName: item.sourceName, lastCopiedAt: item.lastCopiedAt, pinnedAt: item.pinnedAt, tags: item.tags,
-            fileSet: item.fileSet, hiddenAreas: picture?.value ?? item.hiddenAreas, hasFileSecrets: item.filePictures.values.contains { !$0.isEmpty }, hasFormats: item.hasFormats
+            id: item.id,
+            title: .make(item.content, type: item.type, imageText: item.imageText, isConcealed: item.isConcealed),
+            type: item.type,
+            sourceBundleID: item.sourceBundleID,
+            sourceName: item.sourceName,
+            lastCopiedAt: item.lastCopiedAt,
+            pinnedAt: item.pinnedAt,
+            tags: item.tags,
+            fileSet: item.fileSet,
+            hiddenAreas: picture?.value ?? item.hiddenAreas,
+            hasFileSecrets: item.filePictures.values.contains { !$0.isEmpty },
+            hasFormats: item.hasFormats
         )
     }
 }

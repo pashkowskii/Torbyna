@@ -4,8 +4,11 @@ import TorbynaCore
 /// The menu of the menu bar icon: a right click or a Control-click.
 @MainActor
 enum StatusMenu {
-    static func make(for model: PanelModel, openSettings: @escaping @MainActor () -> Void, quit: @escaping @MainActor () -> Void) -> ActionMenu {
-        let menu = ActionMenu(), l10n = model.l10n
+    static func make(for model: PanelModel, openSettings: @escaping @MainActor () -> Void, quit: @escaping @MainActor () -> Void)
+        -> ActionMenu
+    {
+        let menu = ActionMenu()
+        let l10n = model.l10n
         switch model.recording {
         case .on: menu.add(l10n("Pause Recording"), submenu: pauseMenu(for: model))
         case .paused: menu.add(l10n("Resume Recording")) { model.resume() }

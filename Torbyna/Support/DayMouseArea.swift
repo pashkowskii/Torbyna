@@ -1,6 +1,6 @@
 import AppKit
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// Clicks and drags over the days of the calendar.
 struct DayMouseArea: NSViewRepresentable {

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import TorbynaCore
 
 /// The Cyrillic item is test data: search must ignore case in Ukrainian too.
@@ -10,7 +11,7 @@ struct QueryTests {
         makeItem("const x = 42;", .code(nil), minutesAgo: 2, source: "GoLand"),
         makeItem("{\"url\": \"https://example.org\"}", ClipType(.json), minutesAgo: 3),
         makeItem("ДІЛЯНКА Їжак std::vector", minutesAgo: 4, source: "Нотатки"),
-        makeItem("SELECT id FROM deals;", .code(.sql), minutesAgo: 5, pinnedMinutesAgo: 20),
+        makeItem("SELECT id FROM deals;", .code(.sql), minutesAgo: 5, pinnedMinutesAgo: 20)
     ])
 
     func found(_ text: String = "", _ filter: ClipFilter = .all) async -> [String] {
@@ -18,10 +19,12 @@ struct QueryTests {
     }
 
     @Test func pinnedComeFirstThenNewest() async {
-        #expect(await found() == [
-            "docker compose up -d", "SELECT id FROM deals;", "func ListDealHistory()",
-            "const x = 42;", "{\"url\": \"https://example.org\"}", "ДІЛЯНКА Їжак std::vector",
-        ])
+        #expect(
+            await found() == [
+                "docker compose up -d", "SELECT id FROM deals;", "func ListDealHistory()",
+                "const x = 42;", "{\"url\": \"https://example.org\"}", "ДІЛЯНКА Їжак std::vector"
+            ]
+        )
     }
 
     @Test func codeFilterCoversAllLanguagesAndPinned() async {

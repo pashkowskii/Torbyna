@@ -11,14 +11,19 @@ enum Base64Text {
         var text = text
         return text.withUTF8 { bytes in
             func isSpace(_ byte: UInt8) -> Bool { byte == 32 || (9...13).contains(byte) }
-            guard var start = bytes.firstIndex(where: { !isSpace($0) }), let last = bytes.lastIndex(where: { !isSpace($0) }) else { return nil }
+            guard var start = bytes.firstIndex(where: { !isSpace($0) }), let last = bytes.lastIndex(where: { !isSpace($0) }) else {
+                return nil
+            }
             let isAddress = last - start >= 5 && bytes[start..<start + 5].elementsEqual("data:".utf8) { $0 | 32 == $1 | 32 }
             if isAddress {
                 guard let comma = bytes[start...last].prefix(200).firstIndex(of: UInt8(ascii: ",")),
-                      String(decoding: bytes[start..<comma], as: UTF8.self).lowercased().hasSuffix(";base64") else { return nil }
+                    String(decoding: bytes[start..<comma], as: UTF8.self).lowercased().hasSuffix(";base64")
+                else { return nil }
                 start = comma + 1
             }
-            guard start <= last, let letters = letters(bytes[start...last]), isAddress || letters.count >= shortest && !looksLikeWord(letters) else { return nil }
+            guard start <= last, let letters = letters(bytes[start...last]),
+                isAddress || letters.count >= shortest && !looksLikeWord(letters)
+            else { return nil }
             return Data(base64Encoded: letters)
         }
     }
@@ -46,8 +51,11 @@ enum Base64Text {
     /// The usual letters of Base64 with full padding, without line breaks. `nil` if something else is there.
     private static func letters(_ bytes: Slice<UnsafeBufferPointer<UInt8>>) -> Data? {
         var result = Data(capacity: bytes.count + 3)
-        var padding = 0, isForWeb = false, isUsual = false
-        var line = 0, lineLength: Int?
+        var padding = 0
+        var isForWeb = false
+        var isUsual = false
+        var line = 0
+        var lineLength: Int?
         var previous: UInt8 = 0
         for byte in bytes {
             defer { previous = byte }
@@ -64,7 +72,8 @@ enum Base64Text {
                 padding += 1
                 guard padding <= 2 else { return nil }
                 continue
-            case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "0")...UInt8(ascii: "9"): result.append(byte)
+            case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "0")...UInt8(ascii: "9"):
+                result.append(byte)
             case UInt8(ascii: "+"), UInt8(ascii: "/"):
                 isUsual = true
                 result.append(byte)

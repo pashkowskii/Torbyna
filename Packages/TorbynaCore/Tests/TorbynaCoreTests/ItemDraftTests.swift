@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import Testing
+
 @testable import TorbynaCore
 
 /// Unfinished changes in the database. All texts are made up.
@@ -8,7 +9,9 @@ import Testing
     private func styled(_ html: String) throws -> ItemDraft {
         let original = FormattedText(try HTMLReader.paragraphs(html))
         var text = EditedText(original)
-        let edit = try #require(text.applying(.list(.numbers), to: TextSelection(TextPlace(0, 0), TextPlace(1, 1)), NumberedLists(original)))
+        let edit = try #require(
+            text.applying(.list(.numbers), to: TextSelection(TextPlace(0, 0), TextPlace(1, 1)), NumberedLists(original))
+        )
         text.paragraphs.replaceSubrange(edit.range, with: edit.new)
         text.countAgain(NumberedLists(original))
         return ItemDraft(.styled(text, original: original), cursor: NSRange(location: 3, length: 2))
@@ -18,8 +21,12 @@ import Testing
         try await withFolder { folder in
             let keys = MemoryKeyStore()
             var repository = try DatabaseClipRepository(folder: folder, keys: keys)
-            let first = try #require(await repository.add(capture("tulips"), limits: .unlimited)), second = try #require(await repository.add(capture("roses\nlilies\nferns"), limits: .unlimited))
-            let drafts: [UUID: ItemDraft?] = [first: ItemDraft(.plain("{\"a\": 1}", type: .code(.go)), inserted: .init([second], isConcealed: true)), second: try styled("<p>roses</p><p><b>lilies</b> <a href='https://example.org'>bed</a></p><ul><li>ferns</li></ul>")]
+            let first = try #require(await repository.add(capture("tulips"), limits: .unlimited))
+            let second = try #require(await repository.add(capture("roses\nlilies\nferns"), limits: .unlimited))
+            let drafts: [UUID: ItemDraft?] = [
+                first: ItemDraft(.plain("{\"a\": 1}", type: .code(.go)), inserted: .init([second], isConcealed: true)),
+                second: try styled("<p>roses</p><p><b>lilies</b> <a href='https://example.org'>bed</a></p><ul><li>ferns</li></ul>")
+            ]
             try await repository.saveDrafts(drafts, at: noon)
             try await repository.close()
             repository = try DatabaseClipRepository(folder: folder, keys: keys)
@@ -71,10 +78,13 @@ import Testing
             try Migrations.migrator.migrate(queue, upTo: "14-apostrophes")
             let id = UUID()
             try await queue.write { db in
-                try db.execute(sql: """
-                    INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
-                    VALUES (?, 'Garden', 'Garden', 'garden', 'h', 'text', '2026-12-22 10:00:00.000', '2026-12-22 10:00:00.000', '2026-12-22 10:00:00.000')
-                    """, arguments: [id.uuidString])
+                try db.execute(
+                    sql: """
+                        INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
+                        VALUES (?, 'Garden', 'Garden', 'garden', 'h', 'text', '2026-12-22 10:00:00.000', '2026-12-22 10:00:00.000', '2026-12-22 10:00:00.000')
+                        """,
+                    arguments: [id.uuidString]
+                )
             }
             try queue.close()
             let repository = try DatabaseClipRepository(folder: folder, keys: keys)
@@ -87,12 +97,17 @@ import Testing
     }
 
     /// Spaces, tabs, empty lines and line breaks stay what they were.
-    @Test(arguments: ["one\n\n  two  words\n\tthree\n", "a\r\nb\r\n", "\nstart", "  ", "single"]) func plainTextWithAStyle(_ text: String) throws {
-        let original = FormattedText.plain(text), copy = EditedCopy(plain: text)
+    @Test(arguments: ["one\n\n  two  words\n\tthree\n", "a\r\nb\r\n", "\nstart", "  ", "single"]) func plainTextWithAStyle(_ text: String)
+        throws
+    {
+        let original = FormattedText.plain(text)
+        let copy = EditedCopy(plain: text)
         var edited = EditedText(original)
         #expect(copy.write(edited).text.utf16.elementsEqual(text.utf16) && !edited.isStyled)
         let place = try #require(edited.paragraphs.firstIndex { !$0.content.runs.isEmpty })
-        let edit = try #require(edited.applying(.mark(.bold), to: TextSelection(TextPlace(place, 0), TextPlace(place, 2)), NumberedLists(original)))
+        let edit = try #require(
+            edited.applying(.mark(.bold), to: TextSelection(TextPlace(place, 0), TextPlace(place, 2)), NumberedLists(original))
+        )
         edited.paragraphs.replaceSubrange(edit.range, with: edit.new)
         #expect(edited.isStyled)
         let result = copy.write(edited)

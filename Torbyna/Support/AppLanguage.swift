@@ -16,14 +16,16 @@ enum AppLanguage: String, CaseIterable {
 
     /// The language decides the texts, the region from System Settings decides date and number formats.
     var locale: Locale {
-        let code = switch self {
-        case .system: Bundle.main.preferredLocalizations.first ?? "en"
-        case .english: "en"
-        case .ukrainian: "uk"
-        }
+        let code =
+            switch self {
+            case .system: Bundle.main.preferredLocalizations.first ?? "en"
+            case .english: "en"
+            case .ukrainian: "uk"
+            }
         var components = Locale.Components(locale: .current)
         components.languageComponents = Locale.Language.Components(
-            languageCode: Locale.LanguageCode(code), region: Locale.current.region
+            languageCode: Locale.LanguageCode(code),
+            region: Locale.current.region
         )
         return Locale(components: components)
     }

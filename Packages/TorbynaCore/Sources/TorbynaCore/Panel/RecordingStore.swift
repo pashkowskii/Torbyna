@@ -21,12 +21,13 @@ public struct RecordingStore {
     }
 
     public func save(_ state: RecordingState) {
-        let (name, end): (String?, Date?) = switch state {
-        case .neverEnabled: (nil, nil)
-        case .on: ("on", nil)
-        case .off: ("off", nil)
-        case .paused(let until): ("paused", until)
-        }
+        let (name, end): (String?, Date?) =
+            switch state {
+            case .neverEnabled: (nil, nil)
+            case .on: ("on", nil)
+            case .off: ("off", nil)
+            case .paused(let until): ("paused", until)
+            }
         // The end goes first: an interrupted save must not turn a temporary pause into recording.
         defaults.set(end, forKey: Self.pauseEndKey)
         defaults.set(name, forKey: Self.stateKey)

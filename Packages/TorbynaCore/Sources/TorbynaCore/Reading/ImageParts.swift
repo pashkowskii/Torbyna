@@ -16,14 +16,21 @@ enum ImageParts {
         /// A place in this part as a place in the whole picture. Both are from 0 to 1 and from the bottom left corner, as in Vision.
         func inWhole(_ box: CGRect) -> CGRect {
             CGRect(
-                x: (frame.minX + box.minX * frame.width) / whole.width, y: (whole.height - frame.maxY + box.minY * frame.height) / whole.height,
-                width: box.width * frame.width / whole.width, height: box.height * frame.height / whole.height
+                x: (frame.minX + box.minX * frame.width) / whole.width,
+                y: (whole.height - frame.maxY + box.minY * frame.height) / whole.height,
+                width: box.width * frame.width / whole.width,
+                height: box.height * frame.height / whole.height
             )
         }
 
         /// The zone in the same form as `inWhole`.
         var area: CGRect {
-            CGRect(x: zone.minX / whole.width, y: 1 - zone.maxY / whole.height, width: zone.width / whole.width, height: zone.height / whole.height)
+            CGRect(
+                x: zone.minX / whole.width,
+                y: 1 - zone.maxY / whole.height,
+                width: zone.width / whole.width,
+                height: zone.height / whole.height
+            )
         }
 
         /// Where the part begins and ends from left to right, from 0 to 1.
@@ -37,12 +44,14 @@ enum ImageParts {
 
     /// Row by row, from left to right.
     static func parts(width: Int, height: Int) -> [[Part]] {
-        let columns = split(width, side, Int(overlap.width)), whole = CGSize(width: width, height: height)
+        let columns = split(width, side, Int(overlap.width))
+        let whole = CGSize(width: width, height: height)
         return split(height, side, Int(overlap.height)).map { row in
             columns.map { column in
                 Part(
                     frame: CGRect(x: column.frame.lowerBound, y: row.frame.lowerBound, width: column.frame.count, height: row.frame.count),
-                    zone: CGRect(x: column.zone.lowerBound, y: row.zone.lowerBound, width: column.zone.count, height: row.zone.count), whole: whole
+                    zone: CGRect(x: column.zone.lowerBound, y: row.zone.lowerBound, width: column.zone.count, height: row.zone.count),
+                    whole: whole
                 )
             }
         }

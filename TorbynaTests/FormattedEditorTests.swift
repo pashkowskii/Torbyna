@@ -1,7 +1,8 @@
 import AppKit
-import TorbynaCore
 import SwiftUI
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 /// Typing in a formatted text, in the real view. All texts are made up.
@@ -25,14 +26,19 @@ struct FormattedEditorTests {
 
     private static func page(_ name: String) throws -> String {
         if name == "tables" {
-            return "<p>Before <b>it</b></p><table><tr><th>Bed</th><th>Plant</th></tr><tr><td>1</td><td><p>two</p><ul><li>three</li></ul></td></tr><tr><td colspan=2></td></tr></table>"
+            return
+                "<p>Before <b>it</b></p><table><tr><th>Bed</th><th>Plant</th></tr><tr><td>1</td><td><p>two</p><ul><li>three</li></ul></td></tr><tr><td colspan=2></td></tr></table>"
                 + "<table><tr><td>next</td><td><i>x</i></td></tr></table><ol><li>one</li><li>two<br>lines</li></ol><blockquote>quote</blockquote><pre>a\n  b</pre>"
         }
-        let folder = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Packages/TorbynaCore/Tests/TorbynaCoreTests/Samples/Pages")
+        let folder = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(
+            path: "Packages/TorbynaCore/Tests/TorbynaCoreTests/Samples/Pages"
+        )
         return try String(contentsOf: folder.appending(path: name + ".html"), encoding: .utf8)
     }
 
-    static func formats(_ html: String) throws -> ClipFormats { try #require(ClipFormats([[.init(type: "public.html", data: Data(html.utf8))]])) }
+    static func formats(_ html: String) throws -> ClipFormats {
+        try #require(ClipFormats([[.init(type: "public.html", data: Data(html.utf8))]]))
+    }
 
     static func read(_ html: String) throws -> FormattedText {
         guard case .formatted(let text) = FormattedText.read(try formats(html), text: "") else { throw CocoaError(.formatting) }
@@ -46,9 +52,22 @@ struct FormattedEditorTests {
 
         init(_ text: FormattedText, hidden: [NSRange] = [], size: NSSize = NSSize(width: 374, height: 400)) throws {
             original = text
-            window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -3000, y: 0), size: size), styleMask: .borderless, backing: .buffered, defer: false)
+            window = NSWindow(
+                contentRect: NSRect(origin: NSPoint(x: -3000, y: 0), size: size),
+                styleMask: .borderless,
+                backing: .buffered,
+                defer: false
+            )
             window.isReleasedWhenClosed = false
-            let host = NSHostingView(rootView: FormattedTextPreview(text: text, hidden: hidden, words: FoundWords(""), l10n: L10n(.english), pasteboard: .withUniqueName()))
+            let host = NSHostingView(
+                rootView: FormattedTextPreview(
+                    text: text,
+                    hidden: hidden,
+                    words: FoundWords(""),
+                    l10n: L10n(.english),
+                    pasteboard: .withUniqueName()
+                )
+            )
             window.contentView = host
             host.layoutSubtreeIfNeeded()
             func find(_ view: NSView) -> FormattedTextView? { view as? FormattedTextView ?? view.subviews.lazy.compactMap(find).first }
@@ -68,7 +87,9 @@ struct FormattedEditorTests {
         }
         func type(_ text: String) { step { view.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) } }
         func select(_ text: String) { view.setSelectedRange((view.string as NSString).range(of: text)) }
-        func put(after text: String) { view.setSelectedRange(NSRange(location: NSMaxRange((view.string as NSString).range(of: text)), length: 0)) }
+        func put(after text: String) {
+            view.setSelectedRange(NSRange(location: NSMaxRange((view.string as NSString).range(of: text)), length: 0))
+        }
         func press(_ selector: Selector) {
             // Backspace after a sign of Markdown is an undo.
             if view.hasJustConverted, selector == #selector(NSResponder.deleteBackward) { return view.doCommand(by: selector) }
@@ -81,13 +102,19 @@ struct FormattedEditorTests {
     private static func look(_ text: NSAttributedString) -> [String] {
         var parts: [String] = []
         text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
-            let style = attributes[.paragraphStyle] as? NSParagraphStyle, font = attributes[.font] as? NSFont, block = style?.textBlocks.first as? NSTextTableBlock
-            let letters = attributes[.letters] as? FormattedLayout.Letters, kind = attributes[.paragraphKind] as? FormattedLayout.ParagraphKind
-            var part = "\(range) \(font?.fontName ?? "") \(font?.pointSize ?? 0) \(style?.firstLineHeadIndent ?? 0) \(style?.headIndent ?? 0) \(style?.paragraphSpacing ?? 0) \(style?.paragraphSpacingBefore ?? 0) \(style?.tailIndent ?? 0) \(style?.lineSpacing ?? 0)"
+            let style = attributes[.paragraphStyle] as? NSParagraphStyle
+            let font = attributes[.font] as? NSFont
+            let block = style?.textBlocks.first as? NSTextTableBlock
+            let letters = attributes[.letters] as? FormattedLayout.Letters
+            let kind = attributes[.paragraphKind] as? FormattedLayout.ParagraphKind
+            var part =
+                "\(range) \(font?.fontName ?? "") \(font?.pointSize ?? 0) \(style?.firstLineHeadIndent ?? 0) \(style?.headIndent ?? 0) \(style?.paragraphSpacing ?? 0) \(style?.paragraphSpacingBefore ?? 0) \(style?.tailIndent ?? 0) \(style?.lineSpacing ?? 0)"
             part += " \(block.map { [$0.startingRow, $0.startingColumn, $0.rowSpan, $0.columnSpan] } ?? [])"
-            part += " \([.codeBlock, .quoteBars, .rule, .listMarker, .inlineCode, .textMark, .underlineStyle, .strikethroughStyle, .toolTip].map { (key: NSAttributedString.Key) in attributes[key] == nil ? "-" : "+" }.joined())"
+            part +=
+                " \([.codeBlock, .quoteBars, .rule, .listMarker, .inlineCode, .textMark, .underlineStyle, .strikethroughStyle, .toolTip].map { (key: NSAttributedString.Key) in attributes[key] == nil ? "-" : "+" }.joined())"
             part += " \(letters.map { String($0.style.hashValue) } ?? "-") \(kind.map { "\($0.paragraph.origin ?? -1)" } ?? "")"
-            part += " \(Set(attributes.keys.map(\.rawValue)).subtracting(["NSColor", "NSFont", "NSParagraphStyle", "TorbynaLetters", "TorbynaParagraph"]).sorted())"
+            part +=
+                " \(Set(attributes.keys.map(\.rawValue)).subtracting(["NSColor", "NSFont", "NSParagraphStyle", "TorbynaLetters", "TorbynaParagraph"]).sorted())"
             parts.append(part)
         }
         return parts
@@ -96,13 +123,15 @@ struct FormattedEditorTests {
     /// What the view has is what it reports, and it looks as if it was opened with this text.
     static func check(_ field: Field, _ state: String) -> Bool {
         guard let storage = field.view.textStorage else { return false }
-        let edited = field.view.edited, string = edited.formatted.string
+        let edited = field.view.edited
+        let string = edited.formatted.string
         #expect(field.view.string == string, "\(state)")
         #expect(field.reported == nil || field.reported == edited, "\(state)")
         var counted = edited
         #expect(counted.countAgain(NumberedLists(field.original)).isEmpty, "wrong numbers, \(state)")
         guard field.view.string == string, let shown = field.view.formattedLayout else { return false }
-        let now = look(storage), fresh = look(NSTextStorage(attributedString: shown.text(edited.paragraphs.indices, of: edited.paragraphs)))
+        let now = look(storage)
+        let fresh = look(NSTextStorage(attributedString: shown.text(edited.paragraphs.indices, of: edited.paragraphs)))
         let other = zip(now, fresh).first { $0 != $1 }
         #expect(now.count == fresh.count && other == nil, "\(state): \(other.map { "\($0.0) | \($0.1)" } ?? "\(now.count) \(fresh.count)")")
         return now == fresh
@@ -112,41 +141,72 @@ struct FormattedEditorTests {
 
     /// Keys, pasting, unfinished composition, undo and another width. No cell of a table gets lost, and undo gives the original.
     @Test(arguments: pages, seeds) func randomTyping(_ page: String, _ seed: Int) async throws {
-        let field = try Field(Self.read(Self.page(page))), view = field.view
-        var random = Random(state: UInt64(seed) &* 7_919), steps: [String] = []
+        let field = try Field(Self.read(Self.page(page)))
+        let view = field.view
+        var random = Random(state: UInt64(seed) &* 7_919)
+        var steps: [String] = []
         /// Every place of a table belongs to one cell, and each cell is in one piece.
         func isWhole(_ text: EditedText) -> Bool {
             var cells: [Int: [FormattedText.Cell]] = [:]
-            for cell in text.paragraphs.compactMap(\.content.cell) where cells[cell.table]?.last != cell { cells[cell.table, default: []].append(cell) }
+            for cell in text.paragraphs.compactMap(\.content.cell) where cells[cell.table]?.last != cell {
+                cells[cell.table, default: []].append(cell)
+            }
             return cells.values.allSatisfy { own in
-                let places = own.flatMap { cell in (cell.row..<cell.row + cell.rows).flatMap { row in (cell.column..<cell.column + cell.columns).map { [row, $0] } } }
-                return Set(places).count == places.count && places.count == ((places.map { $0[0] }.max() ?? 0) + 1) * ((places.map { $0[1] }.max() ?? 0) + 1)
+                let places = own.flatMap { cell in
+                    (cell.row..<cell.row + cell.rows).flatMap { row in (cell.column..<cell.column + cell.columns).map { [row, $0] } }
+                }
+                return Set(places).count == places.count
+                    && places.count == ((places.map { $0[0] }.max() ?? 0) + 1) * ((places.map { $0[1] }.max() ?? 0) + 1)
             }
         }
         let commands: [TextCommand] = [
-            .mark(.bold), .mark(.code), .mark(.above), .color(StylePalette.colors[1].color), .highlight(StylePalette.highlight), .clear, .body, .heading(1), .quote, .code,
+            .mark(.bold), .mark(.code), .mark(.above), .color(StylePalette.colors[1].color), .highlight(StylePalette.highlight), .clear,
+            .body, .heading(1), .quote, .code,
             .list(.dots), .list(.numbers), .list(.tasks), .noList, .indent, .outdent, .done, .align(.center), .line, .moveUp, .moveDown,
-            .insertTable, .panel(.info), .panel(.warning), .panel(nil), .fold, .status(.green), .status(nil),
+            .insertTable, .panel(.info), .panel(.warning), .panel(nil), .fold, .status(.green), .status(nil)
         ]
-        let actions: [TableAction] = [.rowAbove, .rowBelow, .columnLeft, .columnRight, .rowUp, .rowDown, .moveLeft, .moveRight, .headerRow, .sort(isRising: true), .sort(isRising: false), .deleteRow, .deleteColumn, .deleteTable]
+        let actions: [TableAction] = [
+            .rowAbove, .rowBelow, .columnLeft, .columnRight, .rowUp, .rowDown, .moveLeft, .moveRight, .headerRow, .sort(isRising: true),
+            .sort(isRising: false), .deleteRow, .deleteColumn, .deleteTable
+        ]
         #expect(isWhole(view.edited))
         #expect(Self.check(field, "\(page) before"))
         for step in 1...60 {
-            let string = view.string, all = string.count
+            let string = view.string
+            let all = string.count
             if Int.random(in: 0..<3, using: &random) > 0 {
-                let start = Int.random(in: 0..<all, using: &random), isFar = Int.random(in: 0..<12, using: &random) == 0
+                let start = Int.random(in: 0..<all, using: &random)
+                let isFar = Int.random(in: 0..<12, using: &random) == 0
                 let count = [0, 0, 1, 5, isFar ? all : 30].randomElement(using: &random)!
-                let from = string.index(string.startIndex, offsetBy: start), to = string.index(from, offsetBy: count, limitedBy: string.endIndex) ?? string.endIndex
+                let from = string.index(string.startIndex, offsetBy: start)
+                let to = string.index(from, offsetBy: count, limitedBy: string.endIndex) ?? string.endIndex
                 view.setSelectedRange(NSRange(from..<to, in: string))
             }
             let name: String
             switch Int.random(in: 0..<24, using: &random) {
-            case 0...3: name = "type"; field.type(["a", "ї", " ", "word"].randomElement(using: &random)!)
-            case 4: name = "paste"; field.type(["one\ntwo", "\n", "a\r\nb\n", "\ta"].randomElement(using: &random)!)
-            case 5, 6: name = "backspace"; field.press(#selector(NSResponder.deleteBackward))
-            case 7: name = "delete"; field.press(#selector(NSResponder.deleteForward))
-            case 8: name = "new line"; field.press(#selector(NSResponder.insertLineBreak))
-            case 9: name = "delete a word"; field.press([#selector(NSResponder.deleteWordBackward), #selector(NSResponder.deleteWordForward), #selector(NSResponder.deleteToBeginningOfLine)].randomElement(using: &random)!)
+            case 0...3:
+                name = "type"
+                field.type(["a", "ї", " ", "word"].randomElement(using: &random)!)
+            case 4:
+                name = "paste"
+                field.type(["one\ntwo", "\n", "a\r\nb\n", "\ta"].randomElement(using: &random)!)
+            case 5, 6:
+                name = "backspace"
+                field.press(#selector(NSResponder.deleteBackward))
+            case 7:
+                name = "delete"
+                field.press(#selector(NSResponder.deleteForward))
+            case 8:
+                name = "new line"
+                field.press(#selector(NSResponder.insertLineBreak))
+            case 9:
+                name = "delete a word"
+                field.press(
+                    [
+                        #selector(NSResponder.deleteWordBackward), #selector(NSResponder.deleteWordForward),
+                        #selector(NSResponder.deleteToBeginningOfLine)
+                    ].randomElement(using: &random)!
+                )
             case 10:
                 name = "compose"
                 field.step {
@@ -154,22 +214,51 @@ struct FormattedEditorTests {
                     view.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: none)
                     if Bool.random(using: &random) { view.insertText("é", replacementRange: none) } else { view.unmarkText() }
                 }
-            case 11: name = "width"; field.window.setContentSize(NSSize(width: [374, 518, 214].randomElement(using: &random)!, height: 400)); field.window.contentView?.layoutSubtreeIfNeeded()
-            case 12: name = "undo"; if view.undoManager?.canUndo == true { view.undoManager?.undo() }
-            case 13, 14, 15: let command = commands.randomElement(using: &random)!; name = "\(command)"; field.step { view.perform(command) }
-            case 16: name = "sign"; for letter in ["- ", "**x**", "## ", "[] "].randomElement(using: &random)! { field.type(String(letter)) }
-            case 17, 18: let action = actions.randomElement(using: &random)!; name = "\(action)"; field.step { view.perform(.table(action)) }
+            case 11:
+                name = "width"
+                field.window.setContentSize(NSSize(width: [374, 518, 214].randomElement(using: &random)!, height: 400))
+                field.window.contentView?.layoutSubtreeIfNeeded()
+            case 12:
+                name = "undo"
+                if view.undoManager?.canUndo == true { view.undoManager?.undo() }
+            case 13, 14, 15:
+                let command = commands.randomElement(using: &random)!
+                name = "\(command)"
+                field.step { view.perform(command) }
+            case 16:
+                name = "sign"
+                for letter in ["- ", "**x**", "## ", "[] "].randomElement(using: &random)! { field.type(String(letter)) }
+            case 17, 18:
+                let action = actions.randomElement(using: &random)!
+                name = "\(action)"
+                field.step { view.perform(.table(action)) }
             case 19:
                 name = "line"
-                let table = view.styleState.table, isRow = Bool.random(using: &random)
+                let table = view.styleState.table
+                let isRow = Bool.random(using: &random)
                 field.step {
                     if let table { view.choose(.init(table: table.table, isRow: isRow, index: isRow ? table.row : table.column)) }
-                    view.perform([.mark(.bold), .moveUp, .align(.right), .table(.rowDown), .table(.moveRight)].randomElement(using: &random)!)
+                    view.perform(
+                        [.mark(.bold), .moveUp, .align(.right), .table(.rowDown), .table(.moveRight)].randomElement(using: &random)!
+                    )
                     if Bool.random(using: &random) { view.deleteBackward(nil) }
                 }
-            case 20, 21: let key = [#selector(NSResponder.insertTab), #selector(NSResponder.insertBacktab), #selector(NSResponder.moveUp), #selector(NSResponder.moveDown)].randomElement(using: &random)!; name = "\(key)"; field.press(key)
-            case 22: name = "fold"; if let title = view.edited.paragraphs.indices.filter({ view.edited.folded(under: $0) != nil }).randomElement(using: &random) { view.toggleFold(title) }
-            default: name = "redo"; if view.undoManager?.canRedo == true { view.undoManager?.redo() }
+            case 20, 21:
+                let key = [
+                    #selector(NSResponder.insertTab), #selector(NSResponder.insertBacktab), #selector(NSResponder.moveUp),
+                    #selector(NSResponder.moveDown)
+                ].randomElement(using: &random)!
+                name = "\(key)"
+                field.press(key)
+            case 22:
+                name = "fold"
+                if let title = view.edited.paragraphs.indices.filter({ view.edited.folded(under: $0) != nil }).randomElement(using: &random)
+                {
+                    view.toggleFold(title)
+                }
+            default:
+                name = "redo"
+                if view.undoManager?.canRedo == true { view.undoManager?.redo() }
             }
             steps.append("\(name) \(view.selectedRange())")
             let state = "\(page), seed \(seed), step \(step): \(steps.suffix(4))"
@@ -211,7 +300,9 @@ struct FormattedEditorTests {
     }
 
     @Test func tablesStayWhole() throws {
-        let field = try Field(Self.read("<p>a</p><table><tr><td><b>one</b></td><td>two</td></tr><tr><td></td><td>four</td></tr></table><p>after</p>"))
+        let field = try Field(
+            Self.read("<p>a</p><table><tr><td><b>one</b></td><td>two</td></tr><tr><td></td><td>four</td></tr></table><p>after</p>")
+        )
         field.put(after: "one")
         field.type("!")
         #expect(field.lines == ["a", "one!", "two", "", "four", "after"])
@@ -227,7 +318,9 @@ struct FormattedEditorTests {
         field.view.setSelectedRange((field.view.string as NSString).range(of: "after"))
         field.view.setSelectedRange(NSRange(location: field.view.selectedRange().location, length: 0))
         field.press(#selector(NSResponder.deleteBackward))
-        #expect(field.lines.count == 6 && field.view.selectedRange().location == (field.view.string as NSString).range(of: "four").location + 4)
+        #expect(
+            field.lines.count == 6 && field.view.selectedRange().location == (field.view.string as NSString).range(of: "four").location + 4
+        )
         field.view.selectAll(nil)
         field.press(#selector(NSResponder.deleteBackward))
         #expect(field.lines == [""])
@@ -236,15 +329,21 @@ struct FormattedEditorTests {
 
     /// Without styles only the letters come from the pasteboard. A tab in the text is typed by nobody.
     @Test func pastingIsPlainAndHasALimit() throws {
-        let field = try Field(Self.read("<p>one <b>bold</b> two</p>")), pasteboard = NSPasteboard.withUniqueName()
+        let field = try Field(Self.read("<p>one <b>bold</b> two</p>"))
+        let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         pasteboard.clearContents()
-        pasteboard.setData(NSAttributedString(string: "red", attributes: [.foregroundColor: NSColor.red]).rtf(from: NSRange(location: 0, length: 3)), forType: .rtf)
+        pasteboard.setData(
+            NSAttributedString(string: "red", attributes: [.foregroundColor: NSColor.red]).rtf(from: NSRange(location: 0, length: 3)),
+            forType: .rtf
+        )
         pasteboard.setString("red\u{FFFC}", forType: .string)
         field.put(after: "bol")
         field.view.pasteboard = pasteboard
         field.step { field.view.pasteAsPlainText(nil) }
-        #expect(field.lines == ["one bolredd two"] && field.view.edited.paragraphs[0].content.runs.map(\.text) == ["one ", "bolredd", " two"])
+        #expect(
+            field.lines == ["one bolredd two"] && field.view.edited.paragraphs[0].content.runs.map(\.text) == ["one ", "bolredd", " two"]
+        )
         let before = field.view.edited
         field.type(String(repeating: "a", count: FormattedText.mostLetters))
         #expect(field.view.edited == before && Self.check(field, "limit"))
@@ -252,21 +351,36 @@ struct FormattedEditorTests {
 
     /// Styles come with their own buttons later. The ones of the system would not get into the result.
     @Test func fontsOfTheSystemDoNothing() throws {
-        let field = try Field(Self.read("<p>one <b>bold</b> two</p>")), view = field.view, before = NSAttributedString(attributedString: try #require(view.textStorage))
+        let field = try Field(Self.read("<p>one <b>bold</b> two</p>"))
+        let view = field.view
+        let before = NSAttributedString(attributedString: try #require(view.textStorage))
         view.selectAll(nil)
         field.step {
             view.underline(nil)
             view.alignCenter(nil)
         }
         #expect(view.textStorage?.isEqual(to: before) == true && view.edited.isSame(as: field.original))
-        let event = try #require(NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: 30, y: 380), modifierFlags: [], timestamp: 0, windowNumber: field.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let event = try #require(
+            NSEvent.mouseEvent(
+                with: .rightMouseDown,
+                location: NSPoint(x: 30, y: 380),
+                modifierFlags: [],
+                timestamp: 0,
+                windowNumber: field.window.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1
+            )
+        )
         let titles = (view.menu(for: event)?.items ?? []).flatMap { $0.submenu?.items.compactMap(\.action).map(NSStringFromSelector) ?? [] }
         #expect(!titles.contains("orderFrontFontPanel:") && !titles.contains("underline:"))
     }
 
     /// A password that is typed gets blurred when the cursor leaves it, a blurred one stays so while the text around it changes.
     @Test func passwordsStayBlurred() throws {
-        let text = try Self.read("<p><b>one</b></p><p>password: tulip-Garden7 x</p><p>last</p>"), secret = (text.string as NSString).range(of: "tulip-Garden7")
+        let text = try Self.read("<p><b>one</b></p><p>password: tulip-Garden7 x</p><p>last</p>")
+        let secret = (text.string as NSString).range(of: "tulip-Garden7")
         let field = try Field(text, hidden: [secret])
         #expect(field.view.hiddenRanges == [secret])
         field.put(after: "one")
@@ -280,17 +394,25 @@ struct FormattedEditorTests {
 
     /// Reading and editing are one view, and the first letter does not make another one.
     @Test func nothingMovesWhenEditingBegins() async throws {
-        let html = "<h2>Plan</h2><p>one <b>bold</b> two</p>" + String(repeating: "<p>words of the plan</p>", count: 60) + "<table><tr><td>a</td><td>b</td></tr></table>"
-        let plain = try Self.read(html).plainString, item = ClipItem(content: .text(plain), type: ClipType(.text), lastCopiedAt: Date())
+        let html =
+            "<h2>Plan</h2><p>one <b>bold</b> two</p>" + String(repeating: "<p>words of the plan</p>", count: 60)
+            + "<table><tr><td>a</td><td>b</td></tr></table>"
+        let plain = try Self.read(html).plainString
+        let item = ClipItem(content: .text(plain), type: ClipType(.text), lastCopiedAt: Date())
         let (model, _, window, view) = try await open(item, html)
         defer { window.close() }
         #expect(!view.isEditable && model.showsFormatting)
         let scroll = try #require(view.enclosingScrollView)
         scroll.contentView.scroll(to: NSPoint(x: 0, y: 300))
-        let string = view.string, frame = view.frame, place = scroll.contentView.bounds.minY
+        let string = view.string
+        let frame = view.frame
+        let place = scroll.contentView.bounds.minY
         await model.perform(.edit)
         try await settle()
-        #expect(view.isEditable && window.firstResponder === view && view.string == string && view.frame == frame && scroll.contentView.bounds.minY == place)
+        #expect(
+            view.isEditable && window.firstResponder === view && view.string == string && view.frame == frame
+                && scroll.contentView.bounds.minY == place
+        )
         let cursor = (string as NSString).range(of: "bold")
         view.setSelectedRange(cursor)
         view.insertText("brave", replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -317,13 +439,18 @@ struct FormattedEditorTests {
 
     /// The last ⌘Z brings the original back, but the text on the screen stays the same view with its place, cursor, undo and hidden passwords.
     @Test func undoToTheOriginalStaysInPlace() async throws {
-        let html = "<p>password: tulip-Garden7</p><p><b>bold</b></p>" + String(repeating: "<p>words of the plan</p>", count: 80) + "<p>the end</p>"
-        let plain = try Self.read(html).plainString, item = ClipItem(content: .text(plain), type: ClipType(.text), lastCopiedAt: Date())
-        let (model, _, window, view) = try await open(item, html), scroll = try #require(view.enclosingScrollView)
+        let html =
+            "<p>password: tulip-Garden7</p><p><b>bold</b></p>" + String(repeating: "<p>words of the plan</p>", count: 80) + "<p>the end</p>"
+        let plain = try Self.read(html).plainString
+        let item = ClipItem(content: .text(plain), type: ClipType(.text), lastCopiedAt: Date())
+        let (model, _, window, view) = try await open(item, html)
+        let scroll = try #require(view.enclosingScrollView)
         defer { window.close() }
         await model.perform(.edit)
         try await settle()
-        let string = view.string, end = NSMaxRange((string as NSString).range(of: "the end")), none = NSRange(location: NSNotFound, length: 0)
+        let string = view.string
+        let end = NSMaxRange((string as NSString).range(of: "the end"))
+        let none = NSRange(location: NSNotFound, length: 0)
         view.setSelectedRange(NSRange(location: end, length: 0))
         view.scrollRangeToVisible(view.selectedRange())
         view.doCommand(by: #selector(NSResponder.insertLineBreak))
@@ -334,23 +461,39 @@ struct FormattedEditorTests {
             view.undoManager?.undo()
             try await settle()
         }
-        #expect(model.styledDrafts.isEmpty && model.previewStates == [.passwords(isShown: false)] && view.string == string && find(window) === view)
-        #expect(view.selectedRange() == NSRange(location: end, length: 0) && scroll.contentView.bounds.minY > 500 && view.hiddenRanges == [NSRange(location: 10, length: 13)])
+        #expect(
+            model.styledDrafts.isEmpty && model.previewStates == [.passwords(isShown: false)] && view.string == string
+                && find(window) === view
+        )
+        #expect(
+            view.selectedRange() == NSRange(location: end, length: 0) && scroll.contentView.bounds.minY > 500
+                && view.hiddenRanges == [NSRange(location: 10, length: 13)]
+        )
         for _ in 0..<9 where view.undoManager?.canRedo == true { view.undoManager?.redo() }
         try await settle()
-        #expect(model.styledDraft?.text == view.edited && view.string.hasSuffix("the end\nmore\n") && view.hiddenRanges == [NSRange(location: 10, length: 13)])
+        #expect(
+            model.styledDraft?.text == view.edited && view.string.hasSuffix("the end\nmore\n")
+                && view.hiddenRanges == [NSRange(location: 10, length: 13)]
+        )
     }
 
     /// Other widths of the columns change the height of all rows. The cursor stays where it was on the screen, and undo shows what it takes back.
     @Test func largeTableStaysInSight() async throws {
-        let rows = (1...250).map { "<tr><td>Row \($0)</td><td>Bed \($0)</td><td>Tulips and <b>roses</b></td><td>\($0 * 3)</td></tr>" }.joined(), html = "<p>Beds</p><table>\(rows)</table><p>After</p>"
+        let rows = (1...250).map { "<tr><td>Row \($0)</td><td>Bed \($0)</td><td>Tulips and <b>roses</b></td><td>\($0 * 3)</td></tr>" }
+            .joined()
+        let html = "<p>Beds</p><table>\(rows)</table><p>After</p>"
         let item = ClipItem(content: .text(try Self.read(html).plainString), type: ClipType(.text), lastCopiedAt: Date())
-        let (model, _, window, view) = try await open(item, html), scroll = try #require(view.enclosingScrollView), manager = try #require(view.layoutManager)
+        let (model, _, window, view) = try await open(item, html)
+        let scroll = try #require(view.enclosingScrollView)
+        let manager = try #require(view.layoutManager)
         defer { window.close() }
         await model.perform(.edit)
         try await settle()
         let string = view.string
-        func line(_ letter: Int) -> CGFloat { manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: letter), effectiveRange: nil).minY + view.textContainerOrigin.y - scroll.contentView.bounds.minY }
+        func line(_ letter: Int) -> CGFloat {
+            manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: letter), effectiveRange: nil).minY
+                + view.textContainerOrigin.y - scroll.contentView.bounds.minY
+        }
         func isInSight(_ letter: Int) -> Bool { (0..<scroll.contentSize.height).contains(line(letter)) }
         view.setSelectedRange(NSRange(location: NSMaxRange((string as NSString).range(of: "Bed 200")), length: 0))
         view.scrollRangeToVisible(view.selectedRange())
@@ -366,7 +509,10 @@ struct FormattedEditorTests {
         try await settle()
         view.undoManager?.undo()
         try await settle(.milliseconds(600))
-        #expect(view.string == string && isInSight(cell) && scroll.contentView.bounds.maxY <= view.frame.maxY + 1, "\(line(cell)) \(scroll.contentView.bounds) \(view.frame)")
+        #expect(
+            view.string == string && isInSight(cell) && scroll.contentView.bounds.maxY <= view.frame.maxY + 1,
+            "\(line(cell)) \(scroll.contentView.bounds) \(view.frame)"
+        )
     }
 
     // MARK: Drafts and results
@@ -380,20 +526,37 @@ struct FormattedEditorTests {
         return window.contentView.flatMap(find)
     }
 
-    func make(_ item: ClipItem, _ html: String, _ recording: RecordingState = .on) async throws -> (PanelModel, DatabaseClipRepository, Output) {
-        let repository = try DatabaseClipRepository.temporary([item]), output = Output()
+    func make(_ item: ClipItem, _ html: String, _ recording: RecordingState = .on) async throws -> (
+        PanelModel, DatabaseClipRepository, Output
+    ) {
+        let repository = try DatabaseClipRepository.temporary([item])
+        let output = Output()
         try await repository.setFormats(Self.formats(html), id: item.id)
         let model = PanelModel(repository: repository, recording: recording)
-        model.onWrite = { output.texts.append($0); return .written }
-        model.onWriteFormats = { output.formats.append($0); return .written }
-        model.onSaveEdited = { output.saved.append($0); return try? await repository.add($0, limits: .unlimited) }
+        model.onWrite = {
+            output.texts.append($0)
+            return .written
+        }
+        model.onWriteFormats = {
+            output.formats.append($0)
+            return .written
+        }
+        model.onSaveEdited = {
+            output.saved.append($0)
+            return try? await repository.add($0, limits: .unlimited)
+        }
         await model.prepareForOpening(targetIsTerminal: false)
         return (model, repository, output)
     }
 
     func open(_ item: ClipItem, _ html: String) async throws -> (PanelModel, DatabaseClipRepository, NSWindow, FormattedTextView) {
         let (model, repository, _) = try await make(item, html)
-        let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 880, height: 560), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -3000, y: 0, width: 880, height: 560),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         let host = NSHostingView(rootView: PanelView(model: model))
         host.sizingOptions = []
@@ -408,14 +571,20 @@ struct FormattedEditorTests {
         var text = model.styledDraft?.text ?? EditedText(original)
         let index = try #require(text.paragraphs.firstIndex { $0.content.runs.map(\.text).joined().contains(word) })
         let range = (text.paragraphs[index].content.runs.map(\.text).joined() as NSString).range(of: word)
-        _ = text.apply(text.replacing(TextPlace(index, range.location), TextPlace(index, NSMaxRange(range)), with: new), NumberedLists(original))
+        _ = text.apply(
+            text.replacing(TextPlace(index, range.location), TextPlace(index, NSMaxRange(range)), with: new),
+            NumberedLists(original)
+        )
         model.edit(text, of: item, original)
     }
 
-    func html(_ formats: ClipFormats?) -> String? { formats?.items.first?.first { $0.type == "public.html" }.map { String(decoding: $0.data, as: UTF8.self) } }
+    func html(_ formats: ClipFormats?) -> String? {
+        formats?.items.first?.first { $0.type == "public.html" }.map { String(decoding: $0.data, as: UTF8.self) }
+    }
 
     @Test func changedTextIsPastedWithItsStylesAndSaved() async throws {
-        let page = "<p>Dear <b>Olena</b>, see <a href=\"https://example.org\">the plan</a></p><p>Bye</p>", item = ClipItem(content: .text("Dear Olena, see the plan\nBye"), type: ClipType(.text), lastCopiedAt: Date())
+        let page = "<p>Dear <b>Olena</b>, see <a href=\"https://example.org\">the plan</a></p><p>Bye</p>"
+        let item = ClipItem(content: .text("Dear Olena, see the plan\nBye"), type: ClipType(.text), lastCopiedAt: Date())
         let (model, repository, output) = try await make(item, page)
         // Nothing changed: the bytes of the copy.
         await model.choose(item.id, .copy)
@@ -428,8 +597,13 @@ struct FormattedEditorTests {
         let capture = try #require(output.saved.first)
         #expect(output.saved.count == 1 && capture.payload == .text("Dear Marta, see the plan\nBye") && model.styledDrafts.isEmpty)
         await model.historyChanged()
-        let new = try #require(model.list.items.first { $0.id != item.id }), old = try await repository.formats(item.id), saved = try await repository.formats(new.id)
-        #expect(try model.list.items.count == 2 && old == Self.formats(page) && saved == output.formats.last && new.type == ClipType(.text) && new.hasFormats)
+        let new = try #require(model.list.items.first { $0.id != item.id })
+        let old = try await repository.formats(item.id)
+        let saved = try await repository.formats(new.id)
+        #expect(
+            try model.list.items.count == 2 && old == Self.formats(page) && saved == output.formats.last && new.type == ClipType(.text)
+                && new.hasFormats
+        )
         #expect(model.cursors == [new.id: NSRange(location: 3, length: 0)])
         #expect(try await repository.item(item.id).text == item.text)
     }
@@ -439,7 +613,10 @@ struct FormattedEditorTests {
         let (model, _, output) = try await make(item, "<p>one <b>bold</b></p>")
         try change(model, "one", "two")
         await model.choose(item.id, .copy, isPlain: true)
-        #expect(output.texts == [.text("two bold")] && output.formats.isEmpty && html(output.saved.first?.edit?.formats) == "<p>two <b>bold</b></p>")
+        #expect(
+            output.texts == [.text("two bold")] && output.formats.isEmpty
+                && html(output.saved.first?.edit?.formats) == "<p>two <b>bold</b></p>"
+        )
 
         // The plain result of ⌘J takes the place of the changes, and undoing it brings the styles back.
         try change(model, "one", "six")
@@ -481,7 +658,10 @@ struct FormattedEditorTests {
         await model.perform(.extendChoice(1))
         await model.waitForPreview()
         await model.perform(.primary)
-        #expect(html(output.formats.last)?.contains("two <b>bold</b>") == true && html(output.formats.last)?.contains("other") == true && output.saved.isEmpty && model.isEdited(item.id))
+        #expect(
+            html(output.formats.last)?.contains("two <b>bold</b>") == true && html(output.formats.last)?.contains("other") == true
+                && output.saved.isEmpty && model.isEdited(item.id)
+        )
     }
 
     /// What the tooltip says is known a moment after typing.
@@ -490,7 +670,10 @@ struct FormattedEditorTests {
         let (model, _, _) = try await make(item, "<p>Ask <span data-node-type=\"mention\">@gardener</span> <b>now</b></p>")
         try change(model, "now", "later")
         try await settle(FormattedDraft.pauseTime + .milliseconds(400))
-        guard case .edited(let edited) = model.previewStates.first else { Issue.record("not edited"); return }
+        guard case .edited(let edited) = model.previewStates.first else {
+            Issue.record("not edited")
+            return
+        }
         #expect(edited.losesMacros && !edited.mayChangeFonts && edited.isSaved)
         #expect(model.previewStates[0].explained(L10n(.ukrainian)) == "Новий запис, цей лишиться. Макроси стануть текстом")
     }
@@ -509,22 +692,36 @@ struct FormattedEditorTests {
         let (other, _, _) = try await make(open, "<p>one <b>bold</b></p>")
         try change(other, "one", "password: tulip-Garden7")
         try await settle(FormattedDraft.pauseTime + .milliseconds(400))
-        let found = try #require(other.styledDraft), string = found.text.formatted.string as NSString
+        let found = try #require(other.styledDraft)
+        let string = found.text.formatted.string as NSString
         #expect(found.hidden?.map(string.substring) == ["tulip-Garden7"] && other.previewStates.contains(.passwords(isShown: false)))
     }
 
     /// The changes are shown again before their passwords were looked for, for example after a quick look at another item.
     @Test func newViewHidesPasswordsAtOnce() async throws {
-        let html = "<p>one <b>bold</b></p>", item = ClipItem(content: .text("one bold"), type: ClipType(.text), lastCopiedAt: Date())
-        let original = try Self.read(html), draft = FormattedDraft(EditedText(try Self.read("<p>password: <b>tulip-Garden7</b></p>")), of: original, isConcealed: false, hasSecrets: false, byteCount: 8) { EditedCopy(.empty, shown: original) }
+        let html = "<p>one <b>bold</b></p>"
+        let item = ClipItem(content: .text("one bold"), type: ClipType(.text), lastCopiedAt: Date())
+        let original = try Self.read(html)
+        let draft = FormattedDraft(
+            EditedText(try Self.read("<p>password: <b>tulip-Garden7</b></p>")),
+            of: original,
+            isConcealed: false,
+            hasSecrets: false,
+            byteCount: 8
+        ) { EditedCopy(.empty, shown: original) }
         let field = try Field(original)
         field.view.show(.init(text: original, hidden: nil, words: FoundWords(""), l10n: L10n(.english)), draft: draft)
-        #expect(field.lines == ["password: tulip-Garden7"] && field.view.hiddenRanges == [NSRange(location: 10, length: 13)] && item.text == "one bold")
+        #expect(
+            field.lines == ["password: tulip-Garden7"] && field.view.hiddenRanges == [NSRange(location: 10, length: 13)]
+                && item.text == "one bold"
+        )
     }
 
     /// ⌘J gives a plain text, ⌘Z brings the styles back, also the changed ones.
     @Test func undoAfterConversionBringsTheStylesBack() async throws {
-        let code = Data("words of the garden plan".utf8).base64EncodedString(), html = "<p><b>\(code)</b></p>", item = ClipItem(content: .text(code), type: ClipType(.text), lastCopiedAt: Date())
+        let code = Data("words of the garden plan".utf8).base64EncodedString()
+        let html = "<p><b>\(code)</b></p>"
+        let item = ClipItem(content: .text(code), type: ClipType(.text), lastCopiedAt: Date())
         for isChanged in [false, true] {
             let (model, _, window, view) = try await open(item, html)
             defer { window.close() }
@@ -545,7 +742,10 @@ struct FormattedEditorTests {
             #expect(text.string == "words of the garden plan" && text.undoManager?.canUndo == true)
             text.undoManager?.undo()
             try await settle()
-            #expect(model.drafts.isEmpty && model.styledDrafts.count == (isChanged ? 1 : 0) && model.showsFormatting && find(window)?.string == (isChanged ? " " : "") + code + "\n")
+            #expect(
+                model.drafts.isEmpty && model.styledDrafts.count == (isChanged ? 1 : 0) && model.showsFormatting
+                    && find(window)?.string == (isChanged ? " " : "") + code + "\n"
+            )
         }
     }
 
@@ -561,15 +761,19 @@ struct FormattedEditorTests {
             let rows = (0..<100).map { row -> String in "<tr>" + (0..<10).map { "<td>cell \(row) <b>\($0)</b></td>" }.joined() + "</tr>" }
             html = "<p>before</p><table>" + rows.joined() + "</table><p>after</p>"
         }
-        let plain = try Self.read(html).plainString, item = ClipItem(content: .text(plain), type: ClipType(.text), lastCopiedAt: Date())
+        let plain = try Self.read(html).plainString
+        let item = ClipItem(content: .text(plain), type: ClipType(.text), lastCopiedAt: Date())
         let (model, _, window, view) = try await open(item, html)
         defer { window.close() }
         try await settle()
         await model.perform(.edit)
         try await settle()
-        let container = try #require(view.textContainer), host = try #require(window.contentView), image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        let container = try #require(view.textContainer)
+        let host = try #require(window.contentView)
+        let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         view.layoutManager?.ensureLayout(for: container)
-        var times: [Double] = [], pauses: [Double] = []
+        var times: [Double] = []
+        var pauses: [Double] = []
         for part in [0.02, 0.5, 0.97] {
             view.setSelectedRange(NSRange(location: Int(Double(view.string.utf16.count) * part), length: 0))
             view.scrollRangeToVisible(view.selectedRange())
@@ -591,8 +795,11 @@ struct FormattedEditorTests {
         }
         #expect(model.styledDraft?.hidden != nil && model.styledDraft?.text == view.edited)
         func text(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(1))) }
-        let sorted = times.sorted(), average = times.reduce(0, +) / Double(times.count)
-        print("Typing, \(kind), \(view.string.utf16.count) letters: average \(text(average)) ms, worst \(text(sorted.last!)) ms, 95% \(text(sorted[sorted.count * 95 / 100])) ms, first \(text(times[0])) ms, a pause \(text(pauses.max()!)) ms")
+        let sorted = times.sorted()
+        let average = times.reduce(0, +) / Double(times.count)
+        print(
+            "Typing, \(kind), \(view.string.utf16.count) letters: average \(text(average)) ms, worst \(text(sorted.last!)) ms, 95% \(text(sorted[sorted.count * 95 / 100])) ms, first \(text(times[0])) ms, a pause \(text(pauses.max()!)) ms"
+        )
         #expect(average < allowed(.milliseconds(50)) / .milliseconds(1))
     }
 }

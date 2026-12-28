@@ -30,7 +30,9 @@ enum PastedContent: Equatable {
         case .image:
             guard !isPlain else { return .refused }
             // Several pictures come as several items.
-            let images = PasteboardReader.readAll(pasteboard).compactMap { if case .image(let data) = $0 { FormattedText.picture(light(data), name: nil) } else { nil } }
+            let images = PasteboardReader.readAll(pasteboard).compactMap {
+                if case .image(let data) = $0 { FormattedText.picture(light(data), name: nil) } else { nil }
+            }
             return images.isEmpty ? .refused : .styled(.lines(images))
         case .text(let text):
             let own = text.replacing("\u{FFFC}", with: "")
@@ -45,7 +47,9 @@ enum PastedContent: Equatable {
 
     /// Screenshots are often in TIFF, which is many times larger.
     private static func light(_ data: Data) -> Data {
-        guard let image = NSBitmapImageRep(data: data), data.starts(with: [0x4D, 0x4D]) || data.starts(with: [0x49, 0x49]) else { return data }
+        guard let image = NSBitmapImageRep(data: data), data.starts(with: [0x4D, 0x4D]) || data.starts(with: [0x49, 0x49]) else {
+            return data
+        }
         return image.representation(using: .png, properties: [:]) ?? data
     }
 }

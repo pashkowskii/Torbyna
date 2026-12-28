@@ -1,5 +1,5 @@
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// Shared icons, colors and labels for the list, filters, preview and VoiceOver.
 struct ClipPresentation: Equatable {
@@ -23,12 +23,13 @@ struct ClipPresentation: Equatable {
         self.type = type
         self.fileSet = fileSet
         // Several files have a sign of their own. What they are is in the label.
-        let files: (Sign, String)? = switch fileSet {
-        case .single(let isImage): isImage ? (.symbol("photo"), "typeImage") : nil
-        case .images: (.symbol("photo.on.rectangle.angled"), "typeImage")
-        case .files: (.symbol("doc.on.doc"), "typeFile")
-        case .mixed: (.symbol("doc.richtext"), "typeFile")
-        }
+        let files: (Sign, String)? =
+            switch fileSet {
+            case .single(let isImage): isImage ? (.symbol("photo"), "typeImage") : nil
+            case .images: (.symbol("photo.on.rectangle.angled"), "typeImage")
+            case .files: (.symbol("doc.on.doc"), "typeFile")
+            case .mixed: (.symbol("doc.richtext"), "typeFile")
+            }
         if type.kind == .file, let files {
             (sign, colorName) = files
             fileType = fileSet == .mixed ? nil : Self.fileType(fileNames)?.name
@@ -43,83 +44,84 @@ struct ClipPresentation: Equatable {
         } else {
             fileType = nil
         }
-        (sign, colorName) = switch type.kind {
-        case .text: (.monogram("Aa"), "typeText")
-        case .json: (.symbol("curlybraces"), "typeJSON")
-        case .url: (.symbol("link"), "typeURL")
-        case .command: (.symbol("terminal"), "typeCommand")
-        case .email: (.symbol("envelope"), "typeEmail")
-        case .uuid: (.symbol("number"), "typeUUID")
-        case .color: (.swatch, "typeText")
-        case .image: (.symbol("photo"), "typeImage")
-        case .file: (.symbol("doc"), "typeFile")
-        case .code:
-            switch type.language {
-            case .go: (.monogram("GO"), "typeGo")
-            case .ruby: (.monogram("RB"), "typeRuby")
-            case .typescript: (.monogram("TS"), "typeTypeScript")
-            case .tsx: (.monogram("TSX"), "typeTypeScript")
-            case .javascript: (.monogram("JS"), "typeJavaScript")
-            case .jsx: (.monogram("JSX"), "typeJavaScript")
-            case .sql: (.symbol("cylinder.split.1x2"), "typeSQL")
-            case .python: (.monogram("PY"), "typePython")
-            case .swift: (.monogram("SW"), "typeSwift")
-            case .bash: (.monogram("SH"), "typeBash")
-            case .zsh: (.monogram("ZSH"), "typeZsh")
-            case .java: (.monogram("JV"), "typeJSON")
-            case .kotlin: (.monogram("KT"), "typeUUID")
-            case .c: (.monogram("C"), "typeTypeScript")
-            case .cpp: (.monogram("C++"), "typeURL")
-            case .csharp: (.monogram("C#"), "typeCode")
-            case .objectivec: (.monogram("OC"), "typeBash")
-            case .rust: (.monogram("RS"), "typeJSON")
-            case .php: (.monogram("PHP"), "typeSQL")
-            case .dart: (.monogram("DA"), "typeGo")
-            case .scala: (.monogram("SC"), "typeRuby")
-            case .lua: (.monogram("LUA"), "typeTypeScript")
-            case .perl: (.monogram("PL"), "typeEmail")
-            case .r: (.monogram("R"), "typeURL")
-            case .elixir: (.monogram("EX"), "typeCode")
-            case .erlang: (.monogram("ERL"), "typeRuby")
-            case .haskell: (.monogram("HS"), "typeZsh")
-            case .clojure: (.monogram("CLJ"), "typePython")
-            case .groovy: (.monogram("GV"), "typeImage")
-            case .powershell: (.monogram("PS"), "typeEmail")
-            case .batch: (.monogram("BAT"), "typeBash")
-            case .julia: (.monogram("JL"), "typeUUID")
-            case .zig: (.monogram("ZIG"), "typeJavaScript")
-            case .html: (.monogram("HTML"), "typeSwift")
-            case .css: (.monogram("CSS"), "typeURL")
-            case .scss: (.monogram("SCSS"), "typeUUID")
-            case .vue: (.monogram("VUE"), "typeCommand")
-            case .svelte: (.monogram("SV"), "typeSwift")
-            case .erb: (.monogram("ERB"), "typeRuby")
-            case .graphql: (.monogram("GQL"), "typeUUID")
-            case .yaml: (.monogram("YAML"), "typeRuby")
-            case .dockercompose: (.symbol("square.stack.3d.up"), "typeTypeScript")
-            case .kubernetes: (.monogram("K8S"), "typeTypeScript")
-            case .githubactions: (.symbol("play.circle"), "typeText")
-            case .dockerfile: (.symbol("shippingbox"), "typeURL")
-            case .toml: (.monogram("TOML"), "typeJSON")
-            case .ini: (.symbol("gearshape"), "typeBash")
-            case .env: (.symbol("key"), "typeJavaScript")
-            case .xml: (.monogram("XML"), "typeJSON")
-            case .nginx: (.monogram("NGX"), "typeCommand")
-            case .terraform: (.monogram("TF"), "typeCode")
-            case .makefile: (.symbol("hammer"), "typeFile")
-            case .cmake: (.monogram("CM"), "typeCommand")
-            case .csv: (.symbol("tablecells"), "typeCommand")
-            case .protobuf: (.monogram("PB"), "typeImage")
-            case .gomod: (.monogram("MOD"), "typeGo")
-            case .gemfile: (.monogram("GEM"), "typeRuby")
-            case .ignorefile: (.symbol("eye.slash"), "typeFile")
-            case .markdown: (.monogram("MD"), "typeText")
-            case .latex: (.monogram("TEX"), "typeImage")
-            case .diff: (.symbol("plus.forwardslash.minus"), "typePython")
-            case .log: (.symbol("text.alignleft"), "typeFile")
-            case nil: (.symbol("chevron.left.forwardslash.chevron.right"), "typeCode")
+        (sign, colorName) =
+            switch type.kind {
+            case .text: (.monogram("Aa"), "typeText")
+            case .json: (.symbol("curlybraces"), "typeJSON")
+            case .url: (.symbol("link"), "typeURL")
+            case .command: (.symbol("terminal"), "typeCommand")
+            case .email: (.symbol("envelope"), "typeEmail")
+            case .uuid: (.symbol("number"), "typeUUID")
+            case .color: (.swatch, "typeText")
+            case .image: (.symbol("photo"), "typeImage")
+            case .file: (.symbol("doc"), "typeFile")
+            case .code:
+                switch type.language {
+                case .go: (.monogram("GO"), "typeGo")
+                case .ruby: (.monogram("RB"), "typeRuby")
+                case .typescript: (.monogram("TS"), "typeTypeScript")
+                case .tsx: (.monogram("TSX"), "typeTypeScript")
+                case .javascript: (.monogram("JS"), "typeJavaScript")
+                case .jsx: (.monogram("JSX"), "typeJavaScript")
+                case .sql: (.symbol("cylinder.split.1x2"), "typeSQL")
+                case .python: (.monogram("PY"), "typePython")
+                case .swift: (.monogram("SW"), "typeSwift")
+                case .bash: (.monogram("SH"), "typeBash")
+                case .zsh: (.monogram("ZSH"), "typeZsh")
+                case .java: (.monogram("JV"), "typeJSON")
+                case .kotlin: (.monogram("KT"), "typeUUID")
+                case .c: (.monogram("C"), "typeTypeScript")
+                case .cpp: (.monogram("C++"), "typeURL")
+                case .csharp: (.monogram("C#"), "typeCode")
+                case .objectivec: (.monogram("OC"), "typeBash")
+                case .rust: (.monogram("RS"), "typeJSON")
+                case .php: (.monogram("PHP"), "typeSQL")
+                case .dart: (.monogram("DA"), "typeGo")
+                case .scala: (.monogram("SC"), "typeRuby")
+                case .lua: (.monogram("LUA"), "typeTypeScript")
+                case .perl: (.monogram("PL"), "typeEmail")
+                case .r: (.monogram("R"), "typeURL")
+                case .elixir: (.monogram("EX"), "typeCode")
+                case .erlang: (.monogram("ERL"), "typeRuby")
+                case .haskell: (.monogram("HS"), "typeZsh")
+                case .clojure: (.monogram("CLJ"), "typePython")
+                case .groovy: (.monogram("GV"), "typeImage")
+                case .powershell: (.monogram("PS"), "typeEmail")
+                case .batch: (.monogram("BAT"), "typeBash")
+                case .julia: (.monogram("JL"), "typeUUID")
+                case .zig: (.monogram("ZIG"), "typeJavaScript")
+                case .html: (.monogram("HTML"), "typeSwift")
+                case .css: (.monogram("CSS"), "typeURL")
+                case .scss: (.monogram("SCSS"), "typeUUID")
+                case .vue: (.monogram("VUE"), "typeCommand")
+                case .svelte: (.monogram("SV"), "typeSwift")
+                case .erb: (.monogram("ERB"), "typeRuby")
+                case .graphql: (.monogram("GQL"), "typeUUID")
+                case .yaml: (.monogram("YAML"), "typeRuby")
+                case .dockercompose: (.symbol("square.stack.3d.up"), "typeTypeScript")
+                case .kubernetes: (.monogram("K8S"), "typeTypeScript")
+                case .githubactions: (.symbol("play.circle"), "typeText")
+                case .dockerfile: (.symbol("shippingbox"), "typeURL")
+                case .toml: (.monogram("TOML"), "typeJSON")
+                case .ini: (.symbol("gearshape"), "typeBash")
+                case .env: (.symbol("key"), "typeJavaScript")
+                case .xml: (.monogram("XML"), "typeJSON")
+                case .nginx: (.monogram("NGX"), "typeCommand")
+                case .terraform: (.monogram("TF"), "typeCode")
+                case .makefile: (.symbol("hammer"), "typeFile")
+                case .cmake: (.monogram("CM"), "typeCommand")
+                case .csv: (.symbol("tablecells"), "typeCommand")
+                case .protobuf: (.monogram("PB"), "typeImage")
+                case .gomod: (.monogram("MOD"), "typeGo")
+                case .gemfile: (.monogram("GEM"), "typeRuby")
+                case .ignorefile: (.symbol("eye.slash"), "typeFile")
+                case .markdown: (.monogram("MD"), "typeText")
+                case .latex: (.monogram("TEX"), "typeImage")
+                case .diff: (.symbol("plus.forwardslash.minus"), "typePython")
+                case .log: (.symbol("text.alignleft"), "typeFile")
+                case nil: (.symbol("chevron.left.forwardslash.chevron.right"), "typeCode")
+                }
             }
-        }
     }
 
     func label(_ l10n: L10n) -> String {
@@ -159,7 +161,8 @@ struct ClipPresentation: Equatable {
         let types = Set(names.map { FileTypes.ofFile($0) })
         if types.count == 1, let type = types.first ?? nil { return (type.language.map(name(of:)) ?? "JSON", type) }
         let endings = Set(names.map { ($0 as NSString).pathExtension.uppercased() })
-        guard endings.count == 1, let ending = endings.first, (1...5).contains(ending.count), ending.allSatisfy({ $0.isASCII && $0.isLetter || $0.isNumber })
+        guard endings.count == 1, let ending = endings.first, (1...5).contains(ending.count),
+            ending.allSatisfy({ $0.isASCII && $0.isLetter || $0.isNumber })
         else { return nil }
         return (ending, nil)
     }
@@ -278,7 +281,9 @@ struct ClipIcon: View {
     @ViewBuilder private func sign(_ presentation: ClipPresentation) -> some View {
         switch presentation.sign {
         case .monogram(let text):
-            Text(verbatim: text).font(.system(size: (size < 30 ? [4: 8, 3: 9] : [4: 9, 3: 11])[text.count, default: size < 30 ? 11 : 13], weight: .bold))
+            Text(verbatim: text).font(
+                .system(size: (size < 30 ? [4: 8, 3: 9] : [4: 9, 3: 11])[text.count, default: size < 30 ? 11 : 13], weight: .bold)
+            )
         case .symbol(let name):
             Image(systemName: name).font(.system(size: size < 30 ? 13 : 15, weight: .medium))
         case .swatch:
@@ -318,7 +323,9 @@ extension ClipSummary {
     /// The name of a file stays in the title. The found line is shown under it.
     var fileMatch: String? { type.kind == .file ? match : nil }
 
-    func title(_ l10n: L10n) -> String { (fileMatch == nil ? match : nil) ?? (snippet.isEmpty ? l10n("Only spaces or line breaks") : snippet) }
+    func title(_ l10n: L10n) -> String {
+        (fileMatch == nil ? match : nil) ?? (snippet.isEmpty ? l10n("Only spaces or line breaks") : snippet)
+    }
 }
 
 extension Color {

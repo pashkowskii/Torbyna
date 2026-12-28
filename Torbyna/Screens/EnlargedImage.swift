@@ -1,5 +1,5 @@
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// The image of the preview on the whole panel. A click anywhere returns to the columns.
 struct EnlargedImage: View {
@@ -26,7 +26,8 @@ struct EnlargedPicture: View {
     private struct HiddenPicture: Equatable { let key: String, areas: [ImageArea] }
 
     var body: some View {
-        let facts = model.shownPictures.facts[key], id = HiddenPicture(key: key, areas: model.hidesImageParts ? facts?.secretAreas ?? [] : [])
+        let facts = model.shownPictures.facts[key]
+        let id = HiddenPicture(key: key, areas: model.hidesImageParts ? facts?.secretAreas ?? [] : [])
         Group {
             if let image, image.id == id, let facts {
                 Image(decorative: image.image, scale: 1).resizable()

@@ -16,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
         #if DEBUG
-        if TestRun.isInDock { app.setActivationPolicy(.regular) }
+            if TestRun.isInDock { app.setActivationPolicy(.regular) }
         #endif
         withExtendedLifetime(delegate) {
             app.run()
@@ -28,9 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Tests build their own parts and must not touch the saved history.
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         #if DEBUG
-        let controller = AppController(pasteboard: TestRun.pasteboard)
+            let controller = AppController(pasteboard: TestRun.pasteboard)
         #else
-        let controller = AppController(pasteboard: .general)
+            let controller = AppController(pasteboard: .general)
         #endif
         self.controller = controller
         termination = Self.onTermination { NSApp.terminate(nil) }
@@ -51,7 +51,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The menu is never visible, but without it ⌘Q does not work in the panel, and ⌘A, ⌘C, ⌘V and ⌘Z in the search field and the preview.
     static func mainMenu() -> NSMenu {
-        let app = NSMenu(), edit = NSMenu(), menu = NSMenu()
+        let app = NSMenu()
+        let edit = NSMenu()
+        let menu = NSMenu()
         app.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
         edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")

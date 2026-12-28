@@ -63,7 +63,9 @@ struct L10n: Equatable {
 
     /// "Yesterday, 22 December" or "14 December – 18 December".
     func days(_ days: DaySelection, now: Date, calendar: Calendar) -> String {
-        guard days.isOneDay else { return "\(date(days.first, now: now, calendar: calendar)) – \(date(days.last, now: now, calendar: calendar))" }
+        guard days.isOneDay else {
+            return "\(date(days.first, now: now, calendar: calendar)) – \(date(days.last, now: now, calendar: calendar))"
+        }
         let day = date(days.first, now: now, calendar: calendar)
         let today = calendar.startOfDay(for: now)
         if days.first == today { return "\(self("Today")), \(day)" }
@@ -115,7 +117,11 @@ struct L10n: Equatable {
     /// The same numbers as in Finder: 1 KB is 1000 bytes.
     func byteCount(_ count: Int) -> String {
         func number(_ unit: Double, _ digits: Int) -> String {
-            (Double(count) / unit).formatted(FloatingPointFormatStyle<Double>(locale: locale).precision(.fractionLength(0...digits)).rounded(rule: .toNearestOrAwayFromZero))
+            (Double(count) / unit).formatted(
+                FloatingPointFormatStyle<Double>(locale: locale).precision(.fractionLength(0...digits)).rounded(
+                    rule: .toNearestOrAwayFromZero
+                )
+            )
         }
         // The limits are where the rounded number would become 1000.
         return switch count {
@@ -131,7 +137,9 @@ struct L10n: Equatable {
     func name(of language: AppLanguage) -> String {
         guard language != .system else { return self("System") }
         let own = language.locale
-        guard let code = own.language.languageCode?.identifier, let name = own.localizedString(forLanguageCode: code) else { return language.rawValue }
+        guard let code = own.language.languageCode?.identifier, let name = own.localizedString(forLanguageCode: code) else {
+            return language.rawValue
+        }
         return name.prefix(1).uppercased(with: own) + name.dropFirst()
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import TorbynaCore
 
 /// All values are made up.
@@ -55,20 +56,26 @@ struct FoundWordsTests {
 
     /// The marks and the search agree about every text.
     @Test func agreesWithTheSearch() {
-        let parts = ["Deal", "їЖ", "e\u{301}", "И\u{306}", "🙂", "İ", "\r\n", " ", "ß", "Σ", "한", "a", "\u{301}", "ǅ", "\u{200D}", "🇺🇦", "'", "\u{2019}", "\u{02BC}"]
+        let parts = [
+            "Deal", "їЖ", "e\u{301}", "И\u{306}", "🙂", "İ", "\r\n", " ", "ß", "Σ", "한", "a", "\u{301}", "ǅ", "\u{200D}", "🇺🇦", "'",
+            "\u{2019}", "\u{02BC}"
+        ]
         var random = SystemRandomNumberGenerator()
         for _ in 0..<3_000 {
             let text = (0..<12).map { _ in parts.randomElement(using: &random)! }.joined()
             for word in ["deal", "їж", "é", "й", "a", "σ", "🙂", "한", "'"] {
                 let ranges = FoundWords(word).ranges(in: text)
                 #expect(ranges.isEmpty == !SearchWords.form(text).contains(exactly: SearchWords.form(word)))
-                #expect(ranges.allSatisfy { SearchWords.form((text as NSString).substring(with: $0)).contains(exactly: SearchWords.form(word)) })
+                #expect(
+                    ranges.allSatisfy { SearchWords.form((text as NSString).substring(with: $0)).contains(exactly: SearchWords.form(word)) }
+                )
             }
         }
     }
 
     @Test func hiddenPasswordIsNotMarked() {
-        let text = "sun DB_PASSWORD=sunflower sun", secrets = SecretFinder.ranges(in: text)
+        let text = "sun DB_PASSWORD=sunflower sun"
+        let secrets = SecretFinder.ranges(in: text)
         #expect(secrets.count == 1)
         #expect(FoundWords("sun").ranges(in: text, outside: secrets).map(\.location) == [0, 26])
         #expect(found("sun", text).count == 3)
@@ -86,6 +93,8 @@ struct FoundWordsTests {
     }
 }
 
-private extension String {
-    func contains(exactly other: String) -> Bool { (self as NSString).range(of: other, options: .literal).location != NSNotFound }
+extension String {
+    fileprivate func contains(exactly other: String) -> Bool {
+        (self as NSString).range(of: other, options: .literal).location != NSNotFound
+    }
 }

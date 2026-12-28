@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import Testing
+
 @testable import TorbynaCore
 
 /// All texts are made up.
@@ -11,22 +12,47 @@ struct RowTitleTests {
     // MARK: Code
 
     static let samples: [(ClipLanguage?, String, String)] = [
-        (.go, "// Copyright\n\npackage main\n\nimport (\n\t\"fmt\" // print\n\t\"os\"\n)\n\n/* The\n   start */\nfunc main() {", "func main() {"),
+        (
+            .go, "// Copyright\n\npackage main\n\nimport (\n\t\"fmt\" // print\n\t\"os\"\n)\n\n/* The\n   start */\nfunc main() {",
+            "func main() {"
+        ),
         (.go, "package main\nimport \"fmt\"\n\ttype Deal struct {", "type Deal struct {"),
-        (.typescript, "'use client';\nimport React, {\n  useState,\n  useMemo,\n} from \"react\";\nimport \"./a.css\"\nimport type { A } from './a'\nexport function List() {", "export function List() {"),
+        (
+            .typescript,
+            "'use client';\nimport React, {\n  useState,\n  useMemo,\n} from \"react\";\nimport \"./a.css\"\nimport type { A } from './a'\nexport function List() {",
+            "export function List() {"
+        ),
         (.typescript, "import('./late').then(run)", "import('./late').then(run)"),
-        (.javascript, "\"use strict\";\nconst fs = require('fs');\nconst {\n  join,\n  dirname,\n} = require(\"path\");\n/** Adds\n * numbers.\n */\nfunction add(a, b) {", "function add(a, b) {"),
+        (
+            .javascript,
+            "\"use strict\";\nconst fs = require('fs');\nconst {\n  join,\n  dirname,\n} = require(\"path\");\n/** Adds\n * numbers.\n */\nfunction add(a, b) {",
+            "function add(a, b) {"
+        ),
         (.javascript, "const {\n  a,\n} = props;\nrun(a);", "const {"),
         (.javascript, " * the end of a comment\n */\nrun();", "run();"),
-        (.python, "#!/usr/bin/env python3\n\"\"\"Made-up\ndescription.\"\"\"\nfrom __future__ import annotations\nfrom shop import (\n    Deal,\n)\nimport os, \\\n    sys\n@cached\ndef total():", "@cached"),
+        (
+            .python,
+            "#!/usr/bin/env python3\n\"\"\"Made-up\ndescription.\"\"\"\nfrom __future__ import annotations\nfrom shop import (\n    Deal,\n)\nimport os, \\\n    sys\n@cached\ndef total():",
+            "@cached"
+        ),
         (.swift, "import SwiftUI\n@testable import Shop\n\n/// A deal.\nstruct Deal {}", "struct Deal {}"),
         (.c, "#pragma once\n#include <stdio.h>\n#define LIMIT 5\n", "#define LIMIT 5"),
         (.cpp, "#include <vector>\nusing namespace std;\nusing Row = vector<int>;", "using Row = vector<int>;"),
-        (.csharp, "using System;\nusing Json = System.Text.Json;\nnamespace Shop.Deals;\nusing var file = Open();", "using var file = Open();"),
+        (
+            .csharp, "using System;\nusing Json = System.Text.Json;\nnamespace Shop.Deals;\nusing var file = Open();",
+            "using var file = Open();"
+        ),
         (.java, "package shop;\nimport java.util.List;\n@Entity\npublic class Deal {", "@Entity"),
         (.kotlin, "package shop\nimport shop.Deal\nfun main() {", "fun main() {"),
-        (.rust, "#![allow(dead_code)]\nuse std::{\n    fs,\n    io,\n};\npub(crate) use a::B;\n#[derive(Debug)]\nstruct Deal;", "#[derive(Debug)]"),
-        (.php, "<?php\ndeclare(strict_types=1);\nnamespace App\\Shop;\nuse App\\Deal;\nrequire_once 'a.php';\n# note\n#[Route('/deals')]\nfunction list() {}", "#[Route('/deals')]"),
+        (
+            .rust, "#![allow(dead_code)]\nuse std::{\n    fs,\n    io,\n};\npub(crate) use a::B;\n#[derive(Debug)]\nstruct Deal;",
+            "#[derive(Debug)]"
+        ),
+        (
+            .php,
+            "<?php\ndeclare(strict_types=1);\nnamespace App\\Shop;\nuse App\\Deal;\nrequire_once 'a.php';\n# note\n#[Route('/deals')]\nfunction list() {}",
+            "#[Route('/deals')]"
+        ),
         (.php, "<?php echo 1;", "echo 1;"),
         (.ruby, "# frozen_string_literal: true\nrequire \"json\"\nrequire_relative \"deal\"\n=begin\nold\n=end\nclass Deal", "class Deal"),
         (.sql, "-- newest first\n/* one */ SELECT id FROM deals;", "SELECT id FROM deals;"),
@@ -56,7 +82,7 @@ struct RowTitleTests {
         (.go, "package main", "package main"),
         (.go, "import (\n\t\"fmt\"", "import ("),
         (.javascript, "/* never closed\nrun()", "/* never closed"),
-        (.go, "})\n}\n", "})"),
+        (.go, "})\n}\n", "})")
     ]
 
     @Test(arguments: samples.indices) func meaningfulLine(_ index: Int) {
@@ -84,7 +110,10 @@ struct RowTitleTests {
 
     @Test func jsonInOneLine() {
         func title(_ text: String) -> String { RowTitle.make(.text(text), type: ClipType(.json)).text }
-        #expect(title("{\n  \"id\": 128,\n  \"tags\": [\n    \"a  b\",\n    \"c\\\" d\"\n  ]\n}\n") == "{\"id\": 128, \"tags\": [\"a  b\", \"c\\\" d\"]}")
+        #expect(
+            title("{\n  \"id\": 128,\n  \"tags\": [\n    \"a  b\",\n    \"c\\\" d\"\n  ]\n}\n")
+                == "{\"id\": 128, \"tags\": [\"a  b\", \"c\\\" d\"]}"
+        )
         #expect(title("{\"id\":128,\"a\":[ ]}") == "{\"id\":128,\"a\":[]}")
         #expect(title("```json\n[\n  1\n]\n```").hasPrefix("[1]"))
         #expect(title("not json") == "not json")
@@ -102,10 +131,12 @@ struct RowTitleTests {
     }
 
     @Test func servicesAndResources() {
-        let compose = "version: \"3\"\nservices: # all\n  web:\n    image: nginx\n    ports:\n      - 80:80\n  # old:\n  \"db\":\n    image: postgres\nvolumes:\n  data:\n"
+        let compose =
+            "version: \"3\"\nservices: # all\n  web:\n    image: nginx\n    ports:\n      - 80:80\n  # old:\n  \"db\":\n    image: postgres\nvolumes:\n  data:\n"
         #expect(title(compose, .dockercompose) == "web, db")
         #expect(title("# part\nweb:\n  image: nginx", .dockercompose) == "web:")
-        let kubernetes = "apiVersion: apps/v1\nkind: Deployment # main\nmetadata:\n  labels:\n    name: other\n  name: \"web\"\nspec:\n  name: no\n---\nkind: Service\nmetadata:\n  name: web-api\n"
+        let kubernetes =
+            "apiVersion: apps/v1\nkind: Deployment # main\nmetadata:\n  labels:\n    name: other\n  name: \"web\"\nspec:\n  name: no\n---\nkind: Service\nmetadata:\n  name: web-api\n"
         #expect(title(kubernetes, .kubernetes) == "Deployment web, Service web-api")
         #expect(title("apiVersion: v1\nkind: Secret", .kubernetes) == "apiVersion: v1")
         #expect(title("# ci\non: push\nname: 'Build and test'\njobs:\n  a:\n    name: inner", .githubactions) == "Build and test")
@@ -116,7 +147,9 @@ struct RowTitleTests {
         func title(_ text: String?) -> String { RowTitle.make(imageText: text, width: 40, height: 20, isConcealed: false).text }
         #expect(title(nil) == "40 × 20" && title("") == "40 × 20" && title("12:30\n×\n5 %") == "40 × 20")
         #expect(title("12:30\nOK\n  Не вдалося оновити \nTry again") == "Не вдалося оновити")
-        #expect(RowTitle.make(.files([URL(filePath: "/a/b.txt"), URL(filePath: "/c d.pdf")]), type: ClipType(.file)).text == "b.txt, c d.pdf")
+        #expect(
+            RowTitle.make(.files([URL(filePath: "/a/b.txt"), URL(filePath: "/c d.pdf")]), type: ClipType(.file)).text == "b.txt, c d.pdf"
+        )
     }
 
     // MARK: Passwords
@@ -156,7 +189,8 @@ struct RowTitleTests {
     }
 
     @Test func titleFollowsTheType() async throws {
-        let repository = try DatabaseClipRepository.temporary(), text = "package main\n\nfunc main() {\n\tfmt.Println(1)\n}"
+        let repository = try DatabaseClipRepository.temporary()
+        let text = "package main\n\nfunc main() {\n\tfmt.Println(1)\n}"
         let id = try #require(await repository.add(ClipCapture(.text(text)), limits: .unlimited))
         #expect(try await row(repository, id).snippet == "func main() {")
         try await repository.setManualType(ClipType(.text), id: id)
@@ -170,7 +204,12 @@ struct RowTitleTests {
 
         let note = try #require(await repository.add(ClipCapture(.text("# note\nvalue")), limits: .unlimited))
         #expect(try await row(repository, note).snippet == "# note")
-        #expect(try await repository.add(ClipCapture(.text("# note\nvalue"), hint: ClipSourceHint(editorLanguage: "python")), limits: .unlimited) == note)
+        #expect(
+            try await repository.add(
+                ClipCapture(.text("# note\nvalue"), hint: ClipSourceHint(editorLanguage: "python")),
+                limits: .unlimited
+            ) == note
+        )
         #expect(try await row(repository, note).snippet == "value")
         #expect(try await repository.add(ClipCapture(.text("# note\nvalue"), isConcealed: true), limits: .unlimited) == note)
         #expect(try await row(repository, note).secrets == [NSRange(location: 0, length: 5)])
@@ -198,34 +237,47 @@ struct RowTitleTests {
         try Migrations.migrator.migrate(queue, upTo: "9-file-texts")
         try await queue.write { db in
             func insert(_ id: UUID, _ content: String?, _ title: String, _ kind: String, _ language: String? = nil) throws {
-                try db.execute(sql: """
-                    INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, language, isManual, createdAt, lastCopiedAt, updatedAt)
-                    VALUES (?, ?, ?, 'x', ?, ?, ?, 1, '2026-12-01', '2026-12-01', '2026-12-01')
-                    """, arguments: [id.uuidString, content, title, id.uuidString, kind, language])
+                try db.execute(
+                    sql: """
+                        INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, language, isManual, createdAt, lastCopiedAt, updatedAt)
+                        VALUES (?, ?, ?, 'x', ?, ?, ?, 1, '2026-12-01', '2026-12-01', '2026-12-01')
+                        """,
+                    arguments: [id.uuidString, content, title, id.uuidString, kind, language]
+                )
             }
             try insert(UUID(), "// note\nlet password = \"sunflower-77\"", "// note", "code", "swift")
             try insert(UUID(), "TOKEN=abcd-1234", "TOKEN=abcd-1234", "text")
             try insert(UUID(), nil, "a.txt, b.txt", "file")
             let image = UUID()
             try insert(image, nil, "40 × 20", "image")
-            try db.execute(sql: """
-                INSERT INTO attachments (id, hash, relativePath, contentType, byteCount, width, height, createdAt) VALUES ('a', 'h', 'p', 'public.png', 1, 40, 20, '2026-12-01');
-                INSERT INTO content_analysis (attachmentID, kind, version, text) VALUES ('a', 'text', 2, 'Made-up words');
-                """)
-            try db.execute(sql: "INSERT INTO item_attachments (itemID, attachmentID, position) VALUES (?, 'a', 0)", arguments: [image.uuidString])
+            try db.execute(
+                sql: """
+                    INSERT INTO attachments (id, hash, relativePath, contentType, byteCount, width, height, createdAt) VALUES ('a', 'h', 'p', 'public.png', 1, 40, 20, '2026-12-01');
+                    INSERT INTO content_analysis (attachmentID, kind, version, text) VALUES ('a', 'text', 2, 'Made-up words');
+                    """
+            )
+            try db.execute(
+                sql: "INSERT INTO item_attachments (itemID, attachmentID, position) VALUES (?, 'a', 0)",
+                arguments: [image.uuidString]
+            )
             for index in 0..<count {
                 let body = "// note \(index)\nimport A\n" + String(repeating: "let value = call(first, second)\n", count: 60)
                 try insert(UUID(), body, "// note \(index)", "code", "swift")
             }
         }
         for _ in 0..<2 { try Migrations.migrator.migrate(queue) }
-        let database = DatabaseManager(writer: queue, storage: AttachmentStorage(folder: .temporaryDirectory.appending(path: UUID().uuidString), key: HistoryKey.random().imageKey))
+        let database = DatabaseManager(
+            writer: queue,
+            storage: AttachmentStorage(folder: .temporaryDirectory.appending(path: UUID().uuidString), key: HistoryKey.random().imageKey)
+        )
         return (database, try DatabaseClipRepository(database))
     }
 
     @Test func savedTitlesAreMadeAgainOnce() async throws {
         let (database, repository) = try await oldHistory()
-        let contents = try await database.writer.read { try String?.fetchAll($0, sql: "SELECT content FROM clipboard_items ORDER BY rowID") }
+        let contents = try await database.writer.read {
+            try String?.fetchAll($0, sql: "SELECT content FROM clipboard_items ORDER BY rowID")
+        }
         // Before that the old titles work, and their passwords are hidden.
         let before = try await repository.list(ClipQuery()).items
         #expect(Set(before.map(\.snippet)) == ["// note", "TOKEN=abcd-1234", "a.txt, b.txt", "40 × 20"])
@@ -241,7 +293,10 @@ struct RowTitleTests {
         let after = try await repository.list(ClipQuery()).items
         #expect(Set(after.map(\.snippet)) == ["let password = \"sunflower-77\"", "TOKEN=abcd-1234", "a.txt, b.txt", "Made-up words"])
         #expect(after.filter(\.hasSecrets).count == 2)
-        #expect(try await database.writer.read { try String?.fetchAll($0, sql: "SELECT content FROM clipboard_items ORDER BY rowID") } == contents)
+        #expect(
+            try await database.writer.read { try String?.fetchAll($0, sql: "SELECT content FROM clipboard_items ORDER BY rowID") }
+                == contents
+        )
     }
 
     @Test func fiveThousandItems() async throws {

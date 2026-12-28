@@ -39,7 +39,8 @@ final class MenuBarController: NSObject {
     }
 
     func showHint(_ text: PanelModel.CopyHint = .copied) {
-        let l10n = model.l10n, appearance = model.settings.theme.appearance
+        let l10n = model.l10n
+        let appearance = model.settings.theme.appearance
         // Over a full-screen app the icon is not visible, so the hint is where the panel was.
         if let screen = panel.centerScreen { return hint.show(on: screen, text, l10n: l10n, appearance: appearance) }
         guard let button = statusItem.button else { return }
@@ -75,12 +76,16 @@ final class MenuBarController: NSObject {
         // Another app that becomes active closes the menu, so the focus returns only after it.
         let hidesPanel = panel.isShown
         panel.close(returningFocus: false)
-        let menu = StatusMenu.make(for: model, openSettings: { [weak self] in
-            self?.open { self?.model.openSettings() }
-        }, quit: { NSApp.terminate(nil) })
+        let menu = StatusMenu.make(
+            for: model,
+            openSettings: { [weak self] in
+                self?.open { self?.model.openSettings() }
+            },
+            quit: { NSApp.terminate(nil) }
+        )
         #if DEBUG
-        menu.addItem(.separator())
-        menu.add("Debug", submenu: DebugMenu.make(for: self))
+            menu.addItem(.separator())
+            menu.add("Debug", submenu: DebugMenu.make(for: self))
         #endif
         statusItem.menu = menu
         statusItem.button?.performClick(nil)

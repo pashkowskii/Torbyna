@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import TorbynaCore
 
 /// Sizes of copied files. All files are made up.
@@ -22,8 +23,11 @@ struct FileSizeTests {
 
     @Test func filesComeTogetherAndFoldersLater() async throws {
         try await inFolder { folder in
-            let a = try write(1_500, "a.txt", in: folder), empty = try write(0, "empty.txt", in: folder), gone = folder.appending(path: "gone.txt")
-            let reports = folder.appending(path: "Reports"), nothing = folder.appending(path: "Nothing")
+            let a = try write(1_500, "a.txt", in: folder)
+            let empty = try write(0, "empty.txt", in: folder)
+            let gone = folder.appending(path: "gone.txt")
+            let reports = folder.appending(path: "Reports")
+            let nothing = folder.appending(path: "Nothing")
             try write(100, "Reports/one.pdf", in: folder)
             try write(20, "Reports/2025/two.pdf", in: folder)
             try write(3, "Reports/.hidden", in: folder)
@@ -33,14 +37,18 @@ struct FileSizeTests {
             #expect(steps == [[a: .bytes(1_500), empty: .bytes(0), gone: .missing], [reports: .bytes(123)], [nothing: .bytes(0)]])
             let sizes = steps.reduce(into: [:]) { $0.merge($1) { $1 } }
             #expect(FileSize.total(of: urls, in: sizes) == 1_500 * 2 + 123 * 2)
-            #expect(FileSize.total(of: urls, in: steps[0]) == nil && FileSize.total(of: [gone], in: sizes) == nil && FileSize.total(of: [empty], in: sizes) == 0)
+            #expect(
+                FileSize.total(of: urls, in: steps[0]) == nil && FileSize.total(of: [gone], in: sizes) == nil
+                    && FileSize.total(of: [empty], in: sizes) == 0
+            )
         }
         #expect(await all([]).isEmpty)
     }
 
     @Test func linksInsideAFolderAreNotFollowed() async throws {
         try await inFolder { folder in
-            let large = try write(50_000, "large.bin", in: folder), inside = folder.appending(path: "Folder")
+            let large = try write(50_000, "large.bin", in: folder)
+            let inside = folder.appending(path: "Folder")
             try write(10, "Folder/small.txt", in: folder)
             try FileManager.default.createSymbolicLink(atPath: inside.appending(path: "link").path, withDestinationPath: large.path)
             // A circle would never end.
@@ -56,7 +64,8 @@ struct FileSizeTests {
     @Test func aPartThatCannotBeReadGivesNoSize() async throws {
         try await inFolder { folder in
             try write(10, "Folder/open.txt", in: folder)
-            let closed = try write(10, "Folder/Closed/a.txt", in: folder).deletingLastPathComponent(), url = folder.appending(path: "Folder")
+            let closed = try write(10, "Folder/Closed/a.txt", in: folder).deletingLastPathComponent()
+            let url = folder.appending(path: "Folder")
             try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: closed.path)
             #expect(await all([url]) == [[url: .unknown]])
             // The file is there, but nobody may look at it.
@@ -73,8 +82,14 @@ struct FileSizeTests {
             try write(10, "home/Documents/b.txt", in: folder)
             try write(10, "home/Pictures/Photos Library.photoslibrary/c.jpg", in: folder)
             let home = folder.appending(path: "home")
-            #expect(FileSize.folder(folder, home: home) == nil && FileSize.folder(home, home: home) == nil && FileSize.folder(home.appending(path: "Library"), home: home) == nil)
-            #expect(FileSize.folder(home.appending(path: "Documents"), home: home) == 10 && FileSize.folder(home.appending(path: "Pictures"), home: home) == nil)
+            #expect(
+                FileSize.folder(folder, home: home) == nil && FileSize.folder(home, home: home) == nil
+                    && FileSize.folder(home.appending(path: "Library"), home: home) == nil
+            )
+            #expect(
+                FileSize.folder(home.appending(path: "Documents"), home: home) == 10
+                    && FileSize.folder(home.appending(path: "Pictures"), home: home) == nil
+            )
             #expect(FileSize.folder(URL(filePath: "/")) == nil && FileSize.folder(.homeDirectory) == nil)
         }
     }
@@ -83,7 +98,15 @@ struct FileSizeTests {
         try await inFolder { folder in
             for index in 0..<20 { try write(1, "\(index).txt", in: folder) }
             var asked = 0
-            #expect(FileSize.folder(folder, isStopped: { asked += 1; return asked > 5 }) == nil && asked == 6)
+            #expect(
+                FileSize.folder(
+                    folder,
+                    isStopped: {
+                        asked += 1
+                        return asked > 5
+                    }
+                ) == nil && asked == 6
+            )
         }
     }
 }

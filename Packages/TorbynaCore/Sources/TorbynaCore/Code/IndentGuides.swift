@@ -27,7 +27,8 @@ public struct IndentGuides: Equatable, Sendable {
 
     /// The number of guides in the line that contains the UTF-16 offset. The first one is at the left edge, the next ones a step apart.
     public func count(at offset: Int) -> Int {
-        var low = 0, high = starts.count
+        var low = 0
+        var high = starts.count
         while low < high {
             let middle = (low + high) / 2
             if starts[middle] <= offset { low = middle + 1 } else { high = middle }
@@ -45,7 +46,10 @@ public struct IndentGuides: Equatable, Sendable {
 
     /// One pass over the bytes: the text may be long, and this runs after every typed letter.
     private static func lines(_ text: String) -> [Line] {
-        var lines = [Line(start: 0)], line = Line(start: 0), offset = 0, previous: UInt8 = 0
+        var lines = [Line(start: 0)]
+        var line = Line(start: 0)
+        var offset = 0
+        var previous: UInt8 = 0
         for byte in text.utf8 {
             // A character takes one UTF-16 unit, those of four bytes take two.
             if byte & 0xC0 != 0x80 { offset += byte >= 0xF0 ? 2 : 1 }
@@ -75,7 +79,8 @@ public struct IndentGuides: Equatable, Sendable {
     private static func step(_ lines: [Line], _ usual: Int) -> Int {
         let indented = lines.filter { !$0.isBlank && $0.columns > 0 }
         guard !indented.contains(where: \.hasTab) else { return tabWidth }
-        var counts: [Int: Int] = [:], previous: Int?
+        var counts: [Int: Int] = [:]
+        var previous: Int?
         let isCut = !lines.dropFirst().contains { !$0.isBlank && $0.columns <= lines[0].columns }
         for line in lines.dropFirst(isCut ? 1 : 0) where !line.isBlank {
             // One space is an alignment, for example in a block comment.
@@ -94,12 +99,16 @@ public struct IndentGuides: Equatable, Sendable {
     private static func fillBlankLines(_ lines: inout [Line], step: Int) {
         var index = 0
         while index < lines.count {
-            guard lines[index].isBlank else { index += 1; continue }
+            guard lines[index].isBlank else {
+                index += 1
+                continue
+            }
             let first = index
             while index < lines.count, lines[index].isBlank { index += 1 }
             var columns = 0
             if first > 0, index < lines.count {
-                let above = lines[first - 1].columns, below = lines[index].columns
+                let above = lines[first - 1].columns
+                let below = lines[index].columns
                 let isInsideBlock = below > above || below < above && lines[index].closesBlock
                 columns = isInsideBlock ? min(max(above, below), min(above, below) + step) : below
             }

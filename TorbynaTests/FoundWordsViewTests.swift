@@ -1,7 +1,8 @@
 import AppKit
-import TorbynaCore
 import SwiftUI
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 /// Found words in the preview, the text of an image and the enlarged image. All values are made up.
@@ -16,7 +17,12 @@ struct FoundWordsViewTests {
         let view: CodeTextView
 
         init(_ content: ExactTextView) throws {
-            window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 400, height: 200), styleMask: .borderless, backing: .buffered, defer: false)
+            window = NSWindow(
+                contentRect: NSRect(x: -3000, y: 0, width: 400, height: 200),
+                styleMask: .borderless,
+                backing: .buffered,
+                defer: false
+            )
             window.isReleasedWhenClosed = false
             host = NSHostingView(rootView: content)
             host.sizingOptions = []
@@ -40,8 +46,18 @@ struct FoundWordsViewTests {
         deinit { MainActor.assumeIsolated { window.close() } }
     }
 
-    private func content(_ text: String, _ query: String, isMonospaced: Bool = true, secrets: ExactTextView.Secrets = .hidden) -> ExactTextView {
-        ExactTextView(text: text, isMonospaced: isMonospaced, label: "", secrets: secrets, words: FoundWords(query), onEdit: { _ in }, pasteboard: .withUniqueName())
+    private func content(_ text: String, _ query: String, isMonospaced: Bool = true, secrets: ExactTextView.Secrets = .hidden)
+        -> ExactTextView
+    {
+        ExactTextView(
+            text: text,
+            isMonospaced: isMonospaced,
+            label: "",
+            secrets: secrets,
+            words: FoundWords(query),
+            onEdit: { _ in },
+            pasteboard: .withUniqueName()
+        )
     }
 
     private func lines(_ count: Int, _ change: [Int: String]) -> String {
@@ -112,14 +128,19 @@ struct FoundWordsViewTests {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         field.view.selectAll(nil)
-        #expect(field.view.writeSelection(to: pasteboard, types: field.view.writablePasteboardTypes) && pasteboard.string(forType: .string) == text)
+        #expect(
+            field.view.writeSelection(to: pasteboard, types: field.view.writablePasteboardTypes)
+                && pasteboard.string(forType: .string) == text
+        )
         #expect(field.view.string == text && field.view.markRects(in: field.view.bounds).count == 2)
         #expect(field.view.markRects(in: NSRect(x: 0, y: 100, width: 400, height: 100)).isEmpty)
     }
 
     /// The word in a wrapped line of a plain text gets a mark on both lines.
     @Test func wrappedWord() throws {
-        let field = try Field(content(String(repeating: "ab ", count: 60), "\"" + String(repeating: "ab ", count: 40) + "\"", isMonospaced: false))
+        let field = try Field(
+            content(String(repeating: "ab ", count: 60), "\"" + String(repeating: "ab ", count: 40) + "\"", isMonospaced: false)
+        )
         #expect(field.view.marks.count == 1 && field.view.markRects(in: field.view.bounds).count > 1)
     }
 
@@ -148,7 +169,18 @@ struct FoundWordsViewTests {
     // MARK: The panel
 
     private func makeImage() throws -> Data {
-        let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 600, pixelsHigh: 300, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        let image = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: 600,
+            pixelsHigh: 300,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        )
         return try #require(image?.representation(using: .png, properties: [:]))
     }
 
@@ -173,8 +205,12 @@ struct FoundWordsViewTests {
 
     @Test func shortcutCopiesTheTextOfTheImage() async throws {
         let model = try await makeModel(imageText: "Failed\nto update")
-        var written: [ClipCapture.Payload] = [], chosen: [PrimaryAction] = []
-        model.onWrite = { written.append($0); return .written }
+        var written: [ClipCapture.Payload] = []
+        var chosen: [PrimaryAction] = []
+        model.onWrite = {
+            written.append($0)
+            return .written
+        }
         model.onChoose = { chosen.append($0) }
         await model.perform(.copyOtherForm)
         #expect(written == [.text("Failed\nto update")] && chosen == [.copy])
@@ -182,7 +218,10 @@ struct FoundWordsViewTests {
         await model.perform(.move(1))
         await model.perform(.copyOtherForm)
         let silent = try await makeModel(imageText: nil)
-        silent.onWrite = { written.append($0); return .written }
+        silent.onWrite = {
+            written.append($0)
+            return .written
+        }
         await silent.perform(.copyOtherForm)
         #expect(written.count == 1 && chosen.count == 1)
     }
@@ -202,7 +241,10 @@ struct FoundWordsViewTests {
         // Enter takes the image. If it fails, the reason is visible in the list.
         model.enlargeImage()
         var written = 0
-        model.onWrite = { _ in written += 1; return .written }
+        model.onWrite = { _ in
+            written += 1
+            return .written
+        }
         await model.perform(.primary)
         #expect(written == 1)
         model.onWrite = { _ in .failed }
@@ -222,7 +264,8 @@ struct FoundWordsViewTests {
         #expect(!model.isImageEnlarged)
 
         // The menu of a row works also for an item that is not selected.
-        let image = try #require(model.list.items.first { $0.type.kind == .image }), text = try #require(model.list.items.first { $0.type.kind == .text })
+        let image = try #require(model.list.items.first { $0.type.kind == .image })
+        let text = try #require(model.list.items.first { $0.type.kind == .text })
         #expect(model.selection == text.id)
         await model.enlargeImage(of: image.id)
         #expect(model.isImageEnlarged && model.selection == image.id)
@@ -235,12 +278,19 @@ struct FoundWordsViewTests {
 
     /// The thumbnail of an image stands right after the title.
     @Test func longTitleStaysInItsPlace() async throws {
-        let text = "Refund approved on December 12 for the garden order", secret = NSRange(location: 7, length: 8)
+        let text = "Refund approved on December 12 for the garden order"
+        let secret = NSRange(location: 7, length: 8)
         for (query, secrets) in [("", []), ("refund", []), ("order", []), ("", [secret])] as [(String, [NSRange])] {
             let title = MarkedText(text: text, secrets: secrets, words: FoundWords(query), font: .systemFont(ofSize: 13.5))
                 .lineLimit(1).frame(height: 17).frame(width: 200, alignment: .leading).padding(.trailing, 60).foregroundStyle(.black)
-            let host = NSHostingView(rootView: title), size = NSSize(width: 260, height: 17)
-            let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -3000, y: 0), size: size), styleMask: .borderless, backing: .buffered, defer: false)
+            let host = NSHostingView(rootView: title)
+            let size = NSSize(width: 260, height: 17)
+            let window = NSWindow(
+                contentRect: NSRect(origin: NSPoint(x: -3000, y: 0), size: size),
+                styleMask: .borderless,
+                backing: .buffered,
+                defer: false
+            )
             window.isReleasedWhenClosed = false
             defer { window.close() }
             window.contentView = host
@@ -249,7 +299,9 @@ struct FoundWordsViewTests {
             let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: image)
             let scale = CGFloat(image.pixelsWide) / size.width
-            let drawn = (0..<image.pixelsWide).filter { x in (0..<image.pixelsHigh).contains { (image.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.3 } }
+            let drawn = (0..<image.pixelsWide).filter { x in
+                (0..<image.pixelsHigh).contains { (image.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.3 }
+            }
             let end = CGFloat(try #require(drawn.last)) / scale
             #expect(end > 150 && end <= 200, "\(query) \(secrets.count)")
         }

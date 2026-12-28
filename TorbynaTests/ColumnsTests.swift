@@ -1,7 +1,8 @@
 import CoreGraphics
 import Foundation
-import TorbynaCore
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 /// The selection and the preview, the sidebar and the numbers of sections.
@@ -33,7 +34,8 @@ struct ColumnsTests {
         let model = PanelModel(repository: repository, recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
         let before = await repository.loads
-        let clock = ContinuousClock(), start = clock.now
+        let clock = ContinuousClock()
+        let start = clock.now
         for step in 0..<500 {
             await model.perform(.move(1))
             if step % 5 == 0 { try await Task.sleep(for: .milliseconds(5)) }
@@ -47,7 +49,8 @@ struct ColumnsTests {
     }
 
     @Test func slowItemNeverReplacesNewerOne() async throws {
-        let items = makeTexts(3), repository = SlowRepository(try DatabaseClipRepository.temporary(items))
+        let items = makeTexts(3)
+        let repository = SlowRepository(try DatabaseClipRepository.temporary(items))
         let model = PanelModel(repository: repository, recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
         await repository.delay(items[1].id, .milliseconds(250))
@@ -62,7 +65,11 @@ struct ColumnsTests {
 
     /// Texts of images and files are read one after another, and each of them loads the preview again.
     @Test func longTextIsShownInSpiteOfChanges() async throws {
-        let long = ClipItem(content: .text(String(repeating: "2026-01-02 10:00:00 made-up line of a long log\n", count: 40_000)), type: ClipType(.text), lastCopiedAt: now)
+        let long = ClipItem(
+            content: .text(String(repeating: "2026-01-02 10:00:00 made-up line of a long log\n", count: 40_000)),
+            type: ClipType(.text),
+            lastCopiedAt: now
+        )
         let model = PanelModel(repository: try DatabaseClipRepository.temporary([long]), recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
         let start = ContinuousClock.now
@@ -113,7 +120,7 @@ struct ColumnsTests {
             ClipItem(content: .text("deal note"), type: ClipType(.text), lastCopiedAt: now),
             ClipItem(content: .text("func deal()"), type: .code(.go), lastCopiedAt: now - 1),
             ClipItem(content: .text("deal@example.org"), type: ClipType(.email), lastCopiedAt: now - 2, pinnedAt: now),
-            ClipItem(content: .text("#8B5CF6"), type: ClipType(.color), lastCopiedAt: now - 3 * 86_400),
+            ClipItem(content: .text("#8B5CF6"), type: ClipType(.color), lastCopiedAt: now - 3 * 86_400)
         ])
         let model = PanelModel(repository: repository, recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
@@ -165,7 +172,8 @@ struct ColumnsTests {
     }
 
     @Test func emptyHistoryHasOnlyTagsAndCollections() async throws {
-        let repository = try DatabaseClipRepository.temporary(), tag = ClipTag(name: "Work", color: .red)
+        let repository = try DatabaseClipRepository.temporary()
+        let tag = ClipTag(name: "Work", color: .red)
         try await repository.saveTag(tag)
         let model = PanelModel(repository: repository, recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
@@ -236,10 +244,14 @@ actor SlowRepository: ClipRepository {
         if failsToList { throw CocoaError(.fileReadUnknown) }
         return list
     }
-    func dayCounts(_ query: ClipQuery, in dates: Range<Date>, calendar: Calendar) async throws -> [Date: Int] { try await base.dayCounts(query, in: dates, calendar: calendar) }
+    func dayCounts(_ query: ClipQuery, in dates: Range<Date>, calendar: Calendar) async throws -> [Date: Int] {
+        try await base.dayCounts(query, in: dates, calendar: calendar)
+    }
     func sectionCounts(_ query: ClipQuery) async throws -> SectionCounts { try await base.sectionCounts(query) }
     func firstCopyDate() async throws -> Date? { try await base.firstCopyDate() }
-    func fileImage(_ id: UUID, at position: Int, maxPixelSize: Int) async throws -> CGImage { try await base.fileImage(id, at: position, maxPixelSize: maxPixelSize) }
+    func fileImage(_ id: UUID, at position: Int, maxPixelSize: Int) async throws -> CGImage {
+        try await base.fileImage(id, at: position, maxPixelSize: maxPixelSize)
+    }
     func checkFiles(_ id: UUID) async throws -> Bool { try await base.checkFiles(id) }
     func payload(_ id: UUID) async throws -> ClipCapture.Payload {
         let payload = try await base.payload(id)
@@ -259,7 +271,10 @@ actor SlowRepository: ClipRepository {
     func pictures(_ id: UUID) async throws -> [String: PictureFacts] { try await base.pictures(id) }
     func picture(_ key: String, of id: UUID) async throws -> Data { try await base.picture(key, of: id) }
     func add(_ capture: ClipCapture, limits: RetentionLimits) async throws -> UUID? { try await base.add(capture, limits: limits) }
-    func enforce(_ limits: RetentionLimits, at date: Date) async throws { try checkDisk(); try await base.enforce(limits, at: date) }
+    func enforce(_ limits: RetentionLimits, at date: Date) async throws {
+        try checkDisk()
+        try await base.enforce(limits, at: date)
+    }
     func count(over limits: RetentionLimits, at date: Date) async throws -> Int { try await base.count(over: limits, at: date) }
     func languages() async throws -> Set<ClipLanguage> { try await base.languages() }
     func markUsed(_ ids: [UUID], at date: Date) async throws { try await base.markUsed(ids, at: date) }
@@ -277,10 +292,19 @@ actor SlowRepository: ClipRepository {
         }
         try await base.finishDeletion()
     }
-    func clear(includingKept: Bool) async throws { try checkDisk(); try await base.clear(includingKept: includingKept) }
+    func clear(includingKept: Bool) async throws {
+        try checkDisk()
+        try await base.clear(includingKept: includingKept)
+    }
     func tags() async throws -> [ClipTag] { try await base.tags() }
-    func saveTag(_ tag: ClipTag) async throws { try checkDisk(); try await base.saveTag(tag) }
-    func deleteTag(_ id: UUID) async throws { try checkDisk(); try await base.deleteTag(id) }
+    func saveTag(_ tag: ClipTag) async throws {
+        try checkDisk()
+        try await base.saveTag(tag)
+    }
+    func deleteTag(_ id: UUID) async throws {
+        try checkDisk()
+        try await base.deleteTag(id)
+    }
     func setTag(_ tagID: UUID, _ isOn: Bool, itemIDs: [UUID]) async throws { try await base.setTag(tagID, isOn, itemIDs: itemIDs) }
     func collections() async throws -> [ClipCollection] { try await base.collections() }
     func saveCollection(_ collection: ClipCollection) async throws { try await base.saveCollection(collection) }

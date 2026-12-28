@@ -19,24 +19,41 @@ struct RTFPlaces {
     }
 
     private static let skipped: Set<String> = [
-        "fonttbl", "colortbl", "stylesheet", "info", "pict", "object", "header", "headerl", "headerr", "headerf", "footer", "footerl", "footerr", "footerf", "fldinst", "listtable",
-        "listoverridetable", "revtbl", "rsidtbl", "generator", "themedata", "colorschememapping", "latentstyles", "datastore", "xmlnstbl", "footnote", "annotation", "bkmkstart", "bkmkend",
+        "fonttbl", "colortbl", "stylesheet", "info", "pict", "object", "header", "headerl", "headerr", "headerf", "footer", "footerl",
+        "footerr", "footerf", "fldinst", "listtable",
+        "listoverridetable", "revtbl", "rsidtbl", "generator", "themedata", "colorschememapping", "latentstyles", "datastore", "xmlnstbl",
+        "footnote", "annotation", "bkmkstart", "bkmkend",
         "nonshppict", "shpinst", "filetbl", "mmathPr", "wgrffmtfilter", "NeXTGraphic"
     ]
     private static let signs: [String: Unicode.Scalar] = [
-        "par": "\n", "line": "\u{2028}", "tab": "\t", "cell": "\u{7}", "nestcell": "\u{7}", "row": "\u{8}", "emdash": "—", "endash": "–", "bullet": "•", "lquote": "‘", "rquote": "’",
+        "par": "\n", "line": "\u{2028}", "tab": "\t", "cell": "\u{7}", "nestcell": "\u{7}", "row": "\u{8}", "emdash": "—", "endash": "–",
+        "bullet": "•", "lquote": "‘", "rquote": "’",
         "ldblquote": "“", "rdblquote": "”", "emspace": "\u{2003}", "enspace": "\u{2002}", "page": "\u{C}", "sect": "\n"
     ]
     /// The encodings of fonts
-    private static let pages: [Int: UInt32] = [0: 1252, 77: 10000, 161: 1253, 162: 1254, 177: 1255, 178: 1256, 186: 1257, 204: 1251, 238: 1250]
+    private static let pages: [Int: UInt32] = [
+        0: 1252, 77: 10000, 161: 1253, 162: 1254, 177: 1255, 178: 1256, 186: 1257, 204: 1251, 238: 1250
+    ]
 
     init?(_ data: Data) {
         let bytes = [UInt8](data)
         guard bytes.starts(with: Array("{\\rtf".utf8)) else { return nil }
         func isLetter(_ byte: UInt8) -> Bool { (97...122).contains(byte | 32) }
         func isDigit(_ byte: UInt8) -> Bool { (48...57).contains(byte) }
-        func hex(_ place: Int) -> UInt8? { place + 1 < bytes.count ? UInt8(String(decoding: bytes[place...(place + 1)], as: UTF8.self), radix: 16) : nil }
-        var state = State(), stack: [State] = [], place = 0, page: UInt32 = 1252, fonts: [Int: Int] = [:], isInFonts = false, fontDepth = 0, defining = 0, skipping = 0, high: (UInt16, Int)?, isAfterPicture = false
+        func hex(_ place: Int) -> UInt8? {
+            place + 1 < bytes.count ? UInt8(String(decoding: bytes[place...(place + 1)], as: UTF8.self), radix: 16) : nil
+        }
+        var state = State()
+        var stack: [State] = []
+        var place = 0
+        var page: UInt32 = 1252
+        var fonts: [Int: Int] = [:]
+        var isInFonts = false
+        var fontDepth = 0
+        var defining = 0
+        var skipping = 0
+        var high: (UInt16, Int)?
+        var isAfterPicture = false
         func decoded(_ byte: UInt8, _ page: UInt32) -> Unicode.Scalar? {
             if byte < 128 { return Unicode.Scalar(byte) }
             let encoding = CFStringConvertEncodingToNSStringEncoding(CFStringConvertWindowsCodepageToEncoding(page))
@@ -74,14 +91,16 @@ struct RTFPlaces {
                 state.isStart = false
                 if stack.isEmpty { return }
                 continue
-            case 10, 13: place += 1; continue
+            case 10, 13:
+                place += 1
+                continue
             case UInt8(ascii: "\\"):
                 guard place + 1 < bytes.count else { return nil }
                 let next = bytes[place + 1]
                 if next == UInt8(ascii: "'") {
                     guard let byte = hex(place + 2) else { return nil }
                     place += 4
-                    guard let sign = decoded(byte, fonts[state.font].flatMap { Self.pages[$0] } ?? page) else { 
+                    guard let sign = decoded(byte, fonts[state.font].flatMap { Self.pages[$0] } ?? page) else {
                         if state.isSkipped { continue }
                         return nil
                     }
@@ -100,13 +119,17 @@ struct RTFPlaces {
                 } else {
                     var end = place + 1
                     while end < bytes.count, isLetter(bytes[end]) { end += 1 }
-                    let word = String(decoding: bytes[(place + 1)..<end], as: UTF8.self), numberStart = end
+                    let word = String(decoding: bytes[(place + 1)..<end], as: UTF8.self)
+                    let numberStart = end
                     if end < bytes.count, bytes[end] == UInt8(ascii: "-") { end += 1 }
                     while end < bytes.count, isDigit(bytes[end]) { end += 1 }
                     let number = Int(String(decoding: bytes[numberStart..<end], as: UTF8.self))
                     if end < bytes.count, bytes[end] == 32 { end += 1 }
                     place = end
-                    if word == "bin" { place += min(max(number ?? 0, 0), bytes.count - place); continue }
+                    if word == "bin" {
+                        place += min(max(number ?? 0, 0), bytes.count - place)
+                        continue
+                    }
                     if state.isStart, Self.skipped.contains(word) { state.isSkipped = true }
                     if word == "NeXTGraphic" { isAfterPicture = true }
                     switch word {
@@ -126,11 +149,17 @@ struct RTFPlaces {
                             guard let sign = String(decoding: [first.0, unit], as: UTF16.self).unicodeScalars.first else { return nil }
                             add(sign, first.1..<end)
                             high = nil
-                        } else if let sign = Unicode.Scalar(unit) { add(sign, start..<end) }
+                        } else if let sign = Unicode.Scalar(unit) {
+                            add(sign, start..<end)
+                        }
                         skipping = state.uc
                         state.isStart = false
                         continue
-                    default: if let sign = Self.signs[word] { skipping = 0; add(sign, start..<end) }
+                    default:
+                        if let sign = Self.signs[word] {
+                            skipping = 0
+                            add(sign, start..<end)
+                        }
                     }
                 }
             default:
@@ -145,7 +174,8 @@ struct RTFPlaces {
     // MARK: Writing
 
     static func escaped(_ text: some Sequence<Unicode.Scalar>) -> String {
-        var result = "", isPlain = true
+        var result = ""
+        var isPlain = true
         for sign in text {
             switch sign {
             case "\\", "{", "}": result += "\\" + String(sign)
@@ -162,15 +192,25 @@ struct RTFPlaces {
 
     static func applying(_ patches: [(range: Range<Int>, text: String)], to data: Data) -> Data {
         let bytes = [UInt8](data)
-        var result: [UInt8] = [], place = 0
+        var result: [UInt8] = []
+        var place = 0
         func isLetter(_ byte: UInt8) -> Bool { (97...122).contains(byte | 32) }
-        for (_, patch) in patches.enumerated().sorted(by: { ($0.element.range.lowerBound, $0.element.range.upperBound, $0.offset) < ($1.element.range.lowerBound, $1.element.range.upperBound, $1.offset) }) {
+        for (_, patch) in patches.enumerated().sorted(by: {
+            ($0.element.range.lowerBound, $0.element.range.upperBound, $0.offset) < (
+                $1.element.range.lowerBound, $1.element.range.upperBound, $1.offset
+            )
+        }) {
             result += bytes[place..<patch.range.lowerBound] + Array(patch.text.utf8)
             place = patch.range.upperBound
             // Without the letters between them a command and the next letters would be one word.
             func isWord(_ byte: UInt8) -> Bool { isLetter(byte) || (48...57).contains(byte) }
-            if patch.text.isEmpty, let last = result.last, place < bytes.count, isWord(last), isWord(bytes[place]) || bytes[place] == 32 || bytes[place] == 45,
-               let sign = result.suffix(40).lastIndex(of: UInt8(ascii: "\\")), result[sign...].dropFirst().allSatisfy({ isWord($0) || $0 == 45 }) { result += Array("{}".utf8) }
+            if patch.text.isEmpty, let last = result.last, place < bytes.count, isWord(last),
+                isWord(bytes[place]) || bytes[place] == 32 || bytes[place] == 45,
+                let sign = result.suffix(40).lastIndex(of: UInt8(ascii: "\\")),
+                result[sign...].dropFirst().allSatisfy({ isWord($0) || $0 == 45 })
+            {
+                result += Array("{}".utf8)
+            }
         }
         return Data(result + bytes[place...])
     }

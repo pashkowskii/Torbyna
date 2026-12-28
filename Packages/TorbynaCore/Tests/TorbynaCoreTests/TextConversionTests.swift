@@ -3,6 +3,7 @@ import Foundation
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
+
 @testable import TorbynaCore
 
 struct TextConversionTests {
@@ -15,7 +16,8 @@ struct TextConversionTests {
     // MARK: JSON
 
     @Test func jsonKeepsEverythingBetweenTheSpaces() {
-        let source = #"{"z":90071992547409931234,"a":1.0,"a":1.50e+3,"m":[],"n":{},"s":"\u0456 / \/ \" , : { ї 🙂","l":[true,false,null,-0,[1]],"e":1e999}"#
+        let source =
+            #"{"z":90071992547409931234,"a":1.0,"a":1.50e+3,"m":[],"n":{},"s":"\u0456 / \/ \" , : { ї 🙂","l":[true,false,null,-0,[1]],"e":1e999}"#
         let formatted = """
             {
               "z": 90071992547409931234,
@@ -51,9 +53,10 @@ struct TextConversionTests {
 
     @Test(arguments: [
         "", " ", "{}", "[ ]", "{\n}", "true", "1", "\"a\"", "null",
-        "{\"a\":1,}", "[1,]", "[,1]", "[1 2]", "{\"a\"}", "{\"a\":}", "{a:1}", "{'a':1}", "{\"a\":1", "[1}", "{\"a\":1]", "[1]]", "[1] x", "[1]\n[2]",
+        "{\"a\":1,}", "[1,]", "[,1]", "[1 2]", "{\"a\"}", "{\"a\":}", "{a:1}", "{'a':1}", "{\"a\":1", "[1}", "{\"a\":1]", "[1]]", "[1] x",
+        "[1]\n[2]",
         "[01]", "[1.]", "[.5]", "[+1]", "[1e]", "[NaN]", "[tru]", "[\"\\x\"]", "[\"\\u12g4\"]", "[\"\\u12", "[\"a\nb\"]", "[\"a]", "[\"\\",
-        "{\"a\":1} // note", "{\"a\":1}\n{\"a\":2}", "/* c */ [1]",
+        "{\"a\":1} // note", "{\"a\":1}\n{\"a\":2}", "/* c */ [1]"
     ])
     func notOfferedForJSON(_ source: String) {
         #expect(TextConversion.offered(for: source) == nil)
@@ -72,7 +75,9 @@ struct TextConversionTests {
         // A million levels must not stop the app.
         #expect(TextConversion.offered(for: nested(1_000_000)) == nil)
         // A small text that would become gigabytes of spaces
-        let wide = String(repeating: "[", count: 500) + Array(repeating: "1", count: 40_000).joined(separator: ",") + String(repeating: "]", count: 500)
+        let wide =
+            String(repeating: "[", count: 500) + Array(repeating: "1", count: 40_000).joined(separator: ",")
+            + String(repeating: "]", count: 500)
         #expect(TextConversion.offered(for: wide) == nil)
         #expect(TextConversion.offered(for: "[\"" + String(repeating: "a", count: JSONText.sizeLimit) + "\"]") == nil)
     }
@@ -95,31 +100,48 @@ struct TextConversionTests {
     }
 
     @Test func base64InLines() {
-        let plain = String(repeating: "made up words ", count: 30), whole = Data(plain.utf8)
+        let plain = String(repeating: "made up words ", count: 30)
+        let whole = Data(plain.utf8)
         for options in [Data.Base64EncodingOptions.lineLength76Characters, [.lineLength64Characters, .endLineWithLineFeed]] {
             #expect(text(.decodeText, whole.base64EncodedString(options: options)) == plain)
         }
     }
 
     @Test(arguments: [
-        "password", "encyclopedically", "circumstantially", "aGVsbG8=", "made up text of some words", "internationalization", "aHR0cHM6Ly9leGFtcGxl!", "bWFkZSB1cCB0ZXh0IDE==", "bWFkZSB1=cCB0ZXh0IDEy",
+        "password", "encyclopedically", "circumstantially", "aGVsbG8=", "made up text of some words", "internationalization",
+        "aHR0cHM6Ly9leGFtcGxl!", "bWFkZSB1cCB0ZXh0IDE==", "bWFkZSB1=cCB0ZXh0IDEy",
         "bWFkZSB1cCB0ZXh0IDEyMw+_", "d41d8cd98f00b204e9800998ecf8427e", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-        "123e4567-e89b-12d3-a456-426614174000", "/usr/local/share/examples", "applicationDidFinishLaunching", "1234567890123456", "https://example.com/bWFkZSB1cCB0ZXh0",
-        "applicationDidFinish\nLaunching\nWithNotification", "data:text/plain,made%20up", "data:;base64,", "aaaaaaaaaaaaaaaaaaaaa",
+        "123e4567-e89b-12d3-a456-426614174000", "/usr/local/share/examples", "applicationDidFinishLaunching", "1234567890123456",
+        "https://example.com/bWFkZSB1cCB0ZXh0",
+        "applicationDidFinish\nLaunching\nWithNotification", "data:text/plain,made%20up", "data:;base64,", "aaaaaaaaaaaaaaaaaaaaa"
     ])
     func notOfferedForBase64(_ source: String) {
         #expect(TextConversion.offered(for: source) == nil)
     }
 
     @Test func bytesThatAreNotTextStayAsTheyAre() {
-        for data in [Data([0x50, 0x4B, 3, 4] + (0..<40).map { UInt8($0 * 5) }), Data("made up text\0 with zero".utf8), Data(repeating: 0x20, count: 30)] {
+        for data in [
+            Data([0x50, 0x4B, 3, 4] + (0..<40).map { UInt8($0 * 5) }), Data("made up text\0 with zero".utf8),
+            Data(repeating: 0x20, count: 30)
+        ] {
             #expect(TextConversion.offered(for: data.base64EncodedString()) == nil)
         }
     }
 
     @Test func base64OfAnImage() throws {
-        let context = try #require(CGContext(data: nil, width: 12, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        let data = NSMutableData(), image = try #require(context.makeImage())
+        let context = try #require(
+            CGContext(
+                data: nil,
+                width: 12,
+                height: 8,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+        )
+        let data = NSMutableData()
+        let image = try #require(context.makeImage())
         let destination = try #require(CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil))
         CGImageDestinationAddImage(destination, image, nil)
         #expect(CGImageDestinationFinalize(destination))

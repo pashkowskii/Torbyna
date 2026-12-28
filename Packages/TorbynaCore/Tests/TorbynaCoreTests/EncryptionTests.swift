@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import Testing
+
 @testable import TorbynaCore
 
 struct EncryptionTests {
@@ -21,7 +22,9 @@ struct EncryptionTests {
             let id = try #require(await repository.add(ClipCapture(.image(pngData()), date: noon), limits: .unlimited))
             let written = try bytes(in: folder)
             #expect(written.count > 4096)
-            for text in [secret, "made-up", "SQLite format 3", "clipboard_items"] { #expect(written.range(of: Data(text.utf8)) == nil, "\(text)") }
+            for text in [secret, "made-up", "SQLite format 3", "clipboard_items"] {
+                #expect(written.range(of: Data(text.utf8)) == nil, "\(text)")
+            }
             #expect(written.range(of: pngData().prefix(16)) == nil)
             #expect(try await repository.payload(id) == .image(pngData()))
         }
@@ -59,7 +62,8 @@ struct EncryptionTests {
             let pool = try DatabasePool(path: database(folder).path)
             try Migrations.migrator.migrate(pool)
             func contents() throws -> [Data] { try ["", "-wal"].map { try Data(contentsOf: URL(filePath: database(folder).path + $0)) } }
-            let before = try contents(), empty = MemoryKeyStore()
+            let before = try contents()
+            let empty = MemoryKeyStore()
             #expect(before[1].count > 0)
             #expect(throws: DatabaseError.self) { try DatabaseClipRepository(folder: folder, keys: MemoryKeyStore(.random())) }
             #expect(throws: ClipRepositoryError.keyUnavailable) { try DatabaseClipRepository(folder: folder, keys: empty) }

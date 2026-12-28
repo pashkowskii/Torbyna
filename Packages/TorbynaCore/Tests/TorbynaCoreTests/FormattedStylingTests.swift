@@ -1,11 +1,17 @@
 import Foundation
 import Testing
+
 @testable import TorbynaCore
 
 /// The row of styles, its menus and the signs of Markdown while typing
 struct FormattedStylingTests {
     private func open(_ html: String) throws -> (EditedText, NumberedLists) {
-        guard case .formatted(let text) = FormattedText.read(try #require(ClipFormats([[.init(type: "public.html", data: Data(html.utf8))]])), text: "") else { throw CocoaError(.formatting) }
+        guard
+            case .formatted(let text) = FormattedText.read(
+                try #require(ClipFormats([[.init(type: "public.html", data: Data(html.utf8))]])),
+                text: ""
+            )
+        else { throw CocoaError(.formatting) }
         return (EditedText(text), NumberedLists(text))
     }
 
@@ -18,13 +24,16 @@ struct FormattedStylingTests {
             if content.kind == .code { sign += "=" }
             if content.kind == .line { sign += "---" }
             if content.alignment != .natural { sign += content.alignment == .center ? "|" : "]" }
-            sign += String(repeating: ">", count: content.quote) + String(repeating: "  ", count: max(content.level - 1, 0)) + (content.marker.map { $0 + " " } ?? (content.level > 0 ? "+ " : ""))
+            sign +=
+                String(repeating: ">", count: content.quote) + String(repeating: "  ", count: max(content.level - 1, 0))
+                + (content.marker.map { $0 + " " } ?? (content.level > 0 ? "+ " : ""))
             return sign + content.runs.map { $0.style.isBold ? "*\($0.text)*" : $0.text }.joined()
         }
     }
 
     private func apply(_ html: String, _ commands: [TextCommand], _ start: (Int, Int), _ end: (Int, Int)? = nil) throws -> [String] {
-        var (text, lists) = try open(html), selection = TextSelection(TextPlace(start.0, start.1), TextPlace(end?.0 ?? start.0, end?.1 ?? start.1))
+        var (text, lists) = try open(html)
+        var selection = TextSelection(TextPlace(start.0, start.1), TextPlace(end?.0 ?? start.0, end?.1 ?? start.1))
         for command in commands {
             guard let edit = text.applying(command, to: selection, lists) else { continue }
             _ = text.apply(edit, lists)
@@ -44,9 +53,13 @@ struct FormattedStylingTests {
         #expect(try apply(page, [.mark(.bold)], (0, 3)) == ["one two", "three", "four *five*"])
         // Everything is bold in a heading, and code has no styles.
         #expect(try apply("<h1>Name</h1><p>text</p><pre>code</pre>", [.mark(.bold)], (0, 0), (2, 4)) == ["#Name", "*text*", "=code"])
-        let (text, lists) = try open(page), selection = TextSelection(TextPlace(0, 0), TextPlace(0, 3)), color = FormattedText.RGB(1, 0, 0)
+        let (text, lists) = try open(page)
+        let selection = TextSelection(TextPlace(0, 0), TextPlace(0, 3))
+        let color = FormattedText.RGB(1, 0, 0)
         var other = text
-        for command in [TextCommand.mark(.above), .mark(.below), .color(color), .highlight(color), .mark(.code)] { _ = other.apply(try #require(other.applying(command, to: selection, lists)), lists) }
+        for command in [TextCommand.mark(.above), .mark(.below), .color(color), .highlight(color), .mark(.code)] {
+            _ = other.apply(try #require(other.applying(command, to: selection, lists)), lists)
+        }
         let state = other.state(of: selection)
         #expect(state.marks == [.below, .code] && state.color == color && state.highlight == color)
         _ = other.apply(try #require(other.applying(.clear, to: selection, lists)), lists)
@@ -73,7 +86,11 @@ struct FormattedStylingTests {
         #expect(try apply(page, [.heading(1), .body], (0, 2)) == ["one two", "three", "four *five*"])
         #expect(try apply(page, [.align(.center)], (1, 2)) == ["one two", "|three", "four *five*"])
         #expect(try apply("<ul><li>a</li><li>b</li></ul>", [.heading(1)], (0, 1)) == ["#a", "• b"])
-        #expect(try apply("<table><tr><td>a</td><td>b</td></tr></table>", [.heading(1), .list(.dots), .code, .quote], (0, 1)) == ["0.0:>a", "0.1:b"])
+        #expect(
+            try apply("<table><tr><td>a</td><td>b</td></tr></table>", [.heading(1), .list(.dots), .code, .quote], (0, 1)) == [
+                "0.0:>a", "0.1:b"
+            ]
+        )
     }
 
     @Test func lists() throws {
@@ -125,7 +142,8 @@ struct FormattedStylingTests {
     }
 
     @Test func leavingCode() throws {
-        var (text, lists) = try open("<pre>a</pre><p>b</p>"), cursor = TextPlace(0, 1)
+        var (text, lists) = try open("<pre>a</pre><p>b</p>")
+        var cursor = TextPlace(0, 1)
         for lines in [["=a", "=", "b"], ["=a", "=", "=", "b"], ["=a", "", "b"]] {
             let edit = text.newLine(at: cursor, lists)
             _ = text.apply(edit, lists)
@@ -167,8 +185,9 @@ struct FormattedStylingTests {
     // MARK: Markdown
 
     @Test(arguments: [
-        ("# ", "#rest"), ("## ", "##rest"), ("### ", "###rest"), ("- ", "• rest"), ("* ", "• rest"), ("1. ", "1. rest"), ("7. ", "7. rest"), ("[] ", "☐ rest"), ("[ ] ", "☐ rest"), ("[x] ", "☑ rest"), ("> ", ">rest"),
-        ("#### ", nil), ("a ", nil), ("1.5. ", nil), (" ", nil),
+        ("# ", "#rest"), ("## ", "##rest"), ("### ", "###rest"), ("- ", "• rest"), ("* ", "• rest"), ("1. ", "1. rest"), ("7. ", "7. rest"),
+        ("[] ", "☐ rest"), ("[ ] ", "☐ rest"), ("[x] ", "☑ rest"), ("> ", ">rest"),
+        ("#### ", nil), ("a ", nil), ("1.5. ", nil), (" ", nil)
     ]) func signsAtTheStart(_ typed: String, _ expected: String?) throws {
         var (text, lists) = try open("<p>rest</p><p><b>x</b></p>")
         _ = text.apply(text.replacing(TextPlace(0, 0), TextPlace(0, 0), with: typed), lists)
@@ -178,7 +197,9 @@ struct FormattedStylingTests {
     }
 
     @Test func signsBeforeANewLine() throws {
-        for (typed, expected) in [("---", ["---", "", "*x*"]), ("```", ["=", "*x*"]), ("```swift", ["=", "*x*"]), ("``` a", nil), ("--", nil)] as [(String, [String]?)] {
+        for (typed, expected) in [
+            ("---", ["---", "", "*x*"]), ("```", ["=", "*x*"]), ("```swift", ["=", "*x*"]), ("``` a", nil), ("--", nil)
+        ] as [(String, [String]?)] {
             var (text, lists) = try open("<p>1</p><p><b>x</b></p>")
             _ = text.apply(text.replacing(TextPlace(0, 0), TextPlace(0, 1), with: typed), lists)
             let found = text.sign(beforeNewLineAt: TextPlace(0, typed.count))
@@ -188,13 +209,18 @@ struct FormattedStylingTests {
     }
 
     @Test func signsAroundWords() throws {
-        for (typed, mark, inside) in [("a **b c**", .bold, "b c"), ("*b*", .italic, "b"), ("(~~b~~", .struck, "b"), ("a `b*c`", .code, "b*c")] as [(String, TextMark, String)] {
+        for (typed, mark, inside) in [
+            ("a **b c**", .bold, "b c"), ("*b*", .italic, "b"), ("(~~b~~", .struck, "b"), ("a `b*c`", .code, "b*c")
+        ] as [(String, TextMark, String)] {
             var (text, lists) = try open("<p>1</p><p><b>x</b></p>")
             _ = text.apply(text.replacing(TextPlace(0, 0), TextPlace(0, 1), with: typed + "."), lists)
             let found = try #require(text.sign(closedAt: TextPlace(0, typed.utf16.count)))
             _ = text.apply(found.edit, lists)
             let runs = text.paragraphs[0].content.runs
-            #expect(found.mark == mark && found.next == .init() && runs.first { $0.style[mark] }?.text == inside && runs.last?.text == "." && text.paragraphs[0].content.count == typed.count - 2 * (mark == .bold || mark == .struck ? 2 : 1) + 1)
+            #expect(
+                found.mark == mark && found.next == .init() && runs.first { $0.style[mark] }?.text == inside && runs.last?.text == "."
+                    && text.paragraphs[0].content.count == typed.count - 2 * (mark == .bold || mark == .struck ? 2 : 1) + 1
+            )
         }
         for typed in ["**b*", "2*3*", "a * b *", "**", "****", "~~ b~~", "`a", "x*y*"] {
             var (text, lists) = try open("<p>1</p><p><b>x</b></p>")
@@ -205,26 +231,49 @@ struct FormattedStylingTests {
 
     // MARK: Writing
 
-    private func write(_ html: String, _ commands: [TextCommand], _ start: (Int, Int), _ end: (Int, Int)) throws -> (html: String, level: Int, isAnew: Bool) {
-        guard case .formatted(let original) = FormattedText.read(try #require(ClipFormats([[.init(type: "public.html", data: Data(html.utf8))]])), text: "") else { throw CocoaError(.formatting) }
+    private func write(_ html: String, _ commands: [TextCommand], _ start: (Int, Int), _ end: (Int, Int)) throws -> (
+        html: String, level: Int, isAnew: Bool
+    ) {
+        guard
+            case .formatted(let original) = FormattedText.read(
+                try #require(ClipFormats([[.init(type: "public.html", data: Data(html.utf8))]])),
+                text: ""
+            )
+        else { throw CocoaError(.formatting) }
         var text = EditedText(original)
         let lists = NumberedLists(original)
-        for command in commands { _ = text.apply(try #require(text.applying(command, to: TextSelection(TextPlace(start.0, start.1), TextPlace(end.0, end.1)), lists)), lists) }
+        for command in commands {
+            _ = text.apply(
+                try #require(text.applying(command, to: TextSelection(TextPlace(start.0, start.1), TextPlace(end.0, end.1)), lists)),
+                lists
+            )
+        }
         let result = try #require(HTMLWriter(html, shown: original)).write(text)
         return (result.html, result.level, result.isWrittenAnew)
     }
 
     /// The font and the size that the preview does not show stay with a word that only got another style.
     @Test func fontsStay() throws {
-        let span = "<span style=\"font-family:Georgia;font-size:11pt\">", page = "<p>\(span)one two</span></p><p>\(span)<b>three</b> <u>four</u></span></p>"
+        let span = "<span style=\"font-family:Georgia;font-size:11pt\">"
+        let page = "<p>\(span)one two</span></p><p>\(span)<b>three</b> <u>four</u></span></p>"
         var result = try write(page, [.mark(.bold)], (0, 4), (0, 7))
-        #expect(result.level == 0 && result.html.contains("\(span)<strong>two</strong></span>") && result.html.contains("\(span)one </span>"))
+        #expect(
+            result.level == 0 && result.html.contains("\(span)<strong>two</strong></span>") && result.html.contains("\(span)one </span>")
+        )
         result = try write(page, [.mark(.bold)], (1, 0), (1, 5))
         #expect(result.level == 0 && result.html.contains("\(span)<b></b>three "))
         result = try write(page, [.mark(.underlined)], (1, 6), (1, 10))
         #expect(result.level == 0 && result.html.contains("four<u></u></span>") || result.html.contains("<u></u>four</span>"))
-        result = try write("<p><span style=\"font-family:Georgia;font-weight:700;color:#cc0000\">one</span></p>", [.mark(.bold), .color(FormattedText.RGB(0, 0, 1))], (0, 0), (0, 3))
-        #expect(result.level == 0 && result.html.contains("font-family:Georgia") && result.html.contains("color:#0000ff") && !result.html.contains("cc0000\">one"))
+        result = try write(
+            "<p><span style=\"font-family:Georgia;font-weight:700;color:#cc0000\">one</span></p>",
+            [.mark(.bold), .color(FormattedText.RGB(0, 0, 1))],
+            (0, 0),
+            (0, 3)
+        )
+        #expect(
+            result.level == 0 && result.html.contains("font-family:Georgia") && result.html.contains("color:#0000ff")
+                && !result.html.contains("cc0000\">one")
+        )
         result = try write(page, [.align(.right)], (0, 1), (0, 1))
         #expect(result.level == 0 && result.html.hasPrefix("<p style=\"text-align:right\">\(span)one two</span></p>"))
         result = try write(page, [.list(.dots)], (0, 0), (1, 10))
@@ -232,30 +281,54 @@ struct FormattedStylingTests {
         result = try write(page, [.moveUp], (1, 0), (1, 0))
         #expect(!result.isAnew && result.html.components(separatedBy: "font-family:Georgia").count >= 3 && result.html.contains("three"))
         // A large text of a heading does not stay large in a usual paragraph.
-        result = try write("<h1><span style=\"font-family:Georgia;font-size:20pt\">Name</span></h1><p>\(span)one</span></p>", [.body], (0, 0), (0, 4))
+        result = try write(
+            "<h1><span style=\"font-family:Georgia;font-size:20pt\">Name</span></h1><p>\(span)one</span></p>",
+            [.body],
+            (0, 0),
+            (0, 4)
+        )
         #expect(!result.isAnew && result.html.contains("font-family:Georgia") && !result.html.contains("20pt"))
     }
 
     /// Many commands in a row on every page: no letter is lost, the levels fit each other, and the written page is read as the text.
     @Test(arguments: SamplePage.allCases, SeededRandom.seeds) func randomCommands(_ page: SamplePage, _ seed: Int) throws {
         let html = try page.html
-        guard case .formatted(let original) = FormattedText.read(try #require(ClipFormats([[.init(type: "public.html", data: Data(html.utf8))]])), text: "") else { throw CocoaError(.formatting) }
-        let writer = try #require(HTMLWriter(html, shown: original)), lists = NumberedLists(original)
-        let red = FormattedText.RGB(0.8, 0.1, 0.1), yellow = FormattedText.RGB(1, 242 / 255, 161 / 255)
-        let commands: [TextCommand] = TextMark.allCases.map { .mark($0) } + [
-            .color(red), .color(nil), .highlight(yellow), .highlight(nil), .clear, .body, .heading(1), .heading(3), .quote, .code, .list(.dots), .list(.numbers), .list(.numbers), .list(.tasks), .noList, .indent, .indent, .outdent,
-            .done, .align(.center), .align(.natural), .line, .moveUp, .moveDown,
-        ]
-        var text = EditedText(original), random = SeededRandom(state: UInt64(seed) &* 7_919), steps: [String] = [], anew = 0, firstAnew = ""
+        guard
+            case .formatted(let original) = FormattedText.read(
+                try #require(ClipFormats([[.init(type: "public.html", data: Data(html.utf8))]])),
+                text: ""
+            )
+        else { throw CocoaError(.formatting) }
+        let writer = try #require(HTMLWriter(html, shown: original))
+        let lists = NumberedLists(original)
+        let red = FormattedText.RGB(0.8, 0.1, 0.1)
+        let yellow = FormattedText.RGB(1, 242 / 255, 161 / 255)
+        let commands: [TextCommand] =
+            TextMark.allCases.map { .mark($0) } + [
+                .color(red), .color(nil), .highlight(yellow), .highlight(nil), .clear, .body, .heading(1), .heading(3), .quote, .code,
+                .list(.dots), .list(.numbers), .list(.numbers), .list(.tasks), .noList, .indent, .indent, .outdent,
+                .done, .align(.center), .align(.natural), .line, .moveUp, .moveDown
+            ]
+        var text = EditedText(original)
+        var random = SeededRandom(state: UInt64(seed) &* 7_919)
+        var steps: [String] = []
+        var anew = 0
+        var firstAnew = ""
         // A checkbox that was a letter may become a sign of a list.
-        func letters(_ text: EditedText) -> [String: Int] { text.paragraphs.flatMap(\.content.runs).flatMap(\.text.unicodeScalars).filter { !["☐", "☑", " "].contains($0) }.reduce(into: [:]) { $0[String($1), default: 0] += 1 } }
+        func letters(_ text: EditedText) -> [String: Int] {
+            text.paragraphs.flatMap(\.content.runs).flatMap(\.text.unicodeScalars).filter { !["☐", "☑", " "].contains($0) }.reduce(into: [:]
+            ) { $0[String($1), default: 0] += 1 }
+        }
         for step in 1...30 {
-            let start = Int.random(in: text.paragraphs.indices, using: &random), end = min(start + [0, 0, 0, 1, 3].randomElement(using: &random)!, text.paragraphs.count - 1)
+            let start = Int.random(in: text.paragraphs.indices, using: &random)
+            let end = min(start + [0, 0, 0, 1, 3].randomElement(using: &random)!, text.paragraphs.count - 1)
             func place(_ index: Int) -> TextPlace {
                 let string = text.paragraphs[index].content.runs.map(\.text).joined()
                 return TextPlace(index, string.prefix(Int.random(in: 0...string.count, using: &random)).utf16.count)
             }
-            let selection = TextSelection(place(start), place(end)), command = commands.randomElement(using: &random)!, old = text
+            let selection = TextSelection(place(start), place(end))
+            let command = commands.randomElement(using: &random)!
+            let old = text
             guard let edit = text.applying(command, to: selection, lists) else { continue }
             steps.append("\(command) on \(selection.start)...\(selection.end)")
             _ = text.apply(edit, lists)
@@ -263,11 +336,16 @@ struct FormattedStylingTests {
             #expect(letters(text) == letters(old), state)
             #expect(edit.cursor.letter <= text.paragraphs[edit.cursor.paragraph].content.count, state)
             // Nothing is changed twice, and the same place of the same letters is selected.
-            if case .mark(let mark) = command { #expect(text.state(of: selection).marks.contains(mark) != old.state(of: selection).marks.contains(mark), state) }
-            let result = writer.write(text), wanted = text.paragraphs.map { Self.look($0.content) }, read = try HTMLReader.paragraphs(result.html).map(Self.look)
+            if case .mark(let mark) = command {
+                #expect(text.state(of: selection).marks.contains(mark) != old.state(of: selection).marks.contains(mark), state)
+            }
+            let result = writer.write(text)
+            let wanted = text.paragraphs.map { Self.look($0.content) }
+            let read = try HTMLReader.paragraphs(result.html).map(Self.look)
             if result.isWrittenAnew, anew == 0 { firstAnew = "step \(step): \(steps.suffix(1))" }
             if result.isWrittenAnew { anew += 1 }
-            let isFound = read.count >= wanted.count && (0...(read.count - wanted.count)).contains { Array(read[$0..<($0 + wanted.count)]) == wanted }
+            let isFound =
+                read.count >= wanted.count && (0...(read.count - wanted.count)).contains { Array(read[$0..<($0 + wanted.count)]) == wanted }
             #expect(isFound, "\(state) \(zip(read, wanted).first { $0 != $1 }.map { "\($0)" } ?? "")")
             if !isFound { return }
         }

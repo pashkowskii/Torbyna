@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import Testing
+
 @testable import TorbynaCore
 
 struct FormatsTests {
@@ -15,14 +16,26 @@ struct FormatsTests {
     @Test func onlyRealFormattingCounts() {
         let text = entry("public.utf8-plain-text", "made-up")
         #expect(ClipFormats([]) == nil && ClipFormats([[text]]) == nil)
-        #expect(ClipFormats([[text, entry("org.nspasteboard.ConcealedType", ""), entry("org.chromium.source-url", "https://example.org"), entry("public.utf16-external-plain-text", "x")]]) == nil)
-        for type in ["public.html", "public.rtf", "com.apple.flat-rtfd", "org.chromium.web-custom-data", "public.url", "com.example.private", "dyn.ah62d4rv4gk8zkvnxnu"] {
+        #expect(
+            ClipFormats([
+                [
+                    text, entry("org.nspasteboard.ConcealedType", ""), entry("org.chromium.source-url", "https://example.org"),
+                    entry("public.utf16-external-plain-text", "x")
+                ]
+            ]) == nil
+        )
+        for type in [
+            "public.html", "public.rtf", "com.apple.flat-rtfd", "org.chromium.web-custom-data", "public.url", "com.example.private",
+            "dyn.ah62d4rv4gk8zkvnxnu"
+        ] {
             #expect(ClipFormats([[text, entry(type, "x")]])?.items == [[text, entry(type, "x")]], "\(type)")
         }
     }
 
     @Test func derivedTextIsLeftToTheSystem() {
-        let text = entry("public.utf8-plain-text", "a"), html = entry("public.html", "<b>a</b>"), wide = entry("public.utf16-plain-text", "w")
+        let text = entry("public.utf8-plain-text", "a")
+        let html = entry("public.html", "<b>a</b>")
+        let wide = entry("public.utf16-plain-text", "w")
         #expect(ClipFormats([[text, html, wide]])?.items == [[text, html]])
         // Without the main text it is the only one, so it stays.
         #expect(ClipFormats([[wide, html], []])?.items == [[wide, html]])
@@ -31,10 +44,15 @@ struct FormatsTests {
     @Test func returnsEveryByteAfterRestart() async throws {
         try await withFolder { folder in
             let all = Data((0...255).map { UInt8($0) })
-            let saved = try #require(ClipFormats([
-                [entry("public.utf8-plain-text", "\tодин\r\n"), .init(type: "com.example.private", data: all), .init(type: "com.example.empty", data: Data())],
-                [entry("public.utf8-plain-text", "two"), entry("public.html", "<i>two</i>")],
-            ]))
+            let saved = try #require(
+                ClipFormats([
+                    [
+                        entry("public.utf8-plain-text", "\tодин\r\n"), .init(type: "com.example.private", data: all),
+                        .init(type: "com.example.empty", data: Data())
+                    ],
+                    [entry("public.utf8-plain-text", "two"), entry("public.html", "<i>two</i>")]
+                ])
+            )
             var repository = try DatabaseClipRepository(folder: folder, keys: keys)
             let id = try #require(await repository.add(capture("\tодин\r\n\ntwo"), limits: .unlimited))
             #expect(try await repository.item(id).hasFormats == false)
@@ -58,7 +76,10 @@ struct FormatsTests {
             let name = try #require(originals(folder).first)
             let file = AttachmentStorage(folder: folder.appending(path: "Storage"), key: HistoryKey.random().imageKey).url(name)
             let data = try Data(contentsOf: file)
-            #expect(data.starts(with: Data("SCI1".utf8)) && data.range(of: Data("made-up".utf8)) == nil && data.range(of: Data("html".utf8)) == nil)
+            #expect(
+                data.starts(with: Data("SCI1".utf8)) && data.range(of: Data("made-up".utf8)) == nil
+                    && data.range(of: Data("html".utf8)) == nil
+            )
             #expect(name != AttachmentStorage.hash(try formats.encoded()))
             #expect(try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int == 0o600)
         }
@@ -135,7 +156,10 @@ struct FormatsTests {
             let used = originals(folder)
             try await repository.close()
             let lost = AttachmentStorage.randomName()
-            try AttachmentStorage(folder: folder.appending(path: "Storage"), key: keys.load()!.imageKey).write(Data("lost".utf8), hash: lost)
+            try AttachmentStorage(folder: folder.appending(path: "Storage"), key: keys.load()!.imageKey).write(
+                Data("lost".utf8),
+                hash: lost
+            )
             #expect(originals(folder).count == 2)
             repository = try DatabaseClipRepository(folder: folder, keys: keys)
             #expect(originals(folder) == used)
@@ -162,7 +186,11 @@ struct FormatsTests {
         try await withFolder { folder in
             let repository = try DatabaseClipRepository(folder: folder, keys: keys)
             let id = try #require(await repository.add(capture("table"), limits: .unlimited))
-            let big = try #require(ClipFormats([[entry("public.utf8-plain-text", "table"), .init(type: "public.tiff", data: Data(repeating: 7, count: 20_000_000))]]))
+            let big = try #require(
+                ClipFormats([
+                    [entry("public.utf8-plain-text", "table"), .init(type: "public.tiff", data: Data(repeating: 7, count: 20_000_000))]
+                ])
+            )
             try await repository.setFormats(big, id: id)
             #expect(try await repository.formats(id) == big)
         }
@@ -171,10 +199,14 @@ struct FormatsTests {
     @Test func migrationKeepsItems() throws {
         let queue = try DatabaseQueue()
         try Migrations.migrator.migrate(queue, upTo: "10-titles")
-        try queue.write { try $0.execute(sql: """
-            INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
-            VALUES ('a', ' x ', 'x', 'x', 'h', 'text', '2026-12-01', '2026-12-01', '2026-12-01')
-            """) }
+        try queue.write {
+            try $0.execute(
+                sql: """
+                    INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
+                    VALUES ('a', ' x ', 'x', 'x', 'h', 'text', '2026-12-01', '2026-12-01', '2026-12-01')
+                    """
+            )
+        }
         for _ in 0..<2 { try Migrations.migrator.migrate(queue) }
         #expect(try queue.read { try String.fetchAll($0, sql: "SELECT content FROM clipboard_items") } == [" x "])
         #expect(try queue.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM item_formats") } == 0)

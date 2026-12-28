@@ -6,10 +6,15 @@ struct FailedChangeNote: View {
 
     var body: some View {
         if let failed = model.failedChange {
-            let text = model.l10n(failed == .deletion ? "Couldn’t write to disk. Nothing was deleted." : "Couldn’t write to disk. Nothing was saved.")
+            let text = model.l10n(
+                failed == .deletion ? "Couldn’t write to disk. Nothing was deleted." : "Couldn’t write to disk. Nothing was saved."
+            )
             HStack(spacing: 10) {
                 Image(systemName: "exclamationmark.triangle").font(.system(size: 13)).accessibilityHidden(true)
-                Text(verbatim: text).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: text).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true).frame(
+                    maxWidth: .infinity,
+                    alignment: .leading
+                )
             }
             .foregroundStyle(Theme.onWarning)
             .padding(.horizontal, 12)

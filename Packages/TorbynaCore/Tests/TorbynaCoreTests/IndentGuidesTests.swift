@@ -1,4 +1,5 @@
 import Testing
+
 @testable import TorbynaCore
 
 struct IndentGuidesTests {
@@ -51,7 +52,11 @@ struct IndentGuidesTests {
     @Test func offsetsAreCountedInUTF16() {
         let text = "🙂 ї {\r\n\tb🙂\r\n\t\tc"
         let guides = IndentGuides(text)
-        #expect(["🙂", "b", "c"].map { guides.count(at: text.utf16.distance(from: text.startIndex, to: text.range(of: $0)!.lowerBound)) } == [0, 1, 2])
+        #expect(
+            ["🙂", "b", "c"].map { guides.count(at: text.utf16.distance(from: text.startIndex, to: text.range(of: $0)!.lowerBound)) } == [
+                0, 1, 2
+            ]
+        )
     }
 
     @Test func textsWithoutLevels() {

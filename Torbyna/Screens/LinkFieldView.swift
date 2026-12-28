@@ -1,5 +1,5 @@
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// The address of a link, right under its words.
 struct LinkFieldView: View {
@@ -20,7 +20,8 @@ struct LinkFieldView: View {
     /// Under the line, or above it if the panel ends there.
     /// - Parameter line: in the panel
     static func top(for line: CGRect, height: CGFloat, panelHeight: CGFloat) -> CGFloat {
-        let under = line.maxY + 6, above = line.minY - 6 - height
+        let under = line.maxY + 6
+        let above = line.minY - 6 - height
         return under + height <= panelHeight - 8 || above < 8 ? max(8, min(under, panelHeight - 8 - height)) : above
     }
 
@@ -29,11 +30,19 @@ struct LinkFieldView: View {
             HStack(spacing: 7) {
                 Image(systemName: "link").font(.system(size: 12)).foregroundStyle(Theme.textSecondary).accessibilityHidden(true)
                 SearchField(
-                    placeholder: model.l10n("Address"), text: field.text, isFocused: model.focus == .link,
-                    onChange: { field.type($0) }, onFocus: { model.focus = .link }
+                    placeholder: model.l10n("Address"),
+                    text: field.text,
+                    isFocused: model.focus == .link,
+                    onChange: { field.type($0) },
+                    onFocus: { model.focus = .link }
                 )
-                Button { model.styles.confirmLink() } label: {
-                    Image(systemName: "return").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.textSecondary).frame(width: 24, height: 22)
+                Button {
+                    model.styles.confirmLink()
+                } label: {
+                    Image(systemName: "return").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.textSecondary).frame(
+                        width: 24,
+                        height: 22
+                    )
                 }
                 .buttonStyle(QuietButtonStyle(radius: 6))
                 .help(Text(verbatim: "\(model.l10n(title)) ↵"))
@@ -49,7 +58,9 @@ struct LinkFieldView: View {
                     .frame(height: Self.small, alignment: .bottomLeading).padding(.leading, 9)
             }
             if !field.isNew {
-                Button { model.styles.removeLink() } label: {
+                Button {
+                    model.styles.removeLink()
+                } label: {
                     HStack(spacing: 7) {
                         Image(systemName: "minus.circle").font(.system(size: 12))
                         Text("Remove Link").font(.system(size: 13))
@@ -78,8 +89,11 @@ struct LinkFieldView: View {
     private var title: LocalizedStringResource { field.isNew ? "Add Link" : "Edit Link" }
 
     private func row(_ index: Int, _ link: LinkField.Recent) -> some View {
-        let isTaken = field.cursor == index, time = ClipTimeLabel.make(copiedAt: link.copiedAt, isPinned: false, now: model.now, calendar: model.calendar)
-        return Button { model.styles.chooseLink(index) } label: {
+        let isTaken = field.cursor == index
+        let time = ClipTimeLabel.make(copiedAt: link.copiedAt, isPinned: false, now: model.now, calendar: model.calendar)
+        return Button {
+            model.styles.chooseLink(index)
+        } label: {
             HStack(spacing: 8) {
                 Text(verbatim: link.shown).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)

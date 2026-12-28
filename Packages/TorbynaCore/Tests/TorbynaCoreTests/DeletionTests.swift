@@ -1,7 +1,8 @@
 import Foundation
 import GRDB
-@testable import TorbynaCore
 import Testing
+
+@testable import TorbynaCore
 
 /// A deleted item can be brought back until its deletion is finished.
 struct DeletionTests {
@@ -13,13 +14,14 @@ struct DeletionTests {
 
     @Test func waitingItemIsNowhereAndComesBackWhole() async throws {
         let repository = try DatabaseClipRepository.temporary([
-            makeItem("func a()", .code(.go), minutesAgo: 60, pinnedMinutesAgo: 5), makeItem("a note", minutesAgo: 5),
+            makeItem("func a()", .code(.go), minutesAgo: 60, pinnedMinutesAgo: 5), makeItem("a note", minutesAgo: 5)
         ])
         let id = try #require(await repository.list(ClipQuery()).items.first).id
         let tag = ClipTag(name: "Work", color: .blue)
         try await repository.saveTag(tag)
         try await repository.setTag(tag.id, true, itemID: id)
-        let item = try await repository.item(id), counts = try await repository.sectionCounts(ClipQuery())
+        let item = try await repository.item(id)
+        let counts = try await repository.sectionCounts(ClipQuery())
         let list = try await repository.list(ClipQuery())
         let day = noon.addingTimeInterval(-86_400)..<noon.addingTimeInterval(86_400)
 
@@ -47,7 +49,9 @@ struct DeletionTests {
     }
 
     @Test func finishingDeletesOnlyTheWaitingItem() async throws {
-        let repository = try DatabaseClipRepository.temporary([makeItem("one"), makeItem("two", minutesAgo: 1), makeItem("three", minutesAgo: 2)])
+        let repository = try DatabaseClipRepository.temporary([
+            makeItem("one"), makeItem("two", minutesAgo: 1), makeItem("three", minutesAgo: 2)
+        ])
         let ids = try await repository.list(ClipQuery()).items.map(\.id)
         try await repository.deleteLater(ids[0])
         // Another deletion finishes the first one.
@@ -89,7 +93,9 @@ struct DeletionTests {
 
     @Test func limitsLeaveTheWaitingItemAlone() async throws {
         let two = RetentionLimits(count: 2, days: 1)
-        let repository = try DatabaseClipRepository.temporary([makeItem("one", minutesAgo: 3), makeItem("two", minutesAgo: 2), makeItem("old", minutesAgo: 3000)])
+        let repository = try DatabaseClipRepository.temporary([
+            makeItem("one", minutesAgo: 3), makeItem("two", minutesAgo: 2), makeItem("old", minutesAgo: 3000)
+        ])
         let id = try #require(await repository.list(ClipQuery(text: "old")).items.first).id
         try await repository.deleteLater(id)
         try await repository.enforce(two, at: noon)
@@ -103,7 +109,9 @@ struct DeletionTests {
     }
 
     @Test func clearingFinishesTheDeletion() async throws {
-        let repository = try DatabaseClipRepository.temporary([makeItem("kept", pinnedMinutesAgo: 1), makeItem("pinned", pinnedMinutesAgo: 2), makeItem("one")])
+        let repository = try DatabaseClipRepository.temporary([
+            makeItem("kept", pinnedMinutesAgo: 1), makeItem("pinned", pinnedMinutesAgo: 2), makeItem("one")
+        ])
         let id = try #require(await repository.list(ClipQuery(text: "pinned")).items.first).id
         try await repository.deleteLater(id)
         try await repository.clear(includingKept: false)
@@ -114,7 +122,8 @@ struct DeletionTests {
     @Test func originalOfAnImageWaitsToo() async throws {
         try await withFolder { folder in
             let repository = try DatabaseClipRepository(folder: folder, keys: keys)
-            let data = pngData(), storage = folder.appending(path: "Storage")
+            let data = pngData()
+            let storage = folder.appending(path: "Storage")
             let id = try #require(await repository.add(ClipCapture(.image(data), date: noon), limits: unlimited))
             #expect(files(in: storage).count == 1)
             try await repository.deleteLater(id)
@@ -143,7 +152,9 @@ struct DeletionTests {
         let repository = try DatabaseClipRepository(database)
         let id = try #require(await repository.add(capture("one"), limits: unlimited))
         try await repository.deleteLater(id)
-        try await database.writer.write { try $0.execute(sql: "CREATE TRIGGER failing BEFORE DELETE ON clipboard_items BEGIN SELECT RAISE(ABORT, 'made up'); END") }
+        try await database.writer.write {
+            try $0.execute(sql: "CREATE TRIGGER failing BEFORE DELETE ON clipboard_items BEGIN SELECT RAISE(ABORT, 'made up'); END")
+        }
         await #expect(throws: (any Error).self) { try await repository.finishDeletion() }
         #expect(await repository.waitingDeletion().isEmpty)
         #expect(try await snippets(repository) == ["one"])

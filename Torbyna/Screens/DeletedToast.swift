@@ -5,7 +5,10 @@ import SwiftUI
 struct DeletedToast: View {
     static let height: CGFloat = 38
     let model: PanelModel
-    private enum Note: Equatable { case deleted(Int), reset, copied }
+    private enum Note: Equatable {
+        case deleted(Int)
+        case reset, copied
+    }
     /// Stays while it fades out.
     @State private var last = Note.deleted(1)
     @Environment(\.colorScheme) private var colorScheme
@@ -19,8 +22,12 @@ struct DeletedToast: View {
         // While it fades out the next click belongs to the list.
         .allowsHitTesting(note != nil && note != .copied)
         .onChange(of: note) { _, new in if let new { last = new } }
-        .onChange(of: model.deletedItems) { _, new in if !new.isEmpty { Announcement.post(model.l10n.deletedCount(new.count) + ". " + model.l10n("Undo ⌘Z").withoutKey) } }
-        .onChange(of: model.resetChanges?.id) { _, new in if new != nil { Announcement.post(model.l10n("Changes reset") + ". " + model.l10n("Bring Back ⌘Z").withoutKey) } }
+        .onChange(of: model.deletedItems) { _, new in
+            if !new.isEmpty { Announcement.post(model.l10n.deletedCount(new.count) + ". " + model.l10n("Undo ⌘Z").withoutKey) }
+        }
+        .onChange(of: model.resetChanges?.id) { _, new in
+            if new != nil { Announcement.post(model.l10n("Changes reset") + ". " + model.l10n("Bring Back ⌘Z").withoutKey) }
+        }
         .onChange(of: model.copiedPart) { _, new in if new != nil { Announcement.post(model.l10n("Copied as Markdown")) } }
     }
 
@@ -31,11 +38,12 @@ struct DeletedToast: View {
     }
 
     private func content(_ note: Note) -> some View {
-        let (sign, words) = switch note {
-        case .deleted(let count): ("trash", model.l10n.deletedCount(count))
-        case .reset: ("arrow.counterclockwise", model.l10n("Changes reset"))
-        case .copied: ("checkmark", model.l10n("Copied as Markdown"))
-        }
+        let (sign, words) =
+            switch note {
+            case .deleted(let count): ("trash", model.l10n.deletedCount(count))
+            case .reset: ("arrow.counterclockwise", model.l10n("Changes reset"))
+            case .copied: ("checkmark", model.l10n("Copied as Markdown"))
+            }
         let text = Text(verbatim: words).lineLimit(1)
         return HStack(spacing: 9) {
             // In a narrow list the words matter more than the symbol.
@@ -49,8 +57,15 @@ struct DeletedToast: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if note != .copied {
                 let title = note == .reset ? model.l10n("Bring Back ⌘Z") : model.l10n("Undo ⌘Z")
-                Button { Task { if note == .reset { await model.bringBackChanges() } else { await model.undoDeletion() } } } label: {
-                    Text(verbatim: title).fontWeight(.semibold).foregroundStyle(Theme.accent).fixedSize().padding(.horizontal, 8).frame(height: 28)
+                Button {
+                    Task { if note == .reset { await model.bringBackChanges() } else { await model.undoDeletion() } }
+                } label: {
+                    Text(verbatim: title)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Theme.accent)
+                        .fixedSize()
+                        .padding(.horizontal, 8)
+                        .frame(height: 28)
                 }
                 .buttonStyle(QuietButtonStyle(radius: 7))
                 .accessibilityLabel(Text(verbatim: title.withoutKey))

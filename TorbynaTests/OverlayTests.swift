@@ -1,7 +1,8 @@
 import AppKit
-import TorbynaCore
 import SwiftUI
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 /// The calendar, the type picker and the menus on top of the preview.
@@ -13,7 +14,7 @@ struct OverlayTests {
             ClipItem(content: .text("func a()"), type: .code(.go), lastCopiedAt: now - 10),
             ClipItem(content: .text("const b = 1"), type: .code(nil), lastCopiedAt: now - 20),
             ClipItem(content: .text("a note"), type: ClipType(.text), lastCopiedAt: now - 30),
-            ClipItem(content: .text("func old()"), type: .code(.go), lastCopiedAt: now - 3 * 86_400),
+            ClipItem(content: .text("func old()"), type: .code(.go), lastCopiedAt: now - 3 * 86_400)
         ]
         let model = PanelModel(repository: try! DatabaseClipRepository.temporary(items), recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
@@ -71,7 +72,8 @@ struct OverlayTests {
     }
 
     @Test func sameTypeOnlyClosesPicker() async throws {
-        let model = await makeModel(), id = try #require(model.selection)
+        let model = await makeModel()
+        let id = try #require(model.selection)
         try await openPicker(model)
         await model.perform(.chooseType)
         #expect(model.picker == nil && model.focus == .search)
@@ -79,7 +81,8 @@ struct OverlayTests {
     }
 
     @Test func pickerBelongsToItsItem() async throws {
-        let model = await makeModel(), id = try #require(model.selection)
+        let model = await makeModel()
+        let id = try #require(model.selection)
         try await openPicker(model)
         // A new copy in the background does not close it.
         try await model.repository?.add(ClipCapture(.text("one more")), limits: .unlimited)
@@ -198,14 +201,21 @@ struct OverlayTests {
     @Test func rowFollowsItsItemToAnotherGroup() async throws {
         let model = await makeModel()
         model.settings.language = .english
-        let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 880, height: 560), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -3000, y: 0, width: 880, height: 560),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let host = NSHostingView(rootView: PanelView(model: model))
         host.sizingOptions = []
         window.contentView = host
         window.orderFrontRegardless()
-        func catchers(_ view: NSView) -> [RightClickCatcher.CatcherView] { (view as? RightClickCatcher.CatcherView).map { [$0] } ?? view.subviews.flatMap(catchers) }
+        func catchers(_ view: NSView) -> [RightClickCatcher.CatcherView] {
+            (view as? RightClickCatcher.CatcherView).map { [$0] } ?? view.subviews.flatMap(catchers)
+        }
         /// The items whose menu offers "Unpin".
         func unpinnable() -> Set<UUID> {
             Set(catchers(host).compactMap { row in row.makeMenu?().items.contains { $0.title == "Unpin" } == true ? model.selection : nil })

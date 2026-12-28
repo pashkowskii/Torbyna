@@ -22,7 +22,9 @@ public struct ItemDraft: Equatable, Sendable {
     }
     public var inserted: Inserted?
 
-    public init(_ content: Content, cursor: NSRange? = nil, inserted: Inserted? = nil) { (self.content, self.cursor, self.inserted) = (content, cursor, inserted) }
+    public init(_ content: Content, cursor: NSRange? = nil, inserted: Inserted? = nil) {
+        (self.content, self.cursor, self.inserted) = (content, cursor, inserted)
+    }
 }
 
 /// The form in the database
@@ -44,7 +46,8 @@ struct SavedDraft: Codable {
         case .styled(let text, let original):
             self.original = original.paragraphs
             paragraphs = text.paragraphs.map { Paragraph(content: $0.content, origin: $0.origin, list: $0.list) }
-            let used = Set(text.paragraphs.lazy.flatMap(\.content.runs).compactMap(\.picture?.key)), new = text.embedded.filter { original.embedded[$0.key] == nil && used.contains($0.key) }
+            let used = Set(text.paragraphs.lazy.flatMap(\.content.runs).compactMap(\.picture?.key))
+            let new = text.embedded.filter { original.embedded[$0.key] == nil && used.contains($0.key) }
             if !new.isEmpty { pasted = new.mapValues(\.data) }
         }
         cursor = draft.cursor.map { [$0.location, $0.length] }
@@ -73,8 +76,10 @@ struct SavedDraft: Codable {
 extension FormattedText {
     /// A text without formatting, ready for its first style
     public static func plain(_ text: String) -> FormattedText {
-        FormattedText(text.replacingOccurrences(of: "\r\n", with: "\n").split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r" }.map {
-            Paragraph(like: Paragraph(), runs: [Run(String($0), style: Style())])
-        })
+        FormattedText(
+            text.replacingOccurrences(of: "\r\n", with: "\n").split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r" }.map {
+                Paragraph(like: Paragraph(), runs: [Run(String($0), style: Style())])
+            }
+        )
     }
 }

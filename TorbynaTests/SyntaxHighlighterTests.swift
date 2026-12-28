@@ -1,8 +1,9 @@
 import AppKit
 import Foundation
-import TorbynaCore
 import SwiftUI
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 @MainActor
@@ -22,7 +23,10 @@ struct SyntaxHighlighterTests {
         var colored: Set<ClipLanguage> = []
         for (index, sample) in Self.samples.enumerated() {
             let type = sample.type.language!
-            guard let name = SyntaxHighlighter.language(of: sample.type) else { #expect(type == .csv); continue }
+            guard let name = SyntaxHighlighter.language(of: sample.type) else {
+                #expect(type == .csv)
+                continue
+            }
             let html = try #require(SyntaxHighlighter.html(of: sample.text, language: name), "\(name)")
             // `nil` would mean that the text has changed.
             let runs = try #require(SyntaxHighlighter.runs(in: html, of: sample.text), "\(index) \(name)")
@@ -36,7 +40,10 @@ struct SyntaxHighlighterTests {
         let text = "let a = \"<b>&'ї🙂\\n\"\t// ok 🙂\r\nreturn 1"
         let html = try #require(SyntaxHighlighter.html(of: text, language: "swift"))
         let parts = try #require(SyntaxHighlighter.runs(in: html, of: text)).map { ((text as NSString).substring(with: $0.range), $0.role) }
-        #expect(parts.contains { $0 == ("let", .keyword) } && parts.contains { $0 == ("// ok 🙂", .comment) } && parts.contains { $0 == ("1", .number) })
+        #expect(
+            parts.contains { $0 == ("let", .keyword) } && parts.contains { $0 == ("// ok 🙂", .comment) }
+                && parts.contains { $0 == ("1", .number) }
+        )
         #expect(parts.contains { $0.0.hasPrefix("\"<b>&'ї🙂") && $0.1 == .string })
         #expect(SyntaxHighlighter.runs(in: "<span class=\"hljs-keyword\">let</span> b", of: "let a") == nil)
         #expect(SyntaxHighlighter.runs(in: "a &unknown; b", of: "a b") == nil)
@@ -45,7 +52,8 @@ struct SyntaxHighlighterTests {
 
     /// Code that has only calls and fields: highlight.js finds nothing in it.
     @Test func callsAndFieldsHaveColors() async throws {
-        let text = "\tgarden, err := flowers.NewGarden(flowers.Options{\n\t\tSeeds:    seeds,\n\t\tOwnerName: cfg.Garden.OwnerName,\n\t}, svc, logger)\n"
+        let text =
+            "\tgarden, err := flowers.NewGarden(flowers.Options{\n\t\tSeeds:    seeds,\n\t\tOwnerName: cfg.Garden.OwnerName,\n\t}, svc, logger)\n"
         let runs = await SyntaxHighlighter.runs(of: text, type: .code(.go), limit: 60)
         #expect(runs.map { (text as NSString).substring(with: $0.range) } == ["NewGarden", "Options", "Seeds", "OwnerName"])
         #expect(runs.map(\.role) == [.function, .name, .name, .name])
@@ -62,7 +70,10 @@ struct SyntaxHighlighterTests {
     }
 
     @Test func unfinishedCodeIsFine() throws {
-        for (text, name) in [("let a = \"no end", "swift"), ("/* no end\nx", "c"), ("<div class=\"", "xml"), ("", "go"), ("}\n)", "javascript"), ("\u{0}\u{FEFF}", "json")] {
+        for (text, name) in [
+            ("let a = \"no end", "swift"), ("/* no end\nx", "c"), ("<div class=\"", "xml"), ("", "go"), ("}\n)", "javascript"),
+            ("\u{0}\u{FEFF}", "json")
+        ] {
             let html = try #require(SyntaxHighlighter.html(of: text, language: name))
             #expect(SyntaxHighlighter.runs(in: html, of: text) != nil, "\(name)")
         }
@@ -79,7 +90,11 @@ struct SyntaxHighlighterTests {
 
     /// Through the real short process. The other tests keep the processor busy, so only the last text has the real limit.
     @Test func processAnswersAndIsStoppedInTime() async {
-        #expect(await SyntaxHighlighter.runs(of: "{\"a\": 1, \"b\": null}", type: ClipType(.json), limit: 60).map(\.role) == [.name, .number, .name, .number])
+        #expect(
+            await SyntaxHighlighter.runs(of: "{\"a\": 1, \"b\": null}", type: ClipType(.json), limit: 60).map(\.role) == [
+                .name, .number, .name, .number
+            ]
+        )
         let big = String(repeating: "let total = 1 // ok\n", count: SyntaxHighlighter.sizeLimit / 20)
         #expect(await SyntaxHighlighter.runs(of: big, type: .code(.swift), limit: 60).count >= SyntaxHighlighter.sizeLimit / 20 * 3)
         let start = ContinuousClock.now
@@ -88,8 +103,11 @@ struct SyntaxHighlighterTests {
     }
 
     @Test func copyFromPreviewIsPlainAndSelectionStays() async throws {
-        let text = "\tlet a = \"ї🙂\"\n", run = SyntaxRun(range: NSRange(location: 1, length: 3), role: .keyword)
-        func view(_ runs: [SyntaxRun]) -> ExactTextView { ExactTextView(text: text, runs: runs, isMonospaced: true, label: "", pasteboard: .withUniqueName()) }
+        let text = "\tlet a = \"ї🙂\"\n"
+        let run = SyntaxRun(range: NSRange(location: 1, length: 3), role: .keyword)
+        func view(_ runs: [SyntaxRun]) -> ExactTextView {
+            ExactTextView(text: text, runs: runs, isMonospaced: true, label: "", pasteboard: .withUniqueName())
+        }
         let host = NSHostingView(rootView: view([]))
         host.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
         host.layoutSubtreeIfNeeded()

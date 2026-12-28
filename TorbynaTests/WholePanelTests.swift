@@ -1,14 +1,18 @@
 import AppKit
-import TorbynaCore
 import SwiftUI
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 /// The editor on the whole panel and the return to it. All texts are made up, and only named pasteboards are used.
 @MainActor @Suite(.serialized)
 struct WholePanelTests {
-    private static let long = "<h2>Garden plan</h2><p>Water the <b>tulips</b> and roses.</p><ul><li>Buy seeds</li><li>Call Marta</li></ul>"
-        + (1...80).map { "<p>Bed number \($0) needs water in the morning, a little earth and somebody who looks after it in the evening.</p>" }.joined()
+    private static let long =
+        "<h2>Garden plan</h2><p>Water the <b>tulips</b> and roses.</p><ul><li>Buy seeds</li><li>Call Marta</li></ul>"
+        + (1...80).map {
+            "<p>Bed number \($0) needs water in the morning, a little earth and somebody who looks after it in the evening.</p>"
+        }.joined()
 
     @MainActor private final class Panel {
         let model: PanelModel, repository: DatabaseClipRepository
@@ -18,18 +22,27 @@ struct WholePanelTests {
         private(set) var window: NSWindow?
 
         init(_ content: String? = nil, html: String? = nil, type: ClipType = ClipType(.text), older: Int = 0) async throws {
-            let now = Date(), formats = try html.map { try #require(ClipFormats([[.init(type: "public.html", data: Data($0.utf8))]])) }
+            let now = Date()
+            let formats = try html.map { try #require(ClipFormats([[.init(type: "public.html", data: Data($0.utf8))]])) }
             var text = content ?? ""
             if let formats, case .formatted(let formatted) = FormattedText.read(formats, text: "") { text = formatted.plainString }
             item = ClipItem(content: .text(text), type: type, sourceName: "Notes", lastCopiedAt: now - 5000)
             newest = ClipItem(content: .text("The newest one"), type: ClipType(.text), sourceName: "Notes", lastCopiedAt: now)
-            let others = (0..<older).map { ClipItem(content: .text("Other \($0)"), type: ClipType(.text), sourceName: "Notes", lastCopiedAt: now - 10 - Double($0)) }
+            let others = (0..<older).map {
+                ClipItem(content: .text("Other \($0)"), type: ClipType(.text), sourceName: "Notes", lastCopiedAt: now - 10 - Double($0))
+            }
             repository = try DatabaseClipRepository.temporary([item, newest] + others)
             if let formats { try await repository.setFormats(formats, id: item.id) }
             model = PanelModel(repository: repository, recording: .on)
             model.pasteboard = NSPasteboard.withUniqueName()
-            model.onWrite = { [weak self] in self?.texts.append($0); return self?.outcome ?? .failed }
-            model.onWriteFormats = { [weak self] in self?.formats.append($0); return self?.outcome ?? .failed }
+            model.onWrite = { [weak self] in
+                self?.texts.append($0)
+                return self?.outcome ?? .failed
+            }
+            model.onWriteFormats = { [weak self] in
+                self?.formats.append($0)
+                return self?.outcome ?? .failed
+            }
             model.onChoose = { [weak self] in self?.actions.append($0) }
             await model.prepareForOpening(targetIsTerminal: false)
         }
@@ -38,7 +51,12 @@ struct WholePanelTests {
         func show(width: CGFloat = 880) async {
             window?.contentView = nil
             window?.close()
-            let new = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: width, height: 560), styleMask: .borderless, backing: .buffered, defer: false)
+            let new = NSWindow(
+                contentRect: NSRect(x: -3000, y: 0, width: width, height: 560),
+                styleMask: .borderless,
+                backing: .buffered,
+                defer: false
+            )
             new.isReleasedWhenClosed = false
             let host = NSHostingView(rootView: PanelView(model: model))
             host.sizingOptions = []
@@ -85,7 +103,10 @@ struct WholePanelTests {
     }
 
     /// Between the edges of the block, whatever a scroller takes
-    private func isInTheMiddle(_ view: CodeTextView) -> Bool { abs(view.textContainerOrigin.x - 113) <= 1 && view.textContainerOrigin.y == 22 && abs((view.textContainer?.size.width ?? 0) - 630) <= 1 }
+    private func isInTheMiddle(_ view: CodeTextView) -> Bool {
+        abs(view.textContainerOrigin.x - 113) <= 1 && view.textContainerOrigin.y == 22
+            && abs((view.textContainer?.size.width ?? 0) - 630) <= 1
+    }
 
     // MARK: Menus of the row
 
@@ -106,7 +127,9 @@ struct WholePanelTests {
     }
 
     private func expectMenusHavePlaces(_ panel: Panel, count: Int) async throws {
-        func places(_ view: NSView) -> [MenuAnchorView.PlaceView] { (view as? MenuAnchorView.PlaceView).map { [$0] } ?? view.subviews.flatMap(places) }
+        func places(_ view: NSView) -> [MenuAnchorView.PlaceView] {
+            (view as? MenuAnchorView.PlaceView).map { [$0] } ?? view.subviews.flatMap(places)
+        }
         let content = try #require(panel.window?.contentView)
         // A button that is fading out has no menu of its own any more.
         await panel.wait { places(content).allSatisfy { $0.anchor.view === $0 } }
@@ -120,17 +143,20 @@ struct WholePanelTests {
     @Test func theSameTextViewGrows() async throws {
         let panel = try await Panel(html: Self.long)
         await panel.show()
-        let view = try await panel.edit(), string = view.string as NSString
+        let view = try await panel.edit()
+        let string = view.string as NSString
         view.setSelectedRange(string.range(of: "tulips"))
         panel.model.styles.perform(.mark(.italic))
         view.setSelectedRange(string.range(of: "number 40"))
         view.scrollRangeToVisible(view.selectedRange())
-        let height = try panel.cursorHeight(), columnWidth = try #require(view.enclosingScrollView?.frame.width)
+        let height = try panel.cursorHeight()
+        let columnWidth = try #require(view.enclosingScrollView?.frame.width)
 
         await panel.model.perform(.toggleWholePanel)
         await panel.rest()
         try await panel.wait { try panel.view.enclosingScrollView?.frame.width == 856 }
-        let whole = try panel.view, scroll = try #require(whole.enclosingScrollView)
+        let whole = try panel.view
+        let scroll = try #require(whole.enclosingScrollView)
         #expect(panel.model.isWholePanel && whole === view && scroll.frame.width == 856 && columnWidth < 400)
         // 620 for the letters in the middle, 22 above them
         #expect(isInTheMiddle(whole) && whole.selectedRange() == string.range(of: "number 40"))
@@ -140,7 +166,10 @@ struct WholePanelTests {
         await panel.model.perform(.escape)
         await panel.rest()
         #expect(try !panel.model.isWholePanel && panel.model.focus == .text && panel.view === view && view.isEditable)
-        #expect(try view.selectedRange() == string.range(of: "number 40") && abs(panel.cursorHeight() - height) < 2 && view.textContainerInset == NSSize(width: 9, height: 14))
+        #expect(
+            try view.selectedRange() == string.range(of: "number 40") && abs(panel.cursorHeight() - height) < 2
+                && view.textContainerInset == NSSize(width: 9, height: 14)
+        )
         panel.model.styles.undo()
         #expect(!panel.model.isEdited(panel.item.id))
         await panel.model.perform(.escape)
@@ -152,7 +181,8 @@ struct WholePanelTests {
         let isFormatted = content.hasPrefix("<")
         let panel = try await Panel(isFormatted ? nil : content, html: isFormatted ? content : nil)
         await panel.show()
-        let view = try await panel.edit(), scroll = try #require(view.enclosingScrollView)
+        let view = try await panel.edit()
+        let scroll = try #require(view.enclosingScrollView)
         #expect(view.frame.height == scroll.contentSize.height)
         for _ in 0..<2 {
             await panel.model.perform(.toggleWholePanel)
@@ -167,7 +197,8 @@ struct WholePanelTests {
     }
 
     @Test func plainTextGrowsToo() async throws {
-        let text = (1...120).map { "Line \($0) of a letter that nobody has written yet, but it is long enough to break in the column" }.joined(separator: "\n")
+        let text = (1...120).map { "Line \($0) of a letter that nobody has written yet, but it is long enough to break in the column" }
+            .joined(separator: "\n")
         let panel = try await Panel(text)
         await panel.show()
         // Also without the cursor in the text
@@ -183,7 +214,10 @@ struct WholePanelTests {
         let height = try panel.cursorHeight()
         await panel.model.perform(.toggleWholePanel)
         await panel.rest()
-        #expect(try !panel.model.isWholePanel && view.selectedRange().location == (view.string as NSString).range(of: "Line 70").location && abs(panel.cursorHeight() - height) < 2)
+        #expect(
+            try !panel.model.isWholePanel && view.selectedRange().location == (view.string as NSString).range(of: "Line 70").location
+                && abs(panel.cursorHeight() - height) < 2
+        )
         // The beginning stays the beginning.
         view.setSelectedRange(NSRange(location: 3, length: 0))
         view.scrollRangeToVisible(view.selectedRange())
@@ -223,19 +257,43 @@ struct WholePanelTests {
 
     @Test func keysOfTheHiddenColumnsWait() {
         let whole = PanelKeyMap.Place.wholePanel()
-        func command(_ code: UInt16, _ character: String, _ modifiers: NSEvent.ModifierFlags = [], _ place: PanelKeyMap.Place) -> PanelCommand? { PanelKeyMap.command(keyCode: code, character: character, modifiers: modifiers, place: place) }
+        func command(_ code: UInt16, _ character: String, _ modifiers: NSEvent.ModifierFlags = [], _ place: PanelKeyMap.Place)
+            -> PanelCommand?
+        { PanelKeyMap.command(keyCode: code, character: character, modifiers: modifiers, place: place) }
         #expect(command(36, "\r", [], whole) == nil && command(36, "\r", .option, whole) == nil)
-        #expect(command(36, "\r", .shift, whole) == .lineBreak && command(36, "\r", .command, whole) == .primary && command(76, "\r", [.command, .shift], whole) == .copy)
-        for (code, character) in [(2, "d"), (14, "e"), (17, "t"), (35, "p"), (43, ","), (18, "1"), (25, "9")] as [(UInt16, String)] { #expect(command(code, character, .command, whole) == .nothing, "\(character)") }
+        #expect(
+            command(36, "\r", .shift, whole) == .lineBreak && command(36, "\r", .command, whole) == .primary
+                && command(76, "\r", [.command, .shift], whole) == .copy
+        )
+        for (code, character) in [(2, "d"), (14, "e"), (17, "t"), (35, "p"), (43, ","), (18, "1"), (25, "9")] as [(UInt16, String)] {
+            #expect(command(code, character, .command, whole) == .nothing, "\(character)")
+        }
         #expect(command(1, "s", [.command, .control], whole) == .nothing && command(53, "\u{1B}", [], whole) == .escape)
-        #expect(command(38, "j", .command, whole) == .convert && command(8, "c", [.command, .shift], whole) == .copyOtherForm && command(9, "v", [.command, .option, .shift], whole) == .pastePlain)
-        #expect(command(11, "b", .command, whole) == .style(.mark(.bold)) && command(40, "k", .command, whole) == .openLink && command(48, "\t", .control, whole) == .enterStyles)
+        #expect(
+            command(38, "j", .command, whole) == .convert && command(8, "c", [.command, .shift], whole) == .copyOtherForm
+                && command(9, "v", [.command, .option, .shift], whole) == .pastePlain
+        )
+        #expect(
+            command(11, "b", .command, whole) == .style(.mark(.bold)) && command(40, "k", .command, whole) == .openLink
+                && command(48, "\t", .control, whole) == .enterStyles
+        )
         #expect(command(6, "z", .command, whole) == nil && command(6, "z", .command, .wholePanel(canUndoReset: true)) == .undoReset)
         // Everything else belongs to the text.
-        #expect(command(8, "c", .command, whole) == nil && command(0, "a", .command, whole) == nil && command(125, "", [], whole) == nil && command(48, "\t", [], whole) == nil)
-        for place in [whole, .history(.list, hasQuery: false), .history(.text, hasQuery: false, canStyle: true), .history(.search, hasQuery: true)] { #expect(command(3, "f", [.command, .control], place) == .toggleWholePanel) }
-        #expect(command(36, "\r", [], .imageOverText) == .nothing && command(36, "\r", .command, .imageOverText) == .primary && command(49, " ", [], .imageOverText) == .closeImage)
-        #expect(Shortcut(keyCode: 3, modifiers: [.command, .control]).problem(isTaken: { _ in false }) == .usedInPanel(Shortcut(keyCode: 3, modifiers: [.command, .control])))
+        #expect(
+            command(8, "c", .command, whole) == nil && command(0, "a", .command, whole) == nil && command(125, "", [], whole) == nil
+                && command(48, "\t", [], whole) == nil
+        )
+        for place in [
+            whole, .history(.list, hasQuery: false), .history(.text, hasQuery: false, canStyle: true), .history(.search, hasQuery: true)
+        ] { #expect(command(3, "f", [.command, .control], place) == .toggleWholePanel) }
+        #expect(
+            command(36, "\r", [], .imageOverText) == .nothing && command(36, "\r", .command, .imageOverText) == .primary
+                && command(49, " ", [], .imageOverText) == .closeImage
+        )
+        #expect(
+            Shortcut(keyCode: 3, modifiers: [.command, .control]).problem(isTaken: { _ in false })
+                == .usedInPanel(Shortcut(keyCode: 3, modifiers: [.command, .control]))
+        )
     }
 
     @Test func enterIsANewParagraphAndShiftEnterALineBreak() async throws {
@@ -314,13 +372,16 @@ struct WholePanelTests {
         var view = try panel.view
         view.setSelectedRange((view.string as NSString).range(of: "number 50"))
         view.scrollRangeToVisible(view.selectedRange())
-        let selection = view.selectedRange(), height = try panel.cursorHeight()
+        let selection = view.selectedRange()
+        let height = try panel.cursorHeight()
         panel.model.showsSecrets = true
 
         // Without any changes, and the item is not even in the first part of the list.
         await panel.reopen()
         view = try panel.view
-        #expect(panel.model.isWholePanel && panel.model.focus == .text && panel.model.selection == panel.item.id && !panel.model.showsSecrets)
+        #expect(
+            panel.model.isWholePanel && panel.model.focus == .text && panel.model.selection == panel.item.id && !panel.model.showsSecrets
+        )
         #expect(!panel.model.list.items.contains { $0.id == panel.item.id })
         #expect(try view.selectedRange() == selection && abs(panel.cursorHeight() - height) < 2)
         // A new copy does not take the text away.
@@ -350,7 +411,9 @@ struct WholePanelTests {
         await panel.reopen()
         #expect(panel.model.isWholePanel && panel.model.hasReturned)
         await panel.model.toggleWholePanel()
-        #expect(!panel.model.isWholePanel && !panel.model.hasReturned && panel.model.selection == panel.item.id && panel.model.focus == .text)
+        #expect(
+            !panel.model.isWholePanel && !panel.model.hasReturned && panel.model.selection == panel.item.id && panel.model.focus == .text
+        )
     }
 
     @Test func plainTextReturnsToItsPlace() async throws {
@@ -408,14 +471,25 @@ struct WholePanelTests {
 
     @Test func whatFitsIntoTheRowsOfTheWholePanel() {
         for language in [AppLanguage.english, .ukrainian] {
-            let width = StyleRow.paragraphWidth(L10n(language)), wide = StyleControl.wholeGroups(856, paragraphWidth: width), narrow = StyleControl.wholeGroups(696, paragraphWidth: width)
-            #expect(wide.count == 6 && wide[3] == [.table, .line, .clear] && wide[1].contains(.colors) && wide[2].contains(.alignment), "\(language)")
+            let width = StyleRow.paragraphWidth(L10n(language))
+            let wide = StyleControl.wholeGroups(856, paragraphWidth: width)
+            let narrow = StyleControl.wholeGroups(696, paragraphWidth: width)
+            #expect(
+                wide.count == 6 && wide[3] == [.table, .line, .clear] && wide[1].contains(.colors) && wide[2].contains(.alignment),
+                "\(language)"
+            )
             #expect(narrow == wide.filter { $0 != [.table, .line, .clear] } && narrow.last == [.whole], "\(language)")
         }
         let rooms = WholePanelLine.Room.all(conversion: .formatMarkdown)
-        #expect(rooms.map(\.hasLengths) == [true] + Array(repeating: false, count: rooms.count - 1) && rooms.map(\.hasHint) == [true, true] + Array(repeating: false, count: rooms.count - 2))
+        #expect(
+            rooms.map(\.hasLengths) == [true] + Array(repeating: false, count: rooms.count - 1)
+                && rooms.map(\.hasHint) == [true, true] + Array(repeating: false, count: rooms.count - 2)
+        )
         #expect(rooms.map(\.conversion) == [.full, .full, .full, .name, .short, .sign, .sign, .sign, .sign])
-        #expect(rooms.map(\.states) == [.words, .words, .words, .words, .words, .words, .resetShort, .short, .short] && rooms.map(\.hasKey) == Array(repeating: true, count: 8) + [false])
+        #expect(
+            rooms.map(\.states) == [.words, .words, .words, .words, .words, .words, .resetShort, .short, .short]
+                && rooms.map(\.hasKey) == Array(repeating: true, count: 8) + [false]
+        )
         #expect(WholePanelLine.Room.all(conversion: nil).count == 6)
     }
 }

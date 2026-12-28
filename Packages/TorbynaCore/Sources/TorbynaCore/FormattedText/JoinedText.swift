@@ -47,7 +47,10 @@ public struct JoinedText: Equatable, Sendable {
     private let archives: [Data]
 
     public init(_ parts: [Part], separator: ClipSeparator) {
-        var text = "", starts: [Int] = [], secrets: [NSRange] = [], length = 0
+        var text = ""
+        var starts: [Int] = []
+        var secrets: [NSRange] = []
+        var length = 0
         for part in parts {
             if !part.text.isEmpty, !text.isEmpty {
                 let between = separator.text(after: text)
@@ -56,13 +59,17 @@ public struct JoinedText: Equatable, Sendable {
             }
             starts.append(length)
             for range in SecretFinder.ranges(in: part.text, isConcealed: part.isConcealed) {
-                secrets += Self.lines(of: range, in: part.text as NSString).map { NSRange(location: $0.location + length, length: $0.length) }
+                secrets += Self.lines(of: range, in: part.text as NSString).map {
+                    NSRange(location: $0.location + length, length: $0.length)
+                }
             }
             text += part.text
             length += part.text.utf16.count
         }
         (self.text, self.starts, self.secrets) = (text, starts, secrets)
-        let pieces = parts.contains { $0.formats != nil } ? parts.enumerated().filter { !$0.element.text.isEmpty }.map { Piece($0.element, number: $0.offset, separator) } : []
+        let pieces =
+            parts.contains { $0.formats != nil }
+            ? parts.enumerated().filter { !$0.element.text.isEmpty }.map { Piece($0.element, number: $0.offset, separator) } : []
         let isFormatted = pieces.contains(where: \.isFormatted)
         formats = isFormatted ? Self.formats(pieces, separator, text, hasMarks: false) : nil
         marked = isFormatted ? Self.formats(pieces, separator, text, hasMarks: true) : nil
@@ -74,9 +81,11 @@ public struct JoinedText: Equatable, Sendable {
 
     /// The same password may look different across line breaks in a formatted text.
     private static func lines(of range: NSRange, in text: NSString) -> [NSRange] {
-        var result: [NSRange] = [], start = range.location
+        var result: [NSRange] = []
+        var start = range.location
         while start < NSMaxRange(range) {
-            let end = text.rangeOfCharacter(from: .newlines, range: NSRange(location: start, length: NSMaxRange(range) - start)), stop = end.length > 0 ? end.location : NSMaxRange(range)
+            let end = text.rangeOfCharacter(from: .newlines, range: NSRange(location: start, length: NSMaxRange(range) - start))
+            let stop = end.length > 0 ? end.location : NSMaxRange(range)
             if stop > start { result.append(NSRange(location: start, length: stop - start)) }
             start = stop + max(end.length, 1)
         }
@@ -109,14 +118,17 @@ public struct JoinedText: Equatable, Sendable {
                 html += "<div\(hasMarks ? " \(HTMLReader.partMark)=\"\(piece.number)\"" : "")>\(piece.html)</div>"
             }
         }
-        return ClipFormats([[.init(type: "public.html", data: Data(html.utf8)), .init(type: "public.utf8-plain-text", data: Data(text.utf8))]])
+        return ClipFormats([
+            [.init(type: "public.html", data: Data(html.utf8)), .init(type: "public.utf8-plain-text", data: Data(text.utf8))]
+        ])
     }
 
     /// `nil` if the formats have no document with this text.
     private static func html(of formats: ClipFormats, text: String, isInLine: Bool) -> String? {
         let letters = text.unicodeScalars.lazy.filter { !$0.properties.isWhitespace }.count
         for read in [htmlSource, rtfSource] {
-            var html = "", found = 0
+            var html = ""
+            var found = 0
             for entries in formats.items {
                 guard let source = read(entries), let part = try? HTMLRewriter.fragment(source, isInLine: isInLine) else { continue }
                 html += formats.items.count > 1 && !isInLine ? "<div>\(part.html)</div>" : part.html
@@ -129,16 +141,20 @@ public struct JoinedText: Equatable, Sendable {
     }
 
     private static func htmlSource(_ entries: [ClipFormats.Entry]) -> String? { FormattedText.htmlData(entries).map(HTMLReader.text) }
-    private static func rtfSource(_ entries: [ClipFormats.Entry]) -> String? { FormattedText.rtfData(entries).flatMap { RTFReader.html($0, isPacked: $1) } }
+    private static func rtfSource(_ entries: [ClipFormats.Entry]) -> String? {
+        FormattedText.rtfData(entries).flatMap { RTFReader.html($0, isPacked: $1) }
+    }
 
     /// A plain text next to formatted ones
     private static func html(of part: Part) -> String {
-        let text = part.text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n"), escaped = HTMLRewriter.escaped(text)
+        let text = part.text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let escaped = HTMLRewriter.escaped(text)
         let isAddress = (text.hasPrefix("https://") || text.hasPrefix("http://")) && !text.contains(where: \.isWhitespace)
         if isAddress { return "<a href=\"\(HTMLRewriter.escaped(text, inQuotes: true))\">\(escaped)</a>" }
         // Browsers skip the first line break in this tag.
         if part.isCode, text.contains("\n") { return "<pre>\(text.hasPrefix("\n") ? "\n" : "")\(escaped)</pre>" }
         let lines = escaped.replacingOccurrences(of: "\n", with: "<br>")
-        return text.contains("  ") || text.contains("\t") || text.contains("\n ") || text.hasPrefix(" ") ? "<span style=\"white-space: pre-wrap\">\(lines)</span>" : lines
+        return text.contains("  ") || text.contains("\t") || text.contains("\n ") || text.hasPrefix(" ")
+            ? "<span style=\"white-space: pre-wrap\">\(lines)</span>" : lines
     }
 }

@@ -48,7 +48,10 @@ public struct KeychainKeyStore: HistoryKeyStore {
 
     public func load() throws -> HistoryKey? {
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(query.merging([kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne]) { $1 } as CFDictionary, &result)
+        let status = SecItemCopyMatching(
+            query.merging([kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne]) { $1 } as CFDictionary,
+            &result
+        )
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess, let data = result as? Data, let key = HistoryKey(bytes: data) else {
             throw ClipRepositoryError.keyUnavailable

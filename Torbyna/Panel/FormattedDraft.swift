@@ -35,7 +35,14 @@ final class FormattedDraft {
     static let pauseTime = Duration.milliseconds(400)
 
     /// - Parameter copy: made once, when the first letter is typed. If the formats are lost, the result is written from what the preview shows.
-    init(_ text: EditedText, of original: FormattedText, isConcealed: Bool, hasSecrets: Bool, byteCount: Int, copy: @escaping @Sendable () async -> EditedCopy) {
+    init(
+        _ text: EditedText,
+        of original: FormattedText,
+        isConcealed: Bool,
+        hasSecrets: Bool,
+        byteCount: Int,
+        copy: @escaping @Sendable () async -> EditedCopy
+    ) {
         (self.original, self.text, self.isConcealed, self.hasSecrets) = (original, text, isConcealed, hasSecrets)
         self.byteCount = byteCount
         self.copy = Task.detached(priority: .userInitiated) { await copy() }
@@ -73,7 +80,8 @@ final class FormattedDraft {
     /// Only a result that was read again and compared with the text is pasted.
     func result() async -> EditedCopy.Result {
         if let writing, writing.version == version { return await writing.result.value }
-        let text = text, copy = copy
+        let text = text
+        let copy = copy
         let task = Task.detached(priority: .userInitiated) { await copy.value.write(text) }
         writing = (version, task)
         return await task.value
@@ -90,9 +98,13 @@ final class FormattedDraft {
     }
 
     private func rest() async {
-        let number = version, text = text, isConcealed = isConcealed
+        let number = version
+        let text = text
+        let isConcealed = isConcealed
         async let secrets = Task.detached { Self.secrets(of: text, isConcealed) }.value
-        let result = await result(), found = await secrets, losesPrivateData = await copy.value.losesPrivateData
+        let result = await result()
+        let found = await secrets
+        let losesPrivateData = await copy.value.losesPrivateData
         guard number == version else { return }
         (isWrittenAnew, losesMacros, self.losesPrivateData) = (result.isWrittenAnew, result.losesMacros, losesPrivateData)
         plain = (number, result.text)

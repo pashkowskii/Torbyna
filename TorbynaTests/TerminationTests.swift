@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import Torbyna
 
 @MainActor
@@ -16,7 +17,8 @@ struct TerminationTests {
         #expect(quits == 1)
 
         // It waits for its input and would end by itself only after 20 s.
-        let process = Process(), input = Pipe()
+        let process = Process()
+        let input = Pipe()
         process.executableURL = Bundle.main.executableURL
         process.arguments = [SyntaxHighlighter.argument, "20"]
         process.standardInput = input

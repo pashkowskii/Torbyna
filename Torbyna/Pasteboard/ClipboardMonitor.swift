@@ -136,7 +136,8 @@ final class ClipboardMonitor {
             if pasteboard.changeCount == count, now() < change.deadline { self.change = change }
             return
         }
-        var hint: ClipSourceHint?, isText = false
+        var hint: ClipSourceHint?
+        var isText = false
         if case .text = payloads[0] { (hint, isText) = (self.hint(from: change.apps + apps), true) }
         let isConcealed = PasteboardReader.isConcealed(pasteboard)
         checkAccess()
@@ -148,16 +149,24 @@ final class ClipboardMonitor {
         let date = Date()
         for (index, payload) in payloads.enumerated() {
             // The first of several images is the newest, so the list keeps their order.
-            onCapture(ClipCapture(
-                payload, sourceBundleID: app?.bundleID, sourceName: app?.name, hint: hint, isConcealed: isConcealed,
-                date: date.addingTimeInterval(-0.002 * Double(index)), formats: formatReader?.formats
-            ))
+            onCapture(
+                ClipCapture(
+                    payload,
+                    sourceBundleID: app?.bundleID,
+                    sourceName: app?.name,
+                    hint: hint,
+                    isConcealed: isConcealed,
+                    date: date.addingTimeInterval(-0.002 * Double(index)),
+                    formats: formatReader?.formats
+                )
+            )
         }
     }
 
     /// The active app and the ones before it: those of the last half a second and always the one of the previous check.
     private func appsNow() -> [SourceApp] {
-        let time = now(), app = activeApp()
+        let time = now()
+        let app = activeApp()
         let previous = recentApps.last
         recentApps.removeAll { $0.seen + Self.exclusionTime < time }
         if recentApps.isEmpty, let previous { recentApps = [previous] }

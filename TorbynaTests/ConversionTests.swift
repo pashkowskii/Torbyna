@@ -1,7 +1,8 @@
 import AppKit
-import TorbynaCore
 import SwiftUI
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 @MainActor
@@ -17,13 +18,27 @@ struct ConversionTests {
 
     private func base64(_ text: String) -> String { Data(text.utf8).base64EncodedString() }
 
-    private func makeModel(_ text: String, isConcealed: Bool = false, _ recording: RecordingState = .on) async throws -> (PanelModel, DatabaseClipRepository, UUID, Output) {
-        let repository = try DatabaseClipRepository.temporary([]), output = Output()
-        let id = try #require(try await repository.add(ClipCapture(.text(text), isConcealed: isConcealed, date: Date() - 60), limits: .unlimited))
+    private func makeModel(_ text: String, isConcealed: Bool = false, _ recording: RecordingState = .on) async throws -> (
+        PanelModel, DatabaseClipRepository, UUID, Output
+    ) {
+        let repository = try DatabaseClipRepository.temporary([])
+        let output = Output()
+        let id = try #require(
+            try await repository.add(ClipCapture(.text(text), isConcealed: isConcealed, date: Date() - 60), limits: .unlimited)
+        )
         let model = PanelModel(repository: repository, recording: recording)
-        model.onWrite = { output.written.append($0); return .written }
-        model.onSaveEdited = { output.saved.append($0); return UUID() }
-        model.onSaveImage = { output.images += 1; return try? await repository.add($0, limits: .unlimited) }
+        model.onWrite = {
+            output.written.append($0)
+            return .written
+        }
+        model.onSaveEdited = {
+            output.saved.append($0)
+            return UUID()
+        }
+        model.onSaveImage = {
+            output.images += 1
+            return try? await repository.add($0, limits: .unlimited)
+        }
         await model.prepareForOpening(targetIsTerminal: false)
         await model.waitForPreview()
         return (model, repository, id, output)
@@ -96,11 +111,22 @@ struct ConversionTests {
     }
 
     @Test func imageBecomesANewItem() async throws {
-        let rep = try #require(NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: 20, pixelsHigh: 10, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ))
-        let png = try #require(rep.representation(using: .png, properties: [:])), text = "data:image/png;base64," + png.base64EncodedString()
+        let rep = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: 20,
+                pixelsHigh: 10,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            )
+        )
+        let png = try #require(rep.representation(using: .png, properties: [:]))
+        let text = "data:image/png;base64," + png.base64EncodedString()
         let (model, repository, id, output) = try await makeModel(text)
         #expect(model.offeredConversion == .decodeImage)
         // This section cannot show the new item.
@@ -109,7 +135,10 @@ struct ConversionTests {
         await model.perform(.convert)
         await model.waitForPreview()
         let new = try #require(model.selection)
-        #expect(new != id && output.images == 1 && model.query == ClipQuery() && model.shown?.item.id == new && model.shown?.item.type.kind == .image)
+        #expect(
+            new != id && output.images == 1 && model.query == ClipQuery() && model.shown?.item.id == new
+                && model.shown?.item.type.kind == .image
+        )
         guard case .image(let saved) = try await repository.payload(new) else { return #expect(Bool(false)) }
         #expect(saved == png && model.drafts.isEmpty)
         #expect(try await repository.item(id).text == text)
@@ -129,7 +158,12 @@ struct ConversionTests {
     /// The real text view: the new text, its hidden part and ⌘Z.
     @Test func conversionIsOneStepOfUndo() async throws {
         let (model, _, id, _) = try await makeModel(base64(oneLine))
-        let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 880, height: 560), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -3000, y: 0, width: 880, height: 560),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let host = NSHostingView(rootView: PanelView(model: model))

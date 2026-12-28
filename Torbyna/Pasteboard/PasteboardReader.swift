@@ -22,7 +22,9 @@ enum PasteboardReader {
         }
         var images: [Data] = []
         for item in items {
-            guard let type = item.availableType(from: imageTypes), let data = item.data(forType: type), !images.contains(data) else { continue }
+            guard let type = item.availableType(from: imageTypes), let data = item.data(forType: type), !images.contains(data) else {
+                continue
+            }
             images.append(data)
         }
         // Links with one picture among them are still a text.
@@ -64,7 +66,10 @@ enum PasteboardReader {
         func string() -> String? {
             guard let length = number(), length <= (bytes.count - position) / 2 else { return nil }
             defer { position += (length * 2 + 3) / 4 * 4 }
-            return String(decoding: (0..<length).map { UInt16(bytes[position + $0 * 2]) | UInt16(bytes[position + $0 * 2 + 1]) << 8 }, as: UTF16.self)
+            return String(
+                decoding: (0..<length).map { UInt16(bytes[position + $0 * 2]) | UInt16(bytes[position + $0 * 2 + 1]) << 8 },
+                as: UTF16.self
+            )
         }
         guard let count = number() else { return nil }
         for _ in 0..<min(count, 64) {

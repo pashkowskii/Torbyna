@@ -1,14 +1,19 @@
 import AppKit
 import Carbon.HIToolbox
-import TorbynaCore
 import SwiftUI
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 @MainActor
 struct ShortcutTests {
-    private func shortcut(_ code: Int, _ modifiers: NSEvent.ModifierFlags) -> Shortcut { Shortcut(keyCode: UInt16(code), modifiers: modifiers) }
-    private func problem(_ code: Int, _ modifiers: NSEvent.ModifierFlags) -> Shortcut.Problem? { shortcut(code, modifiers).problem { _ in false } }
+    private func shortcut(_ code: Int, _ modifiers: NSEvent.ModifierFlags) -> Shortcut {
+        Shortcut(keyCode: UInt16(code), modifiers: modifiers)
+    }
+    private func problem(_ code: Int, _ modifiers: NSEvent.ModifierFlags) -> Shortcut.Problem? {
+        shortcut(code, modifiers).problem { _ in false }
+    }
 
     @Test func titlesFollowMacOS() {
         let english = L10n(.english)
@@ -35,7 +40,8 @@ struct ShortcutTests {
     }
 
     @Test func settingIsSaved() throws {
-        let name = temporarySuite(), defaults = try #require(UserDefaults(suiteName: name))
+        let name = temporarySuite()
+        let defaults = try #require(UserDefaults(suiteName: name))
         defaults.removePersistentDomain(forName: name)
         defer { defaults.removePersistentDomain(forName: name) }
         #expect(PanelSettings.load(from: defaults).opensByShortcut && PanelSettings.load(from: defaults).shortcut == .initial)
@@ -49,7 +55,8 @@ struct ShortcutTests {
 
     @Test func recordingKeepsOldShortcutUntilNewOneFits() {
         let model = PanelModel(repository: nil, recording: .on)
-        let space = shortcut(kVK_Space, .command), new = shortcut(kVK_ANSI_B, [.option, .command])
+        let space = shortcut(kVK_Space, .command)
+        let new = shortcut(kVK_ANSI_B, [.option, .command])
         model.isShortcutTaken = { $0 == space }
         // Keys count only while the settings wait for them.
         model.recordShortcut(new)
@@ -92,15 +99,24 @@ struct ShortcutTests {
         #expect(global.set(keys))
         func send(_ signature: OSType) throws -> OSStatus {
             var event: EventRef?
-            #expect(CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kEventHotKeyPressed), 0, EventAttributes(kEventAttributeNone), &event) == noErr)
+            #expect(
+                CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kEventHotKeyPressed), 0, EventAttributes(kEventAttributeNone), &event)
+                    == noErr
+            )
             let made = try #require(event)
             var id = EventHotKeyID(signature: signature, id: 1)
-            SetEventParameter(made, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), MemoryLayout<EventHotKeyID>.size, &id)
+            SetEventParameter(
+                made,
+                EventParamName(kEventParamDirectObject),
+                EventParamType(typeEventHotKeyID),
+                MemoryLayout<EventHotKeyID>.size,
+                &id
+            )
             return SendEventToEventTarget(made, GetApplicationEventTarget())
         }
         #expect(try send(GlobalShortcut.signature) == noErr)
         #expect(presses == 1)
-        _ = try send(0x54455354)
+        _ = try send(0x5445_5354)
         #expect(presses == 1)
         #expect(global.set(nil) && global.shortcut == nil)
     }

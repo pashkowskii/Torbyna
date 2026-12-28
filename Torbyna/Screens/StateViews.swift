@@ -6,9 +6,12 @@ struct FirstRunView: View {
 
     var body: some View {
         MessageView(
-            icon: nil, iconColor: Theme.accent, titleSize: 24,
+            icon: nil,
+            iconColor: Theme.accent,
+            titleSize: 24,
             title: "Save what you copy on this Mac?",
-            details: "The history stays on this computer only. What is already on the clipboard is not read. Copied passwords are saved too: the history is encrypted, and they are blurred on the screen. You can pause recording at any time."
+            details:
+                "The history stays on this computer only. What is already on the clipboard is not read. Copied passwords are saved too: the history is encrypted, and they are blurred on the screen. You can pause recording at any time."
         ) {
             Button("Turn On History") { model.setRecording(.on) }.buttonStyle(PanelButtonStyle(kind: .primary, height: 34))
             Button("Later") { model.onClose() }.buttonStyle(PanelButtonStyle(kind: .secondary, height: 34))
@@ -19,11 +22,15 @@ struct FirstRunView: View {
 struct AccessDeniedView: View {
     let model: PanelModel
 
-    static func openSettings() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Pasteboard")!) }
+    static func openSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Pasteboard")!)
+    }
 
     var body: some View {
         MessageView(
-            icon: "lock", iconColor: Theme.danger, titleSize: 20,
+            icon: "lock",
+            iconColor: Theme.danger,
+            titleSize: 20,
             title: "macOS restricted clipboard access",
             details: "New copies don’t reach the history. Check access for Torbyna in System Settings, under Privacy & Security."
         ) {
@@ -47,8 +54,16 @@ struct OpenFailedView: View {
 
     private var text: (title: LocalizedStringKey, details: LocalizedStringKey) {
         switch model.openingError {
-        case .keyUnavailable: ("Encryption key unavailable", "The history is encrypted with a key from your login keychain. Unlock the keychain and try again. The history is unchanged.")
-        case .newerDatabase: ("History from a newer version", "A newer version of Torbyna has changed this history. Update the app to open it. The database is unchanged.")
+        case .keyUnavailable:
+            (
+                "Encryption key unavailable",
+                "The history is encrypted with a key from your login keychain. Unlock the keychain and try again. The history is unchanged."
+            )
+        case .newerDatabase:
+            (
+                "History from a newer version",
+                "A newer version of Torbyna has changed this history. Update the app to open it. The database is unchanged."
+            )
         default: ("Couldn’t open history", "The database is unchanged.")
         }
     }
@@ -69,7 +84,8 @@ private struct MessageView<Buttons: View>: View {
                 Image(systemName: icon).font(.system(size: 34)).foregroundStyle(iconColor).accessibilityHidden(true)
             } else {
                 // The picture has its own margins, so it is moved to line up with the text.
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72).padding(.leading, -7).accessibilityHidden(true)
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72).padding(.leading, -7)
+                    .accessibilityHidden(true)
             }
             Text(title).font(.system(size: titleSize, weight: .semibold)).padding(.top, 18).accessibilityAddTraits(.isHeader)
             Text(details).foregroundStyle(Theme.textSecondary).lineSpacing(3).padding(.top, 14)

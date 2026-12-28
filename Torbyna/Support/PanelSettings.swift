@@ -33,14 +33,19 @@ struct PanelSettings: Equatable {
 extension PanelSettings {
     static func load(from defaults: UserDefaults = .app) -> PanelSettings {
         PanelSettings(
-            autoPaste: defaults.bool(forKey: autoPasteKey), findsTextInImages: defaults.object(forKey: imageTextKey) as? Bool ?? true,
+            autoPaste: defaults.bool(forKey: autoPasteKey),
+            findsTextInImages: defaults.object(forKey: imageTextKey) as? Bool ?? true,
             findsTextInFiles: defaults.object(forKey: fileTextKey) as? Bool ?? true,
             hidesSecrets: defaults.object(forKey: secretsKey) as? Bool ?? true,
             loadsPictures: defaults.object(forKey: picturesKey) as? Bool ?? true,
             separator: defaults.string(forKey: separatorKey).flatMap(ClipSeparator.init) ?? .newLine,
-            collapsesSidebar: defaults.bool(forKey: sidebarKey), limits: .load(from: defaults), excludedApps: .load(from: defaults),
-            theme: .load(from: defaults), language: .load(from: defaults),
-            opensByShortcut: defaults.object(forKey: shortcutKey) as? Bool ?? true, shortcut: .load(from: defaults)
+            collapsesSidebar: defaults.bool(forKey: sidebarKey),
+            limits: .load(from: defaults),
+            excludedApps: .load(from: defaults),
+            theme: .load(from: defaults),
+            language: .load(from: defaults),
+            opensByShortcut: defaults.object(forKey: shortcutKey) as? Bool ?? true,
+            shortcut: .load(from: defaults)
         )
     }
 

@@ -70,7 +70,11 @@ public struct FormattedText: Equatable, Sendable {
     public struct Paragraph: Hashable, Codable, Sendable {
         private enum CodingKeys: CodingKey { case runs, kind, marker, level, quote, alignment, cell, hasGap, part, box }
 
-        public enum Kind: Hashable, Codable, Sendable { case body, heading(Int), code, line }
+        public enum Kind: Hashable, Codable, Sendable {
+            case body
+            case heading(Int)
+            case code, line
+        }
 
         public internal(set) var runs: [Run] = []
         public internal(set) var kind = Kind.body
@@ -104,11 +108,14 @@ public struct FormattedText: Equatable, Sendable {
     init(_ paragraphs: [Paragraph], embedded: [String: EmbeddedPicture] = [:]) {
         self.paragraphs = paragraphs
         self.embedded = embedded
-        var string = "", plain = ""
+        var string = ""
+        var plain = ""
         for (index, paragraph) in paragraphs.enumerated() {
             let text = (paragraph.marker.map { $0 + "\t" } ?? "") + paragraph.runs.map(\.text).joined()
             let next = index + 1 < paragraphs.count ? paragraphs[index + 1].cell : nil
-            let isSameRow = paragraph.cell.map { cell in next.map { $0.table == cell.table && $0.row == cell.row && $0.column != cell.column } ?? false } ?? false
+            let isSameRow =
+                paragraph.cell.map { cell in next.map { $0.table == cell.table && $0.row == cell.row && $0.column != cell.column } ?? false
+                } ?? false
             string += text + "\n"
             plain += text + (isSameRow ? "\t" : "\n")
         }
@@ -126,7 +133,8 @@ public struct FormattedText: Equatable, Sendable {
 
     /// Where the parts of a `JoinedText` begin in `string`
     public var parts: [(number: Int, start: Int)] {
-        var result: [(number: Int, start: Int)] = [], start = 0
+        var result: [(number: Int, start: Int)] = []
+        var start = 0
         for paragraph in paragraphs {
             if let part = paragraph.part { result.append((part, start)) }
             start += paragraph.runs.reduce((paragraph.marker?.utf16.count ?? -1) + 1) { $0 + $1.text.utf16.count } + 1
@@ -136,10 +144,16 @@ public struct FormattedText: Equatable, Sendable {
 
     /// A page or a letter with code in it, not a piece of code from an editor: it has words outside the code and something that only a document has.
     public var isDocument: Bool {
-        var words = 0, hasParts = false
+        var words = 0
+        var hasParts = false
         for paragraph in paragraphs {
-            if paragraph.kind == .code { hasParts = true; continue }
-            if paragraph.kind != .body || paragraph.marker != nil || paragraph.quote > 0 || paragraph.cell != nil || paragraph.box != nil { hasParts = true }
+            if paragraph.kind == .code {
+                hasParts = true
+                continue
+            }
+            if paragraph.kind != .body || paragraph.marker != nil || paragraph.quote > 0 || paragraph.cell != nil || paragraph.box != nil {
+                hasParts = true
+            }
             for run in paragraph.runs {
                 if run.style.isCode || run.style.link != nil { hasParts = true }
                 if !run.style.isCode { words += run.text.unicodeScalars.lazy.filter(\.properties.isAlphabetic).count }
@@ -152,7 +166,8 @@ public struct FormattedText: Equatable, Sendable {
     public func secrets(knownIn text: String, at known: [NSRange], isConcealed: Bool) -> [NSRange] {
         var found = SecretFinder.ranges(in: plainString, isConcealed: isConcealed)
         guard !isConcealed else { return found }
-        let own = string as NSString, original = text as NSString
+        let own = string as NSString
+        let original = text as NSString
         for value in Set(known.filter { NSMaxRange($0) <= original.length }.map(original.substring)) where !value.isEmpty {
             var start = 0
             while start < own.length {
@@ -194,12 +209,15 @@ extension FormattedText {
     struct TooLarge: Error {}
 
     /// - Parameter text: the plain text of the same copy
-    public static func read(_ formats: ClipFormats, text: String) -> Reading { read(formats, text: text, archives: { WebArchive.find(formats) }) }
+    public static func read(_ formats: ClipFormats, text: String) -> Reading {
+        read(formats, text: text, archives: { WebArchive.find(formats) })
+    }
 
     static func read(_ formats: ClipFormats, text: String, archives: @escaping () -> [Data]) -> Reading {
         guard text.utf8.count <= limits.letters * 4 else { return .tooLarge }
         let letters = text.unicodeScalars.lazy.filter { !$0.properties.isWhitespace }.count
-        var isTooLarge = false, withoutPictures: FormattedText?
+        var isTooLarge = false
+        var withoutPictures: FormattedText?
         for read in [html, rtf] {
             do {
                 var all: [Paragraph] = []
@@ -215,7 +233,9 @@ extension FormattedText {
                 guard result.isStyled, shown * 10 >= letters * 7 else { continue }
                 if let withoutPictures {
                     // Notes leaves the pictures out of its HTML.
-                    return .formatted(result.embedded.values.contains { max($0.size.width, $0.size.height) > 24 } ? result : withoutPictures)
+                    return .formatted(
+                        result.embedded.values.contains { max($0.size.width, $0.size.height) > 24 } ? result : withoutPictures
+                    )
                 }
                 let hasPictures = result.paragraphs.contains { $0.runs.contains { $0.picture != nil } }
                 guard !hasPictures, formats.items.contains(where: { packedData($0) != nil }) else { return .formatted(result) }
@@ -237,17 +257,22 @@ extension FormattedText {
     /// Word and Notes name files on the disk of the author. The same pictures are in the RTF in the same order.
     private static func findPictures(of paragraphs: inout [Paragraph], in entries: [ClipFormats.Entry], _ pictures: PictureCollector) {
         var all: [(paragraph: Int, run: Int)] = []
-        for (place, paragraph) in paragraphs.enumerated() { for (run, value) in paragraph.runs.enumerated() where value.picture != nil { all.append((place, run)) } }
+        for (place, paragraph) in paragraphs.enumerated() {
+            for (run, value) in paragraph.runs.enumerated() where value.picture != nil { all.append((place, run)) }
+        }
         let lost = all.filter { paragraphs[$0.paragraph].runs[$0.run].picture?.key == nil }
         guard !lost.isEmpty else { return }
         let found = packedData(entries).map(RTFReader.pictures) ?? plainData(entries).map(RTFPictures.read) ?? []
         guard found.count == lost.count || found.count == all.count else { return }
-        for (place, data) in zip(found.count == lost.count ? lost : all, found) where paragraphs[place.paragraph].runs[place.run].picture?.key == nil {
+        for (place, data) in zip(found.count == lost.count ? lost : all, found)
+        where paragraphs[place.paragraph].runs[place.run].picture?.key == nil {
             paragraphs[place.paragraph].runs[place.run].picture?.key = pictures.add(data, inPoints: true)
         }
     }
 
-    static func htmlData(_ entries: [ClipFormats.Entry]) -> Data? { entries.first { ["public.html", "Apple HTML pasteboard type"].contains($0.type) }?.data }
+    static func htmlData(_ entries: [ClipFormats.Entry]) -> Data? {
+        entries.first { ["public.html", "Apple HTML pasteboard type"].contains($0.type) }?.data
+    }
 
     private static func rtf(_ entries: [ClipFormats.Entry], _ pictures: PictureCollector) throws -> [Paragraph]? {
         try rtfData(entries).flatMap { try RTFReader.paragraphs($0, isPacked: $1, pictures) }
@@ -260,8 +285,12 @@ extension FormattedText {
         return (packed, true)
     }
 
-    private static func plainData(_ entries: [ClipFormats.Entry]) -> Data? { entries.first { ["public.rtf", "NeXT Rich Text Format v1.0 pasteboard type"].contains($0.type) }?.data }
-    private static func packedData(_ entries: [ClipFormats.Entry]) -> Data? { entries.first { ["com.apple.flat-rtfd", "NeXT RTFD pasteboard type"].contains($0.type) }?.data }
+    private static func plainData(_ entries: [ClipFormats.Entry]) -> Data? {
+        entries.first { ["public.rtf", "NeXT Rich Text Format v1.0 pasteboard type"].contains($0.type) }?.data
+    }
+    private static func packedData(_ entries: [ClipFormats.Entry]) -> Data? {
+        entries.first { ["com.apple.flat-rtfd", "NeXT RTFD pasteboard type"].contains($0.type) }?.data
+    }
 
     static func check(_ paragraphs: [Paragraph]) throws {
         guard paragraphs.count <= limits.paragraphs, paragraphs.lazy.compactMap(\.cell).count <= limits.cells else { throw TooLarge() }
@@ -290,13 +319,22 @@ extension FormattedText {
             if paragraphs[index].kind == .body, paragraphs[index].marker == nil, paragraphs[index].cell == nil, let usual, usual > 0 {
                 let runs = paragraphs[index].runs.filter { !$0.text.allSatisfy(\.isWhitespace) }
                 if let smallest = runs.map({ $0.size ?? usual }).min(), runs.reduce(0, { $0 + $1.text.count }) <= 200 {
-                    let isBold = runs.allSatisfy(\.style.isBold), ratio = smallest / usual
-                    if ratio >= 1.6 { paragraphs[index].kind = .heading(1) } else if ratio >= 1.3 { paragraphs[index].kind = .heading(2) } else if ratio >= 1.12, isBold { paragraphs[index].kind = .heading(3) }
+                    let isBold = runs.allSatisfy(\.style.isBold)
+                    let ratio = smallest / usual
+                    if ratio >= 1.6 {
+                        paragraphs[index].kind = .heading(1)
+                    } else if ratio >= 1.3 {
+                        paragraphs[index].kind = .heading(2)
+                    } else if ratio >= 1.12, isBold {
+                        paragraphs[index].kind = .heading(3)
+                    }
                 }
             }
             for place in paragraphs[index].runs.indices { paragraphs[index].runs[place].size = nil }
         }
-        func isBlank(_ paragraph: Paragraph) -> Bool { paragraph.isEmpty && paragraph.cell == nil && paragraph.kind != .line && paragraph.marker == nil }
+        func isBlank(_ paragraph: Paragraph) -> Bool {
+            paragraph.isEmpty && paragraph.cell == nil && paragraph.kind != .line && paragraph.marker == nil
+        }
         while let last = paragraphs.last, isBlank(last) { paragraphs.removeLast() }
         let dropped = paragraphs.prefix(while: isBlank)
         paragraphs.removeFirst(dropped.count)

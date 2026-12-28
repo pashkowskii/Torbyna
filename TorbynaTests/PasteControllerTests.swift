@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
 import Testing
+
 @testable import Torbyna
 
 /// No test presses real keys: `pressPaste` is always replaced.
@@ -27,12 +28,18 @@ final class PasteControllerTests {
 
     private func makeController(timeout: Duration = .milliseconds(150)) -> PasteController {
         let system = PasteController.System(
-            isAllowed: { self.onCheck(); return self.isAllowed },
+            isAllowed: {
+                self.onCheck()
+                return self.isAllowed
+            },
             activeApp: { self.active },
             focusedWindow: { _ in self.current },
             ownsKeyboard: { self.ownsKeyboard },
             holdsOtherModifiers: { self.modifiers },
-            pressPaste: { self.presses += 1; return true }
+            pressPaste: {
+                self.presses += 1
+                return true
+            }
         )
         pasteboard.clearContents()
         pasteboard.setString("made-up", forType: .string)
@@ -57,7 +64,10 @@ final class PasteControllerTests {
         #expect(await !paste(window: window))
         #expect(presses == 0)
         var checks = 0
-        onCheck = { checks += 1; if checks == 3 { self.ownsKeyboard = false } }
+        onCheck = {
+            checks += 1
+            if checks == 3 { self.ownsKeyboard = false }
+        }
         #expect(await paste(makeController(timeout: .seconds(30)), window: window))
         #expect(presses == 1)
     }
@@ -65,7 +75,10 @@ final class PasteControllerTests {
     @Test func waitsForFocusToReturn() async {
         active = ProcessInfo.processInfo.processIdentifier
         var checks = 0
-        onCheck = { checks += 1; if checks == 3 { self.active = self.app } }
+        onCheck = {
+            checks += 1
+            if checks == 3 { self.active = self.app }
+        }
         // A long limit: other tests share the main thread.
         #expect(await paste(makeController(timeout: .seconds(30)), window: window))
         #expect(presses == 1)
@@ -109,7 +122,16 @@ final class PasteControllerTests {
         pasteboard.setString("another", forType: .string)
         #expect(await !paste(controller, window: window))
         // Nothing was chosen at all.
-        let unused = PasteController(pasteboard: pasteboard, system: .init(isAllowed: { true }, pressPaste: { self.presses += 1; return true }))
+        let unused = PasteController(
+            pasteboard: pasteboard,
+            system: .init(
+                isAllowed: { true },
+                pressPaste: {
+                    self.presses += 1
+                    return true
+                }
+            )
+        )
         #expect(await !paste(unused, window: window))
         #expect(presses == 0)
     }
@@ -120,7 +142,9 @@ final class PasteControllerTests {
     }
 
     @Test func terminalsOnlyGetCopy() {
-        for id in ["com.apple.Terminal", "com.googlecode.iterm2", "net.kovidgoyal.kitty"] { #expect(PanelController.terminalBundleIDs.contains(id)) }
+        for id in ["com.apple.Terminal", "com.googlecode.iterm2", "net.kovidgoyal.kitty"] {
+            #expect(PanelController.terminalBundleIDs.contains(id))
+        }
         for id in ["com.microsoft.VSCode", "com.jetbrains.goland"] { #expect(!PanelController.terminalBundleIDs.contains(id)) }
     }
 }

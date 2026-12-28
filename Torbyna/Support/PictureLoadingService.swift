@@ -18,7 +18,11 @@ final class PictureLoadingService {
     private var failures: [String: ContinuousClock.Instant] = [:]
     private let pause: Duration
 
-    init(download: @escaping Download = PictureDownloader().download, pause: Duration = .seconds(60), onChange: @escaping (UUID) async -> Void) {
+    init(
+        download: @escaping Download = PictureDownloader().download,
+        pause: Duration = .seconds(60),
+        onChange: @escaping (UUID) async -> Void
+    ) {
         (self.download, self.pause, self.onChange) = (download, pause, onChange)
     }
 
@@ -49,7 +53,10 @@ final class PictureLoadingService {
     /// Returns whether there is something that the preview does not know about yet.
     private func loadAll(_ links: [PictureLink], _ id: UUID, _ repository: DatabaseClipRepository) async -> Bool {
         let download = download
-        var waiting = links[...], bytes = 0, isChanged = false, last = ContinuousClock.now
+        var waiting = links[...]
+        var bytes = 0
+        var isChanged = false
+        var last = ContinuousClock.now
         await withTaskGroup(of: (PictureLink, Data?).self) { group in
             func start() {
                 guard bytes < Self.limits.bytes, let link = waiting.popFirst() else { return }

@@ -32,7 +32,9 @@ class CodeTextView: NSTextView {
     override var textContainerOrigin: NSPoint {
         var left = parts.isEmpty ? textContainerInset.width : Self.margin + partsWidth
         // The column stands in the middle of the block, also when a scroller takes a part of the room.
-        if parts.isEmpty, !isHorizontallyResizable, let scroll = enclosingScrollView, let textContainer { left = max(left, ((scroll.frame.width - textContainer.size.width) / 2).rounded(.down)) }
+        if parts.isEmpty, !isHorizontallyResizable, let scroll = enclosingScrollView, let textContainer {
+            left = max(left, ((scroll.frame.width - textContainer.size.width) / 2).rounded(.down))
+        }
         return NSPoint(x: left, y: textContainerInset.height)
     }
 
@@ -57,7 +59,12 @@ class CodeTextView: NSTextView {
         self.topMargin = topMargin
         textContainerInset = NSSize(width: leastInset, height: topMargin)
         scroll.contentView.postsFrameChangedNotifications = true
-        NotificationCenter.default.addObserver(self, selector: #selector(roomChanged), name: NSView.frameDidChangeNotification, object: scroll.contentView)
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(roomChanged),
+            name: NSView.frameDidChangeNotification,
+            object: scroll.contentView
+        )
     }
 
     private var roomHeight: CGFloat = 0, roomWidth: CGFloat = 0
@@ -69,13 +76,20 @@ class CodeTextView: NSTextView {
             roomWidth = room.bounds.width
             needsLayout = true
         }
-        let old = roomHeight, top = room.bounds.minY
+        let old = roomHeight
+        let top = room.bounds.minY
         roomHeight = room.bounds.height
         if roomHeight != old { roomHeightChanged(to: roomHeight) }
-        guard roomHeight < old, isEditable, window?.firstResponder === self, let layoutManager, layoutManager.numberOfGlyphs > 0 else { return }
-        let place = selectedRange().location, glyph = layoutManager.glyphIndexForCharacter(at: place)
+        guard roomHeight < old, isEditable, window?.firstResponder === self, let layoutManager, layoutManager.numberOfGlyphs > 0 else {
+            return
+        }
+        let place = selectedRange().location
+        let glyph = layoutManager.glyphIndexForCharacter(at: place)
         let isAfterLastBreak = place == (string as NSString).length && layoutManager.extraLineFragmentRect.height > 0
-        let line = (isAfterLastBreak ? layoutManager.extraLineFragmentRect : layoutManager.lineFragmentRect(forGlyphAt: min(glyph, layoutManager.numberOfGlyphs - 1), effectiveRange: nil))
+        let line =
+            (isAfterLastBreak
+            ? layoutManager.extraLineFragmentRect
+            : layoutManager.lineFragmentRect(forGlyphAt: min(glyph, layoutManager.numberOfGlyphs - 1), effectiveRange: nil))
             .offsetBy(dx: 0, dy: textContainerOrigin.y)
         // A cursor that was scrolled away stays away.
         guard line.minY < top + old, line.maxY > top + roomHeight else { return }
@@ -111,7 +125,9 @@ class CodeTextView: NSTextView {
 
     /// The calendar and the type picker lie over the text, and the pointer over them is not a text cursor.
     override func mouseMoved(with event: NSEvent) { if isUncovered(event) { super.mouseMoved(with: event) } else { NSCursor.arrow.set() } }
-    override func cursorUpdate(with event: NSEvent) { if isUncovered(event) { super.cursorUpdate(with: event) } else { NSCursor.arrow.set() } }
+    override func cursorUpdate(with event: NSEvent) {
+        if isUncovered(event) { super.cursorUpdate(with: event) } else { NSCursor.arrow.set() }
+    }
 
     private func isUncovered(_ event: NSEvent) -> Bool {
         guard let content = window?.contentView, let container = content.superview else { return true }
@@ -173,7 +189,9 @@ class CodeTextView: NSTextView {
 
     func keepPlace() {
         guard keptPlace == nil, let scroll = enclosingScrollView, scroll.contentSize.width > 0, frame.width > 0 else { return }
-        keptPlace = (isEditable ? readingPlace(of: selectedRange().location) ?? readingPlace() : readingPlace(), scroll.contentView.bounds.minY <= 1)
+        keptPlace = (
+            isEditable ? readingPlace(of: selectedRange().location) ?? readingPlace() : readingPlace(), scroll.contentView.bounds.minY <= 1
+        )
     }
 
     func forgetKeptPlace() { keptPlace = nil }
@@ -182,7 +200,9 @@ class CodeTextView: NSTextView {
     func restoreKeptPlace() {
         guard let keptPlace, let scroll = enclosingScrollView else { return }
         if keptPlace.isAtTop {
-            guard let place = keptPlace.place, let line = line(at: place.letter), line.maxY + textContainerOrigin.y > scroll.contentSize.height else {
+            guard let place = keptPlace.place, let line = line(at: place.letter),
+                line.maxY + textContainerOrigin.y > scroll.contentSize.height
+            else {
                 scroll.contentView.scroll(to: .zero)
                 return scroll.reflectScrolledClipView(scroll.contentView)
             }
@@ -197,26 +217,36 @@ class CodeTextView: NSTextView {
             layoutManager.ensureLayout(forCharacterRange: NSRange(location: textStorage.length - 1, length: 1))
             if layoutManager.extraLineFragmentRect.height > 0 { return layoutManager.extraLineFragmentRect }
         }
-        return layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: min(letter, textStorage.length - 1)), effectiveRange: nil)
+        return layoutManager.lineFragmentRect(
+            forGlyphAt: layoutManager.glyphIndexForCharacter(at: min(letter, textStorage.length - 1)),
+            effectiveRange: nil
+        )
     }
 
     /// The first line in sight. `nil` at the beginning of the text
     func readingPlace() -> ReadingPlace? {
-        guard let scroll = enclosingScrollView, let layoutManager, let textContainer, scroll.contentView.bounds.minY > textContainerInset.height, layoutManager.numberOfGlyphs > 0 else { return nil }
+        guard let scroll = enclosingScrollView, let layoutManager, let textContainer,
+            scroll.contentView.bounds.minY > textContainerInset.height, layoutManager.numberOfGlyphs > 0
+        else { return nil }
         let top = scroll.contentView.bounds.minY - textContainerOrigin.y
         let glyph = layoutManager.glyphIndex(for: NSPoint(x: 0, y: top), in: textContainer)
-        return ReadingPlace(letter: layoutManager.characterIndexForGlyph(at: glyph), distance: layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY - top)
+        return ReadingPlace(
+            letter: layoutManager.characterIndexForGlyph(at: glyph),
+            distance: layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY - top
+        )
     }
 
     /// - Returns: `nil` if this letter is out of sight
     func readingPlace(of letter: Int) -> ReadingPlace? {
         guard let scroll = enclosingScrollView, let line = line(at: letter) else { return nil }
         let top = scroll.contentView.bounds.minY - textContainerOrigin.y
-        return line.maxY > top && line.minY < top + scroll.contentSize.height ? ReadingPlace(letter: letter, distance: line.minY - top) : nil
+        return line.maxY > top && line.minY < top + scroll.contentSize.height
+            ? ReadingPlace(letter: letter, distance: line.minY - top) : nil
     }
 
     func restore(_ place: ReadingPlace) {
-        guard let scroll = enclosingScrollView, let layoutManager, let textContainer, let textStorage, place.letter <= textStorage.length else { return }
+        guard let scroll = enclosingScrollView, let layoutManager, let textContainer, let textStorage, place.letter <= textStorage.length
+        else { return }
         // One more screen under this line, otherwise there is no room to scroll.
         layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: min(place.letter + 5_000, textStorage.length)))
         guard let line = line(at: place.letter) else { return }
@@ -227,7 +257,10 @@ class CodeTextView: NSTextView {
             setFrameSize(NSSize(width: frame.width, height: height))
             isFitting = false
         }
-        let wanted = NSRect(origin: NSPoint(x: scroll.contentView.bounds.minX, y: line.minY + textContainerOrigin.y - place.distance), size: scroll.contentView.bounds.size)
+        let wanted = NSRect(
+            origin: NSPoint(x: scroll.contentView.bounds.minX, y: line.minY + textContainerOrigin.y - place.distance),
+            size: scroll.contentView.bounds.size
+        )
         scroll.contentView.scroll(to: scroll.contentView.constrainBoundsRect(wanted).origin)
         scroll.reflectScrolledClipView(scroll.contentView)
     }
@@ -243,9 +276,11 @@ class CodeTextView: NSTextView {
     }
 
     private func comeBack() {
-        guard isComingBack, let lastReturn, let scroll = enclosingScrollView, scroll.contentSize.width > 0, scroll.contentSize.height > 0 else { return }
+        guard isComingBack, let lastReturn, let scroll = enclosingScrollView, scroll.contentSize.width > 0, scroll.contentSize.height > 0
+        else { return }
         isComingBack = false
-        let length = (string as NSString).length, start = min(lastReturn.selection.location, length)
+        let length = (string as NSString).length
+        let start = min(lastReturn.selection.location, length)
         setSelectedRange(NSRange(location: start, length: min(NSMaxRange(lastReturn.selection), length) - start))
         if let place = lastReturn.place { restore(place) }
     }
@@ -260,7 +295,8 @@ class CodeTextView: NSTextView {
     var onPaste: ((NSPasteboard) -> Bool)?
 
     override func copy(_ sender: Any?) {
-        guard selectedRanges.contains(where: { $0.rangeValue.length > 0 }), writeSelection(to: pasteboard, types: writablePasteboardTypes) else { return }
+        guard selectedRanges.contains(where: { $0.rangeValue.length > 0 }), writeSelection(to: pasteboard, types: writablePasteboardTypes)
+        else { return }
         if isConcealed { PasteboardWriter.markAsConcealed(pasteboard) }
     }
 
@@ -295,14 +331,17 @@ class CodeTextView: NSTextView {
     override func insertText(_ string: Any, replacementRange: NSRange) {
         // A real key press does not name the place, a replacement from the input method does.
         if editsCode, replacementRange.location == NSNotFound, let typed = string as? String,
-           let edit = CodeEditing.typing(typed, in: self.string as NSString, selection: selectedRange(), style: style, isAdded: isAdded) {
+            let edit = CodeEditing.typing(typed, in: self.string as NSString, selection: selectedRange(), style: style, isAdded: isAdded)
+        {
             return apply(edit)
         }
         super.insertText(string, replacementRange: replacementRange)
     }
 
     override func deleteBackward(_ sender: Any?) {
-        if editsCode, let edit = CodeEditing.deleting(in: string as NSString, selection: selectedRange(), isAdded: isAdded) { return apply(edit) }
+        if editsCode, let edit = CodeEditing.deleting(in: string as NSString, selection: selectedRange(), isAdded: isAdded) {
+            return apply(edit)
+        }
         super.deleteBackward(sender)
     }
 
@@ -338,7 +377,9 @@ class CodeTextView: NSTextView {
         guard editsCode, var guides else { return false }
         // In a short text the moved lines themselves would look like a larger level, and ⇧Tab would not take back what Tab did.
         if let lastShift, lastShift.text == string { guides = lastShift.guides }
-        guard let shift = CodeEditing.shift(deeper: deeper, in: string as NSString, selection: selectedRange(), guides: guides, style: style) else { return false }
+        guard
+            let shift = CodeEditing.shift(deeper: deeper, in: string as NSString, selection: selectedRange(), guides: guides, style: style)
+        else { return false }
         if !shift.places.isEmpty, change(shift.places, to: shift.text, selecting: shift.selection) {
             lastShift = (string, guides)
         }
@@ -389,11 +430,16 @@ class CodeTextView: NSTextView {
         if let textStorage {
             let all = NSRange(location: 0, length: textStorage.length)
             // The letters next to the change belong to the same value.
-            let near = NSIntersectionRange(NSRange(location: max(range.location - 1, 0), length: range.length + (range.location > 0 ? 2 : 1)), all)
+            let near = NSIntersectionRange(
+                NSRange(location: max(range.location - 1, 0), length: range.length + (range.location > 0 ? 2 : 1)),
+                all
+            )
             var hidden: [NSRange] = []
             textStorage.enumerateAttribute(.secret, in: near) { value, part, _ in
                 var whole = part
-                if value != nil, textStorage.attribute(.secret, at: part.location, longestEffectiveRange: &whole, in: all) != nil { hidden.append(whole) }
+                if value != nil, textStorage.attribute(.secret, at: part.location, longestEffectiveRange: &whole, in: all) != nil {
+                    hidden.append(whole)
+                }
             }
             for part in hidden { textStorage.removeAttribute(.secret, range: part) }
         }
@@ -408,14 +454,21 @@ class CodeTextView: NSTextView {
         let range = NSIntersectionRange(NSRange(location: start, length: result.length), NSRange(location: 0, length: textStorage.length))
         textStorage.enumerateAttribute(.secret, in: range) { value, part, _ in
             guard value != nil else { return }
-            result.replaceCharacters(in: NSRange(location: part.location - start, length: part.length), with: String(repeating: "•", count: part.length))
+            result.replaceCharacters(
+                in: NSRange(location: part.location - start, length: part.length),
+                with: String(repeating: "•", count: part.length)
+            )
         }
         return result as String
     }
 
     override func accessibilityValue() -> String? { masked(string, from: 0) }
-    override func accessibilityString(for range: NSRange) -> String? { super.accessibilityString(for: range).map { masked($0, from: range.location) } }
-    override func accessibilityAttributedString(for range: NSRange) -> NSAttributedString? { accessibilityString(for: range).map { NSAttributedString(string: $0) } }
+    override func accessibilityString(for range: NSRange) -> String? {
+        super.accessibilityString(for: range).map { masked($0, from: range.location) }
+    }
+    override func accessibilityAttributedString(for range: NSRange) -> NSAttributedString? {
+        accessibilityString(for: range).map { NSAttributedString(string: $0) }
+    }
     override func accessibilitySelectedText() -> String? { accessibilityString(for: selectedRange()) }
     override func accessibilityRTF(for range: NSRange) -> Data? { nil }
 
@@ -439,7 +492,9 @@ class CodeTextView: NSTextView {
             // The colors of code are hard to read on a mark.
             layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: textStorage.length))
             let color = NSColor(named: "text") ?? .labelColor
-            for range in ranges.prefix(Self.coloredMarks) { layoutManager.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: range) }
+            for range in ranges.prefix(Self.coloredMarks) {
+                layoutManager.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: range)
+            }
             marks = ranges
             needsDisplay = true
         }
@@ -483,7 +538,10 @@ class CodeTextView: NSTextView {
     func showFound(_ place: NSRange) {
         setSelectedRange(place)
         guard let layoutManager, let textContainer else { return }
-        let area = layoutManager.boundingRect(forGlyphRange: layoutManager.glyphRange(forCharacterRange: place, actualCharacterRange: nil), in: textContainer).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        let area = layoutManager.boundingRect(
+            forGlyphRange: layoutManager.glyphRange(forCharacterRange: place, actualCharacterRange: nil),
+            in: textContainer
+        ).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
         guard !visibleRect.insetBy(dx: 0, dy: 4).contains(area) else { return }
         wantedPlace = place
         needsLayout = true
@@ -508,7 +566,9 @@ class CodeTextView: NSTextView {
         guard isEditable, !hasMarkedText(), let textStorage else { return false }
         let old = selectedRange()
         if let selection { keepSelection(undo: old, redo: selection) }
-        guard shouldChangeText(inRanges: places.map { NSValue(range: $0) }, replacementStrings: places.map { _ in text }) else { return false }
+        guard shouldChangeText(inRanges: places.map { NSValue(range: $0) }, replacementStrings: places.map { _ in text }) else {
+            return false
+        }
         textStorage.beginEditing()
         for place in places.reversed() { textStorage.replaceCharacters(in: place, with: text) }
         textStorage.endEditing()
@@ -567,7 +627,11 @@ class CodeTextView: NSTextView {
 
     func announce(_ text: String) {
         guard window != nil else { return }
-        NSAccessibility.post(element: self, notification: .announcementRequested, userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        NSAccessibility.post(
+            element: self,
+            notification: .announcementRequested,
+            userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue]
+        )
     }
 
     /// The words after a change stay marked, the changed ones are looked for again a moment later.
@@ -592,7 +656,9 @@ class CodeTextView: NSTextView {
         fitColumn()
         super.layout()
         comeBack()
-        guard let place = wantedPlace, let scroll = enclosingScrollView, scroll.contentSize.width > 0, scroll.contentSize.height > 0 else { return }
+        guard let place = wantedPlace, let scroll = enclosingScrollView, scroll.contentSize.width > 0, scroll.contentSize.height > 0 else {
+            return
+        }
         wantedPlace = nil
         show(place, in: scroll)
     }
@@ -602,17 +668,28 @@ class CodeTextView: NSTextView {
         guard let layoutManager, let textContainer, let textStorage else { return }
         // A long text gets its layout piece by piece. One more screen is needed to put the word higher than the bottom edge.
         layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: min(NSMaxRange(place) + 5_000, textStorage.length)))
-        let used = layoutManager.usedRect(for: textContainer), inset = textContainerInset
-        setFrameSize(NSSize(
-            width: isHorizontallyResizable ? max(frame.width, used.maxX + 2 * inset.width) : frame.width, height: max(frame.height, used.maxY + 2 * inset.height)
-        ))
-        var area = layoutManager.boundingRect(forGlyphRange: layoutManager.glyphRange(forCharacterRange: place, actualCharacterRange: nil), in: textContainer)
+        let used = layoutManager.usedRect(for: textContainer)
+        let inset = textContainerInset
+        setFrameSize(
+            NSSize(
+                width: isHorizontallyResizable ? max(frame.width, used.maxX + 2 * inset.width) : frame.width,
+                height: max(frame.height, used.maxY + 2 * inset.height)
+            )
+        )
+        var area = layoutManager.boundingRect(
+            forGlyphRange: layoutManager.glyphRange(forCharacterRange: place, actualCharacterRange: nil),
+            in: textContainer
+        )
         area = area.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
-        let size = scroll.contentSize, margin: CGFloat = 14
+        let size = scroll.contentSize
+        let margin: CGFloat = 14
         func start(_ from: CGFloat, _ to: CGFloat, _ visible: CGFloat, _ whole: CGFloat) -> CGFloat {
             to + margin <= visible ? 0 : max(0, min(from - visible / 3, max(whole, to + margin) - visible))
         }
-        let point = NSPoint(x: start(area.minX, area.maxX, size.width, frame.width), y: start(area.minY, area.maxY, size.height, frame.height))
+        let point = NSPoint(
+            x: start(area.minX, area.maxX, size.width, frame.width),
+            y: start(area.minY, area.maxY, size.height, frame.height)
+        )
         scroll.contentView.scroll(to: point)
         scroll.reflectScrolledClipView(scroll.contentView)
     }
@@ -622,30 +699,50 @@ class CodeTextView: NSTextView {
 
     private func markPlaces(in area: NSRect) -> [(rect: NSRect, letter: Int)] {
         guard !marks.isEmpty, let layoutManager, let textContainer, let usualFont = typingAttributes[.font] as? NSFont else { return [] }
-        let origin = textContainerOrigin, area = area.offsetBy(dx: -origin.x, dy: -origin.y)
+        let origin = textContainerOrigin
+        let area = area.offsetBy(dx: -origin.x, dy: -origin.y)
         var rects: [(rect: NSRect, letter: Int)] = []
-        layoutManager.enumerateLineFragments(forGlyphRange: layoutManager.glyphRange(forBoundingRect: area, in: textContainer)) { line, used, _, glyphs, _ in
+        layoutManager.enumerateLineFragments(forGlyphRange: layoutManager.glyphRange(forBoundingRect: area, in: textContainer)) {
+            line,
+            used,
+            _,
+            glyphs,
+            _ in
             // A line of code may be very long, so only its visible part is looked through.
             let first = max(glyphs.location, layoutManager.glyphIndex(for: NSPoint(x: area.minX, y: line.midY), in: textContainer))
             let last = min(NSMaxRange(glyphs) - 1, layoutManager.glyphIndex(for: NSPoint(x: area.maxX, y: line.midY), in: textContainer))
             guard first <= last else { return }
-            let visible = layoutManager.characterRange(forGlyphRange: NSRange(location: first, length: last - first + 1), actualGlyphRange: nil)
+            let visible = layoutManager.characterRange(
+                forGlyphRange: NSRange(location: first, length: last - first + 1),
+                actualGlyphRange: nil
+            )
             for mark in self.marks[self.firstMark(endingAfter: visible.location)...] {
                 guard mark.location < NSMaxRange(visible) else { break }
                 let part = NSIntersectionRange(layoutManager.glyphRange(forCharacterRange: mark, actualCharacterRange: nil), glyphs)
                 guard part.length > 0 else { continue }
                 // Formatted text has letters of several sizes in a line.
-                let font = self.textStorage?.attribute(.font, at: layoutManager.characterIndexForGlyph(at: part.location), effectiveRange: nil) as? NSFont ?? usualFont
+                let font =
+                    self.textStorage?.attribute(.font, at: layoutManager.characterIndexForGlyph(at: part.location), effectiveRange: nil)
+                    as? NSFont ?? usualFont
                 let baseline = line.minY + layoutManager.location(forGlyphAt: part.location).y
                 // `boundingRect` is too wide in a line that also has right-to-left text.
                 let nothing = NSRange(location: NSNotFound, length: 0)
-                layoutManager.enumerateEnclosingRects(forGlyphRange: part, withinSelectedGlyphRange: nothing, in: textContainer) { bounds, _ in
+                layoutManager.enumerateEnclosingRects(forGlyphRange: part, withinSelectedGlyphRange: nothing, in: textContainer) {
+                    bounds,
+                    _ in
                     // The bounds of a line break reach to the edge of the container.
                     let width = min(bounds.maxX, used.maxX) - bounds.minX
                     guard width > 0 else { return }
-                    rects.append((NSRect(
-                        x: origin.x + bounds.minX - 0.5, y: origin.y + baseline - font.ascender - 1, width: width + 1, height: font.ascender - font.descender + 2
-                    ), mark.location))
+                    rects.append(
+                        (
+                            NSRect(
+                                x: origin.x + bounds.minX - 0.5,
+                                y: origin.y + baseline - font.ascender - 1,
+                                width: width + 1,
+                                height: font.ascender - font.descender + 2
+                            ), mark.location
+                        )
+                    )
                 }
             }
         }
@@ -653,7 +750,8 @@ class CodeTextView: NSTextView {
     }
 
     private func firstMark(endingAfter place: Int) -> Int {
-        var low = 0, high = marks.count
+        var low = 0
+        var high = marks.count
         while low < high {
             let middle = (low + high) / 2
             if NSMaxRange(marks[middle]) <= place { low = middle + 1 } else { high = middle }
@@ -689,15 +787,24 @@ class CodeTextView: NSTextView {
 
     private func drawParts(in area: NSRect) {
         guard !parts.isEmpty, let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return }
-        let origin = textContainerOrigin, last = layoutManager.lineFragmentRect(forGlyphAt: max(layoutManager.numberOfGlyphs - 1, 0), effectiveRange: nil)
+        let origin = textContainerOrigin
+        let last = layoutManager.lineFragmentRect(forGlyphAt: max(layoutManager.numberOfGlyphs - 1, 0), effectiveRange: nil)
         (NSColor(named: "selection") ?? .separatorColor).setFill()
-        NSBezierPath(roundedRect: NSRect(x: Self.margin + partsWidth - 5, y: origin.y, width: 2, height: last.maxY), xRadius: 1, yRadius: 1).fill()
+        NSBezierPath(roundedRect: NSRect(x: Self.margin + partsWidth - 5, y: origin.y, width: 2, height: last.maxY), xRadius: 1, yRadius: 1)
+            .fill()
         let rows = NSRect(x: 0, y: area.minY - origin.y, width: textContainer.size.width, height: area.height)
-        let visible = layoutManager.characterRange(forGlyphRange: layoutManager.glyphRange(forBoundingRect: rows, in: textContainer), actualGlyphRange: nil)
+        let visible = layoutManager.characterRange(
+            forGlyphRange: layoutManager.glyphRange(forBoundingRect: rows, in: textContainer),
+            actualGlyphRange: nil
+        )
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .semibold)
         for part in parts where part.start < textStorage.length && visible.contains(part.start) {
-            let glyph = layoutManager.glyphIndexForCharacter(at: part.start), line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
-            let text = NSAttributedString(string: String(part.number), attributes: [.font: font, .foregroundColor: NSColor(named: "accent") ?? .controlAccentColor])
+            let glyph = layoutManager.glyphIndexForCharacter(at: part.start)
+            let line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            let text = NSAttributedString(
+                string: String(part.number),
+                attributes: [.font: font, .foregroundColor: NSColor(named: "accent") ?? .controlAccentColor]
+            )
             let baseline = origin.y + line.minY + layoutManager.location(forGlyphAt: glyph).y
             text.draw(at: NSPoint(x: Self.margin + partsWidth - 11 - text.size().width, y: baseline - font.ascender))
         }
@@ -712,11 +819,17 @@ class CodeTextView: NSTextView {
     func guideRects(in area: NSRect) -> [NSRect] {
         guard let guides, let layoutManager, let textContainer, let font = typingAttributes[.font] as? NSFont else { return [] }
         let width = CGFloat(guides.step) * ("0" as NSString).size(withAttributes: [.font: font]).width
-        let origin = textContainerOrigin, left = origin.x + textContainer.lineFragmentPadding
+        let origin = textContainerOrigin
+        let left = origin.x + textContainer.lineFragmentPadding
         // The whole width: the changed part of a line may be to the right of its guides.
         let rows = NSRect(x: 0, y: area.minY - origin.y, width: textContainer.size.width, height: area.height)
         var rects: [NSRect] = []
-        layoutManager.enumerateLineFragments(forGlyphRange: layoutManager.glyphRange(forBoundingRect: rows, in: textContainer)) { line, _, _, glyphs, _ in
+        layoutManager.enumerateLineFragments(forGlyphRange: layoutManager.glyphRange(forBoundingRect: rows, in: textContainer)) {
+            line,
+            _,
+            _,
+            glyphs,
+            _ in
             for level in 0..<guides.count(at: layoutManager.characterIndexForGlyph(at: glyphs.location)) {
                 rects.append(NSRect(x: (left + CGFloat(level) * width).rounded(), y: origin.y + line.minY, width: 1, height: line.height))
             }

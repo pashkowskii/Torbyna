@@ -7,7 +7,8 @@ public enum SettingsSection: CaseIterable, Sendable {
 
     /// The next or the previous section, or the same one at the end.
     public func moved(by offset: Int) -> SettingsSection {
-        let all = Self.allCases, index = all.firstIndex(of: self)! + offset
+        let all = Self.allCases
+        let index = all.firstIndex(of: self)! + offset
         return all.indices.contains(index) ? all[index] : self
     }
 }
@@ -29,11 +30,23 @@ public enum PanelQuestion: Hashable, Sendable {
 }
 
 public enum EscapeAction: Equatable, Sendable {
-    case cancelQuestion, closeEditor, closeSettings, closeLink, closePicker, closeImage, forgetLine, closeFind, closeWholePanel, leaveText, closeCalendar, clearChoice, clearQuery, close
+    case cancelQuestion, closeEditor, closeSettings, closeLink, closePicker, closeImage, forgetLine, closeFind, closeWholePanel, leaveText,
+        closeCalendar, clearChoice, clearQuery, close
 
     public static func resolve(
-        hasQuestion: Bool = false, hasEditor: Bool = false, hasSettings: Bool = false, hasLink: Bool = false, hasPicker: Bool = false,
-        hasImage: Bool = false, hasLine: Bool = false, hasFind: Bool = false, hasWholePanel: Bool = false, isEditing: Bool = false, hasCalendar: Bool = false, hasChoice: Bool = false, queryText: String
+        hasQuestion: Bool = false,
+        hasEditor: Bool = false,
+        hasSettings: Bool = false,
+        hasLink: Bool = false,
+        hasPicker: Bool = false,
+        hasImage: Bool = false,
+        hasLine: Bool = false,
+        hasFind: Bool = false,
+        hasWholePanel: Bool = false,
+        isEditing: Bool = false,
+        hasCalendar: Bool = false,
+        hasChoice: Bool = false,
+        queryText: String
     ) -> EscapeAction {
         if hasQuestion { return .cancelQuestion }
         if hasEditor { return .closeEditor }

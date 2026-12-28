@@ -1,6 +1,6 @@
 import AppKit
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// The settings take the whole panel: the sections on the left, the chosen one on the right.
 struct SettingsScreen: View {
@@ -12,7 +12,8 @@ struct SettingsScreen: View {
             SettingsSidebar(model: model, chosen: section)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(section.title).font(.system(size: 18, weight: .semibold)).padding(.leading, SettingsGroup<EmptyView>.margin).padding(.top, 17)
+                    Text(section.title).font(.system(size: 18, weight: .semibold)).padding(.leading, SettingsGroup<EmptyView>.margin)
+                        .padding(.top, 17)
                         .accessibilityAddTraits(.isHeader)
                     if model.editor == nil { FailedChangeNote(model: model).padding(.top, 14) }
                     switch section {
@@ -60,7 +61,9 @@ private struct SettingsSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { model.closeSettings() } label: {
+            Button {
+                model.closeSettings()
+            } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
                     Text("Back").font(.system(size: 13, weight: .semibold))
@@ -113,7 +116,10 @@ private struct GeneralSettings: View {
     var body: some View {
         SettingsGroup {
             VStack(spacing: 0) {
-                SettingsRow("Record history", isOn: Binding(get: { model.recording == .on || model.recording.isPaused }, set: { model.setRecording($0 ? .on : .off) }))
+                SettingsRow(
+                    "Record history",
+                    isOn: Binding(get: { model.recording == .on || model.recording.isPaused }, set: { model.setRecording($0 ? .on : .off) })
+                )
                 if model.recording.isPaused { notice("Recording is paused", button: "Resume") { model.resume() } }
             }
             VStack(spacing: 0) {
@@ -131,8 +137,11 @@ private struct GeneralSettings: View {
                 SettingsRow("Open from the keyboard", shortcutDetails) {
                     HStack(spacing: 12) {
                         if model.settings.opensByShortcut { ShortcutButton(model: model) }
-                        Toggle("Open from the keyboard", isOn: Binding(get: { model.settings.opensByShortcut }, set: { model.setOpensByShortcut($0) }))
-                            .labelsHidden().toggleStyle(.switch).tint(Theme.toggleOn)
+                        Toggle(
+                            "Open from the keyboard",
+                            isOn: Binding(get: { model.settings.opensByShortcut }, set: { model.setOpensByShortcut($0) })
+                        )
+                        .labelsHidden().toggleStyle(.switch).tint(Theme.toggleOn)
                     }
                 }
                 if let problem = model.shortcutProblem { notice(shortcutText(problem)) }
@@ -141,28 +150,39 @@ private struct GeneralSettings: View {
         SettingsGroup("Pasting") {
             VStack(spacing: 0) {
                 SettingsRow(
-                    "Paste automatically", "Enter pastes the item at once. Requires the Accessibility permission. In terminal apps it only copies.",
+                    "Paste automatically",
+                    "Enter pastes the item at once. Requires the Accessibility permission. In terminal apps it only copies.",
                     isOn: Binding(get: { model.settings.autoPaste }, set: { model.setAutoPaste($0) })
                 )
                 if model.settings.autoPaste, !model.canPaste {
                     notice("Not allowed yet, so Enter only copies.") {
-                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")!)
+                        NSWorkspace.shared.open(
+                            URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility")!
+                        )
                     }
                 }
             }
         }
         SettingsGroup("Appearance") {
-            SettingsRow("Language") { ChoiceButton(label: "Language", options: AppLanguage.allCases, title: model.l10n.name, selection: $model.settings.language) }
-            SettingsRow("Theme") { ChoiceButton(label: "Theme", options: AppTheme.allCases, title: themeTitle, selection: $model.settings.theme) }
+            SettingsRow("Language") {
+                ChoiceButton(label: "Language", options: AppLanguage.allCases, title: model.l10n.name, selection: $model.settings.language)
+            }
+            SettingsRow("Theme") {
+                ChoiceButton(label: "Theme", options: AppTheme.allCases, title: themeTitle, selection: $model.settings.theme)
+            }
         }
         if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-            Text(verbatim: "Torbyna \(version)").font(Theme.meta).foregroundStyle(Theme.textSecondary).padding(.leading, SettingsGroup<EmptyView>.margin).padding(.top, 17)
+            Text(verbatim: "Torbyna \(version)").font(Theme.meta).foregroundStyle(Theme.textSecondary).padding(
+                .leading,
+                SettingsGroup<EmptyView>.margin
+            ).padding(.top, 17)
         }
     }
 
     private var shortcutDetails: LocalizedStringKey {
         if model.isRecordingShortcut { return "Esc keeps the previous shortcut." }
-        return model.settings.opensByShortcut ? "Works in any app. Press it again to close the panel." : "The panel opens only from the icon."
+        return model.settings.opensByShortcut
+            ? "Works in any app. Press it again to close the panel." : "The panel opens only from the icon."
     }
 
     private func shortcutText(_ problem: Shortcut.Problem) -> LocalizedStringKey {
@@ -173,7 +193,9 @@ private struct GeneralSettings: View {
         }
     }
 
-    private func notice(_ text: LocalizedStringKey, button: LocalizedStringKey = "Open System Settings", action: (() -> Void)? = nil) -> some View {
+    private func notice(_ text: LocalizedStringKey, button: LocalizedStringKey = "Open System Settings", action: (() -> Void)? = nil)
+        -> some View
+    {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle").font(.system(size: 13)).accessibilityHidden(true)
             Text(text).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
@@ -202,28 +224,40 @@ private struct HistorySettings: View {
 
     var body: some View {
         SettingsGroup("Keep regular items", footnote: "Pinned and tagged items have no limit.") {
-            SettingsRow("Number of items") { ChoiceButton(label: "Number of items", options: PanelSettings.countLimits, title: countTitle, selection: limit(\.count)) }
-            SettingsRow("Storage period") { ChoiceButton(label: "Storage period", options: PanelSettings.dayLimits, title: dayTitle, selection: limit(\.days)) }
+            SettingsRow("Number of items") {
+                ChoiceButton(label: "Number of items", options: PanelSettings.countLimits, title: countTitle, selection: limit(\.count))
+            }
+            SettingsRow("Storage period") {
+                ChoiceButton(label: "Storage period", options: PanelSettings.dayLimits, title: dayTitle, selection: limit(\.days))
+            }
         }
         SettingsGroup("Search") {
             SettingsRow(
-                "Find text in images", "The text is recognized on this Mac. Without it, passwords on new images are not blurred.",
+                "Find text in images",
+                "The text is recognized on this Mac. Without it, passwords on new images are not blurred.",
                 isOn: Binding(get: { model.settings.findsTextInImages }, set: { model.setFindsTextInImages($0) })
             )
             SettingsRow(
-                "Find text in files", "PDF, Word and text files that you copied.",
+                "Find text in files",
+                "PDF, Word and text files that you copied.",
                 isOn: Binding(get: { model.settings.findsTextInFiles }, set: { model.setFindsTextInFiles($0) })
             )
         }
-        Button("Clear History…") { model.ask(.clearHistory) }.buttonStyle(PanelButtonStyle(kind: .destructive, height: 30)).padding(.top, 17)
+        Button("Clear History…") { model.ask(.clearHistory) }.buttonStyle(PanelButtonStyle(kind: .destructive, height: 30)).padding(
+            .top,
+            17
+        )
     }
 
     private func limit(_ part: WritableKeyPath<RetentionLimits, Int?>) -> Binding<Int?> {
-        Binding(get: { model.settings.limits[keyPath: part] }, set: { new in
-            var limits = model.settings.limits
-            limits[keyPath: part] = new
-            Task { await model.changeLimits(limits) }
-        })
+        Binding(
+            get: { model.settings.limits[keyPath: part] },
+            set: { new in
+                var limits = model.settings.limits
+                limits[keyPath: part] = new
+                Task { await model.changeLimits(limits) }
+            }
+        )
     }
 
     private func countTitle(_ count: Int?) -> String { count.map { model.l10n("up to \($0)") } ?? model.l10n("Unlimited") }
@@ -235,11 +269,16 @@ private struct PrivacySettings: View {
 
     var body: some View {
         SettingsGroup {
-            SettingsRow("Hide passwords and tokens", "They are only blurred on the screen. Pasting works as usual.", isOn: $model.settings.hidesSecrets)
+            SettingsRow(
+                "Hide passwords and tokens",
+                "They are only blurred on the screen. Pasting works as usual.",
+                isOn: $model.settings.hidesSecrets
+            )
         }
         SettingsGroup {
             SettingsRow(
-                "Download images of copied texts", "A text from a page often has only links to its images. They are loaded from their sites without cookies. Nothing else uses the internet.",
+                "Download images of copied texts",
+                "A text from a page often has only links to its images. They are loaded from their sites without cookies. Nothing else uses the internet.",
                 isOn: Binding(get: { model.settings.loadsPictures }, set: { model.setLoadsPictures($0) })
             )
         }
@@ -254,18 +293,25 @@ private struct PrivacySettings: View {
     private func app(_ id: String) -> some View {
         let name = AppIcons.name(of: id)
         return HStack(spacing: 10) {
-            Image(nsImage: AppIcons.icon(of: id) ?? AppIcons.unknown).resizable().interpolation(.high).frame(width: 26, height: 26).accessibilityHidden(true)
+            Image(nsImage: AppIcons.icon(of: id) ?? AppIcons.unknown).resizable().interpolation(.high).frame(width: 26, height: 26)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 if let name { Text(verbatim: name).lineLimit(1) }
-                Text(verbatim: id).font(name == nil ? Theme.body : Theme.meta).foregroundStyle(name == nil ? Theme.text : Theme.textSecondary).lineLimit(1).truncationMode(.middle)
+                Text(verbatim: id).font(name == nil ? Theme.body : Theme.meta).foregroundStyle(
+                    name == nil ? Theme.text : Theme.textSecondary
+                ).lineLimit(1).truncationMode(.middle)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
-            Button { model.settings.excludedApps.remove(id) } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .medium)).frame(width: 28, height: 28) }
-                .buttonStyle(QuietButtonStyle())
-                .help(Text("Remove \(name ?? id)"))
-                .accessibilityLabel(Text("Remove \(name ?? id)"))
-                .padding(.trailing, -7)
+            Button {
+                model.settings.excludedApps.remove(id)
+            } label: {
+                Image(systemName: "xmark").font(.system(size: 11, weight: .medium)).frame(width: 28, height: 28)
+            }
+            .buttonStyle(QuietButtonStyle())
+            .help(Text("Remove \(name ?? id)"))
+            .accessibilityLabel(Text("Remove \(name ?? id)"))
+            .padding(.trailing, -7)
         }
         .padding(.horizontal, SettingsGroup<EmptyView>.margin)
         .padding(.vertical, 7)
@@ -281,7 +327,9 @@ private struct OrganizerSettings: View {
             ForEach(model.tags) { tag in
                 row(tag.name, details: model.tagCounts.map { model.l10n.itemCount($0[tag.id] ?? 0) }) {
                     Circle().fill(tag.color.color).frame(width: 9, height: 9)
-                } editor: { .tag(tag) }
+                } editor: {
+                    .tag(tag)
+                }
             }
             AddButton("New Tag…") { open(.tag(model.newTag())) }
         }
@@ -289,7 +337,9 @@ private struct OrganizerSettings: View {
             ForEach(model.collections) { collection in
                 row(collection.name, details: collection.details(model.tags, model.l10n)) {
                     Image(systemName: "folder").font(.system(size: 13)).foregroundStyle(Theme.accent)
-                } editor: { .collection(collection) }
+                } editor: {
+                    .collection(collection)
+                }
             }
             AddButton("New Collection…") { open(.collection(ClipCollection(name: ""))) }
         }
@@ -297,14 +347,18 @@ private struct OrganizerSettings: View {
 
     private func open(_ editor: PanelEditor) { Task { await model.open(editor) } }
 
-    private func row(_ name: String, details: String?, @ViewBuilder icon: () -> some View, editor: @escaping () -> PanelEditor) -> some View {
-        Button { open(editor()) } label: {
+    private func row(_ name: String, details: String?, @ViewBuilder icon: () -> some View, editor: @escaping () -> PanelEditor) -> some View
+    {
+        Button {
+            open(editor())
+        } label: {
             HStack(spacing: 10) {
                 icon().frame(width: 16).accessibilityHidden(true)
                 Text(verbatim: name).lineLimit(1)
                 Spacer(minLength: 12)
                 if let details { Text(verbatim: details).font(Theme.meta).foregroundStyle(Theme.textSecondary).lineLimit(1) }
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.textSecondary).accessibilityHidden(true)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.textSecondary)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, SettingsGroup<EmptyView>.margin)
             .frame(height: 46)
@@ -374,7 +428,9 @@ private struct SettingsRow<Control: View>: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                if let details { Text(details).font(Theme.meta).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true) }
+                if let details {
+                    Text(details).font(Theme.meta).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             // The control reads the same name.
             .accessibilityHidden(details == nil)
@@ -399,9 +455,15 @@ private struct ShortcutButton: View {
 
     var body: some View {
         let isRecording = model.isRecordingShortcut
-        Button { if isRecording { model.stopRecordingShortcut() } else { model.startRecordingShortcut() } } label: {
+        Button {
+            if isRecording { model.stopRecordingShortcut() } else { model.startRecordingShortcut() }
+        } label: {
             Group {
-                if isRecording { Text("Press the keys…").foregroundStyle(Theme.accent) } else { Text(verbatim: model.settings.shortcut.title(model.l10n)) }
+                if isRecording {
+                    Text("Press the keys…").foregroundStyle(Theme.accent)
+                } else {
+                    Text(verbatim: model.settings.shortcut.title(model.l10n))
+                }
             }
             .font(.system(size: 13))
             .padding(.horizontal, 12)

@@ -18,7 +18,8 @@ struct HTMLRenderer {
     var original: ([EditedLetter], FormattedText.Style) -> String? = { _, _ in nil }
 
     func html(of blocks: [Block]) -> String {
-        var result = "", place = 0
+        var result = ""
+        var place = 0
         while place < blocks.count {
             let cell = blocks[place].content.cell
             var end = place + 1
@@ -32,7 +33,9 @@ struct HTMLRenderer {
     // MARK: Tables
 
     private func table(_ blocks: ArraySlice<Block>) -> String {
-        var result = "<table border=\"1\" style=\"border-collapse:collapse\"><tbody>", row = -1, place = blocks.startIndex
+        var result = "<table border=\"1\" style=\"border-collapse:collapse\"><tbody>"
+        var row = -1
+        var place = blocks.startIndex
         while place < blocks.endIndex {
             guard let cell = blocks[place].content.cell else { break }
             var end = place + 1
@@ -44,7 +47,8 @@ struct HTMLRenderer {
                 row = cell.row
             }
             let name = cell.isHeader ? "th" : "td"
-            result += "<\(name)" + (cell.rows > 1 ? " rowspan=\"\(cell.rows)\"" : "") + (cell.columns > 1 ? " colspan=\"\(cell.columns)\"" : "")
+            result +=
+                "<\(name)" + (cell.rows > 1 ? " rowspan=\"\(cell.rows)\"" : "") + (cell.columns > 1 ? " colspan=\"\(cell.columns)\"" : "")
             if let fill = cell.fill { result += " style=\"background-color:\(Self.color(fill))\"" }
             result += ">" + self.cell(blocks[place..<end]) + "</\(name)>"
             place = end
@@ -54,7 +58,9 @@ struct HTMLRenderer {
 
     /// What stands in a cell. The only simple line needs no paragraph.
     func cell(_ blocks: ArraySlice<Block>) -> String {
-        if blocks.count == 1, let block = blocks.first, block.content.kind == .body, block.content.marker == nil, block.content.level == 0, block.content.quote == 0, block.content.box == nil, block.content.alignment == .natural {
+        if blocks.count == 1, let block = blocks.first, block.content.kind == .body, block.content.marker == nil, block.content.level == 0,
+            block.content.quote == 0, block.content.box == nil, block.content.alignment == .natural
+        {
             return line(blocks)
         }
         return flow(blocks)
@@ -63,20 +69,25 @@ struct HTMLRenderer {
     // MARK: Panels
 
     private func flow(_ blocks: ArraySlice<Block>) -> String {
-        var result = "", place = blocks.startIndex
+        var result = ""
+        var place = blocks.startIndex
         while place < blocks.endIndex {
             let box = blocks[place].content.box
             var end = place + 1
             switch box {
             case .panel(let panel):
                 while end < blocks.endIndex, blocks[end].content.box == box { end += 1 }
-                result += "<div data-panel-type=\"\(panel.rawValue)\" style=\"background-color:\(Self.color(panel.color));border-radius:4px;padding:8px 12px;margin:8px 0\">" + inside(blocks[place..<end]) + "</div>"
+                result +=
+                    "<div data-panel-type=\"\(panel.rawValue)\" style=\"background-color:\(Self.color(panel.color));border-radius:4px;padding:8px 12px;margin:8px 0\">"
+                    + inside(blocks[place..<end]) + "</div>"
             case .title, .inside:
                 while end < blocks.endIndex, blocks[end].content.box == .inside { end += 1 }
                 // Open, so nothing is out of sight where it is pasted.
                 result += "<details open>"
                 if box == .title {
-                    let title = blocks[place].content, isSimple = title.kind == .body && title.alignment == .natural && title.quote == 0 && title.level == 0 && title.marker == nil
+                    let title = blocks[place].content
+                    let isSimple =
+                        title.kind == .body && title.alignment == .natural && title.quote == 0 && title.level == 0 && title.marker == nil
                     result += "<summary>" + (isSimple ? line(blocks[place..<place + 1]) : inside(blocks[place..<place + 1])) + "</summary>"
                     place += 1
                 }
@@ -93,11 +104,16 @@ struct HTMLRenderer {
     // MARK: Paragraphs
 
     private func inside(_ blocks: ArraySlice<Block>) -> String {
-        var result = "", quote = 0, place = blocks.startIndex
+        var result = ""
+        var quote = 0
+        var place = blocks.startIndex
         while place < blocks.endIndex {
             let content = blocks[place].content
             if content.quote != quote {
-                result += content.quote > quote ? String(repeating: "<blockquote>", count: content.quote - quote) : String(repeating: "</blockquote>", count: quote - content.quote)
+                result +=
+                    content.quote > quote
+                    ? String(repeating: "<blockquote>", count: content.quote - quote)
+                    : String(repeating: "</blockquote>", count: quote - content.quote)
                 quote = content.quote
             }
             var end = place + 1
@@ -105,7 +121,9 @@ struct HTMLRenderer {
                 while end < blocks.endIndex, blocks[end].content.level > 0, blocks[end].content.quote == quote { end += 1 }
                 result += list(blocks[place..<end])
             } else {
-                while content.kind == .code, end < blocks.endIndex, Self.isSameCode(blocks[end - 1].content, blocks[end].content) { end += 1 }
+                while content.kind == .code, end < blocks.endIndex, Self.isSameCode(blocks[end - 1].content, blocks[end].content) {
+                    end += 1
+                }
                 result += block(blocks[place..<end])
             }
             place = end
@@ -114,7 +132,8 @@ struct HTMLRenderer {
     }
 
     private static func isSameCode(_ first: FormattedText.Paragraph, _ second: FormattedText.Paragraph) -> Bool {
-        second.kind == .code && !first.hasGap && second.quote == first.quote && second.level == first.level && second.marker == nil && second.alignment == first.alignment
+        second.kind == .code && !first.hasGap && second.quote == first.quote && second.level == first.level && second.marker == nil
+            && second.alignment == first.alignment
     }
 
     /// One paragraph, or all lines of one code block
@@ -130,8 +149,9 @@ struct HTMLRenderer {
         case .code:
             // Browsers skip a line break right after the tag.
             let lines = blocks.map { text($0.letters, keepsSpaces: true) }
-            return open("pre") + (lines[0].isEmpty ? "<br>" + lines.dropFirst().joined(separator: "\n") : lines.joined(separator: "\n")) + (lines.count > 1 && lines[lines.count - 1].isEmpty ? "\n" : "") + "</pre>"
-        case .heading(let level): 
+            return open("pre") + (lines[0].isEmpty ? "<br>" + lines.dropFirst().joined(separator: "\n") : lines.joined(separator: "\n"))
+                + (lines.count > 1 && lines[lines.count - 1].isEmpty ? "\n" : "") + "</pre>"
+        case .heading(let level):
             var inside = self
             inside.base = headings["h\(level)"] ?? base
             return open("h\(level)") + inside.line(blocks) + "</h\(level)>"
@@ -148,7 +168,8 @@ struct HTMLRenderer {
 
     private func list(_ blocks: ArraySlice<Block>) -> String {
         /// The open lists. `next` is the number of the next item.
-        var result = "", open: [(name: String, next: Int, hasItem: Bool)] = []
+        var result = ""
+        var open: [(name: String, next: Int, hasItem: Bool)] = []
         func closeItem() {
             guard let last = open.indices.last, open[last].hasItem else { return }
             result += "</li>"
@@ -160,7 +181,8 @@ struct HTMLRenderer {
         }
         var place = blocks.startIndex
         while place < blocks.endIndex {
-            let content = blocks[place].content, isItem = content.marker != nil
+            let content = blocks[place].content
+            let isItem = content.marker != nil
             var end = place + 1
             while content.kind == .code, end < blocks.endIndex, Self.isSameCode(blocks[end - 1].content, blocks[end].content) { end += 1 }
             defer { place = end }
@@ -169,13 +191,16 @@ struct HTMLRenderer {
                 result += block(blocks[place..<end])
                 continue
             }
-            let number = content.marker.flatMap(ListNumber.init), value = number.flatMap { sign in content.marker.flatMap { sign.value(of: $0) } } ?? 1
+            let number = content.marker.flatMap(ListNumber.init)
+            let value = number.flatMap { sign in content.marker.flatMap { sign.value(of: $0) } } ?? 1
             let name = number == nil ? "ul" : "ol"
             if open.count == content.level, let last = open.last, last.name != name { close() }
             while open.count < content.level {
                 let isLast = open.count == content.level - 1
                 if isLast, let number {
-                    result += "<ol" + (number.kind == .decimal ? "" : " type=\"\(number.htmlType)\"") + (value == 1 ? "" : " start=\"\(value)\"") + ">"
+                    result +=
+                        "<ol" + (number.kind == .decimal ? "" : " type=\"\(number.htmlType)\"") + (value == 1 ? "" : " start=\"\(value)\"")
+                        + ">"
                 } else {
                     result += "<ul>"
                 }
@@ -186,9 +211,13 @@ struct HTMLRenderer {
             result += "<li"
             if number != nil, open[last].next != value { result += " value=\"\(value)\"" }
             switch content.markerKind {
-            case .task: result += " aria-checked=\"\(content.marker == "☑")\" style=\"list-style-type:none\"><input type=\"checkbox\" disabled\(content.marker == "☑" ? " checked" : "")>"
+            case .task:
+                result +=
+                    " aria-checked=\"\(content.marker == "☑")\" style=\"list-style-type:none\"><input type=\"checkbox\" disabled\(content.marker == "☑" ? " checked" : "")>"
             case .none: result += " style=\"list-style-type:none\">"
-            case .other: result += " style=\"list-style-type:none\"><span style=\"mso-list:Ignore\">\(HTMLRewriter.escaped(content.marker ?? ""))&nbsp;</span>"
+            case .other:
+                result +=
+                    " style=\"list-style-type:none\"><span style=\"mso-list:Ignore\">\(HTMLRewriter.escaped(content.marker ?? ""))&nbsp;</span>"
             case .dot, .number: result += ">"
             }
             (open[last].next, open[last].hasItem) = (value + 1, true)
@@ -203,7 +232,8 @@ struct HTMLRenderer {
 
     /// One paragraph without its tag
     func text(_ letters: [EditedLetter], keepsSpaces: Bool = false) -> String {
-        var result = "", place = 0
+        var result = ""
+        var place = 0
         let hard = keepsSpaces ? [] : Self.hardSpaces(letters)
         while place < letters.count {
             let first = letters[place]
@@ -215,7 +245,9 @@ struct HTMLRenderer {
             var end = place + 1
             while end < letters.count, letters[end].picture == nil, letters[end].style == first.style { end += 1 }
             var text = ""
-            for index in place..<end { text += hard.contains(index) ? "&nbsp;" : Self.escaped(letters[index].sign, keepsSpaces: keepsSpaces) }
+            for index in place..<end {
+                text += hard.contains(index) ? "&nbsp;" : Self.escaped(letters[index].sign, keepsSpaces: keepsSpaces)
+            }
             let (open, close) = tags(first)
             result += open + text + close
             place = end
@@ -225,9 +257,13 @@ struct HTMLRenderer {
 
     /// Spaces that a browser would not show: at the ends of a line and after another space.
     static func hardSpaces(_ letters: [EditedLetter]) -> Set<Int> {
-        var result: Set<Int> = [], isAfterSpace = true
+        var result: Set<Int> = []
+        var isAfterSpace = true
         for (index, letter) in letters.enumerated() {
-            guard letter.sign == " " else { isAfterSpace = false; continue }
+            guard letter.sign == " " else {
+                isAfterSpace = false
+                continue
+            }
             if isAfterSpace || index == letters.count - 1 {
                 result.insert(index)
                 isAfterSpace = false
@@ -245,13 +281,16 @@ struct HTMLRenderer {
     /// The tags of a style, from the outer one to the inner one
     func tags(_ letter: EditedLetter) -> (open: String, close: String) {
         let style = letter.style
-        var open = "", names: [String] = []
+        var open = ""
+        var names: [String] = []
         func add(_ name: String, _ rest: String = "") {
             open += "<\(name)\(rest)>"
             names.append(name)
         }
         if let link = style.link {
-            if !link.isEmpty { add("a", " href=\"\(HTMLRewriter.escaped(link, inQuotes: true))\"") } else {
+            if !link.isEmpty {
+                add("a", " href=\"\(HTMLRewriter.escaped(link, inQuotes: true))\"")
+            } else {
                 // The address was not shown, but it stays.
                 open += linkTag(letter) ?? "<a href=\"#\">"
                 names.append("a")
@@ -265,7 +304,10 @@ struct HTMLRenderer {
         css += Self.change(from: base, to: style)
         if let highlight = style.highlight { css.append("background-color:\(Self.color(highlight))") }
         if !css.isEmpty { add("span", " style=\"\(css.joined(separator: ";"))\"") }
-        for (isOn, name) in [(style.isBold, "strong"), (style.isItalic, "em"), (style.isUnderlined, "u"), (style.isStruck, "s"), (style.baseline > 0, "sup"), (style.baseline < 0, "sub"), (style.isCode, "code")] where isOn { add(name) }
+        for (isOn, name) in [
+            (style.isBold, "strong"), (style.isItalic, "em"), (style.isUnderlined, "u"), (style.isStruck, "s"), (style.baseline > 0, "sup"),
+            (style.baseline < 0, "sub"), (style.isCode, "code")
+        ] where isOn { add(name) }
         return (open, names.reversed().map { "</\($0)>" }.joined())
     }
 
@@ -284,7 +326,9 @@ struct HTMLRenderer {
         if tag.isEmpty {
             tag = "<img src=\"\(HTMLRewriter.escaped(picture.link?.absoluteString ?? "", inQuotes: true))\""
             if let name = picture.name { tag += " alt=\"\(HTMLRewriter.escaped(name, inQuotes: true))\"" }
-            for (side, value) in [("width", picture.width), ("height", picture.height)] { if let value { tag += " \(side)=\"\(Int(value.rounded()))\"" } }
+            for (side, value) in [("width", picture.width), ("height", picture.height)] {
+                if let value { tag += " \(side)=\"\(Int(value.rounded()))\"" }
+            }
             tag += ">"
         }
         guard letter.style.link != nil else { return tag }

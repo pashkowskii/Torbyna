@@ -22,7 +22,9 @@ public enum SelectionRules {
 
     /// The items from one to another, in this direction. `nil` if one of them is not in the list.
     static func range(from start: UUID?, to end: UUID, in items: [ClipSummary]) -> [UUID]? {
-        guard let first = items.firstIndex(where: { $0.id == start }), let last = items.firstIndex(where: { $0.id == end }) else { return nil }
+        guard let first = items.firstIndex(where: { $0.id == start }), let last = items.firstIndex(where: { $0.id == end }) else {
+            return nil
+        }
         let range = items[min(first, last)...max(first, last)].map(\.id)
         return first <= last ? range : range.reversed()
     }

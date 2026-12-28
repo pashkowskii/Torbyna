@@ -1,6 +1,6 @@
 import AppKit
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 import UniformTypeIdentifiers
 
 /// The panel under the menu bar icon or in the middle of the screen: showing, closing, focus and local shortcuts.
@@ -15,7 +15,7 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     /// Pasted lines may run as commands there, so these apps only get a copy.
     static let terminalBundleIDs: Set<String> = [
         "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty",
-        "net.kovidgoyal.kitty", "org.alacritty", "io.alacritty", "com.github.wez.wezterm",
+        "net.kovidgoyal.kitty", "org.alacritty", "io.alacritty", "com.github.wez.wezterm"
     ]
 
     let model: PanelModel
@@ -259,7 +259,9 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     /// A click on the icon closes the panel as a click outside it, and the button does not report it.
     /// The last event can also be an old one, for example the click that opened the panel.
     private func isClickOnIcon(_ event: NSEvent?) -> Bool {
-        guard let event, [.leftMouseDown, .leftMouseUp].contains(event.type), let icon = iconWindow, event.window === icon else { return false }
+        guard let event, [.leftMouseDown, .leftMouseUp].contains(event.type), let icon = iconWindow, event.window === icon else {
+            return false
+        }
         return ProcessInfo.processInfo.systemUptime - event.timestamp < 0.5
     }
 
@@ -350,9 +352,12 @@ final class ApplicationCheck: NSObject, NSOpenSavePanelDelegate {
 
     func panel(_ sender: Any, validate url: URL) throws {
         guard Bundle(url: url)?.bundleIdentifier == nil else { return }
-        throw CocoaError(.fileReadCorruptFile, userInfo: [
-            NSLocalizedDescriptionKey: l10n("This app can’t be added."),
-            NSLocalizedRecoverySuggestionErrorKey: l10n("It has no identifier, so its copies can’t be told apart."),
-        ])
+        throw CocoaError(
+            .fileReadCorruptFile,
+            userInfo: [
+                NSLocalizedDescriptionKey: l10n("This app can’t be added."),
+                NSLocalizedRecoverySuggestionErrorKey: l10n("It has no identifier, so its copies can’t be told apart.")
+            ]
+        )
     }
 }

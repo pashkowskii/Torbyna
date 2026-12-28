@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import TorbynaCore
 
 struct SelectionTests {
@@ -37,7 +38,8 @@ struct SectionTests {
     @Test func groupsByDay() {
         let items = summaries(
             makeItem("p", minutesAgo: 5000, pinnedMinutesAgo: 1),
-            makeItem("today", minutesAgo: 719), makeItem("yesterday", minutesAgo: 721),
+            makeItem("today", minutesAgo: 719),
+            makeItem("yesterday", minutesAgo: 721),
             makeItem("old", minutesAgo: 3 * 1440)
         )
         let titles = ClipSection.split(items, now: noon, calendar: kyiv).map(\.title)
@@ -62,11 +64,23 @@ struct SectionTests {
 struct PanelRulesTests {
     @Test func escapeOrder() {
         // Everything is open at once: every press closes the topmost thing.
-        var open = (question: true, editor: true, settings: true, picker: true, image: true, line: true, find: true, whole: true, editing: true, calendar: true)
+        var open = (
+            question: true, editor: true, settings: true, picker: true, image: true, line: true, find: true, whole: true, editing: true,
+            calendar: true
+        )
         func action() -> EscapeAction {
             .resolve(
-                hasQuestion: open.question, hasEditor: open.editor, hasSettings: open.settings, hasPicker: open.picker,
-                hasImage: open.image, hasLine: open.line, hasFind: open.find, hasWholePanel: open.whole, isEditing: open.editing, hasCalendar: open.calendar, queryText: "deal"
+                hasQuestion: open.question,
+                hasEditor: open.editor,
+                hasSettings: open.settings,
+                hasPicker: open.picker,
+                hasImage: open.image,
+                hasLine: open.line,
+                hasFind: open.find,
+                hasWholePanel: open.whole,
+                isEditing: open.editing,
+                hasCalendar: open.calendar,
+                queryText: "deal"
             )
         }
         #expect(action() == .cancelQuestion)
@@ -108,7 +122,9 @@ struct PanelRulesTests {
         let empty = ClipList(items: [], historyIsEmpty: true)
         let none = ClipList(items: [], historyIsEmpty: false)
         let some = ClipList(items: summaries(makeItem("a")), historyIsEmpty: false)
-        func content(_ list: ClipList, _ query: ClipQuery = ClipQuery(), _ state: RecordingState = .on, denied: Bool = false) -> PanelContent {
+        func content(_ list: ClipList, _ query: ClipQuery = ClipQuery(), _ state: RecordingState = .on, denied: Bool = false)
+            -> PanelContent
+        {
             .resolve(recording: state, accessDenied: denied, list: list, query: query)
         }
         #expect(content(some, ClipQuery(), .neverEnabled, denied: true) == .firstRun)

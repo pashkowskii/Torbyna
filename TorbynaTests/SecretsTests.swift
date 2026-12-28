@@ -1,7 +1,8 @@
 import AppKit
-import TorbynaCore
 import SwiftUI
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 /// All values are made up.
@@ -9,8 +10,19 @@ import Testing
 struct SecretsTests {
     private let text = "DB_HOST=localhost\nDB_PASSWORD=sunflower\nAPI_TOKEN=abcd-1234\n"
 
-    private func makeField(_ text: String, _ secrets: ExactTextView.Secrets = .hidden, onEdit: ((String) -> Void)? = { _ in }) throws -> (NSHostingView<ExactTextView>, CodeTextView) {
-        let host = NSHostingView(rootView: ExactTextView(text: text, isMonospaced: true, label: "", secrets: secrets, onEdit: onEdit, pasteboard: .withUniqueName()))
+    private func makeField(_ text: String, _ secrets: ExactTextView.Secrets = .hidden, onEdit: ((String) -> Void)? = { _ in }) throws -> (
+        NSHostingView<ExactTextView>, CodeTextView
+    ) {
+        let host = NSHostingView(
+            rootView: ExactTextView(
+                text: text,
+                isMonospaced: true,
+                label: "",
+                secrets: secrets,
+                onEdit: onEdit,
+                pasteboard: .withUniqueName()
+            )
+        )
         host.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
         host.layoutSubtreeIfNeeded()
         func find(_ view: NSView) -> CodeTextView? { view as? CodeTextView ?? view.subviews.lazy.compactMap(find).first }
@@ -39,14 +51,22 @@ struct SecretsTests {
         field.selectAll(nil)
         #expect(field.writeSelection(to: pasteboard, types: field.writablePasteboardTypes) && pasteboard.string(forType: .string) == text)
 
-        host.rootView = ExactTextView(text: text, isMonospaced: true, label: "", secrets: .shown, onEdit: { _ in }, pasteboard: .withUniqueName())
+        host.rootView = ExactTextView(
+            text: text,
+            isMonospaced: true,
+            label: "",
+            secrets: .shown,
+            onEdit: { _ in },
+            pasteboard: .withUniqueName()
+        )
         host.layoutSubtreeIfNeeded()
         #expect(hidden(field).isEmpty && field.string == text)
     }
 
     /// Two passwords of the same length give the same picture, so nothing can be guessed from it.
     @Test func pictureDoesNotDependOnTheSecret() throws {
-        let first = try picture(makeField("PASSWORD=sunflower").1), second = try picture(makeField("PASSWORD=wwwwiiii1").1)
+        let first = try picture(makeField("PASSWORD=sunflower").1)
+        let second = try picture(makeField("PASSWORD=wwwwiiii1").1)
         #expect(first == second)
         #expect(try picture(makeField("PASSWORD=sunflower", .shown).1) != first)
     }
@@ -66,8 +86,15 @@ struct SecretsTests {
 
     /// The blurred value in a moved line was not touched.
     @Test func movingLinesOfCodeIsOneStep() throws {
-        let text = "a {\n  DB_PASSWORD=made-up-Pa55word\n  b\n}", (host, field) = try makeField(text), before = hidden(field)
-        let window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 300, height: 200), styleMask: .borderless, backing: .buffered, defer: false)
+        let text = "a {\n  DB_PASSWORD=made-up-Pa55word\n  b\n}"
+        let (host, field) = try makeField(text)
+        let before = hidden(field)
+        let window = NSWindow(
+            contentRect: NSRect(x: -3000, y: 0, width: 300, height: 200),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         defer { window.close() }
         window.contentView = host
@@ -106,7 +133,9 @@ struct SecretsTests {
     /// The panel opens before a very long text is checked, and nothing of it is visible until then.
     @Test func panelDoesNotWaitForALongText() async throws {
         let long = String(repeating: "one more line\n", count: PanelModel.longText / 10) + text
-        let items = [long, "a note"].enumerated().map { ClipItem(content: .text($1), type: ClipType(.text), lastCopiedAt: Date(timeIntervalSinceNow: Double(-$0))) }
+        let items = [long, "a note"].enumerated().map {
+            ClipItem(content: .text($1), type: ClipType(.text), lastCopiedAt: Date(timeIntervalSinceNow: Double(-$0)))
+        }
         let model = PanelModel(repository: try DatabaseClipRepository.temporary(items), recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
         #expect(model.selection == items[0].id && model.shown == nil)
@@ -148,7 +177,10 @@ struct SecretsTests {
         await show(0)
         // The real text is pasted.
         var written: [ClipCapture.Payload] = []
-        model.onWrite = { written.append($0); return .written }
+        model.onWrite = {
+            written.append($0)
+            return .written
+        }
         await model.perform(.copy)
         #expect(written == [.text(text)])
     }
@@ -161,7 +193,8 @@ struct SecretsTests {
     }
 
     @Test func settingIsOnAtFirstAndIsSaved() throws {
-        let name = temporarySuite(), defaults = try #require(UserDefaults(suiteName: name))
+        let name = temporarySuite()
+        let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         #expect(PanelSettings.load(from: defaults).hidesSecrets)
         PanelSettings(hidesSecrets: false).save(to: defaults)
@@ -172,15 +205,30 @@ struct SecretsTests {
 
     /// Made-up text on a plain background.
     private func screenshot(_ text: String, dark: Bool = false) throws -> CGImage {
-        let rep = try #require(NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: 400, pixelsHigh: 100, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ))
+        let rep = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: 400,
+                pixelsHigh: 100,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            )
+        )
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         (dark ? NSColor.black : .white).setFill()
         NSRect(x: 0, y: 0, width: 400, height: 100).fill()
-        (text as NSString).draw(at: NSPoint(x: 100, y: 40), withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: 20, weight: .regular), .foregroundColor: dark ? NSColor.white : .black])
+        (text as NSString).draw(
+            at: NSPoint(x: 100, y: 40),
+            withAttributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 20, weight: .regular), .foregroundColor: dark ? NSColor.white : .black
+            ]
+        )
         NSGraphicsContext.restoreGraphicsState()
         return try #require(rep.cgImage)
     }
@@ -193,18 +241,25 @@ struct SecretsTests {
     /// Different secrets in the same place give the same picture, and the rest of the picture stays.
     @Test(arguments: [false, true]) func hiddenPartOfImageDoesNotDependOnTheSecret(dark: Bool) throws {
         let area = ImageArea(x: 0.24, y: 0.3, width: 0.36, height: 0.32)
-        let first = try screenshot("sunflower", dark: dark), second = try screenshot("wwwwiiii1", dark: dark)
+        let first = try screenshot("sunflower", dark: dark)
+        let second = try screenshot("wwwwiiii1", dark: dark)
         let hidden = BlurredImage.hide([area], in: first)
         #expect(try bytes(hidden) == bytes(BlurredImage.hide([area], in: second)))
         #expect(try bytes(hidden) != bytes(BlurredImage.hide([ImageArea(x: 0, y: 0, width: 0.1, height: 0.1)], in: first)))
         #expect(BlurredImage.hide([], in: first) === first)
         let top = CGRect(x: 0, y: 0, width: 400, height: 20)
-        #expect(try bytes(hidden?.cropping(to: top)) == bytes(BlurredImage.hide([ImageArea(x: 0.9, y: 0.9, width: 0.05, height: 0.05)], in: first)?.cropping(to: top)))
+        #expect(
+            try bytes(hidden?.cropping(to: top))
+                == bytes(BlurredImage.hide([ImageArea(x: 0.9, y: 0.9, width: 0.05, height: 0.05)], in: first)?.cropping(to: top))
+        )
     }
 
     @Test func areasAtTheEdgeAndTinyOnesAreSafe() throws {
         let image = try screenshot("sunflower")
-        for area in [ImageArea.whole, ImageArea(x: 0, y: 0, width: 0.001, height: 0.001), ImageArea(x: 0.99, y: 0.9, width: 0.5, height: 0.5), ImageArea(x: 2, y: 2, width: 1, height: 1), ImageArea(x: 0.5, y: 0, width: 0.02, height: 1)] {
+        for area in [
+            ImageArea.whole, ImageArea(x: 0, y: 0, width: 0.001, height: 0.001), ImageArea(x: 0.99, y: 0.9, width: 0.5, height: 0.5),
+            ImageArea(x: 2, y: 2, width: 1, height: 1), ImageArea(x: 0.5, y: 0, width: 0.02, height: 1)
+        ] {
             let hidden = try #require(BlurredImage.hide([area], in: image))
             #expect(hidden.width == 400 && hidden.height == 100)
         }
@@ -226,7 +281,10 @@ struct SecretsTests {
         #expect(try bytes(images.image) != bytes(images.hidden))
         // The original is pasted.
         var written: [ClipCapture.Payload] = []
-        model.onWrite = { written.append($0); return .written }
+        model.onWrite = {
+            written.append($0)
+            return .written
+        }
         await model.choose(id, .copy)
         #expect(written == [.image(data)])
     }

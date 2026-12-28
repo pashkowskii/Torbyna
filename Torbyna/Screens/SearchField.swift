@@ -34,7 +34,9 @@ struct SearchField: NSViewRepresentable {
 
     /// The next key goes to the search field of the history, after what is already there.
     static func takeKeys(in window: NSWindow) {
-        func find(_ view: NSView) -> NSTextField? { view.identifier == main ? view as? NSTextField : view.subviews.lazy.compactMap(find).first }
+        func find(_ view: NSView) -> NSTextField? {
+            view.identifier == main ? view as? NSTextField : view.subviews.lazy.compactMap(find).first
+        }
         guard let field = window.contentView.flatMap(find), field.currentEditor() == nil, window.makeFirstResponder(field) else { return }
         field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
     }
@@ -44,9 +46,12 @@ struct SearchField: NSViewRepresentable {
         context.coordinator.onSubmit = onSubmit
         field.onFocus = onFocus
         if field.placeholderAttributedString?.string != placeholder {
-            field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
-                .font: NSFont.systemFont(ofSize: size), .foregroundColor: NSColor(named: "textSecondary") ?? .secondaryLabelColor,
-            ])
+            field.placeholderAttributedString = NSAttributedString(
+                string: placeholder,
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: size), .foregroundColor: NSColor(named: "textSecondary") ?? .secondaryLabelColor
+                ]
+            )
             field.setAccessibilityLabel(placeholder)
         }
         if field.stringValue != text { field.stringValue = text }

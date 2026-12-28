@@ -1,5 +1,5 @@
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// Quick choices and one month on top of the preview. The list changes at once.
 struct CalendarView: View {
@@ -35,7 +35,9 @@ struct CalendarView: View {
             preset("All Time", isOn: model.selectedDays == nil) { await model.choose(nil) }
             ForEach(DayPreset.allCases, id: \.self) { option in
                 let days = option.selection(today: model.today, calendar: model.calendar)
-                preset(title(option), isOn: model.selectedDays.map { $0.first == days.first && $0.last == days.last } ?? false) { await model.choose(option) }
+                preset(title(option), isOn: model.selectedDays.map { $0.first == days.first && $0.last == days.last } ?? false) {
+                    await model.choose(option)
+                }
             }
         }
     }
@@ -51,7 +53,9 @@ struct CalendarView: View {
     }
 
     private func preset(_ title: LocalizedStringKey, isOn: Bool, action: @escaping () async -> Void) -> some View {
-        Button { Task { await action() } } label: {
+        Button {
+            Task { await action() }
+        } label: {
             Text(title).font(.system(size: 13, weight: isOn ? .semibold : .regular))
                 .lineLimit(1)
                 .padding(.horizontal, 10)
@@ -75,7 +79,9 @@ struct CalendarView: View {
     }
 
     private func arrow(_ symbol: String, _ label: LocalizedStringKey, isShown: Bool, offset: Int) -> some View {
-        Button { Task { await model.showMonth(offset) } } label: {
+        Button {
+            Task { await model.showMonth(offset) }
+        } label: {
             Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).frame(width: 28, height: 26)
         }
         .buttonStyle(QuietButtonStyle(radius: 7))
@@ -138,7 +144,8 @@ struct CalendarView: View {
         let days = model.selectedDays
         let isEdge = days?.first == day || days?.last == day
         let isInside = days?.contains(day) == true
-        let date = model.l10n.date(day, now: model.now, calendar: model.calendar), items = model.l10n.itemCount(count)
+        let date = model.l10n.date(day, now: model.now, calendar: model.calendar)
+        let items = model.l10n.itemCount(count)
         // Nothing can be there yet, and a click does nothing.
         let isFuture = day > model.today
         return VStack(spacing: 2) {
@@ -157,8 +164,14 @@ struct CalendarView: View {
             if isInside, days?.isOneDay == false {
                 // The band joins the days between the edges.
                 Rectangle().fill(Theme.selection)
-                    .clipShape(.rect(topLeadingRadius: days?.first == day ? Self.radius : 0, bottomLeadingRadius: days?.first == day ? Self.radius : 0,
-                                     bottomTrailingRadius: days?.last == day ? Self.radius : 0, topTrailingRadius: days?.last == day ? Self.radius : 0))
+                    .clipShape(
+                        .rect(
+                            topLeadingRadius: days?.first == day ? Self.radius : 0,
+                            bottomLeadingRadius: days?.first == day ? Self.radius : 0,
+                            bottomTrailingRadius: days?.last == day ? Self.radius : 0,
+                            topTrailingRadius: days?.last == day ? Self.radius : 0
+                        )
+                    )
             }
             if isEdge {
                 RoundedRectangle(cornerRadius: Self.radius).fill(Theme.accent)
@@ -171,7 +184,10 @@ struct CalendarView: View {
         }
         .overlay {
             if model.focus == .calendar, model.dayCursor == day {
-                RoundedRectangle(cornerRadius: Self.radius).inset(by: isEdge ? 2 : 0).strokeBorder(isEdge ? Theme.onAccent : Theme.accent, lineWidth: 2)
+                RoundedRectangle(cornerRadius: Self.radius).inset(by: isEdge ? 2 : 0).strokeBorder(
+                    isEdge ? Theme.onAccent : Theme.accent,
+                    lineWidth: 2
+                )
             }
         }
         .padding(.vertical, 1)

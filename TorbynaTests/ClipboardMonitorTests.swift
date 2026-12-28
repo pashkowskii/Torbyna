@@ -1,6 +1,7 @@
 import AppKit
-import TorbynaCore
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 /// Counts how often somebody asks for the content.
@@ -67,8 +68,11 @@ final class ClipboardMonitorTests {
         var active = "com.example.secrets"
         var sources: [String?] = []
         let monitor = ClipboardMonitor(
-            pasteboard: pasteboard, isRecording: { self.isRecording }, isExcluded: { $0 == "com.example.secrets" },
-            activeApp: { .init(bundleID: active, name: "Made-up app") }, now: { self.time }
+            pasteboard: pasteboard,
+            isRecording: { self.isRecording },
+            isExcluded: { $0 == "com.example.secrets" },
+            activeApp: { .init(bundleID: active, name: "Made-up app") },
+            now: { self.time }
         ) { sources.append($0.sourceBundleID) }
         // Cleared in the excluded app, written after a switch.
         pasteboard.clearContents()
@@ -147,8 +151,11 @@ final class ClipboardMonitorTests {
     @Test func excludedAppIsNeverRead() {
         var active = "com.example.secrets"
         let monitor = ClipboardMonitor(
-            pasteboard: pasteboard, isRecording: { true }, isExcluded: { $0 == "com.example.secrets" },
-            activeApp: { .init(bundleID: active, name: "Made-up app") }, now: { self.time }
+            pasteboard: pasteboard,
+            isRecording: { true },
+            isExcluded: { $0 == "com.example.secrets" },
+            activeApp: { .init(bundleID: active, name: "Made-up app") },
+            now: { self.time }
         ) { self.captured.append($0.payload) }
         let probe = ContentProbe()
         func copyProbe() {
@@ -179,7 +186,10 @@ final class ClipboardMonitorTests {
         var access = NSPasteboard.AccessBehavior.default
         var denials: [Bool] = []
         let monitor = ClipboardMonitor(
-            pasteboard: pasteboard, isRecording: { self.isRecording }, access: { access }, onAccessChange: { denials.append($0) }
+            pasteboard: pasteboard,
+            isRecording: { self.isRecording },
+            access: { access },
+            onAccessChange: { denials.append($0) }
         ) { self.captured.append($0.payload) }
         // The first read is allowed: macOS asks its question then.
         copy("first")
@@ -258,12 +268,14 @@ final class ClipboardMonitorTests {
         let images = (1...3).map { DebugData.sampleImage(hue: 0.2 * Double($0)) }
         func put(_ parts: [(Data?, String?)]) {
             pasteboard.clearContents()
-            pasteboard.writeObjects(parts.map { image, text in
-                let item = NSPasteboardItem()
-                if let image { item.setData(image, forType: .png) }
-                if let text { item.setString(text, forType: .string) }
-                return item
-            })
+            pasteboard.writeObjects(
+                parts.map { image, text in
+                    let item = NSPasteboardItem()
+                    if let image { item.setData(image, forType: .png) }
+                    if let text { item.setString(text, forType: .string) }
+                    return item
+                }
+            )
         }
         var copies: [ClipCapture] = []
         let monitor = ClipboardMonitor(pasteboard: pasteboard, isRecording: { true }, now: { self.time }) { copies.append($0) }
@@ -322,8 +334,14 @@ final class ClipboardMonitorTests {
         var titles = 0
         var hints: [ClipSourceHint?] = []
         let monitor = ClipboardMonitor(
-            pasteboard: pasteboard, isRecording: { self.isRecording }, isExcluded: { $0 == "com.example.secrets" },
-            activeApp: { active }, windowTitle: { _ in titles += 1; return "shop – main.go" }
+            pasteboard: pasteboard,
+            isRecording: { self.isRecording },
+            isExcluded: { $0 == "com.example.secrets" },
+            activeApp: { active },
+            windowTitle: { _ in
+                titles += 1
+                return "shop – main.go"
+            }
         ) { hints.append($0.hint) }
         copy("a")
         monitor.poll()
@@ -408,7 +426,9 @@ final class ClipboardMonitorTests {
         await app.model.choose(hidden, .copy)
         #expect(pasteboard.string(forType: .string) == "confidential" && PasteboardReader.isConcealed(pasteboard))
         #expect(await saved(app).count == 4)
-        for text in ["confidential", "something else"] { try await app.model.repository?.delete(#require(app.model.list.items.first { $0.snippet == text }?.id)) }
+        for text in ["confidential", "something else"] {
+            try await app.model.repository?.delete(#require(app.model.list.items.first { $0.snippet == text }?.id))
+        }
         #expect(await saved(app) == ["second", "first"])
 
         // A manual pause has no end: only the user resumes recording.

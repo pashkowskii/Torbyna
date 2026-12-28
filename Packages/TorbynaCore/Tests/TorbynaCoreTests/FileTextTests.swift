@@ -3,6 +3,7 @@ import CoreText
 import GRDB
 import PDFKit
 import Testing
+
 @testable import TorbynaCore
 
 /// All files are made up and lie in a temporary folder.
@@ -22,7 +23,10 @@ struct FileTextTests {
         for page in pages {
             context.beginPDFPage(nil)
             context.textPosition = CGPoint(x: 40, y: 100)
-            let text = NSAttributedString(string: page, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateWithName("Helvetica" as CFString, 20, nil)])
+            let text = NSAttributedString(
+                string: page,
+                attributes: [NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateWithName("Helvetica" as CFString, 20, nil)]
+            )
             CTLineDraw(CTLineCreateWithAttributedString(text), context)
             context.endPDFPage()
         }
@@ -35,7 +39,9 @@ struct FileTextTests {
     }
 
     private func readAll(_ repository: DatabaseClipRepository) async throws {
-        while let file = try await repository.nextUnreadFile() { try await repository.saveFileText(FileTextReader.read(file.url), for: file) }
+        while let file = try await repository.nextUnreadFile() {
+            try await repository.saveFileText(FileTextReader.read(file.url), for: file)
+        }
     }
 
     private func found(_ text: String, _ repository: DatabaseClipRepository) async throws -> [ClipSummary] {
@@ -51,10 +57,14 @@ struct FileTextTests {
             #expect(try FileTextReader.read(write("func a() {}", "main.go", in: folder)) == "func a() {}")
             #expect(try FileTextReader.read(write("їжак", "wide.csv", in: folder, .utf16)) == "їжак")
             #expect(try FileTextReader.read(write("Їжак у лісі", "old.txt", in: folder, .windowsCP1251)) == "Їжак у лісі")
-            #expect(try FileTextReader.read(pdf(["first page", "сторінка друга"], "report.PDF", in: folder)) == "first page\nсторінка друга")
+            #expect(
+                try FileTextReader.read(pdf(["first page", "сторінка друга"], "report.PDF", in: folder)) == "first page\nсторінка друга"
+            )
 
             let text = NSAttributedString(string: "Made-up contract\nдруга сторона")
-            for (name, type) in [("a.docx", NSAttributedString.DocumentType.officeOpenXML), ("a.doc", .docFormat), ("a.rtf", .rtf), ("a.odt", .openDocument)] {
+            for (name, type) in [
+                ("a.docx", NSAttributedString.DocumentType.officeOpenXML), ("a.doc", .docFormat), ("a.rtf", .rtf), ("a.odt", .openDocument)
+            ] {
                 let url = folder.appending(path: name)
                 try text.data(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: type]).write(to: url)
                 #expect(FileTextReader.read(url)?.contains("Made-up contract\nдруга сторона") == true, "\(name)")
@@ -74,10 +84,16 @@ struct FileTextTests {
                 let picture = NSImage(size: NSSize(width: 595, height: 842), flipped: false) { frame in
                     NSColor.white.setFill()
                     frame.fill()
-                    for (index, line) in lines.enumerated() { (line as NSString).draw(at: NSPoint(x: 60, y: 740 - 30 * index), withAttributes: [.font: NSFont.systemFont(ofSize: 14)]) }
+                    for (index, line) in lines.enumerated() {
+                        (line as NSString).draw(
+                            at: NSPoint(x: 60, y: 740 - 30 * index),
+                            withAttributes: [.font: NSFont.systemFont(ofSize: 14)]
+                        )
+                    }
                     return true
                 }
-                let tiff = try #require(picture.tiffRepresentation), data = try #require(NSBitmapImageRep(data: tiff)?.representation(using: .jpeg, properties: [:]))
+                let tiff = try #require(picture.tiffRepresentation)
+                let data = try #require(NSBitmapImageRep(data: tiff)?.representation(using: .jpeg, properties: [:]))
                 let image = try #require(NSImage(data: data))
                 return try #require(PDFPage(image: image))
             }
@@ -86,7 +102,8 @@ struct FileTextTests {
             document.insert(try scan([]), at: 2)
             document.insert(try scan(["The last page"]), at: 3)
             // A turned page is read as sharp as a straight one.
-            let straight = try #require(document.page(at: 1)), size = try #require(FileTextReader.picture(of: straight))
+            let straight = try #require(document.page(at: 1))
+            let size = try #require(FileTextReader.picture(of: straight))
             let turned = try scan(["The last page"])
             turned.rotation = 90
             let turnedSize = try #require(FileTextReader.picture(of: turned))
@@ -119,7 +136,9 @@ struct FileTextTests {
             // The cut goes through the middle of a letter.
             let url = try write("a" + String(repeating: "ї", count: 500), "long.txt", in: folder)
             #expect(FileTextReader.read(url, limit: 100) == "a" + String(repeating: "ї", count: 99))
-            #expect(try FileTextReader.read(write(String(repeating: "👍🏽", count: 300), "emoji.txt", in: folder), limit: 100)?.isEmpty == false)
+            #expect(
+                try FileTextReader.read(write(String(repeating: "👍🏽", count: 300), "emoji.txt", in: folder), limit: 100)?.isEmpty == false
+            )
         }
     }
 
@@ -162,7 +181,8 @@ struct FileTextTests {
     @Test func changedFileIsReadAfterNextCopy() async throws {
         try await withFolder { folder in
             let repository = try DatabaseClipRepository.temporary()
-            let url = try write("tulip", "note.txt", in: folder), id = try await add([url], to: repository)
+            let url = try write("tulip", "note.txt", in: folder)
+            let id = try await add([url], to: repository)
             try await readAll(repository)
             _ = try write("sunflower", "note.txt", in: folder)
             #expect(try await add([url], to: repository, source: "Path Finder") == id)
@@ -176,8 +196,12 @@ struct FileTextTests {
 
     @Test func severalFilesAndLostOnes() async throws {
         try await withFolder { folder in
-            let database = try DatabaseManager.temporary(), repository = try DatabaseClipRepository(database)
-            let urls = [try write("tulip", "a.txt", in: folder), folder.appending(path: "gone.txt"), try write("one\nsunflower", "b.txt", in: folder)]
+            let database = try DatabaseManager.temporary()
+            let repository = try DatabaseClipRepository(database)
+            let urls = [
+                try write("tulip", "a.txt", in: folder), folder.appending(path: "gone.txt"),
+                try write("one\nsunflower", "b.txt", in: folder)
+            ]
             let id = try await add(urls, to: repository)
             try await readAll(repository)
             #expect(try await found("sunflower", repository).first?.match == "sunflower")
@@ -198,10 +222,20 @@ struct FileTextTests {
         try await withFolder { folder in
             let repository = try DatabaseClipRepository.temporary()
             let key = (0..<30).map { "madeupline\($0)MADEUP" }.joined(separator: "\n")
-            _ = try await add([write("HOST=local\nDB_PASSWORD=sunflower\nPassword\ntulip7531x\n-----BEGIN PRIVATE KEY-----\n\(key)\n-----END PRIVATE KEY-----", ".env", in: folder)], to: repository)
+            _ = try await add(
+                [
+                    write(
+                        "HOST=local\nDB_PASSWORD=sunflower\nPassword\ntulip7531x\n-----BEGIN PRIVATE KEY-----\n\(key)\n-----END PRIVATE KEY-----",
+                        ".env",
+                        in: folder
+                    )
+                ],
+                to: repository
+            )
             try await readAll(repository)
             func hidden(_ query: String) async throws -> [String] {
-                let item = try #require(await found(query, repository).first), match = try #require(item.match)
+                let item = try #require(await found(query, repository).first)
+                let match = try #require(item.match)
                 return item.secrets.map { (match as NSString).substring(with: $0) }
             }
             #expect(try await hidden("db_pass") == ["sunflower"])
@@ -214,8 +248,10 @@ struct FileTextTests {
     // MARK: Words
 
     @Test(arguments: [
-        ("report pdf", ["report", "pdf"]), ("  a\tb\n a ", ["a", "b"]), ("\"func total\" go", ["func total", "go"]), ("“func total”", ["func total"]),
-        ("\"func to", ["func to"]), ("\"id\": 5", ["id\": 5"]), ("say\"hi\"", ["say\"hi\""]), ("\"", ["\""]), ("  ", ["  "]), ("\"\" x", ["x"]), ("*", ["*"]),
+        ("report pdf", ["report", "pdf"]), ("  a\tb\n a ", ["a", "b"]), ("\"func total\" go", ["func total", "go"]),
+        ("“func total”", ["func total"]),
+        ("\"func to", ["func to"]), ("\"id\": 5", ["id\": 5"]), ("say\"hi\"", ["say\"hi\""]), ("\"", ["\""]), ("  ", ["  "]),
+        ("\"\" x", ["x"]), ("*", ["*"])
     ])
     func words(_ query: String, _ expected: [String]) {
         #expect(SearchWords.words(query) == expected)
@@ -252,7 +288,11 @@ struct FileTextTests {
         let shown = line(["target"], "x\n" + long)
         #expect(shown?.hasPrefix("…") == true && shown?.contains("TARGET") == true && shown!.count <= 301)
         // The password is known though its name is cut off.
-        let match = TextMatch.find(["7531"], in: "password=" + String(repeating: "a", count: 100) + "7531", original: "password=" + String(repeating: "a", count: 100) + "7531")
+        let match = TextMatch.find(
+            ["7531"],
+            in: "password=" + String(repeating: "a", count: 100) + "7531",
+            original: "password=" + String(repeating: "a", count: 100) + "7531"
+        )
         #expect(match?.secrets == [NSRange(location: 1, length: 34)])
     }
 
@@ -261,13 +301,20 @@ struct FileTextTests {
     @Test func migrationKeepsFiles() throws {
         let queue = try DatabaseQueue()
         try Migrations.migrator.migrate(queue, upTo: "8-image-secrets")
-        try queue.write { try $0.execute(sql: """
-            INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
-            VALUES ('a', NULL, 'x.txt', 'x.txt', 'h', 'file', '2026-12-01', '2026-12-01', '2026-12-01');
-            INSERT INTO item_files (itemID, position, path, name) VALUES ('a', 0, '/made-up/x.txt', 'x.txt');
-            """) }
+        try queue.write {
+            try $0.execute(
+                sql: """
+                    INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
+                    VALUES ('a', NULL, 'x.txt', 'x.txt', 'h', 'file', '2026-12-01', '2026-12-01', '2026-12-01');
+                    INSERT INTO item_files (itemID, position, path, name) VALUES ('a', 0, '/made-up/x.txt', 'x.txt');
+                    """
+            )
+        }
         for _ in 0..<2 { try Migrations.migrator.migrate(queue) }
-        #expect(try queue.read { try Int.fetchOne($0, sql: "SELECT (SELECT COUNT(*) FROM item_files) + (SELECT COUNT(*) FROM file_texts)") } == 1)
+        #expect(
+            try queue.read { try Int.fetchOne($0, sql: "SELECT (SELECT COUNT(*) FROM item_files) + (SELECT COUNT(*) FROM file_texts)") }
+                == 1
+        )
     }
 
     /// Fifty large files on one page of results.
@@ -280,7 +327,9 @@ struct FileTextTests {
         }
         for query in ["target", "ta", "line target"] {
             var items: [ClipSummary] = []
-            let time = try await ContinuousClock().measure { items = try await repository.list(ClipQuery(text: query), after: nil, limit: 50).items }
+            let time = try await ContinuousClock().measure {
+                items = try await repository.list(ClipQuery(text: query), after: nil, limit: 50).items
+            }
             #expect(items.count == 50 && items.allSatisfy { $0.match == "The Target line" })
             print("TIME", query, time)
             #expect(time < allowed(.seconds(2)), "\(query)")

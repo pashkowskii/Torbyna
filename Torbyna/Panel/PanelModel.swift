@@ -52,7 +52,8 @@ final class PanelModel {
 
     struct ResetChanges {
         let id: UUID
-        fileprivate let plain: String?, type: ClipType?, styled: FormattedDraft?, cursor: NSRange?, inserted: ItemDraft.Inserted?, pictures: [String: PictureFacts]?
+        fileprivate let plain: String?, type: ClipType?, styled: FormattedDraft?, cursor: NSRange?, inserted: ItemDraft.Inserted?,
+            pictures: [String: PictureFacts]?
     }
     /// What came into the changes of an item from other items, and the pictures of those
     private var inserted: [UUID: ItemDraft.Inserted] = [:]
@@ -282,11 +283,21 @@ final class PanelModel {
 
     var l10n: L10n { L10n(settings.language) }
     var content: PanelContent {
-        .resolve(recording: recording, openFailed: repository == nil, accessDenied: accessDenied && !isAccessNoticeHidden, list: list, query: query)
+        .resolve(
+            recording: recording,
+            openFailed: repository == nil,
+            accessDenied: accessDenied && !isAccessNoticeHidden,
+            list: list,
+            query: query
+        )
     }
     var banners: [PanelBanner] {
         [copyProblem, hasReadFailed ? .readFailed : nil].compactMap(\.self)
-            + PanelContent.banners(recording: recording, diskError: diskError || hasUnsavedCopies, accessDenied: accessDenied && isAccessNoticeHidden)
+            + PanelContent.banners(
+                recording: recording,
+                diskError: diskError || hasUnsavedCopies,
+                accessDenied: accessDenied && isAccessNoticeHidden
+            )
     }
     /// An editor or a question is on top of the history or the settings.
     var isCovered: Bool { editor != nil || question != nil }
@@ -305,7 +316,15 @@ final class PanelModel {
         if isWholePanel { return .wholePanel(canUndoReset: resetChanges != nil, isInRow: styles.cursor != nil) }
         switch content {
         case .firstRun, .openFailed, .accessDenied: return .other
-        case .emptyHistory, .noMatches, .list: return .history(focus, hasQuery: !query.text.isEmpty, canUndoDeletion: !deletedItems.isEmpty, canUndoReset: resetChanges != nil, canStyle: showsStyleRow, isInRow: styles.cursor != nil)
+        case .emptyHistory, .noMatches, .list:
+            return .history(
+                focus,
+                hasQuery: !query.text.isEmpty,
+                canUndoDeletion: !deletedItems.isEmpty,
+                canUndoReset: resetChanges != nil,
+                canStyle: showsStyleRow,
+                isInRow: styles.cursor != nil
+            )
         }
     }
 
@@ -448,7 +467,11 @@ final class PanelModel {
     /// A click on a row with ⌘ or ⇧ held.
     func addToChoice(_ id: UUID, upTo isRange: Bool = false) {
         copyProblem = nil
-        if isRange { choice.extend(from: selection ?? id, to: id, in: list.items) } else { choice.toggle(id, with: isSelectionOwn ? selection : nil) }
+        if isRange {
+            choice.extend(from: selection ?? id, to: id, in: list.items)
+        } else {
+            choice.toggle(id, with: isSelectionOwn ? selection : nil)
+        }
         choiceChanged(movingTo: id)
         focus = .list
     }
@@ -500,7 +523,9 @@ final class PanelModel {
     }
 
     private func showGroup(_ number: Int) async {
-        var items: [ClipItem] = [], formats: [ClipFormats?] = [], edited = drafts
+        var items: [ClipItem] = []
+        var formats: [ClipFormats?] = []
+        var edited = drafts
         for id in choice.ids {
             guard let item = try? await history().item(id) else { continue }
             if let draft = styledDrafts[id] {
@@ -531,7 +556,8 @@ final class PanelModel {
     private func putGroup(_ action: PrimaryAction, isPlain: Bool = false) async {
         await waitForPreview()
         guard let group = shownGroup, group.ids == choice.ids else { return }
-        let isWritten: Bool, isConcealed = group.items.contains(where: isConcealed)
+        let isWritten: Bool
+        let isConcealed = group.items.contains(where: isConcealed)
         switch group.result {
         case .mixed: return
         case .files(let urls): isWritten = await write(action, isConcealed: isConcealed) { [.files(urls)] }
@@ -611,16 +637,28 @@ final class PanelModel {
         var secrets = shown?.secrets ?? []
         if shown?.item.id != id || shown?.item.isConcealed != item.isConcealed || shown?.text.isExactly(text) != true {
             // It is not checked on the main thread.
-            let check = check(text, isText: isText, isConcealed: item.isConcealed, isRecognized: item.type.kind == .image || !item.filePictures.isEmpty, isMarkdown: shownType(of: item) == .code(.markdown))
+            let check = check(
+                text,
+                isText: isText,
+                isConcealed: item.isConcealed,
+                isRecognized: item.type.kind == .image || !item.filePictures.isEmpty,
+                isMarkdown: shownType(of: item) == .code(.markdown)
+            )
             if text.utf8.count > Self.longText {
                 // The panel opens without waiting, and meanwhile the preview does not show another item.
                 if shown?.item.id != id { (shown, shownGroup) = (nil, nil) }
-                longCheck = (number, Task {
-                    let (secrets, found) = await check.value
-                    guard number == shownNumber else { return }
-                    conversion = (id, found)
-                    finishShow(await makeShown(item, text, secrets, await ShownItem.Formatting.read(formats, of: item, secrets)), number)
-                })
+                longCheck = (
+                    number,
+                    Task {
+                        let (secrets, found) = await check.value
+                        guard number == shownNumber else { return }
+                        conversion = (id, found)
+                        finishShow(
+                            await makeShown(item, text, secrets, await ShownItem.Formatting.read(formats, of: item, secrets)),
+                            number
+                        )
+                    }
+                )
                 return
             }
             let found = await check.value
@@ -628,7 +666,10 @@ final class PanelModel {
             secrets = found.secrets
             conversion = (id, found.conversion)
         }
-        finishShow(await makeShown(item, text, secrets, await ShownItem.Formatting.read(formats, of: item, drafts[id] == nil ? secrets : nil)), number)
+        finishShow(
+            await makeShown(item, text, secrets, await ShownItem.Formatting.read(formats, of: item, drafts[id] == nil ? secrets : nil)),
+            number
+        )
     }
 
     /// What is looked for in a text before it is shown
@@ -638,19 +679,38 @@ final class PanelModel {
     }
 
     /// Changes in the history load the item again, sometimes faster than a long text is checked. The check of the same text goes on then.
-    private func check(_ text: String, isText: Bool, isConcealed: Bool, isRecognized: Bool, isMarkdown: Bool) -> Task<(secrets: [NSRange], conversion: TextConversion?), Never> {
-        if let old = textCheck, (old.isText, old.isConcealed, old.isRecognized, old.isMarkdown) == (isText, isConcealed, isRecognized, isMarkdown), old.text.isExactly(text) { return old.task }
-        let task = Task.detached {
-            (secrets: SecretFinder.ranges(in: text, isConcealed: isConcealed, isRecognized: isRecognized), conversion: isText ? TextConversion.offered(for: text, isMarkdown: isMarkdown) : nil)
+    private func check(_ text: String, isText: Bool, isConcealed: Bool, isRecognized: Bool, isMarkdown: Bool) -> Task<
+        (secrets: [NSRange], conversion: TextConversion?), Never
+    > {
+        if let old = textCheck,
+            (old.isText, old.isConcealed, old.isRecognized, old.isMarkdown) == (isText, isConcealed, isRecognized, isMarkdown),
+            old.text.isExactly(text)
+        {
+            return old.task
         }
-        textCheck = TextCheck(text: text, isText: isText, isConcealed: isConcealed, isRecognized: isRecognized, isMarkdown: isMarkdown, task: task)
+        let task = Task.detached {
+            (
+                secrets: SecretFinder.ranges(in: text, isConcealed: isConcealed, isRecognized: isRecognized),
+                conversion: isText ? TextConversion.offered(for: text, isMarkdown: isMarkdown) : nil
+            )
+        }
+        textCheck = TextCheck(
+            text: text,
+            isText: isText,
+            isConcealed: isConcealed,
+            isRecognized: isRecognized,
+            isMarkdown: isMarkdown,
+            task: task
+        )
         return task
     }
 
     /// Changes are shown in what they were made in, also if the item has no formatting of its own.
     private func formatting(_ read: ShownItem.Formatting, of item: ClipItem) -> ShownItem.Formatting {
         guard let text = item.text else { return read }
-        func shown(_ original: FormattedText) -> ShownItem.Formatting { .text(original, secrets: original.secrets(knownIn: text, at: [], isConcealed: item.isConcealed)) }
+        func shown(_ original: FormattedText) -> ShownItem.Formatting {
+            .text(original, secrets: original.secrets(knownIn: text, at: [], isConcealed: item.isConcealed))
+        }
         if let draft = styledDrafts[item.id] ?? styledBefore[item.id] {
             if case .text(let formatted, _) = read, formatted == draft.original { return read }
             return shown(draft.original)
@@ -710,7 +770,9 @@ final class PanelModel {
 
     /// A plain text that may get its first style
     private var canGetStyles: Bool {
-        guard let item = shown?.item, let text = item.text, item.type.kind == .text, formatting == .none, draftTypes[item.id] == nil else { return false }
+        guard let item = shown?.item, let text = item.text, item.type.kind == .text, formatting == .none, draftTypes[item.id] == nil else {
+            return false
+        }
         // The plain result of ⌘J. ⌘Z brings the styles back.
         if case .text = shown?.formatting { return false }
         return (drafts[item.id] ?? text).utf8.count <= FormattedText.mostLetters
@@ -722,7 +784,8 @@ final class PanelModel {
     /// The plain text goes to the view that can show styles. Nothing is changed by that.
     private func showStyles() -> Bool {
         guard canGetStyles, let shown, let text = shown.item.text else { return false }
-        let id = shown.item.id, original = FormattedText.plain(text)
+        let id = shown.item.id
+        let original = FormattedText.plain(text)
         let changed = drafts[id].map { EditedText(EditedText(.plain($0)).paragraphs.map { .init($0.content, origin: nil) }) }
         guard (changed ?? EditedText(original)).fits else {
             NSSound.beep()
@@ -788,7 +851,11 @@ final class PanelModel {
         await tagCountsTask?.value
     }
 
-    private enum Reselection { case initial, keep, afterDeletion(UUID?), restored(Set<UUID>) }
+    private enum Reselection {
+        case initial, keep
+        case afterDeletion(UUID?)
+        case restored(Set<UUID>)
+    }
 
     private func reload(_ new: Reselection) async {
         guard let repository else { return finishReload() }
@@ -796,7 +863,8 @@ final class PanelModel {
         let reselection = if case .keep = new, let nextSelection { nextSelection } else { new }
         if case .keep = reselection {} else { nextSelection = reselection }
         reloadNumber += 1
-        let number = reloadNumber, text = query.text
+        let number = reloadNumber
+        let text = query.text
         do {
             var limit = ClipList.pageSize
             if case .initial = reselection {
@@ -828,19 +896,23 @@ final class PanelModel {
             // The rows do not follow the search now.
             return finishReload(false)
         }
-        let wanted: UUID? = switch reselection {
-        case .initial: nil
-        case .keep: selection
-        case .afterDeletion(let id): id
-        // It may not match the search or the section any more.
-        case .restored(let ids): list.items.first { ids.contains($0.id) }?.id ?? selection
-        }
+        let wanted: UUID? =
+            switch reselection {
+            case .initial: nil
+            case .keep: selection
+            case .afterDeletion(let id): id
+            // It may not match the search or the section any more.
+            case .restored(let ids): list.items.first { ids.contains($0.id) }?.id ?? selection
+            }
         // The text on the whole panel may be older than everything in the list.
         var isKept = false
-        if case .keep = reselection, isWholePanel, let selection, !list.items.contains(where: { $0.id == selection }) { isKept = (try? await repository.item(selection)) != nil }
+        if case .keep = reselection, isWholePanel, let selection, !list.items.contains(where: { $0.id == selection }) {
+            isKept = (try? await repository.item(selection)) != nil
+        }
         guard number == reloadNumber else { return }
         _ = changeSelection(
-            isKept || list.items.contains { $0.id == wanted } ? wanted : SelectionRules.initial(in: list.items, isSearching: !query.text.isEmpty)
+            isKept || list.items.contains { $0.id == wanted }
+                ? wanted : SelectionRules.initial(in: list.items, isSearching: !query.text.isEmpty)
         )
         if case .initial = reselection { isSelectionOwn = false }
         finishReload()
@@ -876,7 +948,9 @@ final class PanelModel {
         var isFirst = false
         repeat {
             // The command before it may have changed the list again. Then it waits on, still before the later ones.
-            guard await withCheckedContinuation({ waitingCommands.insert($0, at: isFirst ? 0 : waitingCommands.count) }) else { return false }
+            guard await withCheckedContinuation({ waitingCommands.insert($0, at: isFirst ? 0 : waitingCommands.count) }) else {
+                return false
+            }
             (isCallingCommand, isFirst) = (false, true)
             guard drops == commandDrops else {
                 callNextCommand()
@@ -891,7 +965,10 @@ final class PanelModel {
     /// The numbers come when they are ready, nothing waits for them.
     private func loadCounts() {
         countsTask?.cancel()
-        guard let repository else { return counts = SectionCounts() }
+        guard let repository else {
+            counts = SectionCounts()
+            return
+        }
         let query = query
         countsTask = Task {
             guard let new = try? await repository.sectionCounts(query), !Task.isCancelled else { return }
@@ -1002,7 +1079,8 @@ final class PanelModel {
 
     private func loadDays() async {
         guard isCalendarOpen, let repository else { return }
-        let month = month, query = query
+        let month = month
+        let query = query
         let counts = try? await repository.dayCounts(query, in: month..<calendar.month(month, offset: 1), calendar: calendar)
         // The user may have gone to another month or changed the query meanwhile.
         guard month == self.month, query.text == self.query.text, query.filter == self.query.filter else { return }
@@ -1058,7 +1136,11 @@ final class PanelModel {
         case .extendChoice(let offset): await extendChoice(by: offset)
         case .moveSection(let offset): await moveSection(offset)
         case .openSectionMenu:
-            if focusedSection == .other { onOpenSectionMenu(.other) } else if focusedSection == .kind(.code) { onOpenSectionMenu(.languages) }
+            if focusedSection == .other {
+                onOpenSectionMenu(.other)
+            } else if focusedSection == .kind(.code) {
+                onOpenSectionMenu(.languages)
+            }
         case .space:
             if focus == .sections, focusedSection == .other { onOpenSectionMenu(.other) } else { toggleSidebar() }
         case .toggleSidebar: toggleSidebar()
@@ -1108,7 +1190,9 @@ final class PanelModel {
 
     private func moveFocus(_ offset: Int) {
         // An empty history has only the sections.
-        let stops: [PanelFocus] = list.historyIsEmpty ? [.sections] : isCalendarOpen ? [.search, .sections, .calendar, .list, .preview] : [.search, .sections, .list, .preview]
+        let stops: [PanelFocus] =
+            list.historyIsEmpty
+            ? [.sections] : isCalendarOpen ? [.search, .sections, .calendar, .list, .preview] : [.search, .sections, .list, .preview]
         sectionCursor = nil
         focus = stops[((stops.firstIndex(of: focus) ?? 0) + offset + stops.count) % stops.count]
     }
@@ -1127,11 +1211,17 @@ final class PanelModel {
     }
 
     func chooseCurrent(_ action: PrimaryAction, isPlain: Bool = false) async {
-        if let current { await choose(current, action, isPlain: isPlain) } else { await once { await self.putGroup(action, isPlain: isPlain) } }
+        if let current {
+            await choose(current, action, isPlain: isPlain)
+        } else {
+            await once { await self.putGroup(action, isPlain: isPlain) }
+        }
     }
 
     /// The panel closes only after the content is on the pasteboard. `isPlain` leaves out the formatting.
-    func choose(_ id: UUID, _ action: PrimaryAction, isPlain: Bool = false) async { await once { await self.put(id, action, isPlain: isPlain) } }
+    func choose(_ id: UUID, _ action: PrimaryAction, isPlain: Bool = false) async {
+        await once { await self.put(id, action, isPlain: isPlain) }
+    }
 
     /// A second Enter while the content is still being read would paste it twice. Closing the panel gives it up.
     private func once(_ put: @escaping () async -> Void) async {
@@ -1158,7 +1248,9 @@ final class PanelModel {
         let formats = isPlain ? nil : try? await history().formats(id)
         selectOnly(id)
         let isConcealed = (try? await history().item(id)).map(isConcealed) ?? false
-        if await write(action, isConcealed: isConcealed, formats: formats, { [try await history().payload(id)] }) { try? await history().markUsed(id, at: Date()) }
+        if await write(action, isConcealed: isConcealed, formats: formats, { [try await history().payload(id)] }) {
+            try? await history().markUsed(id, at: Date())
+        }
     }
 
     // MARK: Editing in the preview
@@ -1212,8 +1304,16 @@ final class PanelModel {
 
     /// - Parameter isPlain: the item had no formatting that can be seen.
     private func makeDraft(_ text: EditedText, of original: FormattedText, _ item: ClipItem, isPlain: Bool) -> FormattedDraft {
-        let id = item.id, plain = isPlain ? item.text : nil, repository = repository
-        let draft = FormattedDraft(text, of: original, isConcealed: isConcealed(item), hasSecrets: shown?.item.id == id && shown?.hasSecrets == true, byteCount: item.text?.utf8.count ?? 0) {
+        let id = item.id
+        let plain = isPlain ? item.text : nil
+        let repository = repository
+        let draft = FormattedDraft(
+            text,
+            of: original,
+            isConcealed: isConcealed(item),
+            hasSecrets: shown?.item.id == id && shown?.hasSecrets == true,
+            byteCount: item.text?.utf8.count ?? 0
+        ) {
             if let plain { EditedCopy(plain: plain) } else { EditedCopy((try? await repository?.formats(id)) ?? .empty, shown: original) }
         }
         draft.onRest = { [weak self] in await self?.findConversion(in: $0, of: id) }
@@ -1280,7 +1380,8 @@ final class PanelModel {
     /// A moment after the last key, when the panel closes and when the app quits. On an error the changes stay in memory and are written next time.
     func saveDrafts() async {
         guard let repository, !unsavedDrafts.isEmpty else { return }
-        let new = takeUnsavedDrafts(), written = unsavedDrafts
+        let new = takeUnsavedDrafts()
+        let written = unsavedDrafts
         do {
             try await repository.saveDrafts(new, at: Date())
             // What was changed meanwhile has to be written again.
@@ -1316,7 +1417,15 @@ final class PanelModel {
     /// The button "Reset". There may be a lot of work in the changes, so they can be brought back for some time.
     func resetEdit(of id: UUID) {
         guard isEdited(id) else { return }
-        let old = ResetChanges(id: id, plain: drafts[id], type: draftTypes[id], styled: styledDrafts[id], cursor: cursors[id], inserted: inserted[id], pictures: insertedPictures[id])
+        let old = ResetChanges(
+            id: id,
+            plain: drafts[id],
+            type: draftTypes[id],
+            styled: styledDrafts[id],
+            cursor: cursors[id],
+            inserted: inserted[id],
+            pictures: insertedPictures[id]
+        )
         forgetReset()
         forgetEdit(of: id)
         firstStyled = nil
@@ -1338,7 +1447,9 @@ final class PanelModel {
         // The item may be gone meanwhile.
         guard (try? await history().item(old.id)) != nil, !isEdited(old.id) else { return }
         (inserted[old.id], insertedPictures[old.id]) = (old.inserted, old.pictures)
-        if let styled = old.styled { styledDrafts[old.id] = styled } else if let plain = old.plain {
+        if let styled = old.styled {
+            styledDrafts[old.id] = styled
+        } else if let plain = old.plain {
             drafts[old.id] = plain
             if let type = old.type { draftTypes[old.id] = type }
         }
@@ -1392,9 +1503,15 @@ final class PanelModel {
         }
         await waitForPreview()
         guard shownGroup == nil, let shown, let original = shown.item.text else { return }
-        let item = shown.item, id = item.id, text = editedText(id) ?? original, savesImages = recording == .on, isMarkdown = shownType(of: item) == .code(.markdown)
+        let item = shown.item
+        let id = item.id
+        let text = editedText(id) ?? original
+        let savesImages = recording == .on
+        let isMarkdown = shownType(of: item) == .code(.markdown)
         let work = await Task.detached { () -> (result: TextConversion.Result, secrets: [NSRange], next: TextConversion?)? in
-            guard let kind = TextConversion.offered(for: text, isMarkdown: isMarkdown), kind != .decodeImage || savesImages, let result = kind.result(of: text) else { return nil }
+            guard let kind = TextConversion.offered(for: text, isMarkdown: isMarkdown), kind != .decodeImage || savesImages,
+                let result = kind.result(of: text)
+            else { return nil }
             guard case .text(let new, _) = result else { return (result, [], nil) }
             return (result, SecretFinder.ranges(in: new, isConcealed: item.isConcealed), TextConversion.offered(for: new))
         }.value
@@ -1417,7 +1534,16 @@ final class PanelModel {
             // The places of passwords come together with the text, so nothing is visible even for a moment.
             self.shown = ShownItem(item: now.item, text: new, secrets: work.secrets, formatting: now.formatting, pictures: now.pictures)
         case .image(let data):
-            guard let new = await onSaveImage(ClipCapture(.image(data), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", isConcealed: item.isConcealed)) else {
+            guard
+                let new = await onSaveImage(
+                    ClipCapture(
+                        .image(data),
+                        sourceBundleID: Bundle.main.bundleIdentifier,
+                        sourceName: "Torbyna",
+                        isConcealed: item.isConcealed
+                    )
+                )
+            else {
                 diskError = true
                 return
             }
@@ -1468,7 +1594,9 @@ final class PanelModel {
 
     /// An item that was found by a search opens at the first found word. After that the cursor is where the user left it.
     private func selectFoundWord(in id: UUID) {
-        guard !foundWords.isEmpty, focus != .text, let view = search.view, wordShown?.id != id || wordShown?.query != query.text else { return }
+        guard !foundWords.isEmpty, focus != .text, let view = search.view, wordShown?.id != id || wordShown?.query != query.text else {
+            return
+        }
         wordShown = (id, query.text)
         guard let word = view.marks.first else { return }
         cursors[id] = word
@@ -1489,24 +1617,32 @@ final class PanelModel {
     /// Puts it at the cursor, the way ⌘V would do it. Files come as their names.
     func insertIntoText(_ id: UUID) async {
         guard isEditing, let target = shown?.item, target.id != id, let item = try? await history().item(id) else { return }
-        var content = PastedContent.refused, facts: [String: PictureFacts] = [:]
+        var content = PastedContent.refused
+        var facts: [String: PictureFacts] = [:]
         switch item.content {
         // The files themselves may be gone.
         case .files: content = .plain(item.fileURLs.map(\.lastPathComponent).joined(separator: "\n"))
         case .image:
-            if canStyle, case .image(let data)? = try? await history().payload(id), let picture = await Task.detached(operation: { FormattedText.picture(data, name: nil) }).value {
+            if canStyle, case .image(let data)? = try? await history().payload(id),
+                let picture = await Task.detached(operation: { FormattedText.picture(data, name: nil) }).value
+            {
                 content = .styled(picture)
-                for (key, own) in picture.embedded { facts[key] = PictureFacts(width: own.size.width, height: own.size.height, secretAreas: item.hiddenAreas) }
+                for (key, own) in picture.embedded {
+                    facts[key] = PictureFacts(width: own.size.width, height: own.size.height, secretAreas: item.hiddenAreas)
+                }
             }
         case .text(let text):
             content = .plain(text)
-            if canStyle, item.hasFormats, case .text(let formatted, _) = await ShownItem.Formatting.read(try? await history().formats(id), of: item, nil) {
+            if canStyle, item.hasFormats,
+                case .text(let formatted, _) = await ShownItem.Formatting.read(try? await history().formats(id), of: item, nil)
+            {
                 content = .styled(formatted)
                 facts = await knownPictures(of: id)
             }
         }
         guard isEditing, shown?.item.id == target.id, content != .refused else { return NSSound.beep() }
-        var new = inserted[target.id] ?? .init(), known = insertedPictures[target.id] ?? [:]
+        var new = inserted[target.id] ?? .init()
+        var known = insertedPictures[target.id] ?? [:]
         if !new.items.contains(id) { new.items.append(id) }
         new.isConcealed = new.isConcealed || item.isConcealed
         known.merge(facts) { first, _ in first }
@@ -1531,7 +1667,9 @@ final class PanelModel {
     private func knownPictures(of id: UUID) async -> [String: PictureFacts] {
         guard let item = try? await history().item(id), item.hasFormats || item.type.kind == .image else { return [:] }
         if item.type.kind == .image {
-            guard case .image(let data)? = try? await history().payload(id), let picture = FormattedText.picture(data, name: nil) else { return [:] }
+            guard case .image(let data)? = try? await history().payload(id), let picture = FormattedText.picture(data, name: nil) else {
+                return [:]
+            }
             return picture.embedded.mapValues { PictureFacts(width: $0.size.width, height: $0.size.height, secretAreas: item.hiddenAreas) }
         }
         let facts = (try? await history().pictures(id)) ?? [:]
@@ -1540,8 +1678,16 @@ final class PanelModel {
 
     /// The old item does not change. The edited text becomes a new one, unless recording is paused. Then the changes wait further.
     private func putEdited(_ text: String, of id: UUID, _ action: PrimaryAction) async {
-        guard !text.isEmpty, let item = try? await history().item(id), await write(action, isConcealed: isConcealed(item), { [.text(text)] }) else { return }
-        let capture = ClipCapture(.text(text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: ClipSourceHint(edited: item.type), isConcealed: isConcealed(item))
+        guard !text.isEmpty, let item = try? await history().item(id),
+            await write(action, isConcealed: isConcealed(item), { [.text(text)] })
+        else { return }
+        let capture = ClipCapture(
+            .text(text),
+            sourceBundleID: Bundle.main.bundleIdentifier,
+            sourceName: "Torbyna",
+            hint: ClipSourceHint(edited: item.type),
+            isConcealed: isConcealed(item)
+        )
         guard recording == .on, await onSaveEdited(capture) != nil, drafts[id]?.isExactly(text) == true else { return }
         drafts[id] = nil
         forgetInserted(id)
@@ -1550,9 +1696,25 @@ final class PanelModel {
     /// - Parameter isPlain: paste only the text. The new item has the styles anyway.
     private func putEdited(_ draft: FormattedDraft, of id: UUID, _ action: PrimaryAction, isPlain: Bool) async {
         guard draft.hasLetters, let item = try? await history().item(id) else { return }
-        let text = draft.text, isStyled = draft.hasStyles, result = await draft.result()
-        guard await write(action, isConcealed: isConcealed(item), formats: isPlain || !isStyled ? nil : result.formats, { [.text(result.text)] }), recording == .on else { return }
-        let capture = ClipCapture(.text(result.text), sourceBundleID: Bundle.main.bundleIdentifier, sourceName: "Torbyna", hint: isStyled ? nil : ClipSourceHint(edited: item.type), isConcealed: isConcealed(item), edit: isStyled ? .init(result.formats, sources: [id] + (inserted[id]?.items ?? [])) : nil)
+        let text = draft.text
+        let isStyled = draft.hasStyles
+        let result = await draft.result()
+        guard
+            await write(
+                action,
+                isConcealed: isConcealed(item),
+                formats: isPlain || !isStyled ? nil : result.formats,
+                { [.text(result.text)] }
+            ), recording == .on
+        else { return }
+        let capture = ClipCapture(
+            .text(result.text),
+            sourceBundleID: Bundle.main.bundleIdentifier,
+            sourceName: "Torbyna",
+            hint: isStyled ? nil : ClipSourceHint(edited: item.type),
+            isConcealed: isConcealed(item),
+            edit: isStyled ? .init(result.formats, sources: [id] + (inserted[id]?.items ?? [])) : nil
+        )
         guard let new = await onSaveEdited(capture), styledDrafts[id] === draft, draft.text == text else { return }
         // The new item is the first one next time, and ⌘E returns to the same place.
         cursors[new] = cursors.removeValue(forKey: id)
@@ -1579,16 +1741,22 @@ final class PanelModel {
         let isConcealed = shownGroup?.items.contains(where: isConcealed) ?? shown.map { self.isConcealed($0.item) } ?? false
         // The panel stays open after copying a part.
         if focus == .text || focus == .preview, let part = textView?.selectedPart {
-            guard await onWrite(.text(part.markdown)) == .written else { return copyProblem = .copyFailed }
+            guard await onWrite(.text(part.markdown)) == .written else {
+                copyProblem = .copyFailed
+                return
+            }
             if isConcealed { onConceal() }
             return noteCopiedPart()
         }
-        let markdown: String, ids: [UUID]
+        let markdown: String
+        let ids: [UUID]
         if let shownGroup, case .text(_, .text(let text, _)) = shownGroup.result {
             (markdown, ids) = (text.markdown, shownGroup.ids)
         } else if let shown, case .text(let text, _) = formatting {
             (markdown, ids) = (styledDraft?.text.markdown ?? text.markdown, [shown.item.id])
-        } else { return }
+        } else {
+            return
+        }
         hint = .markdown
         defer { hint = .copied }
         if await write(.copy, isConcealed: isConcealed, { [.text(markdown)] }) { try? await history().markUsed(ids, at: Date()) }
@@ -1610,14 +1778,20 @@ final class PanelModel {
     }
 
     /// - Parameter load: the content without formats. Only images can be several.
-    private func write(_ action: PrimaryAction, isConcealed: Bool, formats: ClipFormats? = nil, _ load: () async throws -> [ClipCapture.Payload]) async -> Bool {
+    private func write(
+        _ action: PrimaryAction,
+        isConcealed: Bool,
+        formats: ClipFormats? = nil,
+        _ load: () async throws -> [ClipCapture.Payload]
+    ) async -> Bool {
         var problem: PanelBanner?
         do {
             let payloads = formats == nil ? try await load() : []
             guard !Task.isCancelled else { return false }
-            let outcome = if let formats { onWriteFormats(formats) } else if payloads.count == 1 { await onWrite(payloads[0]) } else {
-                await onWriteImages(payloads.compactMap { if case .image(let data) = $0 { data } else { nil } })
-            }
+            let outcome =
+                if let formats { onWriteFormats(formats) } else if payloads.count == 1 { await onWrite(payloads[0]) } else {
+                    await onWriteImages(payloads.compactMap { if case .image(let data) = $0 { data } else { nil } })
+                }
             switch outcome {
             case .written: if isConcealed { onConceal() }
             case .fileUnavailable: problem = .fileUnavailable
@@ -1662,7 +1836,8 @@ final class PanelModel {
     /// The items disappear at once, but for some time they can be brought back together.
     func delete(_ ids: [UUID]) async {
         guard !ids.isEmpty else { return }
-        let next = selection.map(ids.contains) == true ? SelectionRules.afterRemoving(Set(ids), from: list.items) : selection, previous = deletedItems
+        let next = selection.map(ids.contains) == true ? SelectionRules.afterRemoving(Set(ids), from: list.items) : selection
+        let previous = deletedItems
         // Its timer must not finish the new deletion.
         forgetDeletion()
         forgetReset()
@@ -1753,7 +1928,9 @@ final class PanelModel {
     func clearHistory(includingKept: Bool) async {
         cancelQuestion()
         forgetDeletion()
-        guard await change(noting: .deletion, { try await self.history().clear(includingKept: includingKept) }) else { return await reload(.keep) }
+        guard await change(noting: .deletion, { try await self.history().clear(includingKept: includingKept) }) else {
+            return await reload(.keep)
+        }
         if includingKept { forgetAllEdits() } else { await forgetEditsOfMissingItems() }
         choice.clear()
         query = ClipQuery()
@@ -1784,7 +1961,8 @@ final class PanelModel {
     }
 
     func setTag(_ tagID: UUID, _ isOn: Bool, for ids: [UUID]) async {
-        let next = SelectionRules.afterRemoving(Set(ids), from: list.items), old = selection
+        let next = SelectionRules.afterRemoving(Set(ids), from: list.items)
+        let old = selection
         guard await change({ try await self.history().setTag(tagID, isOn, itemIDs: ids) }) else { return }
         await reload(.keep)
         // The item may no longer match the filter.
@@ -1890,8 +2068,10 @@ final class PanelModel {
 
     /// A lower limit deletes older items for good, so it asks first if there are any.
     func changeLimits(_ new: RetentionLimits) async {
-        let now = Date(), old = settings.limits
-        let count = (try? await history().count(over: new, at: now)) ?? 0, before = (try? await history().count(over: old, at: now)) ?? 0
+        let now = Date()
+        let old = settings.limits
+        let count = (try? await history().count(over: new, at: now)) ?? 0
+        let before = (try? await history().count(over: old, at: now)) ?? 0
         if count > before { ask(.lowerLimits(new, count: count)) } else { settings.limits = new }
     }
 
@@ -1921,8 +2101,19 @@ final class PanelModel {
     private func escape() async {
         giveUp()
         switch EscapeAction.resolve(
-            hasQuestion: question != nil, hasEditor: editor != nil, hasSettings: settingsSection != nil, hasLink: styles.link != nil, hasPicker: picker != nil,
-            hasImage: isImageEnlarged, hasLine: styles.hasChosenLine, hasFind: search.isOpen, hasWholePanel: isWholePanel, isEditing: focus == .text, hasCalendar: isCalendarOpen, hasChoice: !choice.isEmpty, queryText: query.text
+            hasQuestion: question != nil,
+            hasEditor: editor != nil,
+            hasSettings: settingsSection != nil,
+            hasLink: styles.link != nil,
+            hasPicker: picker != nil,
+            hasImage: isImageEnlarged,
+            hasLine: styles.hasChosenLine,
+            hasFind: search.isOpen,
+            hasWholePanel: isWholePanel,
+            isEditing: focus == .text,
+            hasCalendar: isCalendarOpen,
+            hasChoice: !choice.isEmpty,
+            queryText: query.text
         ) {
         case .cancelQuestion: cancelQuestion()
         case .closeEditor: closeEditor()
@@ -1962,7 +2153,9 @@ final class PanelModel {
     }
 
     /// Only the shown item is known exactly.
-    func offersWholePanel(_ item: ClipSummary) -> Bool { shown?.item.id == item.id && shownGroup == nil ? canStyle : item.type.kind == .text }
+    func offersWholePanel(_ item: ClipSummary) -> Bool {
+        shown?.item.id == item.id && shownGroup == nil ? canStyle : item.type.kind == .text
+    }
 
     /// Also from the menu of a row. Texts without the row of styles have no whole panel.
     func openWholePanel(_ id: UUID) async {
@@ -2060,7 +2253,9 @@ final class PanelModel {
     var shownPictures: ShownPictures {
         var pictures = shownGroup?.pictures ?? shown?.pictures ?? ShownPictures()
         // The ones that were pasted into the text
-        if shownGroup == nil, let id = shown?.item.id, let inserted = insertedPictures[id] { pictures.facts.merge(inserted) { first, _ in first } }
+        if shownGroup == nil, let id = shown?.item.id, let inserted = insertedPictures[id] {
+            pictures.facts.merge(inserted) { first, _ in first }
+        }
         if shownGroup == nil, let draft = styledDraft { pictures.facts.merge(draft.pictures) { first, _ in first } }
         return pictures
     }
@@ -2084,7 +2279,8 @@ final class PanelModel {
     private func pictures(of text: FormattedText, in items: [ClipItem]) async -> ShownPictures {
         let all = text.pictures
         guard !all.isEmpty else { return ShownPictures() }
-        var result = ShownPictures(), saved: [String: PictureFacts] = [:]
+        var result = ShownPictures()
+        var saved: [String: PictureFacts] = [:]
         for item in items where item.hasFormats {
             for (key, facts) in (try? await history().pictures(item.id)) ?? [:] {
                 saved[key] = item.isConcealed ? PictureFacts(width: facts.width, height: facts.height, secretAreas: [.whole]) : facts

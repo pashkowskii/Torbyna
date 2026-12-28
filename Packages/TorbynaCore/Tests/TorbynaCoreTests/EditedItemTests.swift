@@ -1,13 +1,24 @@
 import Foundation
 import Testing
+
 @testable import TorbynaCore
 
 /// The results of the editor in the history
 struct EditedItemTests {
-    private func formats(_ html: String) throws -> ClipFormats { try #require(ClipFormats([[.init(type: "public.html", data: Data(html.utf8))]])) }
+    private func formats(_ html: String) throws -> ClipFormats {
+        try #require(ClipFormats([[.init(type: "public.html", data: Data(html.utf8))]]))
+    }
 
-    private func edited(_ text: String, _ html: String, from sources: [UUID] = [], minutesAgo: Double = 0, isConcealed: Bool = false) throws -> ClipCapture {
-        ClipCapture(.text(text), sourceName: "Torbyna", isConcealed: isConcealed, date: noon.addingTimeInterval(-minutesAgo * 60), edit: .init(try formats(html), sources: sources))
+    private func edited(_ text: String, _ html: String, from sources: [UUID] = [], minutesAgo: Double = 0, isConcealed: Bool = false) throws
+        -> ClipCapture
+    {
+        ClipCapture(
+            .text(text),
+            sourceName: "Torbyna",
+            isConcealed: isConcealed,
+            date: noon.addingTimeInterval(-minutesAgo * 60),
+            edit: .init(try formats(html), sources: sources)
+        )
     }
 
     private func originals(_ folder: URL) -> [String] { files(in: folder.appending(path: "Storage")) }
@@ -18,8 +29,12 @@ struct EditedItemTests {
             let original = try #require(await repository.add(capture("A red bed", minutesAgo: 9), limits: .unlimited))
             let plain = try formats("<p>A red <b>bed</b></p>")
             try await repository.setFormats(plain, id: original)
-            let bold = try #require(await repository.add(edited("A red bed", "<p>A <b>red bed</b></p>", from: [original], minutesAgo: 5), limits: .unlimited))
-            let red = try #require(await repository.add(edited("A red bed", "<p>A <i>red bed</i></p>", from: [original], minutesAgo: 4), limits: .unlimited))
+            let bold = try #require(
+                await repository.add(edited("A red bed", "<p>A <b>red bed</b></p>", from: [original], minutesAgo: 5), limits: .unlimited)
+            )
+            let red = try #require(
+                await repository.add(edited("A red bed", "<p>A <i>red bed</i></p>", from: [original], minutesAgo: 4), limits: .unlimited)
+            )
             #expect(Set([original, bold, red]).count == 3)
             #expect(try await repository.formats(original) == plain)
             #expect(try await repository.item(original).lastCopiedAt == noon.addingTimeInterval(-9 * 60))
@@ -35,7 +50,8 @@ struct EditedItemTests {
 
     /// In a cancelled task the item is still written, but nothing can be read after it.
     @Test func failureAfterSavingKeepsTheStyles() async throws {
-        let repository = try DatabaseClipRepository.temporary(), result = try edited("A red bed", "<p>A <b>red bed</b></p>")
+        let repository = try DatabaseClipRepository.temporary()
+        let result = try edited("A red bed", "<p>A <b>red bed</b></p>")
         let id = try await Task {
             withUnsafeCurrentTask { $0?.cancel() }
             return try await repository.add(result, limits: .unlimited)
@@ -47,7 +63,8 @@ struct EditedItemTests {
         let repository = try DatabaseClipRepository.temporary()
         let json = "{\"name\": \"made-up\", \"rows\": [1, 2]}"
         #expect(ClipClassifier.classify(json).kind != .text)
-        let id = try #require(await repository.add(edited(json, "<p>\(json)</p>"), limits: .unlimited)), usual = try #require(await repository.add(capture(json), limits: .unlimited))
+        let id = try #require(await repository.add(edited(json, "<p>\(json)</p>"), limits: .unlimited))
+        let usual = try #require(await repository.add(capture(json), limits: .unlimited))
         #expect(try await repository.item(id).type == ClipType(.text))
         #expect(try await repository.item(usual).type.kind != .text)
         _ = try await repository.detectTypesAgain()
@@ -72,7 +89,12 @@ struct EditedItemTests {
             #expect(links.count == 2)
             let picture = pngData(width: 90)
             try await repository.savePicture(picture, key: links[0].key, of: original)
-            let result = try #require(await repository.add(edited("A blue bed", page.replacingOccurrences(of: "red", with: "blue"), from: [original]), limits: .unlimited))
+            let result = try #require(
+                await repository.add(
+                    edited("A blue bed", page.replacingOccurrences(of: "red", with: "blue"), from: [original]),
+                    limits: .unlimited
+                )
+            )
             #expect(try await repository.picture(links[0].key, of: result) == picture)
             // Only the one that is still not there
             #expect(try await repository.findPictures(result).map(\.key) == [links[1].key])

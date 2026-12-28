@@ -35,7 +35,9 @@ public struct ClipSection: Equatable, Sendable, Identifiable {
 /// The time label of a row. The interface builds the text.
 public enum ClipTimeLabel: Equatable, Sendable {
     case justNow
-    case minutes(Int), hours(Int), days(Int)
+    case minutes(Int)
+    case hours(Int)
+    case days(Int)
     case clock(Date)
 
     /// Pinned items stand apart, so their time is always relative. Others older than an hour show the time of day, their group has the day.
@@ -48,11 +50,12 @@ public enum ClipTimeLabel: Equatable, Sendable {
         if minutes < 1 { return .justNow }
         if minutes < 60 { return .minutes(minutes) }
         guard isPinned else { return .clock(copiedAt) }
-        let days = calendar.dateComponents(
-            [.day],
-            from: calendar.startOfDay(for: copiedAt),
-            to: calendar.startOfDay(for: now)
-        ).day ?? 0
+        let days =
+            calendar.dateComponents(
+                [.day],
+                from: calendar.startOfDay(for: copiedAt),
+                to: calendar.startOfDay(for: now)
+            ).day ?? 0
         return days < 1 ? .hours(minutes / 60) : .days(days)
     }
 }

@@ -30,14 +30,22 @@ struct ShownItem: Equatable {
         /// - Parameter known: the places of passwords in the original text, `nil` if they are not known.
         static func read(_ formats: ClipFormats?, of item: ClipItem, _ known: [NSRange]?) async -> Self {
             guard let formats, let text = item.text else { return .none }
-            let isConcealed = item.isConcealed, isCode = item.type.kind == .code
+            let isConcealed = item.isConcealed
+            let isCode = item.type.kind == .code
             return await Task.detached {
                 switch FormattedText.read(formats, text: text) {
                 case .plain: .none
                 case .formatted(let formatted) where isCode && !formatted.isDocument: .none
                 case .tooLarge: isCode ? .none : .tooLarge
                 case .formatted(let formatted):
-                    .text(formatted, secrets: formatted.secrets(knownIn: text, at: known ?? SecretFinder.ranges(in: text, isConcealed: isConcealed), isConcealed: isConcealed))
+                    .text(
+                        formatted,
+                        secrets: formatted.secrets(
+                            knownIn: text,
+                            at: known ?? SecretFinder.ranges(in: text, isConcealed: isConcealed),
+                            isConcealed: isConcealed
+                        )
+                    )
                 }
             }.value
         }
@@ -80,23 +88,31 @@ struct ShownGroup {
     /// Pasting keeps the formatting of at least one text.
     var hasFormats: Bool { if case .text(let joined, _) = result { joined.formats != nil } else { false } }
 
-    static func make(_ items: [ClipItem], _ formats: [ClipFormats?], _ drafts: [UUID: String], _ separator: ClipSeparator) async -> ShownGroup {
+    static func make(_ items: [ClipItem], _ formats: [ClipFormats?], _ drafts: [UUID: String], _ separator: ClipSeparator) async
+        -> ShownGroup
+    {
         let files = items.compactMap { if case .files(let urls) = $0.content { urls } else { nil } }
         if files.count == items.count { return ShownGroup(items: items, separator: separator, result: .files(files.flatMap(\.self))) }
         if items.allSatisfy({ $0.type.kind == .image }) { return ShownGroup(items: items, separator: separator, result: .images) }
         guard items.allSatisfy({ $0.text != nil }) else { return ShownGroup(items: items, separator: separator, result: .mixed) }
         let parts = zip(items, formats).map { item, formats in
-            JoinedText.Part(drafts[item.id] ?? item.text ?? "", formats: formats, isCode: ClipPresentation(item.type).isMonospaced, isConcealed: item.isConcealed)
+            JoinedText.Part(
+                drafts[item.id] ?? item.text ?? "",
+                formats: formats,
+                isCode: ClipPresentation(item.type).isMonospaced,
+                isConcealed: item.isConcealed
+            )
         }
         return await Task.detached {
             let joined = JoinedText(parts, separator: separator)
-            let formatting: ShownItem.Formatting = switch joined.reading() {
-            case .plain: .none
-            case .tooLarge: .tooLarge
-            // Pieces of code keep the look of code.
-            case .formatted(let text) where parts.allSatisfy(\.isCode) && !text.isDocument: .none
-            case .formatted(let text): .text(text, secrets: text.secrets(knownIn: joined.text, at: joined.secrets, isConcealed: false))
-            }
+            let formatting: ShownItem.Formatting =
+                switch joined.reading() {
+                case .plain: .none
+                case .tooLarge: .tooLarge
+                // Pieces of code keep the look of code.
+                case .formatted(let text) where parts.allSatisfy(\.isCode) && !text.isDocument: .none
+                case .formatted(let text): .text(text, secrets: text.secrets(knownIn: joined.text, at: joined.secrets, isConcealed: false))
+                }
             return ShownGroup(items: items, separator: separator, result: .text(joined, formatting: formatting))
         }.value
     }

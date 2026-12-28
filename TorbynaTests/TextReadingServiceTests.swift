@@ -1,7 +1,8 @@
 import AppKit
-import os
-import TorbynaCore
 import Testing
+import TorbynaCore
+import os
+
 @testable import Torbyna
 
 @MainActor
@@ -9,8 +10,16 @@ struct TextReadingServiceTests {
     /// Made-up pictures that differ by size.
     private func image(_ width: Int) -> Data {
         let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: 10, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+            bitmapDataPlanes: nil,
+            pixelsWide: width,
+            pixelsHigh: 10,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
         )!
         return rep.representation(using: .png, properties: [:])!
     }
@@ -29,13 +38,20 @@ struct TextReadingServiceTests {
         let settings = Settings()
         // One picture cannot be read. The others must not wait for it.
         let broken = image(12)
-        let service = TextReadingService(.images { data in
-            if data == broken { throw CocoaError(.fileReadCorruptFile) }
-            return RecognizedText(text: "made-up words")
-        }, isEnabled: { settings.isOn }, onChange: { settings.changes += 1 })
+        let service = TextReadingService(
+            .images { data in
+                if data == broken { throw CocoaError(.fileReadCorruptFile) }
+                return RecognizedText(text: "made-up words")
+            },
+            isEnabled: { settings.isOn },
+            onChange: { settings.changes += 1 }
+        )
 
         service.start(repository)
-        await wait { settings.isOn = false; return true }
+        await wait {
+            settings.isOn = false
+            return true
+        }
         await service.settingChanged(repository)
         #expect(await count("made-up", repository) == 0)
 
@@ -68,8 +84,12 @@ struct TextReadingServiceTests {
         let item = try #require(model.shown?.item)
         #expect(item.imageText == "made-up words\nsecond line")
 
-        var written: [ClipCapture.Payload] = [], chosen: [PrimaryAction] = []
-        model.onWrite = { written.append($0); return .written }
+        var written: [ClipCapture.Payload] = []
+        var chosen: [PrimaryAction] = []
+        model.onWrite = {
+            written.append($0)
+            return .written
+        }
         model.onChoose = { chosen.append($0) }
         await model.copyImageText(item)
         await model.choose(id, .copy)
@@ -78,9 +98,15 @@ struct TextReadingServiceTests {
 
     @Test func readsFilesAndForgetsThem() async throws {
         let repository = try DatabaseClipRepository.temporary()
-        for name in ["a.txt", "b.png", "c.txt"] { try await repository.add(ClipCapture(.files([URL(filePath: "/made-up/\(name)")])), limits: .unlimited) }
+        for name in ["a.txt", "b.png", "c.txt"] {
+            try await repository.add(ClipCapture(.files([URL(filePath: "/made-up/\(name)")])), limits: .unlimited)
+        }
         let settings = Settings()
-        let service = TextReadingService(.files { $0.pathExtension == "txt" ? "made-up words\npassword: tulip7" : nil }, isEnabled: { settings.isOn }, onChange: { settings.changes += 1 })
+        let service = TextReadingService(
+            .files { $0.pathExtension == "txt" ? "made-up words\npassword: tulip7" : nil },
+            isEnabled: { settings.isOn },
+            onChange: { settings.changes += 1 }
+        )
         service.start(repository)
         await wait { await count("words", repository) == 2 && settings.changes == 2 }
         #expect(await count("words", repository) == 2 && settings.changes == 2)
@@ -103,35 +129,49 @@ struct TextReadingServiceTests {
 
     /// A long scan must not hold up the setting.
     @Test func turningOffStopsALongFile() async throws {
-        let repository = try DatabaseClipRepository.temporary(), settings = Settings()
+        let repository = try DatabaseClipRepository.temporary()
+        let settings = Settings()
         try await repository.add(ClipCapture(.files([URL(filePath: "/made-up/long.pdf")])), limits: .unlimited)
         let (started, start) = AsyncStream<Void>.makeStream()
-        let service = TextReadingService(.files { _ in
-            start.yield()
-            for _ in 0..<1_000 where !Task.isCancelled { Thread.sleep(forTimeInterval: 0.01) }
-            return "made-up words"
-        }, isEnabled: { settings.isOn }, onChange: {})
+        let service = TextReadingService(
+            .files { _ in
+                start.yield()
+                for _ in 0..<1_000 where !Task.isCancelled { Thread.sleep(forTimeInterval: 0.01) }
+                return "made-up words"
+            },
+            isEnabled: { settings.isOn },
+            onChange: {}
+        )
         service.start(repository)
         for await _ in started { break }
         settings.isOn = false
-        let clock = ContinuousClock(), time = await clock.measure { await service.settingChanged(repository) }
+        let clock = ContinuousClock()
+        let time = await clock.measure { await service.settingChanged(repository) }
         #expect(time < .seconds(5))
         #expect(await count("made-up words", repository) == 0)
     }
 
     /// Vision needs one of the threads that all tasks share. Here the readings wait until all of them have started.
     @Test func readingLeavesTheSharedThreadsFree() async throws {
-        let count = ProcessInfo.processInfo.activeProcessorCount + 2, started = OSAllocatedUnfairLock(initialState: 0), met = OSAllocatedUnfairLock(initialState: 0)
+        let count = ProcessInfo.processInfo.activeProcessorCount + 2
+        let started = OSAllocatedUnfairLock(initialState: 0)
+        let met = OSAllocatedUnfairLock(initialState: 0)
         var services: [TextReadingService] = []
         for _ in 0..<count {
             let repository = try DatabaseClipRepository.temporary()
             try await repository.add(ClipCapture(.image(image(12))), limits: .unlimited)
-            services.append(TextReadingService(.images { _ in
-                started.withLock { $0 += 1 }
-                for _ in 0..<500 where started.withLock({ $0 }) < count { Thread.sleep(forTimeInterval: 0.01) }
-                if started.withLock({ $0 }) == count { met.withLock { $0 += 1 } }
-                return RecognizedText(text: "", secretAreas: [])
-            }, isEnabled: { true }, onChange: {}))
+            services.append(
+                TextReadingService(
+                    .images { _ in
+                        started.withLock { $0 += 1 }
+                        for _ in 0..<500 where started.withLock({ $0 }) < count { Thread.sleep(forTimeInterval: 0.01) }
+                        if started.withLock({ $0 }) == count { met.withLock { $0 += 1 } }
+                        return RecognizedText(text: "", secretAreas: [])
+                    },
+                    isEnabled: { true },
+                    onChange: {}
+                )
+            )
             services.last?.start(repository)
         }
         await wait { met.withLock { $0 } == count }
@@ -144,9 +184,15 @@ struct TextReadingServiceTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let urls = ["a.png", "b.txt", "c.png"].map { folder.appending(path: $0) }
         for url in urls.prefix(2) { try image(12).write(to: url) }
-        let repository = try DatabaseClipRepository.temporary(), id = try #require(await repository.add(ClipCapture(.files(urls)), limits: .unlimited))
-        let settings = Settings(), area = ImageArea(x: 0, y: 0, width: 0.5, height: 0.5)
-        let service = TextReadingService(.imageFiles { _ in RecognizedText(text: "password: tulip7", secretAreas: [area]) }, isEnabled: { settings.isOn }, onChange: { settings.changes += 1 })
+        let repository = try DatabaseClipRepository.temporary()
+        let id = try #require(await repository.add(ClipCapture(.files(urls)), limits: .unlimited))
+        let settings = Settings()
+        let area = ImageArea(x: 0, y: 0, width: 0.5, height: 0.5)
+        let service = TextReadingService(
+            .imageFiles { _ in RecognizedText(text: "password: tulip7", secretAreas: [area]) },
+            isEnabled: { settings.isOn },
+            onChange: { settings.changes += 1 }
+        )
         service.start(repository)
         await wait { settings.changes == 2 }
         // The text file is not for this service, the missing picture stops nothing.

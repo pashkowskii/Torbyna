@@ -18,7 +18,8 @@ enum SearchWords {
 
     static func words(_ query: String) -> [String] {
         let quotes: Set<Character> = ["\"", "“", "”", "„"]
-        var words: [String] = [], rest = query[...]
+        var words: [String] = []
+        var rest = query[...]
         while true {
             rest = rest.drop(while: \.isWhitespace)
             guard let first = rest.first else { break }
@@ -51,27 +52,52 @@ struct TextMatch: Hashable, Sendable {
 
     /// `search` has the same lines in the form for search. They begin after `skipped` other lines, and more may follow.
     /// Works with bytes, because the text may have a million characters and the list has many rows.
-    static func find(_ words: [String], in search: String, skipping skipped: Int = 0, original: String, isConcealed: Bool = false, isRecognized: Bool = false) -> TextMatch? {
-        var search = search, original = original
+    static func find(
+        _ words: [String],
+        in search: String,
+        skipping skipped: Int = 0,
+        original: String,
+        isConcealed: Bool = false,
+        isRecognized: Bool = false
+    ) -> TextMatch? {
+        var search = search
+        var original = original
         return search.withUTF8 { search in
             original.withUTF8 { original in
-                find(words.map { Array($0.utf8) }, in: Bytes(search), skipping: skipped, original: Bytes(original), isConcealed, isRecognized)
+                find(
+                    words.map { Array($0.utf8) },
+                    in: Bytes(search),
+                    skipping: skipped,
+                    original: Bytes(original),
+                    isConcealed,
+                    isRecognized
+                )
             }
         }
     }
 
-    private static func find(_ words: [[UInt8]], in all: Bytes, skipping skipped: Int, original lines: Bytes, _ isConcealed: Bool, _ isRecognized: Bool) -> TextMatch? {
+    private static func find(
+        _ words: [[UInt8]],
+        in all: Bytes,
+        skipping skipped: Int,
+        original lines: Bytes,
+        _ isConcealed: Bool,
+        _ isRecognized: Bool
+    ) -> TextMatch? {
         guard let start = all.start(ofLine: skipped, from: 0) else { return nil }
         let words = words.sorted { $0.count > $1.count }
         // The line with the most words, the first of equal ones.
         var best: (score: Int, line: Range<Int>, place: Int)?
         for word in words {
-            var place = start, tries = 0
+            var place = start
+            var tries = 0
             while tries < 50, let found = all.first(word, in: place..<all.count) {
                 tries += 1
                 let line = all.start(ofLineAt: found, from: start)..<(all.newline(from: found) ?? all.count)
                 let score = words.count { all.first($0, in: line) != nil }
-                if score > best?.score ?? 0 || score == best?.score && line.lowerBound < best!.line.lowerBound { best = (score, line, found) }
+                if score > best?.score ?? 0 || score == best?.score && line.lowerBound < best!.line.lowerBound {
+                    best = (score, line, found)
+                }
                 if score == words.count { break }
                 place = line.upperBound
             }
@@ -88,29 +114,45 @@ struct TextMatch: Hashable, Sendable {
             guard from - earlier <= 4_000 else { break }
             context = earlier
         }
-        let line = lines.text(from..<to), offset = all.text(best.line.lowerBound..<best.place).count, cut = max(0, offset - before)
+        let line = lines.text(from..<to)
+        let offset = all.text(best.line.lowerBound..<best.place).count
+        let cut = max(0, offset - before)
         // Of a very long line only the part around the match is checked.
         if cut > 0 { context = from + line.prefix(cut).utf8.count }
         // A key is longer than that, so its beginning may be far away.
         let key = lines.isInsideKey(at: context) ? "-----BEGIN PRIVATE KEY-----\n" : ""
-        return make(line.dropFirst(cut), at: offset - cut, after: key + (cut > 0 ? "" : lines.text(context..<from)), isConcealed, isRecognized)
+        return make(
+            line.dropFirst(cut),
+            at: offset - cut,
+            after: key + (cut > 0 ? "" : lines.text(context..<from)),
+            isConcealed,
+            isRecognized
+        )
     }
 
     /// How much of a long line before the match is checked: enough for the name of a password.
     private static let before = 2_000
 
     /// Cuts a long line around the match.
-    private static func make(_ line: Substring, at offset: Int, after before: String, _ isConcealed: Bool, _ isRecognized: Bool) -> TextMatch {
-        let isCut = offset > 40, wide = line.prefix(2 * Self.before), text = before + wide
+    private static func make(_ line: Substring, at offset: Int, after before: String, _ isConcealed: Bool, _ isRecognized: Bool)
+        -> TextMatch
+    {
+        let isCut = offset > 40
+        let wide = line.prefix(2 * Self.before)
+        let text = before + wide
         var shown = wide.dropFirst(isCut ? offset - 30 : 0).prefix(limit)
         shown = shown.drop(while: \.isWhitespace)
         while shown.last?.isWhitespace == true { shown.removeLast() }
 
-        let start = before.utf16.count + wide[..<shown.startIndex].utf16.count, place = NSRange(location: start, length: shown.utf16.count)
+        let start = before.utf16.count + wide[..<shown.startIndex].utf16.count
+        let place = NSRange(location: start, length: shown.utf16.count)
         let mark = isCut ? "…" : ""
         // The line alone may be a password too.
-        let result = mark + shown, alone = isCut || isConcealed ? [] : SecretFinder.ranges(in: String(shown), isRecognized: isRecognized)
-        let secrets = SecretFinder.ranges(in: text, isConcealed: isConcealed, isRecognized: isRecognized).map { NSIntersectionRange($0, place) }.filter { $0.length > 0 }
+        let result = mark + shown
+        let alone = isCut || isConcealed ? [] : SecretFinder.ranges(in: String(shown), isRecognized: isRecognized)
+        let secrets = SecretFinder.ranges(in: text, isConcealed: isConcealed, isRecognized: isRecognized).map {
+            NSIntersectionRange($0, place)
+        }.filter { $0.length > 0 }
             .map { NSRange(location: $0.location - start + mark.utf16.count, length: $0.length) }
         return TextMatch(text: result, secrets: SecretFinder.merged(secrets + alone))
     }
@@ -135,7 +177,8 @@ private struct Bytes {
     /// Whether a private key begins before this place and does not end.
     func isInsideKey(at place: Int) -> Bool {
         let name = Array("PRIVATE KEY".utf8)
-        var last: Int?, from = 0
+        var last: Int?
+        var from = 0
         while let found = first(name, in: from..<place) { (last, from) = (found, found + name.count) }
         // "-----BEGIN RSA PRIVATE KEY-----"
         return last.map { first(Array("-----BEGIN ".utf8), in: max(0, $0 - 30)..<$0) != nil } ?? false
@@ -147,8 +190,11 @@ private struct Bytes {
     }
 
     func newlines(in range: Range<Int>) -> Int {
-        var result = 0, place = range.lowerBound
-        while place < range.upperBound, let next = newline(from: place), next < range.upperBound { (result, place) = (result + 1, next + 1) }
+        var result = 0
+        var place = range.lowerBound
+        while place < range.upperBound, let next = newline(from: place), next < range.upperBound {
+            (result, place) = (result + 1, next + 1)
+        }
         return result
     }
 

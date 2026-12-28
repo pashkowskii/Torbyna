@@ -1,6 +1,7 @@
 import Foundation
-import TorbynaCore
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 @MainActor
@@ -36,7 +37,8 @@ struct OrganizerModelTests {
     }
 
     @Test func editorTellsThatNothingWasWritten() async throws {
-        let repository = SlowRepository(try DatabaseClipRepository.temporary()), model = PanelModel(repository: repository, recording: .on)
+        let repository = SlowRepository(try DatabaseClipRepository.temporary())
+        let model = PanelModel(repository: repository, recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
         let tag = ClipTag(name: "Work", color: .red)
         model.openSettings()
@@ -59,7 +61,8 @@ struct OrganizerModelTests {
 
     @Test func previewShowsNewTagAtOnce() async throws {
         let (model, _) = try await makeModel(["first"])
-        let id = try #require(model.selection), tag = ClipTag(name: "Work", color: .red)
+        let id = try #require(model.selection)
+        let tag = ClipTag(name: "Work", color: .red)
         await model.open(.tag(tag, items: [id]))
         await model.save(tag, for: [id])
         #expect(model.editor == nil && model.shown?.item.tags == [tag])
@@ -164,7 +167,8 @@ struct OrganizerModelTests {
 
     @Test func numbersInSettingsIgnoreTheSearch() async throws {
         let (model, repository) = try await makeModel(["apple", "plum", "pear"])
-        let tag = ClipTag(name: "Work", color: .red), empty = ClipTag(name: "Empty", color: .blue)
+        let tag = ClipTag(name: "Work", color: .red)
+        let empty = ClipTag(name: "Empty", color: .blue)
         for tag in [tag, empty] { try await repository.saveTag(tag) }
         for item in model.list.items { try await repository.setTag(tag.id, true, itemID: item.id) }
         await model.prepareForOpening(targetIsTerminal: false)
@@ -184,7 +188,9 @@ struct OrganizerModelTests {
     }
 
     @Test func excludedAppIsShownByItsName() {
-        #expect(AppIcons.name(of: "com.apple.finder")?.isEmpty == false && AppIcons.name(of: "com.apple.finder")?.hasSuffix(".app") == false)
+        #expect(
+            AppIcons.name(of: "com.apple.finder")?.isEmpty == false && AppIcons.name(of: "com.apple.finder")?.hasSuffix(".app") == false
+        )
         #expect(AppIcons.name(of: "com.example.made-up.missing") == nil && AppIcons.icon(of: "com.example.made-up.missing") == nil)
     }
 

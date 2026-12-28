@@ -1,6 +1,7 @@
 import AppKit
-import TorbynaCore
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 /// An app that makes its formats only when somebody asks, and slowly.
@@ -92,7 +93,8 @@ final class FormatsTests {
 
     @Test func slowFormatsStopWithTheRules() async throws {
         func slow() -> SlowSource {
-            let source = SlowSource(delay: 0.4), item = NSPasteboardItem()
+            let source = SlowSource(delay: 0.4)
+            let item = NSPasteboardItem()
             item.setDataProvider(source, forTypes: [.string, .html, .rtf, own])
             pasteboard.clearContents()
             pasteboard.writeObjects([item])
@@ -115,9 +117,14 @@ final class FormatsTests {
     }
 
     @Test func pauseExclusionAndNewCopyStopReading() async throws {
-        var isRecording = true, active = "com.example.editor", captured: [ClipCapture] = []
+        var isRecording = true
+        var active = "com.example.editor"
+        var captured: [ClipCapture] = []
         let monitor = ClipboardMonitor(
-            pasteboard: pasteboard, isRecording: { isRecording }, isExcluded: { $0 == "com.example.secrets" }, activeApp: { .init(bundleID: active, name: "Made-up app") },
+            pasteboard: pasteboard,
+            isRecording: { isRecording },
+            isExcluded: { $0 == "com.example.secrets" },
+            activeApp: { .init(bundleID: active, name: "Made-up app") },
             // The other tests keep the processor busy.
             formatLimit: 60
         ) { captured.append($0) }
@@ -172,9 +179,15 @@ final class FormatsTests {
         #expect(model.list.items.map(\.hasFormats) == [true])
 
         await model.perform(.primaryPlain)
-        #expect(pasteboard.string(forType: .string) == "made-up" && pasteboard.data(forType: .html) == nil && pasteboard.data(forType: .rtf) == nil)
+        #expect(
+            pasteboard.string(forType: .string) == "made-up" && pasteboard.data(forType: .html) == nil
+                && pasteboard.data(forType: .rtf) == nil
+        )
         await model.perform(.primary)
-        #expect(pasteboard.string(forType: .string) == "made-up" && pasteboard.data(forType: .html) == html && pasteboard.data(forType: .rtf) == rtf)
+        #expect(
+            pasteboard.string(forType: .string) == "made-up" && pasteboard.data(forType: .html) == html
+                && pasteboard.data(forType: .rtf) == rtf
+        )
         // Our own copy is not a new one.
         app.monitor.poll()
         try await Task.sleep(for: .milliseconds(100))

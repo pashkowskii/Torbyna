@@ -1,6 +1,7 @@
 import AppKit
-import TorbynaCore
 import Testing
+import TorbynaCore
+
 @testable import Torbyna
 
 /// What the app connects: the pasteboard, the rules of the recording, the history and the panel. Every test has its own folder and named pasteboard.
@@ -13,7 +14,8 @@ struct AppControllerTests {
     }
 
     @MainActor private final class TestApp {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)"), suite = temporarySuite(), keys = MemoryKeyStore()
+        let folder = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)"), suite = temporarySuite(),
+            keys = MemoryKeyStore()
         nonisolated(unsafe) let pasteboard = NSPasteboard.withUniqueName()
         let downloads = Downloads(), window = AXUIElementCreateApplication(900_001)
         private(set) var pastes = 0
@@ -34,13 +36,27 @@ struct AppControllerTests {
         /// The second time it is a restart with the same history.
         func launch() async throws {
             let system = PasteController.System(
-                isAllowed: { true }, activeApp: { 900_001 }, focusedWindow: { [window] _ in window }, ownsKeyboard: { false }, holdsOtherModifiers: { false },
-                pressPaste: { [weak self] in self?.pastes += 1; return true }
+                isAllowed: { true },
+                activeApp: { 900_001 },
+                focusedWindow: { [window] _ in window },
+                ownsKeyboard: { false },
+                holdsOtherModifiers: { false },
+                pressPaste: { [weak self] in
+                    self?.pastes += 1
+                    return true
+                }
             )
-            app = AppController(folder: folder, defaults: try #require(UserDefaults(suiteName: suite)), keys: keys, pasteboard: pasteboard, download: { [downloads] in
-                await downloads.add($0)
-                return nil
-            }, system: system)
+            app = AppController(
+                folder: folder,
+                defaults: try #require(UserDefaults(suiteName: suite)),
+                keys: keys,
+                pasteboard: pasteboard,
+                download: { [downloads] in
+                    await downloads.add($0)
+                    return nil
+                },
+                system: system
+            )
             await app.start(showsMenuBar: false)
         }
 
@@ -118,7 +134,9 @@ struct AppControllerTests {
 
     /// The disk is full or does not take files for a while.
     @Test func copyThatWasNotSavedIsNotLost() async throws {
-        let test = try await TestApp(), storage = test.folder.appending(path: "Storage"), files = FileManager.default
+        let test = try await TestApp()
+        let storage = test.folder.appending(path: "Storage")
+        let files = FileManager.default
         try? files.removeItem(at: storage)
         try files.createDirectory(at: storage, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o500])
         test.pasteboard.clearContents()

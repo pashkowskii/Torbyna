@@ -9,8 +9,12 @@ enum FormattedColors {
     /// A marked place has the usual color of text on it.
     private static let markContrast = 7.0
 
-    static func text(_ color: FormattedText.RGB) -> NSColor { adaptive(light: ns(readable(color, isDark: false)), dark: ns(readable(color, isDark: true))) }
-    static func back(_ color: FormattedText.RGB) -> NSColor { adaptive(light: ns(quiet(color, isDark: false)), dark: ns(quiet(color, isDark: true))) }
+    static func text(_ color: FormattedText.RGB) -> NSColor {
+        adaptive(light: ns(readable(color, isDark: false)), dark: ns(readable(color, isDark: true)))
+    }
+    static func back(_ color: FormattedText.RGB) -> NSColor {
+        adaptive(light: ns(quiet(color, isDark: false)), dark: ns(quiet(color, isDark: true)))
+    }
 
     /// A letter with a color of its own on a marked place
     static func text(_ color: FormattedText.RGB, on mark: FormattedText.RGB) -> NSColor {
@@ -21,11 +25,16 @@ enum FormattedColors {
         return adaptive(light: make(false), dark: make(true))
     }
     /// The yellow of the button "Highlight" has its own colors.
-    static func highlight(_ color: FormattedText.RGB) -> NSColor { color == StylePalette.highlight ? NSColor(named: "highlight") ?? back(color) : back(color) }
+    static func highlight(_ color: FormattedText.RGB) -> NSColor {
+        color == StylePalette.highlight ? NSColor(named: "highlight") ?? back(color) : back(color)
+    }
 
     // The pale backgrounds of a white page would be gray on dark. There the deep color shines through.
     static func panel(_ panel: FormattedText.Panel) -> (back: NSColor, sign: NSColor) {
-        (adaptive(light: ns(panel.color), dark: ns(panel.signColor).withAlphaComponent(0.24)), adaptive(light: ns(panel.signColor), dark: ns(readable(panel.signColor, isDark: true))))
+        (
+            adaptive(light: ns(panel.color), dark: ns(panel.signColor).withAlphaComponent(0.24)),
+            adaptive(light: ns(panel.signColor), dark: ns(readable(panel.signColor, isDark: true)))
+        )
     }
     static func status(_ status: FormattedText.Status) -> (back: NSColor, text: NSColor) {
         let (back, text) = status.colors
@@ -33,9 +42,14 @@ enum FormattedColors {
     }
 
     /// Code and headings of tables
-    static let fill = adaptive(light: NSColor(srgbRed: 0.08, green: 0.11, blue: 0.16, alpha: 0.07), dark: NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.09))
+    static let fill = adaptive(
+        light: NSColor(srgbRed: 0.08, green: 0.11, blue: 0.16, alpha: 0.07),
+        dark: NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.09)
+    )
 
-    private static func ns(_ color: FormattedText.RGB) -> NSColor { NSColor(srgbRed: color.red, green: color.green, blue: color.blue, alpha: 1) }
+    private static func ns(_ color: FormattedText.RGB) -> NSColor {
+        NSColor(srgbRed: color.red, green: color.green, blue: color.blue, alpha: 1)
+    }
 
     /// A change of the theme applies at the next drawing.
     private static func adaptive(light: NSColor, dark: NSColor) -> NSColor {
@@ -43,10 +57,13 @@ enum FormattedColors {
     }
 
     static func readable(_ color: FormattedText.RGB, isDark: Bool) -> FormattedText.RGB {
-        let back = isDark ? darkBack : lightBack, end = isDark ? 1.0 : 0.0
+        let back = isDark ? darkBack : lightBack
+        let end = isDark ? 1.0 : 0.0
         // On dark a deep color first becomes as bright as it can, so that it does not turn gray.
         let brightest = max(color.red, color.green, color.blue)
-        let color = isDark && brightest > 0 && ratio(color, back) < contrast ? FormattedText.RGB(color.red / brightest, color.green / brightest, color.blue / brightest) : color
+        let color =
+            isDark && brightest > 0 && ratio(color, back) < contrast
+            ? FormattedText.RGB(color.red / brightest, color.green / brightest, color.blue / brightest) : color
         return mixed(color, with: end) { ratio($0, back) >= contrast }
     }
 
@@ -55,8 +72,11 @@ enum FormattedColors {
         return mixed(color, with: isDark ? 0 : 1) { ratio($0, text) >= markContrast }
     }
 
-    private static func mixed(_ color: FormattedText.RGB, with end: Double, until isEnough: (FormattedText.RGB) -> Bool) -> FormattedText.RGB {
-        var result = color, part = 0.0
+    private static func mixed(_ color: FormattedText.RGB, with end: Double, until isEnough: (FormattedText.RGB) -> Bool)
+        -> FormattedText.RGB
+    {
+        var result = color
+        var part = 0.0
         while !isEnough(result), part < 1 {
             part = min(part + 0.04, 1)
             func channel(_ value: Double) -> Double { value + (end - value) * part }

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Testing
 import TorbynaCore
+
 @testable import Torbyna
 
 /// What VoiceOver reads and when it speaks by itself. One by one, because the panels share the switch for screen readers.
@@ -19,7 +20,12 @@ struct AccessibilityTests {
             model.settings.language = .english
             model.pasteboard = .withUniqueName()
             await model.prepareForOpening(targetIsTerminal: false)
-            window = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 880, height: 560), styleMask: .borderless, backing: .buffered, defer: false)
+            window = NSWindow(
+                contentRect: NSRect(x: -3000, y: 0, width: 880, height: 560),
+                styleMask: .borderless,
+                backing: .buffered,
+                defer: false
+            )
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: PanelView(model: model, hasGlass: false))
             window.orderFrontRegardless()
@@ -32,7 +38,9 @@ struct AccessibilityTests {
             Self.read(false)
         }
 
-        private static func read(_ isOn: Bool) { NSApp.accessibilitySetValue(isOn, forAttribute: .init(rawValue: "AXEnhancedUserInterface")) }
+        private static func read(_ isOn: Bool) {
+            NSApp.accessibilitySetValue(isOn, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
+        }
 
         /// All the texts, also of the views without a name.
         var texts: [String] { elements.map { $0.label + $0.value } }
@@ -54,7 +62,9 @@ struct AccessibilityTests {
 
         init(_ element: NSObject) {
             func text(_ key: String) -> String { element.value(forKey: key) as? String ?? "" }
-            (role, label, value, help) = (text("accessibilityRole"), text("accessibilityLabel"), text("accessibilityValue"), text("accessibilityHelp"))
+            (role, label, value, help) = (
+                text("accessibilityRole"), text("accessibilityLabel"), text("accessibilityValue"), text("accessibilityHelp")
+            )
             actions = (element.value(forKey: "accessibilityCustomActions") as? [NSAccessibilityCustomAction] ?? []).map(\.name)
         }
     }
@@ -100,14 +110,25 @@ struct AccessibilityTests {
     @Test func rowsTellWhatIsPinned() async throws {
         let panel = try await Panel([text("tulips"), text("roses", isPinned: true)])
         defer { panel.close() }
-        let pinned = try await panel.element("Pinned item, Text, roses, 1 min ago"), usual = try await panel.element("Text, tulips, 1 min ago")
+        let pinned = try await panel.element("Pinned item, Text, roses, 1 min ago")
+        let usual = try await panel.element("Text, tulips, 1 min ago")
         for row in [pinned, usual] { #expect(row.actions.contains("Tags") && row.actions.contains("Edit on the Whole Panel")) }
     }
 
     @Test func imageTellsThatItCanBeEnlarged() async throws {
         let panel = try await Panel([text("tulips")])
         defer { panel.close() }
-        let context = try #require(CGContext(data: nil, width: 200, height: 120, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let context = try #require(
+            CGContext(
+                data: nil,
+                width: 200,
+                height: 120,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+        )
         let image = try #require(context.makeImage())
         let png = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
         let added = try await panel.model.repository?.add(ClipCapture(.image(png), date: Date()), limits: .unlimited)
@@ -120,7 +141,9 @@ struct AccessibilityTests {
     @Test func emptyPlacesTellWhatToDo() async throws {
         let panel = try await Panel([])
         defer { panel.close() }
-        let model = panel.model, invitation = "Copy something with ⌘C. It will appear here.", older = "Older items are still available."
+        let model = panel.model
+        let invitation = "Copy something with ⌘C. It will appear here."
+        let older = "Older items are still available."
         _ = try await found { panel.texts.first { $0 == invitation } }
         model.showRecording(.paused(until: nil))
         _ = try await found { panel.texts.first { $0 == "Nothing here yet" } }
@@ -146,11 +169,17 @@ struct AccessibilityTests {
         defer { panel.close() }
         let model = panel.model
         await model.perform(.toggleCalendar)
-        let days = (-1...1).compactMap { model.calendar.date(byAdding: .day, value: $0, to: model.today) }.filter { model.calendar.month(of: $0) == model.month }
+        let days = (-1...1).compactMap { model.calendar.date(byAdding: .day, value: $0, to: model.today) }.filter {
+            model.calendar.month(of: $0) == model.month
+        }
         for day in days {
             let date = model.l10n.date(day, now: model.now, calendar: model.calendar)
             let cell = try await found { panel.elements.first { $0.label.hasPrefix(date) } }
-            #expect(day > model.today ? cell.role != "AXButton" && cell.label == date : cell.role == "AXButton" && cell.label.hasPrefix(date + ", "), "\(cell)")
+            #expect(
+                day > model.today
+                    ? cell.role != "AXButton" && cell.label == date : cell.role == "AXButton" && cell.label.hasPrefix(date + ", "),
+                "\(cell)"
+            )
         }
     }
 

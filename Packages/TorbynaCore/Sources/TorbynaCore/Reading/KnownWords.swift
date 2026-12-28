@@ -5,7 +5,14 @@ import os
 enum KnownWords {
     private static let checker = WordChecker { word in
         let language = word.unicodeScalars.contains { (0x400..<0x530).contains($0.value) } ? "uk" : "en"
-        return NSSpellChecker.shared.checkSpelling(of: word, startingAt: 0, language: language, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).length == 0
+        return NSSpellChecker.shared.checkSpelling(
+            of: word,
+            startingAt: 0,
+            language: language,
+            wrap: false,
+            inSpellDocumentWithTag: 0,
+            wordCount: nil
+        ).length == 0
     }
 
     /// A misspelled word of each language: without a dictionary macOS calls every word right, and that language would always win.
@@ -15,7 +22,8 @@ enum KnownWords {
 
     /// From 0 to 1. A line without words counts as known, and every line if a dictionary is missing.
     static func share(in line: String) -> Double {
-        let words = line.split { !$0.isLetter && !"'’ʼ".contains($0) }.filter { $0.count > 2 }.map(String.init), all = words.reduce(0) { $0 + $1.count }
+        let words = line.split { !$0.isLetter && !"'’ʼ".contains($0) }.filter { $0.count > 2 }.map(String.init)
+        let all = words.reduce(0) { $0 + $1.count }
         guard all > 0, let known = checker.known(mistakes + words), !mistakes.contains(where: known.contains) else { return 1 }
         return Double(known.reduce(0) { $0 + $1.count }) / Double(all)
     }
@@ -35,7 +43,8 @@ final class WordChecker: Sendable {
     /// The real words among these. `nil` if there was no answer in time, then it is not asked again until the next launch.
     func known(_ words: [String]) -> [String]? {
         guard !isSilent.withLock({ $0 }) else { return nil }
-        let answer = OSAllocatedUnfairLock<[String]>(initialState: []), done = DispatchSemaphore(value: 0)
+        let answer = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let done = DispatchSemaphore(value: 0)
         queue.async { [isKnown] in
             let known = words.filter(isKnown)
             answer.withLock { $0 = known }

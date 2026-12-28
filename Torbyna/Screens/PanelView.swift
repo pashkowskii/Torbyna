@@ -1,5 +1,5 @@
-import TorbynaCore
 import SwiftUI
+import TorbynaCore
 
 /// The panel root: the history or the settings, and an editor or a question on top of them.
 struct PanelView: View {
@@ -39,7 +39,9 @@ struct MainScreen: View {
     /// The whole panel without the columns. The settings stay reachable.
     private func message(@ViewBuilder _ content: () -> some View) -> some View {
         content().overlay(alignment: .topTrailing) {
-            Button { model.openSettings() } label: {
+            Button {
+                model.openSettings()
+            } label: {
                 Label("Settings", systemImage: "slider.horizontal.3").labelStyle(HeaderLabelStyle())
             }
             .buttonStyle(QuietButtonStyle())

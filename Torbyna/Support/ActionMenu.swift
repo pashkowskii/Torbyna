@@ -136,7 +136,8 @@ struct RightClickCatcher: NSViewRepresentable {
 
         override func hitTest(_ point: NSPoint) -> NSView? {
             guard let event = NSApp.currentEvent else { return nil }
-            let isRightClick = event.type == .rightMouseDown
+            let isRightClick =
+                event.type == .rightMouseDown
                 || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
             return isRightClick ? super.hitTest(point) : nil
         }

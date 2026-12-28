@@ -2,13 +2,22 @@ import AppKit
 import Foundation
 import GRDB
 import Testing
+
 @testable import TorbynaCore
 
 /// A made-up screenshot.
 private func screenshot(_ lines: [String], dark: Bool = false) -> Data {
     let rep = NSBitmapImageRep(
-        bitmapDataPlanes: nil, pixelsWide: 1200, pixelsHigh: 90 * lines.count + 60, bitsPerSample: 8, samplesPerPixel: 4,
-        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        bitmapDataPlanes: nil,
+        pixelsWide: 1200,
+        pixelsHigh: 90 * lines.count + 60,
+        bitsPerSample: 8,
+        samplesPerPixel: 4,
+        hasAlpha: true,
+        isPlanar: false,
+        colorSpaceName: .deviceRGB,
+        bytesPerRow: 0,
+        bitsPerPixel: 0
     )!
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
@@ -17,9 +26,12 @@ private func screenshot(_ lines: [String], dark: Bool = false) -> Data {
     let columns = NSMutableParagraphStyle()
     columns.tabStops = [NSTextTab(textAlignment: .left, location: 480)]
     for (index, line) in lines.reversed().enumerated() {
-        (line as NSString).draw(at: NSPoint(x: 40, y: 40 + 90 * index), withAttributes: [
-            .font: NSFont.systemFont(ofSize: 28), .foregroundColor: dark ? NSColor.white : .black, .paragraphStyle: columns,
-        ])
+        (line as NSString).draw(
+            at: NSPoint(x: 40, y: 40 + 90 * index),
+            withAttributes: [
+                .font: NSFont.systemFont(ofSize: 28), .foregroundColor: dark ? NSColor.white : .black, .paragraphStyle: columns
+            ]
+        )
     }
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!
@@ -36,7 +48,8 @@ private func screenshot(_ lines: [String], dark: Bool = false) -> Data {
     }
 
     @Test(arguments: [false, true]) func recognizesUkrainianAndEnglish(dark: Bool) throws {
-        let text = try TextRecognizer.recognize(screenshot(["Failed to update deal", "Не вдалося оновити угоду: їжак, ґанок"], dark: dark)).text
+        let text = try TextRecognizer.recognize(screenshot(["Failed to update deal", "Не вдалося оновити угоду: їжак, ґанок"], dark: dark))
+            .text
         #expect(text == "Failed to update deal\nНе вдалося оновити угоду: їжак, ґанок")
         #expect(try TextRecognizer.recognize(pngData(width: 300, height: 300)).text.isEmpty)
         #expect(throws: (any Error).self) { try TextRecognizer.recognize(Data("not an image".utf8)) }
@@ -73,7 +86,8 @@ private func screenshot(_ lines: [String], dark: Bool = false) -> Data {
     @Test func deletedImageLeavesNoText() async throws {
         let database = try DatabaseManager.temporary()
         let repository = try DatabaseClipRepository(database)
-        let first = try await add(pngData(), to: repository), second = try await add(pngData(gray: 0.9), to: repository)
+        let first = try await add(pngData(), to: repository)
+        let second = try await add(pngData(gray: 0.9), to: repository)
         let image = try #require(await repository.nextUnreadImage())
         // Deleted while it was being read.
         try await repository.delete(first)
@@ -105,21 +119,38 @@ private func screenshot(_ lines: [String], dark: Bool = false) -> Data {
         let database = try DatabaseManager.temporary()
         let repository = try DatabaseClipRepository(database)
         let area = ImageArea(x: 0.1, y: 0.2, width: 0.3, height: 0.1)
-        for (gray, text, areas) in [(0.1, "usual words", []), (0.2, "DB_PASSWORD=Qw7(x9!kLm", []), (0.3, "hidden by the old rules", [area]), (0.4, "other words", [])] {
+        for (gray, text, areas) in [
+            (0.1, "usual words", []), (0.2, "DB_PASSWORD=Qw7(x9!kLm", []), (0.3, "hidden by the old rules", [area]),
+            (0.4, "other words", [])
+        ] {
             _ = try await add(pngData(gray: gray), to: repository)
             try await repository.saveImageText(text, secretAreas: areas, for: #require(await repository.nextUnreadImage()))
         }
         try await repository.keepImageTexts()
         #expect(try await repository.nextUnreadImage() == nil)
-        try await database.writer.write { try $0.execute(sql: "UPDATE content_analysis SET version = ?", arguments: [TextRecognizer.textVersion]) }
+        try await database.writer.write {
+            try $0.execute(sql: "UPDATE content_analysis SET version = ?", arguments: [TextRecognizer.textVersion])
+        }
         try await repository.keepImageTexts()
-        let unread = try await database.writer.read { try String.fetchSet($0, sql: "SELECT text FROM content_analysis WHERE version < ?", arguments: [TextRecognizer.version]) }
+        let unread = try await database.writer.read {
+            try String.fetchSet($0, sql: "SELECT text FROM content_analysis WHERE version < ?", arguments: [TextRecognizer.version])
+        }
         #expect(unread == ["DB_PASSWORD=Qw7(x9!kLm", "hidden by the old rules"])
         #expect(try await found("usual", repository).count == 1)
         // The recognition itself was worse before.
-        try await database.writer.write { try $0.execute(sql: "UPDATE content_analysis SET version = ?", arguments: [TextRecognizer.textVersion - 1]) }
+        try await database.writer.write {
+            try $0.execute(sql: "UPDATE content_analysis SET version = ?", arguments: [TextRecognizer.textVersion - 1])
+        }
         try await repository.keepImageTexts()
-        #expect(try await database.writer.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM content_analysis WHERE version < ?", arguments: [TextRecognizer.textVersion]) } == 4)
+        #expect(
+            try await database.writer.read {
+                try Int.fetchOne(
+                    $0,
+                    sql: "SELECT COUNT(*) FROM content_analysis WHERE version < ?",
+                    arguments: [TextRecognizer.textVersion]
+                )
+            } == 4
+        )
     }
 
     @Test func newVersionReadsImagesAgain() async throws {
@@ -139,7 +170,9 @@ private func screenshot(_ lines: [String], dark: Bool = false) -> Data {
     // MARK: Passwords in images
 
     @Test(arguments: [false, true]) func placesOfSecrets(dark: Bool) throws {
-        let result = try TextRecognizer.recognize(screenshot(["DB_HOST=localhost", "DB_PASSWORD=sunflower-2468", "Password", "tulip7531x"], dark: dark))
+        let result = try TextRecognizer.recognize(
+            screenshot(["DB_HOST=localhost", "DB_PASSWORD=sunflower-2468", "Password", "tulip7531x"], dark: dark)
+        )
         try #require(result.secretAreas.count == 2)
         let (named, labeled) = (result.secretAreas[0], result.secretAreas[1])
         // The name stays visible, the value is covered. The picture is 1200 × 420.
@@ -170,19 +203,31 @@ private func screenshot(_ lines: [String], dark: Bool = false) -> Data {
     /// Recognition may put spaces into a password. The rest of it must not stay visible.
     /// Small letters, and a wavy line of a spell checker under the name: recognition loses the sign, a letter or the whole name.
     @Test(arguments: [false, true]) func smallTextOfAnEditor(isLight: Bool) throws {
-        let size = CGSize(width: 640, height: 210), rows = ["SERVER_PORT=8080", "LOG_LEVEL=info", "password=tul7ip3gfh4daisy5h2gf9k", "# Checks of garden.v2 calls", "CHECKS_OFF=true"]
+        let size = CGSize(width: 640, height: 210)
+        let rows = [
+            "SERVER_PORT=8080", "LOG_LEVEL=info", "password=tul7ip3gfh4daisy5h2gf9k", "# Checks of garden.v2 calls", "CHECKS_OFF=true"
+        ]
         let context = CGContext(
-            data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            data: nil,
+            width: Int(size.width),
+            height: Int(size.height),
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         )!
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
         defer { NSGraphicsContext.current = nil }
         (isLight ? NSColor.white : NSColor(white: 0.12, alpha: 1)).setFill()
         NSRect(origin: .zero, size: size).fill()
-        let font = NSFont(name: "Menlo", size: 10.8)!, color = isLight ? NSColor(red: 0.6, green: 0.35, blue: 0.2, alpha: 1) : NSColor(red: 0.8, green: 0.5, blue: 0.35, alpha: 1)
+        let font = NSFont(name: "Menlo", size: 10.8)!
+        let color = isLight ? NSColor(red: 0.6, green: 0.35, blue: 0.2, alpha: 1) : NSColor(red: 0.8, green: 0.5, blue: 0.35, alpha: 1)
         for (index, row) in rows.enumerated() {
             (row as NSString).draw(at: NSPoint(x: 60, y: 170 - index * 30), withAttributes: [.font: font, .foregroundColor: color])
-            ("\(index + 1)" as NSString).draw(at: NSPoint(x: 12, y: 170 - index * 30), withAttributes: [.font: font, .foregroundColor: NSColor.gray])
+            ("\(index + 1)" as NSString).draw(
+                at: NSPoint(x: 12, y: 170 - index * 30),
+                withAttributes: [.font: font, .foregroundColor: NSColor.gray]
+            )
         }
         let wave = NSBezierPath()
         wave.move(to: NSPoint(x: 60, y: 110))
@@ -201,17 +246,20 @@ private func screenshot(_ lines: [String], dark: Bool = false) -> Data {
     }
 
     @Test(arguments: [
-        ("password tul7ip3gfh4daisy", "tul7ip3gfh4daisy"), ("8 password -tul7ip3gfh4daisy", "tul7ip3gfh4daisy"), ("DB_PASSWORD-Qw7!meadow", "Qw7!meadow"),
+        ("password tul7ip3gfh4daisy", "tul7ip3gfh4daisy"), ("8 password -tul7ip3gfh4daisy", "tul7ip3gfh4daisy"),
+        ("DB_PASSWORD-Qw7!meadow", "Qw7!meadow"),
         ("Rassword=meadow", "meadow"), ("passwond=meadow", "meadow"), ("API_TOKEN 8daisy42meadow", "8daisy42meadow"),
-        ("tul7ip3gfh4daisy5h2gf9k", "tul7ip3gfh4daisy5h2gf9k"), ("8 =tul7ip3gfh4daisy5h2gf9k", "tul7ip3gfh4daisy5h2gf9k"),
+        ("tul7ip3gfh4daisy5h2gf9k", "tul7ip3gfh4daisy5h2gf9k"), ("8 =tul7ip3gfh4daisy5h2gf9k", "tul7ip3gfh4daisy5h2gf9k")
     ]) func misreadLineIsHidden(line: String, value: String) {
         let text = "SERVER_PORT=8080\n1\n2\n3\n4\n5\n\(line)\nCHECKS_OFF=true"
         #expect(SecretFinder.ranges(in: text, isRecognized: true).map { (text as NSString).substring(with: $0) } == [value])
     }
 
     @Test(arguments: [
-        "Password reset", "password rules v2", "Token checks for garden.v2 calls", "password must have 8 letters", "Reset password2", "Forgot password?",
-        "3f2504e0-4f89-11d3-9a0c-0305e82c3301", "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b", "GardenServiceFactoryBuilder2", "2026-12-23T12:30:00", "+380441234567890123", "src/garden/v2/tulip.swift",
+        "Password reset", "password rules v2", "Token checks for garden.v2 calls", "password must have 8 letters", "Reset password2",
+        "Forgot password?",
+        "3f2504e0-4f89-11d3-9a0c-0305e82c3301", "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b", "GardenServiceFactoryBuilder2",
+        "2026-12-23T12:30:00", "+380441234567890123", "src/garden/v2/tulip.swift"
     ]) func usualLinesOfAnImageStayVisible(line: String) {
         let text = "Garden\n1\n2\n3\n4\n5\n\(line)\nThe end"
         #expect(SecretFinder.ranges(in: text, isRecognized: true).isEmpty)
@@ -236,8 +284,12 @@ private func screenshot(_ lines: [String], dark: Bool = false) -> Data {
     func calculatedPlaceCoversTheValue(font: String) throws {
         let font = try #require(NSFont(name: font, size: 20))
         func width(_ text: String) -> Double { (text as NSString).size(withAttributes: [.font: font]).width }
-        for (before, value, after) in [("DB_PASSWORD=", "sunflower", ""), ("api_token=", "\"abcd-1234\"", ","), ("postgres://shop:", "tulip7531x", "@db.example.org"), ("PASSWORD=", "WMWMWM88", ";")] {
-            let all = width(before + value + after), part = TextRecognizer.part(before, value, after)
+        for (before, value, after) in [
+            ("DB_PASSWORD=", "sunflower", ""), ("api_token=", "\"abcd-1234\"", ","), ("postgres://shop:", "tulip7531x", "@db.example.org"),
+            ("PASSWORD=", "WMWMWM88", ";")
+        ] {
+            let all = width(before + value + after)
+            let part = TextRecognizer.part(before, value, after)
             #expect(part.left <= width(before) / all && part.right >= width(before + value) / all)
             #expect(part.left > 0.5 * width(before) / all)
         }
@@ -247,27 +299,37 @@ private func screenshot(_ lines: [String], dark: Bool = false) -> Data {
     @Test func placesInTurnedPhoto() throws {
         let upright = screenshot(["Wi-Fi", "Password: tulip7531x"])
         let image = try #require(NSBitmapImageRep(data: upright)?.cgImage)
-        let context = try #require(CGContext(
-            data: nil, width: image.height, height: image.width, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ))
+        let context = try #require(
+            CGContext(
+                data: nil,
+                width: image.height,
+                height: image.width,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+        )
         // A quarter turn to the left. Orientation 6 turns it back.
         context.translateBy(x: CGFloat(image.height), y: 0)
         context.rotate(by: .pi / 2)
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        let data = NSMutableData(), turned = try #require(context.makeImage())
+        let data = NSMutableData()
+        let turned = try #require(context.makeImage())
         let destination = try #require(CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil))
         CGImageDestinationAddImage(destination, turned, [kCGImagePropertyOrientation: 6] as CFDictionary)
         CGImageDestinationFinalize(destination)
         let shown = try #require(AttachmentStorage.thumbnail(of: data as Data, maxPixelSize: 1200))
         #expect(shown.width == image.width && shown.height == image.height)
 
-        let expected = try #require(TextRecognizer.recognize(upright).secretAreas.first), found = try #require(TextRecognizer.recognize(data as Data).secretAreas.first)
+        let expected = try #require(TextRecognizer.recognize(upright).secretAreas.first)
+        let found = try #require(TextRecognizer.recognize(data as Data).secretAreas.first)
         #expect(abs(found.x - expected.x) < 0.02 && abs(found.y - expected.y) < 0.05 && abs(found.width - expected.width) < 0.03)
     }
 
     @Test func placesAreSavedAndStayWithoutSearch() async throws {
-        let repository = try DatabaseClipRepository.temporary(), area = ImageArea(x: 0.1, y: 0.2, width: 0.3, height: 0.05)
+        let repository = try DatabaseClipRepository.temporary()
+        let area = ImageArea(x: 0.1, y: 0.2, width: 0.3, height: 0.05)
         let id = try await add(pngData(), to: repository)
         #expect(try await repository.list(ClipQuery()).items.first?.hasSecrets == false)
         try await repository.saveImageText("password: tulip7", secretAreas: [area], for: #require(await repository.nextUnreadImage()))
@@ -293,10 +355,14 @@ private func screenshot(_ lines: [String], dark: Bool = false) -> Data {
     @Test func migrationKeepsRecognizedText() throws {
         let queue = try DatabaseQueue()
         try Migrations.migrator.migrate(queue, upTo: "7-concealed")
-        try queue.write { try $0.execute(sql: """
-            INSERT INTO attachments (id, hash, relativePath, contentType, byteCount, width, height, createdAt) VALUES ('a', 'h', 'p', 'public.png', 1, 1, 1, '2026-12-01');
-            INSERT INTO content_analysis (attachmentID, kind, version, text) VALUES ('a', 'text', 1, 'made up');
-            """) }
+        try queue.write {
+            try $0.execute(
+                sql: """
+                    INSERT INTO attachments (id, hash, relativePath, contentType, byteCount, width, height, createdAt) VALUES ('a', 'h', 'p', 'public.png', 1, 1, 1, '2026-12-01');
+                    INSERT INTO content_analysis (attachmentID, kind, version, text) VALUES ('a', 'text', 1, 'made up');
+                    """
+            )
+        }
         for _ in 0..<2 { try Migrations.migrator.migrate(queue) }
         let row = try #require(try queue.read { try Row.fetchOne($0, sql: "SELECT text, secretAreas FROM content_analysis") })
         #expect(row["text"] == "made up" && row["secretAreas"] == nil as String?)
