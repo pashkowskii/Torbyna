@@ -196,7 +196,7 @@ public enum SecretFinder {
     /// In a connection string it ends before the next `;name=`.
     private static func wholeValue(_ match: NSTextCheckingResult, _ text: NSString) -> NSRange? {
         let separator = text.substring(with: match.range(at: 2)), start = match.range(at: 6).location
-        guard ["=", ": "].contains(separator) else { return nil }
+        guard ["=", ": ", " = "].contains(separator) else { return nil }
         // Not the whole line: it may have a million characters.
         let place = max(0, match.range.location - 100), before = text.substring(with: NSRange(location: place, length: match.range.location - place))
         guard let name = before.range(of: #"(^|[\n;"'`])[ \t]*([\p{L}\d_.-]+[ \t]+){0,3}[\w.-]*$"#, options: .regularExpression), place == 0 || name.lowerBound > before.startIndex else { return nil }
@@ -254,7 +254,7 @@ public enum SecretFinder {
 
     /// A variable, a path, an address or a placeholder instead of a value.
     private static func isReference(_ value: String) -> Bool {
-        value.matches(#"^(\$(?!\w*[!@#%^*~]\w|(?=\w*[a-z])(?=\w*[A-Z])\w*\d\w*\d\w*$)|%\w+%$|%[sdv@({]|\{\{|<|\*+$|\.{3}|…|[xX]+$|#\{|[@&]([{(]|\w+[./(\[]|[A-Za-z_]+\d{0,2}$)|(~|\.{1,2})?/[\w./-]*$|https?://)"#)
+        value.matches(#"^(\$(?!\w*[!@#%^*~]\w|(?=\w*[a-z])(?=\w*[A-Z])\w*\d\w*\d\w*$)|%\w+%$|%[sdv@({]|%[a-z][({\[]|\{\{|<|\*+$|\.{3}|…|[xX]+$|#\{|[@&]([{(]|\w+[./(\[]|[A-Za-z_]+\d{0,2}$)|(~|\.{1,2})?/[\w./-]*$|https?://)"#)
             || value.matches(#"(?i)^(your|my|the|insert|enter|replace)[ _-]"#) || value.matches(#"(process\.env|os\.environ|import\.meta|secrets\.|vars\.)"#)
     }
 

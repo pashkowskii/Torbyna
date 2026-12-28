@@ -44,7 +44,7 @@ struct SecretFinderTests {
     @Test(arguments: ["Qw7(x9!kLm", "Qw7x<9kLm2", "Qw7,x9kLm2", "@Qw7x9kLm2", "&Qw7x9kLm2", "$Qw7x9kLm2", "Qw7x;9kLm2pR", "Qw7x'9kLm2pR", "Qw7[x9!kLm", "Qw7|x9!kLm", "Qw7\\x9kLm", "Qw(7x)9kLm"])
     func passwordWithSigns(_ password: String) {
         #expect(hidden("DB_PASSWORD=\(password)") == [password] && hidden("DB_HOST=db\n  export DB_PASSWORD=\(password) # comment\nPORT=1") == [password])
-        #expect(hidden("Wi-Fi password: \(password)\nnext") == [password])
+        #expect(hidden("Wi-Fi password: \(password)\nnext") == [password] && hidden("[db]\npassword = \(password)\n") == [password])
         #expect(hidden("Server=db;User Id=sa;Password=\(password);Encrypt=true") == [password.prefix { $0 != "'" }].map(String.init))
         if !password.contains("'") { #expect(hidden("  - 'DB_PASSWORD=\(password)'\n") == [password]) }
     }
@@ -67,7 +67,7 @@ struct SecretFinderTests {
     @Test(arguments: [
         "password: Optional<String>,", "token: string|null", "token: Token[];", "password: z.string().min(8),", "password=decrypt(value, key)", "password: decrypt(value,\n", "token=items[0].value",
         "password=args[\"password\"],", "password=f\"{name}\"", "password: [a, b]", "password: {", "token: Secret{value}", "password=@password", "password: &str,", "password=&other", "PASSWORD=$OTHER_1", "password='$password'",
-        "PASSWORD=$(cat name)", "password=%(password)s", "password: >-\n  field", "token=a=>b", "password: App\\Models\\Password", "PASSWORD=C:\\keys\\a.txt", "\"password=%s, name=%s\"", "\"Password: missing\"", #"text = "password=args[\"name\"]""#, #"token = "\"$other\"""#,
+        "PASSWORD=$(cat name)", "password=%(password)s", "TOKEN = %r{[a-z]7}", "token = tokens[i + 1];", "token = x1 < y2", "password: >-\n  field", "token=a=>b", "password: App\\Models\\Password", "PASSWORD=C:\\keys\\a.txt", "\"password=%s, name=%s\"", "\"Password: missing\"", #"text = "password=args[\"name\"]""#, #"token = "\"$other\"""#,
     ])
     func expressionsAreNotPasswords(_ text: String) {
         #expect(hidden(text).isEmpty)
