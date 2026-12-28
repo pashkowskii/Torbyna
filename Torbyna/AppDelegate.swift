@@ -4,6 +4,7 @@ import AppKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: AppController?
+    // periphery:ignore - the signal is watched as long as its source lives
     private var termination: (any DispatchSourceSignal)?
 
     static func main() {

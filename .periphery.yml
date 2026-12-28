@@ -1,0 +1,9 @@
+project: Torbyna.xcodeproj
+schemes:
+  - Torbyna
+report_exclude:
+  - Packages/GRDB.swift/**
+# Their fields are only compared.
+retain_equatable_properties: true
+retain_hashable_properties: true
+disable_update_check: true

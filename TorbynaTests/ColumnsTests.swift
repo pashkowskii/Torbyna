@@ -38,7 +38,7 @@ struct ColumnsTests {
         let start = clock.now
         for step in 0..<500 {
             await model.perform(.move(1))
-            if step % 5 == 0 { try await Task.sleep(for: .milliseconds(5)) }
+            if step.isMultiple(of: 5) { try await Task.sleep(for: .milliseconds(5)) }
         }
         let time = start.duration(to: clock.now)
         #expect(model.selection == model.list.items.last?.id && model.list.items.count == 500)

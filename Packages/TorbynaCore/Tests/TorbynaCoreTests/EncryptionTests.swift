@@ -8,7 +8,7 @@ struct EncryptionTests {
     private let secret = "made-up secret їжак 12345"
 
     /// Everything on disk under the folder, including the log of the database.
-    private func bytes(in folder: URL) throws -> Data {
+    private func bytes(in folder: URL) -> Data {
         let all = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
         return all.reduce(into: Data()) { $0 += (try? Data(contentsOf: $1)) ?? Data() }
     }
@@ -20,7 +20,7 @@ struct EncryptionTests {
             let repository = try DatabaseClipRepository(folder: folder, keys: MemoryKeyStore())
             try await repository.add(capture(secret), limits: .unlimited)
             let id = try #require(await repository.add(ClipCapture(.image(pngData()), date: noon), limits: .unlimited))
-            let written = try bytes(in: folder)
+            let written = bytes(in: folder)
             #expect(written.count > 4096)
             for text in [secret, "made-up", "SQLite format 3", "clipboard_items"] {
                 #expect(written.range(of: Data(text.utf8)) == nil, "\(text)")
@@ -37,14 +37,14 @@ struct EncryptionTests {
             try await repository.add(capture(secret), limits: .unlimited)
             try await repository.add(ClipCapture(.image(pngData()), date: noon), limits: .unlimited)
             try await repository.close()
-            let before = try bytes(in: folder)
+            let before = bytes(in: folder)
             let empty = MemoryKeyStore()
             #expect(throws: ClipRepositoryError.keyUnavailable) { try DatabaseClipRepository(folder: folder, keys: empty) }
             // No new key: it would hide that the old one is lost.
             #expect(try empty.load() == nil)
             keys.lockKeychain(true)
             #expect(throws: ClipRepositoryError.keyUnavailable) { try DatabaseClipRepository(folder: folder, keys: keys) }
-            #expect(try bytes(in: folder) == before)
+            #expect(bytes(in: folder) == before)
             // Even a wrong key leaves everything readable with the right one.
             #expect(throws: (any Error).self) { try DatabaseClipRepository(folder: folder, keys: MemoryKeyStore(.random())) }
             keys.lockKeychain(false)

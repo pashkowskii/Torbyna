@@ -16,6 +16,7 @@ struct OverlayTests {
             ClipItem(content: .text("a note"), type: ClipType(.text), lastCopiedAt: now - 30),
             ClipItem(content: .text("func old()"), type: .code(.go), lastCopiedAt: now - 3 * 86_400)
         ]
+        // swiftlint:disable:next force_try
         let model = PanelModel(repository: try! DatabaseClipRepository.temporary(items), recording: .on)
         await model.prepareForOpening(targetIsTerminal: false)
         return model
@@ -119,7 +120,7 @@ struct OverlayTests {
         }
     }
 
-    @Test func focusNeverReturnsToTextOfAnotherItem() async throws {
+    @Test func focusNeverReturnsToTextOfAnotherItem() async {
         let model = await makeModel()
         await model.perform(.edit)
         #expect(model.focus == .text)
@@ -173,7 +174,7 @@ struct OverlayTests {
         #expect(closed == 1)
     }
 
-    @Test func calendarClosesWithTheLastItem() async throws {
+    @Test func calendarClosesWithTheLastItem() async {
         let model = await makeModel()
         await model.perform(.toggleCalendar)
         await model.clearHistory(includingKept: true)
@@ -182,7 +183,7 @@ struct OverlayTests {
 
     // MARK: Menus
 
-    @Test func languagesHaveNumbers() async throws {
+    @Test func languagesHaveNumbers() async {
         let model = await makeModel()
         await model.waitForCounts()
         #expect(model.count(of: .go) == 2 && model.count(of: nil) == 1 && model.count(of: .ruby) == 0)
@@ -237,7 +238,7 @@ struct OverlayTests {
         #expect(try await waitFor([ids[0]]))
     }
 
-    @Test func tagsOpenForTheSelectedItem() async throws {
+    @Test func tagsOpenForTheSelectedItem() async {
         let model = await makeModel()
         var opened: [UUID?] = []
         model.onOpenTags = { opened.append(model.shown?.item.id) }

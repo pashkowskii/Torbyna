@@ -30,7 +30,6 @@ final class ClipboardMonitor {
 
     /// A change whose content has not been read yet, and the apps that were active when it was noticed.
     private struct Change {
-        let count: Int
         let apps: [SourceApp]
         let deadline: ContinuousClock.Instant
     }
@@ -123,7 +122,7 @@ final class ClipboardMonitor {
         formatReader?.check()
         if count != lastCount {
             lastCount = count
-            change = Change(count: count, apps: apps, deadline: now() + Self.contentTime)
+            change = Change(apps: apps, deadline: now() + Self.contentTime)
         }
         guard let change else { return }
         self.change = nil

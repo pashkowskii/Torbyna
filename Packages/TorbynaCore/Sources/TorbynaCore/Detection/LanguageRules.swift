@@ -33,8 +33,7 @@ enum LanguageRules {
         fileprivate let regex: NSRegularExpression
         init(_ weight: Int, _ pattern: String) {
             self.weight = weight
-            // The patterns are constants, the tests build all of them.
-            regex = try! NSRegularExpression(pattern: pattern, options: .anchorsMatchLines)
+            regex = NSRegularExpression.constant(pattern, options: .anchorsMatchLines)
         }
     }
 

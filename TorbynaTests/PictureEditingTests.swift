@@ -9,7 +9,6 @@ import TorbynaCore
 struct PictureEditingTests {
     private typealias Field = FormattedEditorTests.Field
 
-    private static let link = "https://example.org/a.png"
     private static func picture(_ name: String = "a") -> String { #"<img src="https://example.org/\#(name).png" alt="\#(name)">"# }
     private func field(_ html: String) throws -> Field { try Field(FormattedEditorTests.read(html)) }
     private func letter(_ field: Field, _ number: Int = 0) -> Int {

@@ -41,7 +41,7 @@ extension FormattedEditorTests {
         }
     }
 
-    @Test func rowIsAsHighAsTheSearchField() throws {
+    @Test func rowIsAsHighAsTheSearchField() {
         #expect(StyleRow.height == 34 && StyleControl.button + 2 * StyleControl.margin == StyleRow.height)
         for language in [AppLanguage.english, .ukrainian] {
             let width = StyleRow.paragraphWidth(L10n(language))

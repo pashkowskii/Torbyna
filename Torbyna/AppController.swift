@@ -14,7 +14,7 @@ final class AppController {
     private let imageFileText: TextReadingService
     private let fileText: TextReadingService
     private let pictureText: TextReadingService
-    private let pictures: PictureLoadingService
+    // periphery:ignore - the icon lives as long as its controller
     private var menuBar: MenuBarController?
     private var opening: Task<Void, Never>?
 
@@ -60,7 +60,7 @@ final class AppController {
         model.onReadFiles = { if let repository = history.repository { imageFileText.start(repository) } }
         let pictureText = TextReadingService(.pictures(), isEnabled: { true }, onChange: { await model.picturesChanged() })
         let pictures = PictureLoadingService(download: download) { id in await model.picturesChanged(of: id) }
-        (self.pictureText, self.pictures) = (pictureText, pictures)
+        self.pictureText = pictureText
         let loadPictures: ([UUID], Bool, Bool) async -> Void = { ids, downloads, isForced in
             guard let repository = history.repository else { return }
             for id in ids { await pictures.load(id, from: repository, downloads: downloads, isForced: isForced) }
@@ -168,10 +168,8 @@ final class AppController {
         #endif
         if showsMenuBar { menuBar = MenuBarController(model: model, paster: paster) }
         monitor.start()
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) {
-            [weak self] _ in
-            MainActor.assumeIsolated { self?.didWake() }
-        }
+        NSWorkspace.shared.notificationCenter
+            .addObserver(self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
     }
 
     /// A copied file on a disk that does not answer is saved later, and the panel opens without it.
@@ -206,7 +204,7 @@ final class AppController {
     }
 
     /// A pause that ended during sleep must not last until the next timer.
-    func didWake() {
+    @objc func didWake() {
         model.tick()
         monitor.poll()
     }

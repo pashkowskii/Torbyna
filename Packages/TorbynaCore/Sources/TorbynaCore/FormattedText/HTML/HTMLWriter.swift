@@ -1,3 +1,4 @@
+// swiftlint:disable file_length
 import Foundation
 
 /// Writes the changes of the user into the HTML of the copy and leaves the rest byte for byte.

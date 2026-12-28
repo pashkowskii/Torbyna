@@ -91,7 +91,7 @@ final class FormatsTests {
         }
     }
 
-    @Test func slowFormatsStopWithTheRules() async throws {
+    @Test func slowFormatsStopWithTheRules() async {
         func slow() -> SlowSource {
             let source = SlowSource(delay: 0.4)
             let item = NSPasteboardItem()

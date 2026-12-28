@@ -199,7 +199,7 @@ struct MarkdownTests {
         #expect(again.markdown == text.markdown)
     }
 
-    @Test func longParagraphs() throws {
+    @Test func longParagraphs() {
         for (sign, new) in [
             ("&", "&"), ("слово[ ", "слово[ "), ("a&b;[c](", "a\\&b;\\[c]("), ("ї https://example.com/a*b ", "ї https://example.com/a*b ")
         ] {

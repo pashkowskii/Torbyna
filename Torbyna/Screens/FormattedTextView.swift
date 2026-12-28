@@ -523,7 +523,7 @@ final class FormattedTextView: FormattedEditor {
 
     @objc private func scrolled() { placeSigns() }
 
-    override func drawFront(in area: NSRect) {
+    override func drawFront(in _: NSRect) {
         let accent = NSColor(named: "accent") ?? .controlAccentColor
         accent.setStroke()
         if let first = chosenCells.first {

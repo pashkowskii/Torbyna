@@ -145,7 +145,7 @@ final class HistoryStoreTests {
 /// Opening fails like with a database of a newer version.
 private struct NewerHistory: HistoryKeyStore {
     func load() throws -> HistoryKey? { throw ClipRepositoryError.newerDatabase }
-    func save(_ key: HistoryKey) throws {}
+    func save(_ key: HistoryKey) {}
 }
 
 /// The keychain that waits for the user
@@ -156,7 +156,7 @@ private final class SlowKeyStore: HistoryKeyStore, @unchecked Sendable {
 
     init(_ key: HistoryKey) { self.key = key }
 
-    func load() throws -> HistoryKey? {
+    func load() -> HistoryKey? {
         lock.withLock { count += 1 }
         Thread.sleep(forTimeInterval: 0.5)
         return key

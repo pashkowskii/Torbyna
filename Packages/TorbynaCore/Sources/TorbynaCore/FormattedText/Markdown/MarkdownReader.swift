@@ -64,7 +64,7 @@ enum MarkdownReader {
 
         mutating func addCode(_ text: String) {
             var lines = text.components(separatedBy: "\n")
-            if lines.count > 1, lines.last == "" { lines.removeLast() }
+            if lines.count > 1, lines.last?.isEmpty == true { lines.removeLast() }
             for (index, line) in lines.enumerated() {
                 var paragraph = Paragraph()
                 (paragraph.kind, paragraph.hasGap) = (.code, index == lines.count - 1)
@@ -142,7 +142,7 @@ enum MarkdownReader {
             if isCode {
                 look.kind = .code
                 var lines = text.components(separatedBy: "\n")
-                if lines.count > 1, lines.last == "" { lines.removeLast() }
+                if lines.count > 1, lines.last?.isEmpty == true { lines.removeLast() }
                 for (index, line) in lines.enumerated() {
                     var paragraph = look
                     if index > 0 { paragraph.marker = nil }

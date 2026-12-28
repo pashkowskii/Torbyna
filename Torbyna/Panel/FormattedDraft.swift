@@ -93,7 +93,7 @@ final class FormattedDraft {
         return Self.secrets(of: text, isConcealed)
     }
 
-    private nonisolated static func secrets(of text: EditedText, _ isConcealed: Bool) -> [NSRange] {
+    nonisolated private static func secrets(of text: EditedText, _ isConcealed: Bool) -> [NSRange] {
         text.formatted.secrets(knownIn: "", at: [], isConcealed: isConcealed)
     }
 

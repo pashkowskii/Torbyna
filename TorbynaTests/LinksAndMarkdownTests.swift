@@ -469,7 +469,7 @@ extension FormattedEditorTests {
     }
 
     /// The source answers only after several seconds.
-    @Test func slowAppGivesOnlyTheText() throws {
+    @Test func slowAppGivesOnlyTheText() {
         let source = SlowStyles()
         let item = NSPasteboardItem()
         let pasteboard = NSPasteboard.withUniqueName()

@@ -94,7 +94,7 @@ struct TextMatch: Hashable, Sendable {
             while tries < 50, let found = all.first(word, in: place..<all.count) {
                 tries += 1
                 let line = all.start(ofLineAt: found, from: start)..<(all.newline(from: found) ?? all.count)
-                let score = words.count { all.first($0, in: line) != nil }
+                let score = words.count { all.has($0, in: line) }
                 if score > best?.score ?? 0 || score == best?.score && line.lowerBound < best!.line.lowerBound {
                     best = (score, line, found)
                 }
@@ -173,6 +173,8 @@ private struct Bytes {
         guard let base = buffer.baseAddress, let found = memmem(base + range.lowerBound, range.count, word, word.count) else { return nil }
         return UnsafeRawPointer(found) - UnsafeRawPointer(base)
     }
+
+    func has(_ word: [UInt8], in range: Range<Int>) -> Bool { first(word, in: range) != nil }
 
     /// Whether a private key begins before this place and does not end.
     func isInsideKey(at place: Int) -> Bool {

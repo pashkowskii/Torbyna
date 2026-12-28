@@ -68,7 +68,7 @@ public enum FileTextReader {
 
     static func picture(of page: PDFPage) -> CGImage? {
         let box = page.bounds(for: .cropBox).size
-        let size = page.rotation % 180 == 0 ? box : CGSize(width: box.height, height: box.width)
+        let size = page.rotation.isMultiple(of: 180) ? box : CGSize(width: box.height, height: box.width)
         // 200 dots per inch are enough for small print. A large poster is made smaller.
         let scale = min(200.0 / 72, 3_000 / max(size.width, size.height, 1))
         let picture = page.thumbnail(of: CGSize(width: size.width * scale, height: size.height * scale), for: .cropBox)
@@ -94,7 +94,7 @@ public enum FileTextReader {
         let size = limit * 4
         guard var data = try? file.read(upToCount: size), !data.isEmpty else { return nil }
         if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) {
-            return String(data: data.count % 2 == 0 ? data : data.dropLast(), encoding: .utf16)
+            return String(data: data.count.isMultiple(of: 2) ? data : data.dropLast(), encoding: .utf16)
         }
         // Other control characters mean that it is not a text.
         guard !data.contains(where: { $0 < 32 && !(7...13).contains($0) && $0 != 27 }) else { return nil }

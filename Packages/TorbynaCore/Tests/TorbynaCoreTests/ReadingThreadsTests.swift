@@ -30,7 +30,7 @@ struct ReadingThreadsTests {
                     return started.withLock { $0 } == count
                 }
             }
-            return await group.reduce(true) { $0 && $1 }
+            return await group.allSatisfy { $0 }
         }
         #expect(met)
     }

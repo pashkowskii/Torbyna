@@ -38,8 +38,10 @@ struct AccessibilityTests {
             Self.read(false)
         }
 
+        /// The way of a screen reader. Its method is deprecated and has no replacement, so it is called by its name.
         private static func read(_ isOn: Bool) {
-            NSApp.accessibilitySetValue(isOn, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
+            let method = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+            NSApp.perform(method, with: isOn as NSNumber, with: "AXEnhancedUserInterface")
         }
 
         /// All the texts, also of the views without a name.

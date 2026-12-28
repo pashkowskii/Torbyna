@@ -5,6 +5,7 @@ import Testing
 
 /// The Cyrillic item is test data: search must ignore case in Ukrainian too.
 struct QueryTests {
+    // swiftlint:disable:next force_try
     let repository = try! DatabaseClipRepository.temporary([
         makeItem("docker compose up -d", ClipType(.command), minutesAgo: 4000, source: "Terminal", pinnedMinutesAgo: 10),
         makeItem("func ListDealHistory()", .code(.go), minutesAgo: 1, source: "GoLand"),
@@ -15,6 +16,7 @@ struct QueryTests {
     ])
 
     func found(_ text: String = "", _ filter: ClipFilter = .all) async -> [String] {
+        // swiftlint:disable:next force_try
         try! await repository.list(ClipQuery(text: text, filter: filter)).items.map(\.snippet)
     }
 

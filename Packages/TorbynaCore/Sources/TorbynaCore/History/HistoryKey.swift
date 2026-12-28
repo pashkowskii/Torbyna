@@ -65,5 +65,6 @@ public struct KeychainKeyStore: HistoryKeyStore {
         guard SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess else { throw ClipRepositoryError.keyUnavailable }
     }
 
+    // periphery:ignore - the tests of the package clean up after themselves
     func remove() { SecItemDelete(query as CFDictionary) }
 }

@@ -132,7 +132,8 @@ import os
         end.signal()
     }
 
-    @Test(.enabled(if: KnownWords.isAvailable)) func knownWords() {
+    /// A line of misspelled words counts as known only if macOS has no dictionary.
+    @Test(.enabled(if: KnownWords.share(in: "зворін gadren") == 0)) func knownWords() {
         #expect(KnownWords.share(in: "Протокол зборів") == 1 && KnownWords.share(in: "The garden") == 1)
         #expect(KnownWords.share(in: "Протокол зворін") < 1 && KnownWords.share(in: "The gadren") < 1)
         // Numbers and short words say nothing.

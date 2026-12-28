@@ -1,3 +1,4 @@
+// swiftlint:disable file_length
 import AppKit
 import Foundation
 import Observation
@@ -1361,7 +1362,7 @@ final class PanelModel {
             try? await Task.sleep(for: draftSavingTime)
             guard !Task.isCancelled, let self else { return }
             // From here on nothing cancels it, a cancelled writing would look like a failed disk.
-            self.draftSaving = nil
+            draftSaving = nil
             await saveDrafts()
         }
     }

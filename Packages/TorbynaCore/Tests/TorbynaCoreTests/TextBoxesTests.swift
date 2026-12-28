@@ -20,9 +20,9 @@ struct TextBoxesTests {
         paragraphs.map { content in
             let box =
                 switch content.box {
-                case .panel(let panel)?: "[\(panel.rawValue)]"
-                case .title?: "[+]"
-                case .inside?: "[-]"
+                case .panel(let panel): "[\(panel.rawValue)]"
+                case .title: "[+]"
+                case .inside: "[-]"
                 case nil: ""
                 }
             var kind = (isRough && content.markerKind == .dot ? "•" : content.marker).map { $0 + " " } ?? ""

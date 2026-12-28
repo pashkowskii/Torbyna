@@ -70,7 +70,7 @@ class CodeTextView: NSTextView {
     private var roomHeight: CGFloat = 0, roomWidth: CGFloat = 0
 
     /// The line of the state comes with the first typed letter and takes the lowest line of the text. The cursor must not get under it.
-    @objc private func roomChanged(_ notification: Notification) {
+    @objc private func roomChanged() {
         guard let room = enclosingScrollView?.contentView else { return }
         if room.bounds.width != roomWidth {
             roomWidth = room.bounds.width
@@ -811,9 +811,9 @@ class CodeTextView: NSTextView {
     }
 
     /// What lies under the letters and the marks. Plain text has nothing there.
-    func drawBack(in area: NSRect) {}
+    func drawBack(in _: NSRect) {}
     /// What lies over the letters and the backgrounds of cells
-    func drawFront(in area: NSRect) {}
+    func drawFront(in _: NSRect) {}
 
     /// Code does not wrap, so a line on the screen is a line of the text.
     func guideRects(in area: NSRect) -> [NSRect] {

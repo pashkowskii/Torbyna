@@ -47,7 +47,7 @@ enum RecognitionFixes {
 
     private static func isCyrillic(_ scalar: Unicode.Scalar) -> Bool { (0x400..<0x530).contains(scalar.value) }
 
-    private static let word = try! NSRegularExpression(pattern: #"[A-Za-z\u0400-\u052F]{2,}"#)
+    private static let word = NSRegularExpression.constant(#"[A-Za-z\u0400-\u052F]{2,}"#)
     /// "PDFи", "у Slackі": a Ukrainian ending after a Latin name.
     private static let ending = #"^[A-Za-z]{2,}[\u0430-\u045F\u0491]+$"#
 
@@ -65,7 +65,7 @@ enum RecognitionFixes {
 
     /// Vision does not know "№" and writes "Nº7". It becomes "№ 7", because the length must stay.
     private static let numero: [(NSRegularExpression, UInt16)] = [(#"(N)º\d"#, "№"), (#"N(º)\d"#, " ")].map {
-        (try! NSRegularExpression(pattern: $0), $1.utf16.first!)
+        (NSRegularExpression.constant($0), $1.utf16.first!)
     }
 
     /// A rule, its first group is the wrong sign, and the right one.
@@ -73,5 +73,5 @@ enum RecognitionFixes {
         (#"(›)="#, ">"), (#"(‹)="#, "<"), (#"[=-](›)"#, ">"), (#"(→)>"#, "-"),
         // A comment at the end of a line of code
         (#"[;,{})] ?(\|)/ "#, "/")
-    ].map { (try! NSRegularExpression(pattern: $0), $1.utf16.first!) }
+    ].map { (NSRegularExpression.constant($0), $1.utf16.first!) }
 }

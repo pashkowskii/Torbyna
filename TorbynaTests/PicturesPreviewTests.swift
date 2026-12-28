@@ -9,7 +9,7 @@ import TorbynaCore
 /// Pictures inside a formatted text. All of them are made up, and nothing goes to the internet.
 @MainActor
 struct PicturesPreviewTests {
-    private func png(_ width: Int, _ height: Int, _ color: NSColor = .red, hasAlpha: Bool = true) -> Data {
+    private func png(_ width: Int, _ height: Int, _ color: NSColor = .red) -> Data {
         let rep = NSBitmapImageRep(
             bitmapDataPlanes: nil,
             pixelsWide: width,

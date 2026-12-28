@@ -112,7 +112,7 @@ struct SearchAndPagesTests {
         // 120 regular items and 60 pinned ones, all with the same time.
         for index in 0..<180 {
             let id = try #require(await repository.add(capture("item \(index)"), limits: .unlimited))
-            if index % 3 == 0 { try await repository.setPinned(true, id: id, at: noon) }
+            if index.isMultiple(of: 3) { try await repository.setPinned(true, id: id, at: noon) }
         }
         for query in [ClipQuery(), ClipQuery(text: "item"), ClipQuery(filter: .pinned), ClipQuery(filter: .kind(.text))] {
             let all = try await repository.list(query)

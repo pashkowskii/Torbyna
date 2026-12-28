@@ -371,7 +371,7 @@ struct ActionLine: View {
             isEditing: isText && model.isEditing,
             conversion: model.offeredConversion,
             offersCopy: model.primaryAction == .paste,
-            isEmpty: model.drafts[item.id] == "" || model.styledDrafts[item.id]?.hasLetters == false
+            isEmpty: model.drafts[item.id]?.isEmpty == true || model.styledDrafts[item.id]?.hasLetters == false
         )
     }
 

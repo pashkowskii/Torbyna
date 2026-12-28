@@ -92,7 +92,7 @@ struct EditingTests {
         model.edit("", of: item)
         await model.perform(.primary)
         await model.perform(.copy)
-        #expect(output.written.isEmpty && output.chosen.isEmpty && model.drafts[item.id] == "")
+        #expect(output.written.isEmpty && output.chosen.isEmpty && model.drafts[item.id]?.isEmpty == true)
     }
 
     @Test func draftWaitsUntilItIsUsedOrReset() async throws {

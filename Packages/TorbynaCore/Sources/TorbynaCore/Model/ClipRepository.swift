@@ -146,6 +146,5 @@ public protocol ClipRepository: Sendable {
 extension ClipRepository {
     public func markUsed(_ id: UUID, at date: Date) async throws { try await markUsed([id], at: date) }
     public func setPinned(_ pinned: Bool, id: UUID, at date: Date) async throws { try await setPinned(pinned, ids: [id], at: date) }
-    public func deleteLater(_ id: UUID) async throws { try await deleteLater([id]) }
     public func setTag(_ tagID: UUID, _ isOn: Bool, itemID: UUID) async throws { try await setTag(tagID, isOn, itemIDs: [itemID]) }
 }

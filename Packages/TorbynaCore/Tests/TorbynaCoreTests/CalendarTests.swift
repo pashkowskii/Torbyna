@@ -101,7 +101,7 @@ struct CalendarTests {
         for index in 0..<120 {
             let id = try await add("item \(index)", date(12, 14, 8).addingTimeInterval(Double(index / 3) * 60), repository)
             _ = try await add("item \(index)", date(12, 20, 8).addingTimeInterval(Double(-index)), repository)
-            if index % 30 == 0 { try await repository.setPinned(true, id: id, at: date(12, 21)) }
+            if index.isMultiple(of: 30) { try await repository.setPinned(true, id: id, at: date(12, 21)) }
         }
         var loaded: [ClipSummary] = []
         while true {

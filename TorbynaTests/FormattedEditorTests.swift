@@ -288,7 +288,7 @@ struct FormattedEditorTests {
         field.press(#selector(NSResponder.insertLineBreak))
         #expect(field.lines == ["first x", "1.\tone", "2.\tnew", "3.\t", "4.\ttwo"])
         field.press(#selector(NSResponder.insertLineBreak))
-        #expect(field.lines[3] == "" && field.view.selectedRange().length == 0)
+        #expect(field.lines[3].isEmpty && field.view.selectedRange().length == 0)
         field.view.undoManager?.undo()
         #expect(field.lines == ["first x", "1.\tone", "2.\tnew", "3.\t", "4.\ttwo"])
         // The cursor never stands in the number.

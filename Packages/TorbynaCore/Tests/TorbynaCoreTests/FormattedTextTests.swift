@@ -149,7 +149,7 @@ struct FormattedTextTests {
         )
     }
 
-    @Test func listsAndTablesOfRTF() throws {
+    @Test func listsAndTablesOfRTF() {
         let list = NSTextList(markerFormat: .decimal, options: 0)
         let table = NSTextTable()
         let source = NSMutableAttributedString()
@@ -167,7 +167,7 @@ struct FormattedTextTests {
         written.headIndent = 72
         source.append(NSAttributedString(string: "\t◦\tWord\n\t12.\tWord", attributes: [.paragraphStyle: written]))
         #expect(
-            try RTFReader.paragraphs(source).map(line) == [
+            RTFReader.paragraphs(source).map(line) == [
                 "l1 1. one", "l1 2. two", "t0.0.0 cell", "t0.0.1 cell", "l2 ◦ Word", "l2 12. Word"
             ]
         )

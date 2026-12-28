@@ -89,6 +89,8 @@ func finished<Value: Sendable>(_ body: @escaping @Sendable () -> Value) -> Value
 extension ClipRepository {
     /// Everything at once. The app loads the list in pages.
     func list(_ query: ClipQuery) async throws -> ClipList { try await list(query, after: nil, limit: .max) }
+
+    func deleteLater(_ id: UUID) async throws { try await deleteLater([id]) }
 }
 
 /// Keeps the key in memory. Tests never touch the real key of the app.
@@ -100,9 +102,17 @@ final class MemoryKeyStore: HistoryKeyStore, @unchecked Sendable {
     init(_ key: HistoryKey? = nil) { self.key = key }
 
     func lockKeychain(_ isLocked: Bool) { lock.withLock { self.isLocked = isLocked } }
-    func load() throws -> HistoryKey? { try lock.withLock { if isLocked { throw ClipRepositoryError.keyUnavailable } else { key } } }
+    func load() throws -> HistoryKey? {
+        try lock.withLock {
+            if isLocked { throw ClipRepositoryError.keyUnavailable }
+            return key
+        }
+    }
     func save(_ key: HistoryKey) throws {
-        try lock.withLock { if isLocked || self.key != nil { throw ClipRepositoryError.keyUnavailable } else { self.key = key } }
+        try lock.withLock {
+            if isLocked || self.key != nil { throw ClipRepositoryError.keyUnavailable }
+            self.key = key
+        }
     }
 }
 

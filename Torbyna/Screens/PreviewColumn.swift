@@ -536,7 +536,7 @@ struct ExactTextView: NSViewRepresentable {
             view.setSelectedRange(NSRange(location: 0, length: 0))
         }
 
-        @objc private func undoOrRedo(_ notification: Notification) {
+        @objc private func undoOrRedo() {
             if let view { take(view) }
         }
 

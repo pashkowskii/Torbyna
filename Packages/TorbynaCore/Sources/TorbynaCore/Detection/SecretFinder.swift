@@ -39,7 +39,7 @@ public enum SecretFinder {
 
     // MARK: Known tokens
 
-    private static func rule(_ pattern: String) -> NSRegularExpression { try! NSRegularExpression(pattern: pattern) }
+    private static func rule(_ pattern: String) -> NSRegularExpression { NSRegularExpression.constant(pattern) }
 
     /// Every one is a rule of its own: a search for a fixed beginning is many times faster than one for all of them.
     private static let prefixes = [

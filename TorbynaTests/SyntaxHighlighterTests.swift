@@ -51,7 +51,7 @@ struct SyntaxHighlighterTests {
     }
 
     /// Code that has only calls and fields: highlight.js finds nothing in it.
-    @Test func callsAndFieldsHaveColors() async throws {
+    @Test func callsAndFieldsHaveColors() async {
         let text =
             "\tgarden, err := flowers.NewGarden(flowers.Options{\n\t\tSeeds:    seeds,\n\t\tOwnerName: cfg.Garden.OwnerName,\n\t}, svc, logger)\n"
         let runs = await SyntaxHighlighter.runs(of: text, type: .code(.go), limit: 60)

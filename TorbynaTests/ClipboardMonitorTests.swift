@@ -124,7 +124,7 @@ final class ClipboardMonitorTests {
         }
         for number in 0..<1000 {
             pasteboard.clearContents()
-            if number % 2 == 0 { pass(Int.random(in: 0...2000, using: &random)) }
+            if number.isMultiple(of: 2) { pass(Int.random(in: 0...2000, using: &random)) }
             pasteboard.setString("made-up \(number)", forType: .string)
             pass(Int.random(in: 251...600, using: &random))
         }
@@ -485,6 +485,9 @@ final class MemoryKeyStore: HistoryKeyStore, @unchecked Sendable {
     private var key: HistoryKey?
     var isLocked = false
 
-    func load() throws -> HistoryKey? { if isLocked { throw ClipRepositoryError.keyUnavailable } else { key } }
-    func save(_ key: HistoryKey) throws { self.key = key }
+    func load() throws -> HistoryKey? {
+        if isLocked { throw ClipRepositoryError.keyUnavailable }
+        return key
+    }
+    func save(_ key: HistoryKey) { self.key = key }
 }

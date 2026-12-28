@@ -18,8 +18,6 @@ enum KnownWords {
     /// A misspelled word of each language: without a dictionary macOS calls every word right, and that language would always win.
     private static let mistakes = ["зворін", "gadren"]
 
-    static var isAvailable: Bool { checker.known(mistakes) == [] }
-
     /// From 0 to 1. A line without words counts as known, and every line if a dictionary is missing.
     static func share(in line: String) -> Double {
         let words = line.split { !$0.isLetter && !"'’ʼ".contains($0) }.filter { $0.count > 2 }.map(String.init)

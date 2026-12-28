@@ -70,7 +70,7 @@ enum SyntaxHighlighter {
         let answer = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: ask(program, request, limit)) }
         }
-        guard let numbers = try? JSONDecoder().decode([Int].self, from: answer), numbers.count % 3 == 0 else { return [] }
+        guard let numbers = try? JSONDecoder().decode([Int].self, from: answer), numbers.count.isMultiple(of: 3) else { return [] }
         return stride(from: 0, to: numbers.count, by: 3).compactMap { index in
             SyntaxRun.Role(rawValue: numbers[index + 2]).map {
                 SyntaxRun(range: NSRange(location: numbers[index], length: numbers[index + 1]), role: $0)
@@ -197,10 +197,10 @@ enum SyntaxHighlighter {
         "dart", "scala",
         "groovy", "lua", "perl", "r", "julia", "zig", "elixir"
     ]
-    private static let call = try! NSRegularExpression(pattern: #"\b[\p{L}_]\w*(?=\()"#)
+    private static let call = NSRegularExpression.constant(#"\b[\p{L}_]\w*(?=\()"#)
     /// `Name: value` and `Options{` of Go.
-    private static let field = try! NSRegularExpression(
-        pattern: #"(?m)(?:^[ \t]*|[{,][ \t]*)([\p{L}_]\w*)(?=:(?:[ \t]|$))|\b(\p{Lu}\w*)(?=\{)"#
+    private static let field = NSRegularExpression.constant(
+        #"(?m)(?:^[ \t]*|[{,][ \t]*)([\p{L}_]\w*)(?=:(?:[ \t]|$))|\b(\p{Lu}\w*)(?=\{)"#
     )
 
     /// highlight.js leaves calls of functions plain in many languages. Only the parts that are still plain are colored here.

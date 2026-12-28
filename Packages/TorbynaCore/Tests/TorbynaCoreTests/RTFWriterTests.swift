@@ -148,7 +148,7 @@ enum SampleRTF: String, CaseIterable, CustomTestStringConvertible {
             ClipFormats([[.init(type: "public.rtf", data: Data(#"{\rtf1\ansi\ansicpg-1{\fonttbl\f0 Helvetica;}\f0 one {\b two}}"#.utf8))]])
         )
         guard case .formatted(let text) = FormattedText.read(formats, text: "one two") else { throw CocoaError(.formatting) }
-        #expect(EditedCopy(formats, shown: text) != nil)
+        #expect(EditedCopy(formats, shown: text).write(EditedText(text)).text == "one two")
     }
 
     /// There may be no RTF, but never a wrong one.

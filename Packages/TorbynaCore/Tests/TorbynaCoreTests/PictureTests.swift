@@ -171,7 +171,7 @@ struct PictureTests {
         #expect(Set(text.embedded.values.map(\.data)) == [own, saved])
     }
 
-    @Test func brokenAndEnormousPicturesAreRefused() throws {
+    @Test func brokenAndEnormousPicturesAreRefused() {
         #expect(
             PictureDecoder.size(of: Data()) == nil && PictureDecoder.size(of: Data("text".utf8)) == nil
                 && PictureDecoder.size(of: Data("%PDF-1.4".utf8)) == nil
@@ -399,7 +399,7 @@ final class PictureServer: Sendable {
         let queue = DispatchQueue(label: "PictureServer")
         listener.newConnectionHandler = { [weak self] connection in
             connection.start(queue: queue)
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 20_000) { data, _, _, _ in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 20_000) { [weak self] data, _, _, _ in
                 let text = String(decoding: data ?? Data(), as: UTF8.self)
                 self?.log.withLock { $0 += text }
                 guard let answer = answer(String(text.split(separator: " ").dropFirst().first ?? "")) else { return }

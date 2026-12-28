@@ -5,6 +5,7 @@ enum LoginItemState { case off, on, needsApproval }
 
 @MainActor
 enum LoginItem {
+    // periphery:ignore - only a release build starts at login
     static func state() -> LoginItemState {
         switch SMAppService.mainApp.status {
         case .enabled: .on
@@ -13,6 +14,7 @@ enum LoginItem {
         }
     }
 
+    // periphery:ignore - only a release build starts at login
     static func set(_ isOn: Bool) throws {
         if isOn { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
     }

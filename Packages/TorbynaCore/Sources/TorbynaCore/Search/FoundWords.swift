@@ -58,7 +58,7 @@ private struct FoldedText {
             for character in String(decoding: original[place..<end], as: UTF16.self) {
                 let form = Array(SearchWords.form(String(character)).utf16)
                 let length = character.utf16.count
-                if starts == nil, form.count != length || length > 1 { starts = (0..<Int32(units.count)).map { $0 } }
+                if starts == nil, form.count != length || length > 1 { starts = Array(0..<Int32(units.count)) }
                 units += form
                 starts?.append(contentsOf: repeatElement(Int32(place), count: form.count))
                 place += length

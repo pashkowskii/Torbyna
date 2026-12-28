@@ -114,22 +114,21 @@ struct MarkedText: View {
     }
 
     private func pieces(_ text: NSString, _ marks: [NSRange]) -> Text {
-        var result = Text(verbatim: "")
+        var result: [Text] = []
         var place = 0
         // A mark never touches a blurred part.
         let parts = (secrets.map { ($0, true) } + marks.map { ($0, false) }).sorted { $0.0.location < $1.0.location }
         for (number, (range, isSecret)) in parts.enumerated() {
-            result = result + Text(verbatim: text.substring(with: NSRange(location: place, length: range.location - place)))
+            result.append(Text(verbatim: text.substring(with: NSRange(location: place, length: range.location - place))))
             if isSecret {
-                result = result + Text(verbatim: BlurredText.letters(min(max(range.length, 6), Self.limit))).customAttribute(SecretMark())
+                result.append(Text(verbatim: BlurredText.letters(min(max(range.length, 6), Self.limit))).customAttribute(SecretMark()))
             } else {
-                result =
-                    result
-                    + Text(verbatim: text.substring(with: range)).foregroundStyle(Theme.text).customAttribute(WordMark(number: number))
+                let word = Text(verbatim: text.substring(with: range)).foregroundStyle(Theme.text)
+                result.append(word.customAttribute(WordMark(number: number)))
             }
             place = NSMaxRange(range)
         }
-        return result + Text(verbatim: text.substring(from: place))
+        return result.reduce(Text(verbatim: ""), +) + Text(verbatim: text.substring(from: place))
     }
 }
 

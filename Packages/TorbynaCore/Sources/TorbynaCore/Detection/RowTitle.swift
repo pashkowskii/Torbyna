@@ -229,7 +229,7 @@ struct TitleSource {
         return joined(names)
     }
 
-    private static let variable = try! NSRegularExpression(pattern: #"^(?:export\s+)?([A-Za-z_][\w.-]*)[ \t]*=[ \t]*"#)
+    private static let variable = NSRegularExpression.constant(#"^(?:export\s+)?([A-Za-z_][\w.-]*)[ \t]*=[ \t]*"#)
 
     /// The names of the services of a Docker Compose file.
     private func services(_ limit: Int) -> [TitlePiece] {
@@ -248,8 +248,8 @@ struct TitleSource {
         return joined(names)
     }
 
-    private static let servicesKey = try! NSRegularExpression(pattern: #"^services:\s*(#.*)?$"#)
-    private static let key = try! NSRegularExpression(pattern: #"^("[^"]+"|'[^']+'|[\w.-]+):(\s|$)"#)
+    private static let servicesKey = NSRegularExpression.constant(#"^services:\s*(#.*)?$"#)
+    private static let key = NSRegularExpression.constant(#"^("[^"]+"|'[^']+'|[\w.-]+):(\s|$)"#)
 
     /// The kind and the name of every resource in a Kubernetes file.
     private func resources(_ limit: Int) -> [TitlePiece] {
@@ -283,7 +283,7 @@ struct TitleSource {
         return nil
     }
 
-    private static let yamlValue = try! NSRegularExpression(pattern: #"^("[^"]+"|'[^']+'|[^\s#"'|>&*{\[].*?)(\s+#.*)?$"#)
+    private static let yamlValue = NSRegularExpression.constant(#"^("[^"]+"|'[^']+'|[^\s#"'|>&*{\[].*?)(\s+#.*)?$"#)
 
     private func unquoted(_ range: NSRange) -> NSRange {
         let first = string.substring(with: NSRange(location: range.location, length: 1))
@@ -367,7 +367,7 @@ private struct CodeSyntax {
     static let header = pattern(#"(?i)^(?:<\?xml\b[^>]*>|<!doctype\b[^>]*>|<\?php\b)"#)
     static let destructuring = pattern(#"^(?:const|let|var)\s*\{[^}]*$"#)
 
-    private static func pattern(_ pattern: String) -> NSRegularExpression { try! NSRegularExpression(pattern: pattern) }
+    private static func pattern(_ pattern: String) -> NSRegularExpression { NSRegularExpression.constant(pattern) }
 
     // The second form continues a comment that began before the copied part.
     private static let slashes = pattern(#"^(?://|\*(?:\s|/|$))"#)

@@ -15,6 +15,7 @@ struct PanelModelTests {
             ClipItem(content: .text("const b = 1"), type: .code(nil), lastCopiedAt: now - 20),
             ClipItem(content: .text("a note"), type: ClipType(.text), lastCopiedAt: now - 30)
         ]
+        // swiftlint:disable:next force_try
         let model = PanelModel(repository: try! DatabaseClipRepository.temporary(items), recording: recording)
         await model.prepareForOpening(targetIsTerminal: false)
         return model
@@ -202,7 +203,7 @@ struct PanelModelTests {
         #expect(saved == [.on])
     }
 
-    @Test func failedCopyKeepsPanelOpen() async throws {
+    @Test func failedCopyKeepsPanelOpen() async {
         let model = await makeModel()
         var chosen = 0
         model.onChoose = { _ in chosen += 1 }
@@ -515,7 +516,7 @@ struct PanelModelTests {
         try check.panel(self, validate: Bundle.main.bundleURL)
     }
 
-    @Test func enterInAMessage() async throws {
+    @Test func enterInAMessage() async {
         let model = PanelModel(repository: nil, recording: .neverEnabled)
         var retries = 0
         model.onRetry = { retries += 1 }
@@ -527,7 +528,7 @@ struct PanelModelTests {
         #expect(model.content == .openFailed && retries == 1)
     }
 
-    @Test func pasteIsOfferedOnlyWhenPossible() async throws {
+    @Test func pasteIsOfferedOnlyWhenPossible() async {
         let model = await makeModel()
         var isAllowed = false
         var requests = 0

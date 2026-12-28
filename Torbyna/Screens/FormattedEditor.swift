@@ -766,7 +766,7 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate, NSLayoutManagerDeleg
         reshapedTables.formUnion(formattedLayout.takeTables(new.paragraphs))
         let old = letters(of: edit.range)
         let text = formattedLayout.text(changed, of: new.paragraphs)
-        keepSecrets(edit, old, text, new)
+        keepSecrets(edit, old, text)
         var pieces = [(old, text as NSAttributedString)]
         for index in renumbered {
             let before = index < changed.upperBound ? index : index - edit.new.count + edit.range.count
@@ -796,7 +796,7 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate, NSLayoutManagerDeleg
     }
 
     /// Everything that was blurred outside of the change stays blurred.
-    private func keepSecrets(_ edit: ParagraphEdit, _ old: NSRange, _ text: NSMutableAttributedString, _ new: EditedText) {
+    private func keepSecrets(_ edit: ParagraphEdit, _ old: NSRange, _ text: NSMutableAttributedString) {
         guard !edit.range.isEmpty, !edit.new.isEmpty, let textStorage else { return }
         let was = textStorage.string as NSString
         let now = text.string as NSString

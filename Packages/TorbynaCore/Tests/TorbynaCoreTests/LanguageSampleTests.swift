@@ -14,6 +14,7 @@ struct LanguageSampleTests {
 
     static func samples(_ file: String) -> [Sample] {
         let url = Bundle.module.url(forResource: file, withExtension: "txt", subdirectory: "Samples")!
+        // swiftlint:disable:next force_try
         let text = try! String(contentsOf: url, encoding: .utf8)
         return "\n\(text)".components(separatedBy: "\n=== ").dropFirst().enumerated().map { index, part in
             let label = String(part.prefix { $0 != "\n" })

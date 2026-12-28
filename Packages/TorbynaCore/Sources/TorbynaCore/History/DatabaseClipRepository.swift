@@ -38,6 +38,7 @@ public actor DatabaseClipRepository: ClipRepository {
         return try DatabaseClipRepository(database)
     }
 
+    // periphery:ignore - the tests of the package open the same history again
     func close() throws { try writer.close() }
 
     // MARK: Changing
