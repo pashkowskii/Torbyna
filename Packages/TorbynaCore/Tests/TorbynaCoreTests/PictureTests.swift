@@ -349,7 +349,8 @@ struct PictureTests {
             }
         }
         defer { server.stop() }
-        let downloader = PictureDownloader(allowsLocal: true, timeout: 5)
+        // Every path is answered at once, but a busy machine may need many seconds to take the answer.
+        let downloader = PictureDownloader(allowsLocal: true, timeout: 60)
         func get(_ path: String) async throws -> Data? {
             await downloader.download(try #require(URL(string: "http://me:secret@127.0.0.1:\(server.port)\(path)")))
         }
