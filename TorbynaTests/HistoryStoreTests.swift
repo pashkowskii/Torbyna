@@ -57,6 +57,19 @@ final class HistoryStoreTests {
         #expect(!store.hasFailed)
     }
 
+    @Test func tryingAgainWhileItOpensDoesNotOpenItTwice() async throws {
+        let app = try await launch()
+        app.prepareToQuit()
+        let slow = SlowKeyStore(try #require(try keys.load()))
+        let next = AppController(folder: folder, defaults: try #require(UserDefaults(suiteName: suite)), keys: slow, pasteboard: pasteboard)
+        async let start: Void = next.start(showsMenuBar: false)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(next.model.repository == nil)
+        await next.model.retry()
+        await start
+        #expect(next.model.repository != nil && slow.loads == 1)
+    }
+
     @Test func bannerGoesAwayWhenTheCopiesAreSaved() async throws {
         let app = try await launch()
         try allowImages(false)
@@ -73,4 +86,20 @@ final class HistoryStoreTests {
         #expect(app.model.banners.isEmpty)
         #expect(try await titles(app.model.repository) == ["made up", "40 × 20"])
     }
+}
+
+/// The keychain that waits for the user
+private final class SlowKeyStore: HistoryKeyStore, @unchecked Sendable {
+    private let key: HistoryKey, lock = NSLock()
+    private var count = 0
+    var loads: Int { lock.withLock { count } }
+
+    init(_ key: HistoryKey) { self.key = key }
+
+    func load() throws -> HistoryKey? {
+        lock.withLock { count += 1 }
+        Thread.sleep(forTimeInterval: 0.5)
+        return key
+    }
+    func save(_ key: HistoryKey) throws { throw ClipRepositoryError.keyUnavailable }
 }

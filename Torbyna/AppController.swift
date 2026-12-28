@@ -16,6 +16,7 @@ final class AppController {
     private let pictureText: TextReadingService
     private let pictures: PictureLoadingService
     private var menuBar: MenuBarController?
+    private var opening: Task<Void, Never>?
 
     /// - Parameters:
     ///   - download: tests replace it, so they never use the internet.
@@ -172,7 +173,16 @@ final class AppController {
         monitor.poll()
     }
 
+    /// The keychain may wait for the user, and "Try Again" meanwhile must not open the history twice.
     private func openHistory() async {
+        if let opening { return await opening.value }
+        let task = Task { await readHistory() }
+        opening = task
+        await task.value
+        opening = nil
+    }
+
+    private func readHistory() async {
         let isOpen = await history.open()
         model.isKeyUnavailable = history.isKeyUnavailable
         guard isOpen else { return await model.replaceRepository(nil) }
