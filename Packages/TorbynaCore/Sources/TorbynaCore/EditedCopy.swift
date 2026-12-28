@@ -48,9 +48,32 @@ public struct EditedCopy: Sendable {
     ]
 
     /// Atlassian editors, Slack and others mark them each in their own way.
-    private static func macros(in html: String) -> Int {
+    private static let marks = (["mention", "status", "date", "extension", "inlineExtension", "bodiedExtension", "inlineCard", "blockCard"].map { "data-node-type=\"\($0)\"" } + ["data-extension-type=", "data-member-id=", "data-macro-name=", "data-type=\"mention\""])
+        .map { Array($0.lowercased().utf8) }
+    private static let macro = Array("<ac:structured-macro".utf8)
+
+    /// The tags with such a mark. A tag may have megabytes of an image inside.
+    static func macros(in html: String) -> Int {
         guard html.contains("data-") || html.contains("ac:structured-macro") else { return 0 }
-        return html.matches(of: /(?i)<[a-z][^<>]*?(data-node-type="(?:mention|status|date|extension|inlineExtension|bodiedExtension|inlineCard|blockCard)"|data-extension-type=|data-member-id=|data-macro-name=|data-type="mention")|<ac:structured-macro/).count
+        let bytes = Array(html.utf8)
+        func small(_ byte: UInt8) -> UInt8 { (65...90).contains(byte) ? byte + 32 : byte }
+        func has(_ word: [UInt8], _ place: Int) -> Bool { place + word.count <= bytes.count && word.indices.allSatisfy { small(bytes[place + $0]) == word[$0] } }
+        var result = 0, place = 0
+        while let start = bytes[place...].firstIndex(of: UInt8(ascii: "<")) {
+            place = start + 1
+            guard place < bytes.count, (97...122).contains(small(bytes[place])) else { continue }
+            var isMacro = has(macro, start)
+            place += 1
+            let end = bytes[place...].firstIndex { $0 == UInt8(ascii: "<") || $0 == UInt8(ascii: ">") } ?? bytes.count
+            // Every mark begins with this letter.
+            while !isMacro, let next = bytes[place..<end].firstIndex(where: { $0 | 32 == 100 }) {
+                isMacro = marks.contains { has($0, next) }
+                place = next + 1
+            }
+            place = end
+            if isMacro { result += 1 }
+        }
+        return result
     }
 
     /// Several items of the pasteboard are one document, like in the preview.

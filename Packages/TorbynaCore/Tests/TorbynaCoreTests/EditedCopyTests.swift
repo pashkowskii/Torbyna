@@ -127,6 +127,14 @@ import Testing
         #expect(result?.isWrittenAnew == false && opening + writing < allowed(.seconds(8)))
     }
 
+    /// One for a tag, also far from its beginning
+    @Test func macrosAreCounted() {
+        let image = "<img alt=\"Dad\" src=\"data:image/png;base64," + String(repeating: "QUJDREVG", count: 1_000) + "\""
+        #expect(EditedCopy.macros(in: image + " data-a=\"1\"><i data-type=\"x\">a</i>") == 0)
+        #expect(EditedCopy.macros(in: image + " DATA-type=\"mention\" data-member-id=\"1\">data-member-id=</a data-member-id=\"1\">") == 1)
+        #expect(EditedCopy.macros(in: "<p><ac:structured-macro data-macro-name=\"b\"></ac:structured-macro><b data-node-type=\"inlineCard\"<b data-node-type=\"other\"") == 2)
+    }
+
     /// An app that reads its macros from HTML gets the ones that were not touched.
     @Test func macrosAndPrivateData() throws {
         func open(_ html: String, _ other: [ClipFormats.Entry] = []) throws -> (EditedCopy, TextEditor) {
