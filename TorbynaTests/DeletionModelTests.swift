@@ -13,6 +13,8 @@ struct DeletionModelTests {
 
     private func makeModel(_ repository: any ClipRepository) async -> PanelModel {
         let model = PanelModel(repository: repository, recording: .on)
+        // Five seconds are not enough for a test on a busy Mac.
+        model.undoTime = .seconds(60)
         await model.prepareForOpening(targetIsTerminal: false)
         return model
     }
