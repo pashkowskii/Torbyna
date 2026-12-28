@@ -90,7 +90,7 @@ if [ -e Config/Local.xcconfig ]; then
     fail "Your Apple certificate is missing or has expired. Make a new one in Xcode → Settings → Accounts → Manage Certificates. To install without it, delete the file Config/Local.xcconfig. Then run this again."
   fi
 elif [ -n "$apple" ]; then
-  team="$(team_of "$apple")"
+  team="$(team_of "$apple")" || team=""
   [ -n "$team" ] || fail "The team of the \"Apple Development\" certificate is not found. Nothing was changed."
   printf 'CODE_SIGN_IDENTITY = Apple Development\nDEVELOPMENT_TEAM = %s\n' "$team" > Config/Local.xcconfig
   echo "Your Apple certificate is used. The team $team is saved in Config/Local.xcconfig."
@@ -141,6 +141,8 @@ if pkill -f "^$executable"; then
   if pgrep -f "^$executable" >/dev/null; then rm -rf "$staged"; fail "Torbyna is still running. Quit it and run this again."; fi
 fi
 # The old version is deleted only after the new one is in its place.
+# Ctrl-C between the two moves brings it back.
+trap 'if [ ! -e "$app" ] && [ -e "$old" ]; then mv "$old" "$app"; fi' EXIT
 if [ -e "$app" ] && ! mv "$app" "$old"; then
   rm -rf "$staged"
   start || true
