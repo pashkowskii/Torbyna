@@ -295,6 +295,10 @@ final class PanelModel {
     /// The items whose files were compared with what is known about them since the opening.
     @ObservationIgnored private var checkedFiles: Set<UUID> = []
     @ObservationIgnored private var reloadNumber = 0
+    /// What a search, a deletion or the opening is going to select when its list comes
+    @ObservationIgnored private var nextSelection: Reselection?
+    /// The commands that wait for it, in the order of their keys
+    @ObservationIgnored private var waitingCommands: [CheckedContinuation<Bool, Never>] = []
     @ObservationIgnored private var isLoadingMore = false
     @ObservationIgnored private var resumeTask: Task<Void, Never>?
     @ObservationIgnored private var deletionTask: Task<Void, Never>?
@@ -448,6 +452,9 @@ final class PanelModel {
     func type(_ text: String) {
         guard text != query.text else { return }
         query.text = text
+        // They were meant for what was typed before.
+        dropWaitingCommands()
+        nextSelection = .initial
         Task { await reload(.initial) }
     }
 
@@ -852,7 +859,8 @@ final class PanelModel {
     private enum Reselection { case initial, keep, afterDeletion(UUID?), restored(Set<UUID>) }
 
     private func reload(_ reselection: Reselection) async {
-        guard let repository else { return }
+        guard let repository else { return finishReload() }
+        if case .keep = reselection {} else { nextSelection = reselection }
         reloadNumber += 1
         let number = reloadNumber, text = query.text
         do {
@@ -882,7 +890,8 @@ final class PanelModel {
         } catch {
             guard number == reloadNumber else { return }
             diskError = true
-            return
+            // The rows do not follow the search now.
+            return finishReload(false)
         }
         let wanted: UUID? = switch reselection {
         case .initial: nil
@@ -899,10 +908,30 @@ final class PanelModel {
             isKept || list.items.contains { $0.id == wanted } ? wanted : SelectionRules.initial(in: list.items, isSearching: !query.text.isEmpty)
         )
         if case .initial = reselection { isSelectionOwn = false }
+        finishReload()
         loadCounts()
         await show()
         await loadLanguages()
         await loadDays()
+    }
+
+    private func finishReload(_ isDone: Bool = true) {
+        nextSelection = nil
+        dropWaitingCommands(isDone)
+    }
+
+    private func dropWaitingCommands(_ isDone: Bool = false) {
+        let waiting = waitingCommands
+        waitingCommands = []
+        for command in waiting { command.resume(returning: isDone) }
+    }
+
+    /// Right after a letter the old row is still selected. `false` if the search failed or the user did something else meanwhile.
+    private func selectionIsReady() async -> Bool {
+        while nextSelection != nil {
+            guard await withCheckedContinuation({ waitingCommands.append($0) }) else { return false }
+        }
+        return true
     }
 
     /// The numbers come when they are ready, nothing waits for them.
@@ -1035,6 +1064,7 @@ final class PanelModel {
     // MARK: Item actions
 
     func perform(_ command: PanelCommand) async {
+        if command.needsSelection, await !selectionIsReady() { return }
         switch command {
         case .focusSearch:
             closePicker()
@@ -1644,8 +1674,12 @@ final class PanelModel {
         // Its timer must not finish the new deletion.
         forgetDeletion()
         forgetReset()
+        nextSelection = .afterDeletion(next)
         // This also finishes the deletion before it. If that fails, nothing new is deleted.
-        guard await change({ try await self.history().deleteLater(ids) }) else { return await reload(.keep) }
+        guard await change({ try await self.history().deleteLater(ids) }) else {
+            nextSelection = nil
+            return await reload(.keep)
+        }
         for id in previous { forgetEdit(of: id) }
         if !choice.isEmpty { choice.keep(Set(choice.ids).subtracting(ids)) }
         deletedItems = Set(ids)
@@ -1893,6 +1927,7 @@ final class PanelModel {
     }
 
     private func escape() async {
+        dropWaitingCommands()
         switch EscapeAction.resolve(
             hasQuestion: question != nil, hasEditor: editor != nil, hasSettings: settingsSection != nil, hasLink: styles.link != nil, hasPicker: picker != nil,
             hasImage: isImageEnlarged, hasLine: styles.hasChosenLine, hasFind: search.isOpen, hasWholePanel: isWholePanel, isEditing: focus == .text, hasCalendar: isCalendarOpen, hasChoice: !choice.isEmpty, queryText: query.text
@@ -1969,6 +2004,7 @@ final class PanelModel {
 
     /// The panel is closing. The shortcut, a click outside and another app leave the whole panel only for a while.
     func panelClosed() {
+        dropWaitingCommands()
         choosing?.cancel()
         choosing = nil
         leftWholePanel = isWholePanel && !hasChosen ? selection.map { ($0, Date(), styles.textReturn) } : nil

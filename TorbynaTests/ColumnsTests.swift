@@ -190,6 +190,8 @@ actor SlowRepository: ClipRepository {
     private var delays: [UUID: Duration] = [:]
     private(set) var loads = 0
     private var payloadDelay = Duration.zero
+    private var listDelay: @Sendable (ClipQuery) -> Duration = { _ in .zero }
+    private var failsToList = false
     private var failsToDelete = false
     private var failsToSaveDrafts = false
 
@@ -199,6 +201,8 @@ actor SlowRepository: ClipRepository {
     func failToSaveDrafts(_ fails: Bool) { failsToSaveDrafts = fails }
     func delay(_ id: UUID, _ duration: Duration) { delays[id] = duration }
     func delayPayloads(_ duration: Duration) { payloadDelay = duration }
+    func delayLists(_ duration: @escaping @Sendable (ClipQuery) -> Duration) { listDelay = duration }
+    func failToList(_ fails: Bool) { failsToList = fails }
 
     func item(_ id: UUID) async throws -> ClipItem {
         loads += 1
@@ -206,7 +210,12 @@ actor SlowRepository: ClipRepository {
         return try await base.item(id)
     }
 
-    func list(_ query: ClipQuery, after last: ClipSummary?, limit: Int) async throws -> ClipList { try await base.list(query, after: last, limit: limit) }
+    func list(_ query: ClipQuery, after last: ClipSummary?, limit: Int) async throws -> ClipList {
+        let list = try await base.list(query, after: last, limit: limit)
+        try? await Task.sleep(for: listDelay(query))
+        if failsToList { throw CocoaError(.fileReadUnknown) }
+        return list
+    }
     func dayCounts(_ query: ClipQuery, in dates: Range<Date>, calendar: Calendar) async throws -> [Date: Int] { try await base.dayCounts(query, in: dates, calendar: calendar) }
     func sectionCounts(_ query: ClipQuery) async throws -> SectionCounts { try await base.sectionCounts(query) }
     func firstCopyDate() async throws -> Date? { try await base.firstCopyDate() }

@@ -240,6 +240,81 @@ struct PanelModelTests {
         #expect(written == 1 && chosen == 1)
     }
 
+    // MARK: Keys right after typing
+
+    /// Every list takes a moment. All items match "item", the last two match "item 1".
+    private func makeSlowModel() async throws -> (PanelModel, SlowRepository) {
+        let items = ["item 0", "item 2", "item 10", "item 11"].enumerated().map { ClipItem(content: .text($1), type: ClipType(.text), lastCopiedAt: now - Double($0)) }
+        let repository = SlowRepository(try .temporary(items)), model = PanelModel(repository: repository, recording: .on)
+        await model.prepareForOpening(targetIsTerminal: false)
+        await repository.delayLists { _ in .milliseconds(80) }
+        return (model, repository)
+    }
+
+    /// The panel starts a task for every key, too.
+    private func press(_ commands: PanelCommand..., in model: PanelModel) async {
+        let tasks = commands.map { command in Task { await model.perform(command) } }
+        for task in tasks { await task.value }
+    }
+
+    @Test func keysAfterTypingAreAboutTheNewList() async throws {
+        let (model, _) = try await makeSlowModel()
+        var written: [ClipCapture.Payload] = []
+        model.onWrite = { written.append($0); return .written }
+        model.type("item 1")
+        await press(.primary, in: model)
+        #expect(written == [.text("item 10")])
+        model.type("item 2")
+        await press(.primaryForShortcut(1), in: model)
+        #expect(written.last == .text("item 2"))
+        // Several keys keep their order.
+        model.type("item 1")
+        await press(.move(1), .primary, in: model)
+        #expect(written.last == .text("item 11"))
+        model.type("item")
+        await press(.delete, .delete, .primary, in: model)
+        #expect(written.last == .text("item 10") && model.list.items.map(\.snippet) == ["item 10", "item 11"])
+    }
+
+    @Test func waitingKeysAreGivenUp() async throws {
+        let (model, repository) = try await makeSlowModel()
+        var written = 0, closed = 0
+        model.onWrite = { _ in written += 1; return .written }
+        model.onClose = { closed += 1 }
+        // An answer that never comes, as far as this test goes
+        await repository.delayLists { $0.text == "item 1" ? .seconds(60) : .zero }
+        func enter() async throws -> Task<Void, Never> {
+            model.type("item 1")
+            let task = Task { await model.perform(.primary) }
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(written == 0)
+            return task
+        }
+        // Esc does not wait. It clears the search, and the Enter before it was not about the whole list.
+        var waiting = try await enter()
+        await model.perform(.escape)
+        await waiting.value
+        #expect(model.query.text.isEmpty && selected(model) == "item 0")
+        await model.perform(.escape)
+        #expect(closed == 1)
+        waiting = try await enter()
+        model.type("item 2")
+        await waiting.value
+        waiting = try await enter()
+        model.panelClosed()
+        await waiting.value
+        await model.search("")
+        // The rows of the old search stay after an error, so nothing is taken from them.
+        await repository.delayLists { _ in .milliseconds(100) }
+        await repository.failToList(true)
+        waiting = try await enter()
+        await waiting.value
+        #expect(written == 0 && model.diskError)
+        // Now the user sees them.
+        await model.perform(.primary)
+        #expect(written == 1)
+    }
+
     @Test func arrowsLoadFollowingPages() async throws {
         let items = (0..<120).map { ClipItem(content: .text("item \($0)"), type: ClipType(.text), lastCopiedAt: now - Double($0)) }
         let model = PanelModel(repository: try DatabaseClipRepository.temporary(items), recording: .on)

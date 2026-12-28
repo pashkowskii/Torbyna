@@ -34,6 +34,14 @@ enum PanelCommand: Equatable {
     /// A key that must not reach the search field under the enlarged image.
     case nothing
     case escape, openSettings, moveSettings(Int)
+
+    /// About the chosen item or a row of the list, so it waits until the list follows what was typed. Nothing else is held up.
+    var needsSelection: Bool {
+        switch self {
+        case .move, .extendChoice, .primary, .primaryPlain, .copy, .primaryForShortcut, .togglePin, .openTags, .edit, .convert, .delete, .undoDeletion, .copyOtherForm, .toggleWholePanel: true
+        default: false
+        }
+    }
 }
 
 /// What every key does. Applies only while the panel is open.
