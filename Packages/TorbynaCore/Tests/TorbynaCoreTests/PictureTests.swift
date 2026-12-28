@@ -231,6 +231,13 @@ struct PictureTests {
 
     @Test func publicAddresses() {
         #expect(PictureDownloader.isPublic([93, 184, 216, 34]) && PictureDownloader.isPublic([172, 32, 0, 1]) && PictureDownloader.isPublic([0x26, 6] + [UInt8](repeating: 1, count: 14)))
+        // A network for protocols, and addresses of version 4 that a gateway reaches through version 6
+        // Some proxies answer every name with 198.18.x.x, so it is not a local one.
+        #expect(PictureDownloader.isPublic([198, 18, 0, 1]))
+        let gateway: [UInt8] = [0, 0x64, 0xFF, 0x9B] + [UInt8](repeating: 0, count: 8), rest = [UInt8](repeating: 0, count: 10)
+        #expect(!PictureDownloader.isPublic([192, 0, 0, 8]) && PictureDownloader.isPublic([192, 0, 66, 1]))
+        #expect(!PictureDownloader.isPublic(gateway + [10, 0, 0, 1]) && PictureDownloader.isPublic(gateway + [93, 184, 216, 34]))
+        #expect(!PictureDownloader.isPublic([0x20, 2, 192, 168, 0, 1] + rest) && PictureDownloader.isPublic([0x20, 2, 93, 184, 216, 34] + rest))
         #expect(!PictureDownloader.isPublic([]) && PictureDownloader.isPublicName("img.example.org") && !PictureDownloader.isPublicName(""))
     }
 

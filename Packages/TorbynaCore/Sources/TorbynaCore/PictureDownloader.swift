@@ -85,12 +85,16 @@ public struct PictureDownloader: Sendable {
         if address.count == 4 {
             switch (address[0], address[1]) {
             case (0, _), (10, _), (127, _), (169, 254), (172, 16...31), (192, 168), (100, 64...127), (224..., _): return false
+            case (192, 0): return address[2] != 0
             default: return true
             }
         }
         guard address.count == 16 else { return false }
         // An address of version 4 inside version 6
         if address.prefix(10).allSatisfy({ $0 == 0 }), address[10] == address[11], [0, 0xFF].contains(address[10]) { return isPublic(Array(address.suffix(4))) }
+        // The same through a gateway, NAT64 and 6to4
+        if address.starts(with: [0, 0x64, 0xFF, 0x9B] + [UInt8](repeating: 0, count: 8)) { return isPublic(Array(address.suffix(4))) }
+        if address.starts(with: [0x20, 2]) { return isPublic(Array(address[2..<6])) }
         return address[0] & 0xFE != 0xFC && address[0] != 0xFF && !(address[0] == 0xFE && address[1] & 0xC0 >= 0x80)
     }
 
