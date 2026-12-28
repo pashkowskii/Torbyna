@@ -4,6 +4,7 @@ import AppKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: AppController?
+    private var termination: (any DispatchSourceSignal)?
 
     static func main() {
         // The short process that finds the colors of code. It has no interface and does not touch the history.
@@ -32,10 +33,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let controller = AppController(pasteboard: .general)
         #endif
         self.controller = controller
+        termination = Self.onTermination { NSApp.terminate(nil) }
         Task { await controller.start() }
     }
 
     func applicationWillTerminate(_ notification: Notification) { controller?.prepareToQuit() }
+
+    /// `install.sh` and `kill` stop the app with SIGTERM. Without this it would end at once and lose what `prepareToQuit` writes.
+    static func onTermination(_ quit: @escaping @MainActor () -> Void) -> any DispatchSourceSignal {
+        // An empty handler, not SIG_IGN: a started process may inherit an ignored signal, and the short ones are stopped with this one.
+        signal(SIGTERM) { _ in }
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { MainActor.assumeIsolated(quit) }
+        source.resume()
+        return source
+    }
 
     /// The menu is never visible, but without it ⌘A, ⌘C, ⌘V and ⌘Z do not work in the search field and the preview.
     private static func editMenu() -> NSMenu {
