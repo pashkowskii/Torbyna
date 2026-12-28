@@ -8,6 +8,8 @@ struct TextFindingTests {
         #expect(TextFinding.ranges(of: "ї", in: "Їжак і їжа").map(\.location) == [0, 7])
         #expect(TextFinding.ranges(of: "aa", in: "aaaa").count == 2)
         #expect(TextFinding.ranges(of: "", in: "a").isEmpty && TextFinding.ranges(of: "b", in: "a").isEmpty)
+        // A person inside a family is a part of one letter.
+        #expect(TextFinding.ranges(of: "👩", in: "👩‍👩‍👧 and 👩") == [NSRange(location: 13, length: 2)] && TextFinding.ranges(of: "👩‍👩‍👧", in: "a👩‍👩‍👧").count == 1)
         // A blurred place is not found, also in part.
         #expect(TextFinding.ranges(of: "rose", in: "rose rose rose", hidden: [NSRange(location: 7, length: 2)]).map(\.location) == [0, 10])
     }

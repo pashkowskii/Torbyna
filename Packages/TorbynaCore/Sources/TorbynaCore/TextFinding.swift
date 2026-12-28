@@ -14,6 +14,8 @@ public enum TextFinding {
             let found = text.range(of: query, options: .caseInsensitive, range: NSRange(location: place, length: text.length - place))
             guard found.length > 0 else { break }
             place = NSMaxRange(found)
+            // A part of a joined emoji is not a letter of its own.
+            guard text.rangeOfComposedCharacterSequences(for: found) == found else { continue }
             if !hidden.contains(where: { NSIntersectionRange($0, found).length > 0 }) { result.append(found) }
         }
         return result
