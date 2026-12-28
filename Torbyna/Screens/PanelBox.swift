@@ -224,6 +224,7 @@ private struct EditorBox<Form: View>: View {
                 .focusRing(isActive, radius: .capsule(height: 36, solid: 9), opacity: 0.55)
             if isTaken { Text("This name is already used.").font(Theme.meta).foregroundStyle(Theme.danger).padding(.top, 7) }
             form
+            FailedChangeNote(model: model).padding(.top, 14)
             HStack(spacing: 8) {
                 if let deletion { Button("Delete…") { model.ask(deletion) }.buttonStyle(PanelButtonStyle(kind: .destructive)) }
                 Spacer()

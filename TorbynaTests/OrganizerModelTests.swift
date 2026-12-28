@@ -35,6 +35,28 @@ struct OrganizerModelTests {
         #expect(model.tagMenu(for: [id], current: [[tag]]).items.first?.state == .on)
     }
 
+    @Test func editorTellsThatNothingWasWritten() async throws {
+        let repository = SlowRepository(try DatabaseClipRepository.temporary()), model = PanelModel(repository: repository, recording: .on)
+        await model.prepareForOpening(targetIsTerminal: false)
+        let tag = ClipTag(name: "Work", color: .red)
+        model.openSettings()
+        await model.open(.tag(tag))
+        await repository.failToChange(true)
+        await model.save(tag)
+        #expect(model.editor == .tag(tag) && model.failedChange == .saving && model.banners.isEmpty)
+        await repository.failToChange(false)
+        await model.save(tag)
+        #expect(model.editor == nil && model.failedChange == nil && model.tags == [tag])
+        await model.open(.tag(tag))
+        await repository.failToChange(true)
+        model.ask(.deleteTag(tag))
+        await model.confirm(.deleteTag(tag))
+        #expect(model.editor == .tag(tag) && model.question == nil && model.failedChange == .deletion && model.tags == [tag])
+        // The settings under the editor have nothing to tell.
+        model.closeEditor()
+        #expect(model.failedChange == nil && model.settingsSection != nil)
+    }
+
     @Test func previewShowsNewTagAtOnce() async throws {
         let (model, _) = try await makeModel(["first"])
         let id = try #require(model.selection), tag = ClipTag(name: "Work", color: .red)

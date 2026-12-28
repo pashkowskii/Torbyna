@@ -1209,6 +1209,26 @@
         }
       }
     },
+    "Couldn’t write to disk. Nothing was deleted." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося записати на диск. Нічого не видалено."
+          }
+        }
+      }
+    },
+    "Couldn’t write to disk. Nothing was saved." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося записати на диск. Нічого не збережено."
+          }
+        }
+      }
+    },
     "Couldn’t write to disk. The database is unchanged." : {
       "localizations" : {
         "uk" : {

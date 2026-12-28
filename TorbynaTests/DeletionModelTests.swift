@@ -164,6 +164,24 @@ struct DeletionModelTests {
         #expect(model.question == nil && model.settings.limits == .unlimited)
     }
 
+    /// The banners of the list cannot be seen from the settings.
+    @Test func settingsTellThatNothingWasDeleted() async throws {
+        let repository = SlowRepository(try makeRepository()), model = await makeModel(repository)
+        model.openSettings()
+        await repository.failToChange(true)
+        model.ask(.clearHistory)
+        await model.confirm(.clearHistory)
+        #expect(model.failedChange == .deletion && model.settingsSection != nil && model.question == nil && model.banners.isEmpty && texts(model).count == 3)
+        // It belongs to the place and to the last try.
+        model.showSettings(.history)
+        #expect(model.failedChange == nil)
+        await model.confirm(.lowerLimits(RetentionLimits(count: 1, days: nil), count: 2))
+        #expect(model.failedChange == .deletion && texts(model).count == 3)
+        await repository.failToChange(false)
+        await model.confirm(.lowerLimits(RetentionLimits(count: 1, days: nil), count: 2))
+        #expect(model.failedChange == nil && texts(model) == ["one"])
+    }
+
     @Test func iconTellsWhenNothingIsRecorded() {
         let l10n = L10n(.english)
         let labels = [RecordingState.on, .paused(until: nil), .off, .neverEnabled].map { MenuBarController.label($0, l10n) }

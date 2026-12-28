@@ -207,10 +207,14 @@ actor SlowRepository: ClipRepository {
     private var failsToList = false
     private var failsToDelete = false
     private var failsToSaveDrafts = false
+    private var failsToChange = false
 
     init(_ base: DatabaseClipRepository) { self.base = base }
 
     func failToDelete(_ fails: Bool) { failsToDelete = fails }
+    /// Tags, clearing and limits
+    func failToChange(_ fails: Bool) { failsToChange = fails }
+    private func checkDisk() throws { if failsToChange { throw CocoaError(.fileWriteOutOfSpace) } }
     func failToSaveDrafts(_ fails: Bool) { failsToSaveDrafts = fails }
     func delay(_ id: UUID, _ duration: Duration) { delays[id] = duration }
     func delayPayloads(_ duration: Duration) { payloadDelay = duration }
@@ -251,7 +255,7 @@ actor SlowRepository: ClipRepository {
     func pictures(_ id: UUID) async throws -> [String: PictureFacts] { try await base.pictures(id) }
     func picture(_ key: String, of id: UUID) async throws -> Data { try await base.picture(key, of: id) }
     func add(_ capture: ClipCapture, limits: RetentionLimits) async throws -> UUID? { try await base.add(capture, limits: limits) }
-    func enforce(_ limits: RetentionLimits, at date: Date) async throws { try await base.enforce(limits, at: date) }
+    func enforce(_ limits: RetentionLimits, at date: Date) async throws { try checkDisk(); try await base.enforce(limits, at: date) }
     func count(over limits: RetentionLimits, at date: Date) async throws -> Int { try await base.count(over: limits, at: date) }
     func detectTypesAgain() async throws -> Bool { try await base.detectTypesAgain() }
     func updateTitles() async throws -> Bool { try await base.updateTitles() }
@@ -270,10 +274,10 @@ actor SlowRepository: ClipRepository {
         }
         try await base.finishDeletion()
     }
-    func clear(includingKept: Bool) async throws { try await base.clear(includingKept: includingKept) }
+    func clear(includingKept: Bool) async throws { try checkDisk(); try await base.clear(includingKept: includingKept) }
     func tags() async throws -> [ClipTag] { try await base.tags() }
-    func saveTag(_ tag: ClipTag) async throws { try await base.saveTag(tag) }
-    func deleteTag(_ id: UUID) async throws { try await base.deleteTag(id) }
+    func saveTag(_ tag: ClipTag) async throws { try checkDisk(); try await base.saveTag(tag) }
+    func deleteTag(_ id: UUID) async throws { try checkDisk(); try await base.deleteTag(id) }
     func setTag(_ tagID: UUID, _ isOn: Bool, itemIDs: [UUID]) async throws { try await base.setTag(tagID, isOn, itemIDs: itemIDs) }
     func collections() async throws -> [ClipCollection] { try await base.collections() }
     func saveCollection(_ collection: ClipCollection) async throws { try await base.saveCollection(collection) }

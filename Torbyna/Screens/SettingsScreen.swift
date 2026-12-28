@@ -14,6 +14,7 @@ struct SettingsScreen: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(section.title).font(.system(size: 18, weight: .semibold)).padding(.leading, SettingsGroup<EmptyView>.margin).padding(.top, 17)
                         .accessibilityAddTraits(.isHeader)
+                    if model.editor == nil { FailedChangeNote(model: model).padding(.top, 14) }
                     switch section {
                     case .general: GeneralSettings(model: model)
                     case .history: HistorySettings(model: model)

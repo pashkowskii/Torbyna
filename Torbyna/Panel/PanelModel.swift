@@ -147,8 +147,8 @@ final class PanelModel {
     /// The languages and formats that the history has. The "Code" menu shows only them.
     private(set) var languages: Set<ClipLanguage> = []
     /// `nil` while the panel shows the history.
-    private(set) var settingsSection: SettingsSection?
-    private(set) var editor: PanelEditor?
+    private(set) var settingsSection: SettingsSection? { didSet { failedChange = nil } }
+    private(set) var editor: PanelEditor? { didSet { failedChange = nil } }
     private(set) var question: PanelQuestion?
     private(set) var counts = SectionCounts()
     /// How many items every tag has in the whole history. `nil` until the settings need it.
@@ -240,6 +240,9 @@ final class PanelModel {
     var diskError = false
     /// Some copies could not be written. Goes away by itself when they are.
     var hasUnsavedCopies = false
+    /// What the settings or an editor could not write. It is said there: the banners are only in the list.
+    private(set) var failedChange: FailedChange?
+    enum FailedChange { case saving, deletion }
 
     /// Save what was copied right before the opening. The pasteboard is checked only a few times a second.
     @ObservationIgnored var onOpening: () async -> Void = {}
@@ -1810,7 +1813,7 @@ final class PanelModel {
     func clearHistory(includingKept: Bool) async {
         cancelQuestion()
         forgetDeletion()
-        guard await change({ try await self.history().clear(includingKept: includingKept) }) else { return await reload(.keep) }
+        guard await change(noting: .deletion, { try await self.history().clear(includingKept: includingKept) }) else { return await reload(.keep) }
         if includingKept { forgetAllEdits() } else { await forgetEditsOfMissingItems() }
         choice.clear()
         query = ClipQuery()
@@ -1859,12 +1862,12 @@ final class PanelModel {
     }
 
     func save(_ collection: ClipCollection) async { await organize { try await self.history().saveCollection(collection) } }
-    func deleteTag(_ id: UUID) async { await organize { try await self.history().deleteTag(id) } }
-    func deleteCollection(_ id: UUID) async { await organize { try await self.history().deleteCollection(id) } }
+    func deleteTag(_ id: UUID) async { await organize(.deletion) { try await self.history().deleteTag(id) } }
+    func deleteCollection(_ id: UUID) async { await organize(.deletion) { try await self.history().deleteCollection(id) } }
 
     /// Changes tags or collections and closes the editor.
-    private func organize(_ body: () async throws -> Void) async {
-        guard await change(body) else { return cancelQuestion() }
+    private func organize(_ kind: FailedChange = .saving, _ body: () async throws -> Void) async {
+        guard await change(noting: kind, body) else { return cancelQuestion() }
         await loadOrganizer()
         await reload(.keep)
         question = nil
@@ -1872,15 +1875,17 @@ final class PanelModel {
         returnFocus()
     }
 
+    /// - Parameter kind: for a change that was asked for in the settings or in an editor
     @discardableResult
-    private func change(_ body: () async throws -> Void) async -> Bool {
+    private func change(noting kind: FailedChange? = nil, _ body: () async throws -> Void) async -> Bool {
+        if kind != nil { failedChange = nil }
         do {
             try await body()
             return true
         } catch ClipRepositoryError.itemNotFound, ClipRepositoryError.invalidName {
             return false
         } catch {
-            diskError = true
+            if let kind, editor != nil || settingsSection != nil { failedChange = kind } else { diskError = true }
             return false
         }
     }
@@ -1940,7 +1945,7 @@ final class PanelModel {
         case .lowerLimits(let limits, _):
             cancelQuestion()
             settings.limits = limits
-            _ = await change { try await self.history().enforce(limits, at: Date()) }
+            _ = await change(noting: .deletion) { try await self.history().enforce(limits, at: Date()) }
             await historyChanged()
         }
     }
