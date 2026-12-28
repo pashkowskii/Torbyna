@@ -27,6 +27,19 @@ struct TextHistoryTests {
         #expect(try await repository.snippets("mail").isEmpty)
     }
 
+    /// A copy may be written later than the ones after it.
+    @Test func olderRepeatDoesNotMoveItemBack() async throws {
+        let repository = try DatabaseClipRepository.temporary()
+        try await repository.add(capture("A", minutesAgo: 1, source: "Slack"), limits: standard)
+        try await repository.add(capture("B", minutesAgo: 2), limits: standard)
+        let id = try #require(await repository.add(capture("A", minutesAgo: 3, source: "Mail"), limits: standard))
+        let item = try await repository.item(id)
+        #expect(item.lastCopiedAt == noon - 60 && item.sourceName == "Slack")
+        #expect(try await repository.snippets() == ["A", "B"])
+        #expect(try await repository.snippets("slack") == ["A"])
+        #expect(try await repository.firstCopyDate() == noon - 180)
+    }
+
     @Test func onlyExactTextIsDuplicate() async throws {
         let repository = try DatabaseClipRepository.temporary()
         // The last two look the same, but their bytes differ.

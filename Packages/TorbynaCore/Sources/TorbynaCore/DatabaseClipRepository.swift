@@ -563,10 +563,11 @@ public actor DatabaseClipRepository: ClipRepository {
                 try setTitle(title, "id = ?", [id.uuidString], db)
             }
             let search = searchText(prepared.content, foundText: foundText, source: capture.sourceName)
+            // A copy that waited for its writing may be older than the last one.
             try db.execute(sql: """
                 UPDATE clipboard_items SET lastCopiedAt = ?, updatedAt = ?, sourceBundleID = ?, sourceName = ?, searchText = ?
-                WHERE id = ?
-                """, arguments: [capture.date, capture.date, capture.sourceBundleID, capture.sourceName, search, id.uuidString])
+                WHERE id = ? AND lastCopiedAt <= ?
+                """, arguments: [capture.date, capture.date, capture.sourceBundleID, capture.sourceName, search, id.uuidString, capture.date])
             try addCopy(of: id, at: capture.date, db)
             return id
         }
