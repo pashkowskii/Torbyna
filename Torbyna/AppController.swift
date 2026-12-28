@@ -44,9 +44,12 @@ final class AppController {
             pictureText.start(repository)
         }
         model.onLoadPictures = loadPictures
+        var saving: Task<Bool, Never>?
         let save: (ClipCapture) -> Void = { capture in
+            let isSaved = Task { await history.save(capture) }
+            saving = isSaved
             Task {
-                if await !history.save(capture) { model.diskError = true }
+                if await !isSaved.value { model.diskError = true }
                 await model.historyChanged()
                 guard let repository = history.repository else { return }
                 imageText.start(repository)
@@ -87,6 +90,10 @@ final class AppController {
             onAccessChange: { model.accessDenied = $0 },
             onCapture: save
         )
+        model.onOpening = { [monitor] in
+            monitor.poll()
+            _ = await saving?.value
+        }
         model.onImageTextSettingChange = {
             guard let repository = history.repository else { return }
             Task { await imageText.settingChanged(repository) }

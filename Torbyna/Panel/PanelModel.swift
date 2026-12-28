@@ -239,6 +239,8 @@ final class PanelModel {
     var copyProblem: PanelBanner?
     var diskError = false
 
+    /// Save what was copied right before the opening. The pasteboard is checked only a few times a second.
+    @ObservationIgnored var onOpening: () async -> Void = {}
     /// Close the panel and return focus to the previous app.
     @ObservationIgnored var onClose: () -> Void = {}
     /// A new copy is in the list.
@@ -360,6 +362,7 @@ final class PanelModel {
 
     /// - Parameter isNarrow: the screen has no room for the whole panel, so the sidebar starts collapsed.
     func prepareForOpening(targetIsTerminal: Bool, isNarrow: Bool = false) async {
+        await onOpening()
         await finishDeletion()
         forgetReset()
         AppIcons.forgetMissing()
