@@ -58,11 +58,15 @@ public enum FileTextReader {
 
     /// The text of a page that is only a picture.
     private static func scan(_ page: PDFPage) -> String? {
-        let size = page.bounds(for: .cropBox).size
+        picture(of: page).flatMap { try? TextRecognizer.recognize($0).text }
+    }
+
+    static func picture(of page: PDFPage) -> CGImage? {
+        let box = page.bounds(for: .cropBox).size, size = page.rotation % 180 == 0 ? box : CGSize(width: box.height, height: box.width)
         // 200 dots per inch are enough for small print. A large poster is made smaller.
         let scale = min(200.0 / 72, 3_000 / max(size.width, size.height, 1))
         let picture = page.thumbnail(of: CGSize(width: size.width * scale, height: size.height * scale), for: .cropBox)
-        return picture.cgImage(forProposedRect: nil, context: nil, hints: nil).flatMap { try? TextRecognizer.recognize($0).text }
+        return picture.cgImage(forProposedRect: nil, context: nil, hints: nil)
     }
 
     /// The type is given, so that a web page with another extension is not loaded.

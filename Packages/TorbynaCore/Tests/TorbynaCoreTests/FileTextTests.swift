@@ -85,6 +85,12 @@ struct FileTextTests {
             document.insert(try scan(["Договір про садові роботи", "The garden of tulips"]), at: 1)
             document.insert(try scan([]), at: 2)
             document.insert(try scan(["The last page"]), at: 3)
+            // A turned page is read as sharp as a straight one.
+            let straight = try #require(document.page(at: 1)), size = try #require(FileTextReader.picture(of: straight))
+            let turned = try scan(["The last page"])
+            turned.rotation = 90
+            let turnedSize = try #require(FileTextReader.picture(of: turned))
+            #expect((turnedSize.width, turnedSize.height) == (size.height, size.width))
             let url = folder.appending(path: "scan.pdf")
             try #require(document.write(to: url))
             #expect(FileTextReader.read(url) == "typed page\nДоговір про садові роботи\nThe garden of tulips\nThe last page")
