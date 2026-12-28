@@ -102,6 +102,16 @@ enum SampleRTF: String, CaseIterable, CustomTestStringConvertible {
         #expect(done >= 22)
     }
 
+    @Test func strangeNumbers() throws {
+        let start = #"{\rtf1\ansi"#
+        for number in ["-1", "0", "99999999999", ""] { #expect(RTFPlaces(Data((start + "\\ansicpg\(number) \\b one}").utf8))?.letters.count == 3, "\(number)") }
+        for number in ["9223372036854775807", "-1", "3"] { _ = RTFPlaces(Data((start + "\\bin\(number) one}").utf8)) }
+
+        let formats = try #require(ClipFormats([[.init(type: "public.rtf", data: Data(#"{\rtf1\ansi\ansicpg-1{\fonttbl\f0 Helvetica;}\f0 one {\b two}}"#.utf8))]]))
+        guard case .formatted(let text) = FormattedText.read(formats, text: "one two") else { throw CocoaError(.formatting) }
+        #expect(EditedCopy(formats, shown: text) != nil)
+    }
+
     /// There may be no RTF, but never a wrong one.
     @Test(arguments: SampleRTF.allCases, SeededRandom.seeds) func randomChanges(_ sample: SampleRTF, _ seed: Int) throws {
         let (writer, text) = try open(sample)

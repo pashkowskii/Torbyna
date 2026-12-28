@@ -106,12 +106,12 @@ struct RTFPlaces {
                     let number = Int(String(decoding: bytes[numberStart..<end], as: UTF8.self))
                     if end < bytes.count, bytes[end] == 32 { end += 1 }
                     place = end
-                    if word == "bin" { place += max(number ?? 0, 0); continue }
+                    if word == "bin" { place += min(max(number ?? 0, 0), bytes.count - place); continue }
                     if state.isStart, Self.skipped.contains(word) { state.isSkipped = true }
                     if word == "NeXTGraphic" { isAfterPicture = true }
                     switch word {
                     case "fonttbl": (isInFonts, fontDepth) = (true, stack.count)
-                    case "ansicpg": page = UInt32(number ?? 1252) == 0 ? 1252 : UInt32(max(number ?? 1252, 0))
+                    case "ansicpg": page = number.flatMap(UInt32.init(exactly:)).flatMap { $0 == 0 ? nil : $0 } ?? 1252
                     case "f" where isInFonts: defining = number ?? 0
                     case "fcharset" where isInFonts: fonts[defining] = number ?? 0
                     case "f": state.font = number ?? 0
