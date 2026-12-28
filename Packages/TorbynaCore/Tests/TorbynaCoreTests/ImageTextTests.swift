@@ -100,6 +100,28 @@ private func screenshot(_ lines: [String], dark: Bool = false) -> Data {
         }
     }
 
+    /// Better rules for passwords do not need all images to be read again.
+    @Test func onlyImagesThatMayHaveAPasswordAreReadAgain() async throws {
+        let database = try DatabaseManager.temporary()
+        let repository = try DatabaseClipRepository(database)
+        let area = ImageArea(x: 0.1, y: 0.2, width: 0.3, height: 0.1)
+        for (gray, text, areas) in [(0.1, "usual words", []), (0.2, "DB_PASSWORD=Qw7(x9!kLm", []), (0.3, "hidden by the old rules", [area]), (0.4, "other words", [])] {
+            _ = try await add(pngData(gray: gray), to: repository)
+            try await repository.saveImageText(text, secretAreas: areas, for: #require(await repository.nextUnreadImage()))
+        }
+        try await repository.keepImageTexts()
+        #expect(try await repository.nextUnreadImage() == nil)
+        try await database.writer.write { try $0.execute(sql: "UPDATE content_analysis SET version = ?", arguments: [TextRecognizer.textVersion]) }
+        try await repository.keepImageTexts()
+        let unread = try await database.writer.read { try String.fetchSet($0, sql: "SELECT text FROM content_analysis WHERE version < ?", arguments: [TextRecognizer.version]) }
+        #expect(unread == ["DB_PASSWORD=Qw7(x9!kLm", "hidden by the old rules"])
+        #expect(try await found("usual", repository).count == 1)
+        // The recognition itself was worse before.
+        try await database.writer.write { try $0.execute(sql: "UPDATE content_analysis SET version = ?", arguments: [TextRecognizer.textVersion - 1]) }
+        try await repository.keepImageTexts()
+        #expect(try await database.writer.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM content_analysis WHERE version < ?", arguments: [TextRecognizer.textVersion]) } == 4)
+    }
+
     @Test func newVersionReadsImagesAgain() async throws {
         let database = try DatabaseManager.temporary()
         let repository = try DatabaseClipRepository(database)

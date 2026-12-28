@@ -1092,6 +1092,33 @@ public actor DatabaseClipRepository: ClipRepository {
         }
     }
 
+    /// After an update that finds more passwords only the images that may have one are read again: their places are not known from the text.
+    /// Call it before the reading begins.
+    nonisolated public func keepImageTexts() async throws {
+        for table in ["content_analysis", "file_texts"] {
+            var last: Int64 = 0
+            // Copies and searches go in between.
+            while let page = try await imageTexts(in: table, after: last), let end = page.last {
+                last = end.rowID
+                try await keep(page.filter { SecretFinder.ranges(in: $0.text, isRecognized: true).isEmpty }.map(\.rowID), in: table)
+            }
+        }
+    }
+
+    private func imageTexts(in table: String, after last: Int64) throws -> [(rowID: Int64, text: String)]? {
+        try readSync { db in
+            try Row.fetchAll(db, sql: """
+                SELECT rowID, text FROM \(table) WHERE rowID > ? AND version >= ? AND version < ? AND text IS NOT NULL AND secretAreas IS NULL
+                    \(table == "file_texts" ? "AND " + Self.isImageFile : "") ORDER BY rowID LIMIT 20
+                """, arguments: [last, TextRecognizer.textVersion, TextRecognizer.version]).map { ($0["rowID"], $0["text"]) }
+        }
+    }
+
+    private func keep(_ rows: [Int64], in table: String) throws {
+        guard !rows.isEmpty else { return }
+        try writeSync { try $0.execute(sql: "UPDATE \(table) SET version = ? WHERE rowID IN (\(rows.map(String.init).joined(separator: ",")))", arguments: [TextRecognizer.version]) }
+    }
+
     private static func updateImageSearch(_ condition: String, _ arguments: StatementArguments, _ text: String?, _ db: Database) throws {
         for row in try Row.fetchAll(db, sql: "SELECT rowID, id, sourceName, isConcealed FROM clipboard_items WHERE \(condition)", arguments: arguments) {
             let search = searchForm([text, row["sourceName"]].compactMap(\.self).joined(separator: "\n"))

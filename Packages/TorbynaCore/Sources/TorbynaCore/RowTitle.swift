@@ -3,7 +3,7 @@ import Foundation
 /// The first line of a row in the list. Only for display: the content does not change.
 struct RowTitle: Equatable, Sendable {
     /// Increase it when the rules here or `SecretFinder` change: the titles of all saved items are made again.
-    static let version = 1
+    static let version = 2
     static let limit = 300
     /// The beginning of a text where a meaningful line is looked for.
     private static let searchedLength = 100_000

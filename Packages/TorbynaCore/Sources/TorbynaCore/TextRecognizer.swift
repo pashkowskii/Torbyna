@@ -6,7 +6,9 @@ import Vision
 /// Finds text in a picture with Apple Vision. Works on this Mac without the network.
 public enum TextRecognizer {
     /// Increase it when recognition or `SecretFinder` gets better: all images are read again.
-    static let version = 6
+    static let version = 7
+    /// Since this version only `SecretFinder` has changed, so the text of an image would be the same, see `keepImageTexts`.
+    static let textVersion = 6
 
     private struct Line {
         /// Usually one. A line that goes over the border of two parts of the picture has a piece from each of them.

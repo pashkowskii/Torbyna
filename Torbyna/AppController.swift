@@ -198,10 +198,13 @@ final class AppController {
         if await !history.applyLimits() { model.diskError = true }
         await model.replaceRepository(history.repository)
         guard let repository = history.repository else { return }
-        imageText.start(repository)
         fileText.start(repository)
-        imageFileText.start(repository)
         pictureText.start(repository)
+        Task {
+            try? await repository.keepImageTexts()
+            imageText.start(repository)
+            imageFileText.start(repository)
+        }
         // After an update the saved items get the types and the titles of the new rules.
         Task {
             let hasNewTypes = try? await repository.detectTypesAgain(), hasNewTitles = try? await repository.updateTitles()

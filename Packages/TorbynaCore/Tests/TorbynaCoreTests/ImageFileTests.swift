@@ -116,6 +116,22 @@ struct ImageFileTests {
         }
     }
 
+    @Test func onlyPicturesThatMayHaveAPasswordAreReadAgain() async throws {
+        try await withFolder { folder in
+            let database = try DatabaseManager.temporary(), repository = try DatabaseClipRepository(database)
+            _ = try await add([picture("a.png", in: folder), picture("b.png", in: folder), note("c.txt", in: folder)], to: repository)
+            for text in ["usual words", "DB_PASSWORD=Qw7(x9!kLm"] { try await repository.saveImageFileText(text, secretAreas: [], for: #require(await repository.nextUnreadImageFile())) }
+            try await repository.saveFileText("contract", for: #require(await repository.nextUnreadFile()))
+            let old = try await database.writer.write { db in
+                try db.execute(sql: "UPDATE file_texts SET version = ? WHERE position < 2", arguments: [TextRecognizer.textVersion])
+                return try Int.fetchOne(db, sql: "SELECT version FROM file_texts WHERE position = 2")
+            }
+            try await repository.keepImageTexts()
+            #expect(try await repository.nextUnreadImageFile()?.url.lastPathComponent == "b.png")
+            #expect(try await database.writer.read { try [Int].init(Int.fetchCursor($0, sql: "SELECT version FROM file_texts ORDER BY position")) } == [TextRecognizer.version, TextRecognizer.textVersion, old])
+        }
+    }
+
     @Test func changedPictureIsReadAgain() async throws {
         try await withFolder { folder in
             let repository = try DatabaseClipRepository.temporary(), url = try picture("a.png", in: folder), id = try await add([url], to: repository)
