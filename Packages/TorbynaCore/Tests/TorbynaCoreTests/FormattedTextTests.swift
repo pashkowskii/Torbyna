@@ -115,6 +115,29 @@ struct FormattedTextTests {
         #expect(RTFReader.paragraphs(source).map(line) == ["l1 1. one", "l1 2. two", "t0.0.0 cell", "t0.0.1 cell", "l2 ◦ Word", "l2 12. Word"])
     }
 
+    private func opened(_ rtf: String, isPacked: Bool) -> String? {
+        let file = Data(rtf.utf8)
+        let data = isPacked ? FileWrapper(directoryWithFileWrappers: ["TXT.rtf": FileWrapper(regularFileWithContents: file), "a.png": FileWrapper(regularFileWithContents: Data([1, 2]))]).serializedRepresentation! : file
+        return finished { RTFReader.open(data, isPacked: isPacked)?.string ?? "refused" }
+    }
+
+    /// The system alone reads these files forever.
+    @Test func damagedRTFIsRead() {
+        let start = #"{\rtf1\ansi{\fonttbl\f0 Helvetica;}{\colortbl;\red255\green0\blue0;}"#, end = #"\f0 one {\listtext\'95}two}"#
+        for table in [#"\*\expandedcolortbl;;\cssrgb\c0\c0\c0"#, #"\expandedcolortbl;;\cssrgb\c0"#, #"\*\expandedcolortbl;{\cssrgb\c0;}"#, #"\*\expandedcolortbl;\cssrgb\c0\;"#, "\\*\\expandedcolortbl;\t", #"\*\expandedcolortbl;  "#] {
+            for isPacked in [false, true] { #expect(opened(start + "{" + table + "}" + end, isPacked: isPacked) == "one two", "\(table)") }
+        }
+        for rest in [#"{\*\expandedcolortbl;\cssrgb\c0"#, #"{\*\expandedcolortbl"#, #"\f0 one {\listtext a"#, #"\f0 one {\listtext a{b}\}"#, #"\f0 one {\listtext\'9}"#] {
+            for isPacked in [false, true] { #expect(opened(start + rest, isPacked: isPacked) == "refused", "\(rest)") }
+        }
+    }
+
+    @Test func soundRTFGoesToTheSystemAsItIs() {
+        for sample in SampleRTF.allCases where !sample.isPacked { #expect(RTFReader.disarmed(sample.data) == sample.data) }
+        let words = Data(#"{\rtf1\ansi{\*\expandedcolortbl;;\cssrgb\c0\c0\c0\cname textColor;}{\listtext a}\\expandedcolortbl \\listtext}"#.utf8)
+        #expect(RTFReader.disarmed(words) == words)
+    }
+
     @Test func editorKeepsSpaces() throws {
         #expect(try lines(#"""
         <meta charset='utf-8'><div style="color: #cccccc;background-color: #1f1f1f;font-family: Menlo, Monaco, 'Courier New', monospace;white-space: pre;"><div><span style="color: #569cd6;">func</span><span style="color: #cccccc;"> main() {</span></div><br><div><span>    run()</span></div></div>

@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import os
 @testable import TorbynaCore
 
 /// Made-up data: 22 December 2026, 12:00 Kyiv time.
@@ -66,6 +67,17 @@ func temporarySuite() -> String { FileManager.default.temporaryDirectory.appendi
 
 /// Limits of speed are for one test on its own. Other tests run at the same time, and the machines of CI are slower.
 func allowed(_ limit: Duration) -> Duration { limit * (ProcessInfo.processInfo.environment["CI"] == nil ? 3 : 15) }
+
+/// `nil` if it takes longer than ten seconds. A thread that never returns ends with the process and does not stop the other tests.
+func finished<Value: Sendable>(_ body: @escaping @Sendable () -> Value) -> Value? {
+    let result = OSAllocatedUnfairLock<Value?>(initialState: nil), done = DispatchSemaphore(value: 0)
+    Thread.detachNewThread {
+        let value = body()
+        result.withLock { $0 = value }
+        done.signal()
+    }
+    return done.wait(timeout: .now() + 10) == .success ? result.withLock { $0 } : nil
+}
 
 extension ClipRepository {
     /// Everything at once. The app loads the list in pages.

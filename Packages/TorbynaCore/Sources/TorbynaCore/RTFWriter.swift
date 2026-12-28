@@ -226,9 +226,7 @@ struct RTFWriter: Sendable {
     private static func isEnd(_ sign: Unicode.Scalar) -> Bool { ["\n", "\u{2028}", "\u{7}", "\u{8}", "\u{C}"].contains(sign) }
     private static func isSeen(_ sign: Unicode.Scalar) -> Bool { sign.value > 32 && !sign.properties.isWhitespace && sign != "\u{AD}" && sign != "\u{FFFC}" }
 
-    private static func read(_ data: Data, _ isPacked: Bool) -> NSAttributedString? {
-        autoreleasepool { try? NSAttributedString(data: data, options: [.documentType: isPacked ? NSAttributedString.DocumentType.rtfd : .rtf], documentAttributes: nil) }
-    }
+    private static func read(_ data: Data, _ isPacked: Bool) -> NSAttributedString? { autoreleasepool { RTFReader.open(data, isPacked: isPacked) } }
 
     private static func looks(_ text: NSAttributedString) -> [(sign: Unicode.Scalar, look: Look)] {
         var result: [(sign: Unicode.Scalar, look: Look)] = []
@@ -262,10 +260,10 @@ struct RTFWriter: Sendable {
 
     private static let name = "TXT.rtf"
 
-    private static func file(of data: Data) -> Data? { FileWrapper(serializedRepresentation: data)?.fileWrappers?[name]?.regularFileContents }
+    static func file(of data: Data) -> Data? { FileWrapper(serializedRepresentation: data)?.fileWrappers?[name]?.regularFileContents }
 
     /// The same package with another text. The pictures stay.
-    private static func packed(_ data: Data, _ file: Data) -> Data? {
+    static func packed(_ data: Data, _ file: Data) -> Data? {
         guard let package = FileWrapper(serializedRepresentation: data), let old = package.fileWrappers?[name] else { return nil }
         package.removeFileWrapper(old)
         let new = FileWrapper(regularFileWithContents: file)

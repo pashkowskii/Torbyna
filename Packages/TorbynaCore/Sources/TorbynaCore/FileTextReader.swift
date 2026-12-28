@@ -68,6 +68,7 @@ public enum FileTextReader {
     /// The type is given, so that a web page with another extension is not loaded.
     private static func document(_ url: URL, _ type: NSAttributedString.DocumentType) -> String? {
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 100_000_000 else { return nil }
+        if type == .rtf { return autoreleasepool { (try? Data(contentsOf: url)).flatMap { RTFReader.open($0)?.string } } }
         return try? autoreleasepool { try NSAttributedString(url: url, options: [.documentType: type], documentAttributes: nil).string }
     }
 

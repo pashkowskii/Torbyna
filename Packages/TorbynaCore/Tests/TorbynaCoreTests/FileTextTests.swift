@@ -59,6 +59,8 @@ struct FileTextTests {
                 try text.data(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: type]).write(to: url)
                 #expect(FileTextReader.read(url)?.contains("Made-up contract\nдруга сторона") == true, "\(name)")
             }
+            let damaged = try write(#"{\rtf1\ansi{\*\expandedcolortbl;\cssrgb\c0}one}"#, "damaged.rtf", in: folder)
+            #expect(finished { FileTextReader.read(damaged) ?? "" } == "one")
             let link = folder.appending(path: "link.txt")
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder.appending(path: "main.go"))
             #expect(FileTextReader.read(link) == "func a() {}")

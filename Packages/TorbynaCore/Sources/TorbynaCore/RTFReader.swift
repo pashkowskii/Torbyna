@@ -7,10 +7,62 @@ enum RTFReader {
     /// The reading takes about a second for every 10 MB.
     private static let largest = 3_000_000
 
+    /// The only way to give RTF to the system.
+    static func open(_ data: Data, isPacked: Bool = false) -> NSAttributedString? {
+        var safe = data
+        if isPacked {
+            guard let file = RTFWriter.file(of: data) else { return nil }
+            let new = disarmed(file)
+            guard let package = new == file ? data : RTFWriter.packed(data, new) else { return nil }
+            safe = package
+        } else { safe = disarmed(data) }
+        return try? NSAttributedString(data: safe, options: [.documentType: isPacked ? NSAttributedString.DocumentType.rtfd : .rtf], documentAttributes: nil)
+    }
+
+    /// The system never returns from a table of colors that does not end with `;`, and from the sign of a list that is not closed.
+    /// Unknown words are skipped: the same colors are in `\colortbl` too, and a file with an open group is refused anyway.
+    static func disarmed(_ data: Data) -> Data {
+        var bytes = [UInt8](data), place = 0, depth = 0, signs: [(depth: Int, word: Int)] = [], brokenEnd = 0
+        func isLetter(_ place: Int) -> Bool { place < bytes.count && (97...122).contains(bytes[place] | 32) }
+        /// Where the plain signs and commands of a table end
+        func tableEnd(_ start: Int) -> Int {
+            var end = start
+            while end < bytes.count, [10, 13].contains(bytes[end]) || (32...126).contains(bytes[end]), bytes[end] != UInt8(ascii: "{"), bytes[end] != UInt8(ascii: "}"), bytes[end] != UInt8(ascii: "\\") || isLetter(end + 1) { end += 1 }
+            return end
+        }
+        while place < bytes.count {
+            let start = place
+            place += 1
+            switch bytes[start] {
+            case UInt8(ascii: "{"): depth += 1
+            case UInt8(ascii: "}"):
+                depth -= 1
+                while let last = signs.last, last.depth > depth { signs.removeLast() }
+            case UInt8(ascii: "\\"):
+                while isLetter(place) { place += 1 }
+                func isWord(_ word: String) -> Bool { bytes[(start + 1)..<place].elementsEqual(word.utf8) }
+                if place == start + 1 {
+                    // `\'` takes the next two signs, whatever they are.
+                    place += place < bytes.count && bytes[place] == UInt8(ascii: "'") ? 3 : 1
+                } else if isWord("listtext") {
+                    signs.append((depth, start))
+                } else if isWord("expandedcolortbl") {
+                    let end = start < brokenEnd ? brokenEnd : tableEnd(place)
+                    if start >= brokenEnd, end < bytes.count, bytes[end] == UInt8(ascii: "}"), end > place, bytes[end - 1] == UInt8(ascii: ";") { place = end; continue }
+                    brokenEnd = end
+                    bytes.replaceSubrange(start..<place, with: (start > 0 && bytes[start - 1] == UInt8(ascii: "{") ? #"\*\unknowncolours"# : #"\unknowncolorstbl"#).utf8)
+                }
+            default: break
+            }
+        }
+        for sign in signs { bytes.replaceSubrange(sign.word..<(sign.word + 9), with: #"\unknowns"#.utf8) }
+        return Data(bytes)
+    }
+
     static func paragraphs(_ data: Data, isPacked: Bool, _ pictures: PictureCollector = PictureCollector()) throws -> [FormattedText.Paragraph]? {
         guard data.count <= (isPacked ? largestPacked : largest) else { throw FormattedText.TooLarge() }
         return try autoreleasepool {
-            guard let text = try? NSAttributedString(data: data, options: [.documentType: isPacked ? NSAttributedString.DocumentType.rtfd : .rtf], documentAttributes: nil) else { return nil }
+            guard let text = open(data, isPacked: isPacked) else { return nil }
             guard text.length <= FormattedText.limits.letters else { throw FormattedText.TooLarge() }
             return paragraphs(text, pictures)
         }
@@ -20,7 +72,7 @@ enum RTFReader {
     static func html(_ data: Data, isPacked: Bool) -> String? {
         guard data.count <= (isPacked ? largestPacked : largest) else { return nil }
         return autoreleasepool {
-            guard let text = try? NSAttributedString(data: data, options: [.documentType: isPacked ? NSAttributedString.DocumentType.rtfd : .rtf], documentAttributes: nil) else { return nil }
+            guard let text = open(data, isPacked: isPacked) else { return nil }
             let html = try? text.data(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.html, .characterEncoding: String.Encoding.utf8.rawValue])
             return html.flatMap { String(data: $0, encoding: .utf8) }
         }
@@ -30,7 +82,7 @@ enum RTFReader {
     static func pictures(_ data: Data) -> [Data] {
         guard data.count <= largestPacked else { return [] }
         return autoreleasepool {
-            guard let text = try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtfd], documentAttributes: nil) else { return [] }
+            guard let text = open(data, isPacked: true) else { return [] }
             var result: [Data] = []
             text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length)) { value, _, _ in
                 if let data = (value as? NSTextAttachment)?.fileWrapper?.regularFileContents { result.append(data) }
