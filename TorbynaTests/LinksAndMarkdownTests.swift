@@ -462,6 +462,20 @@ extension FormattedEditorTests {
         #expect(try await repository.list(ClipQuery(), after: nil, limit: 9).total == 2)
     }
 
+    /// A text that is too long for styles takes the address as letters.
+    @Test func addressIsPastedIntoALongPlainText() async throws {
+        let item = ClipItem(content: .text("plan" + String(repeating: "\nline", count: 3_500)), type: ClipType(.text), lastCopiedAt: Date())
+        let (model, _, _, window, pasteboard) = try await show(item)
+        defer { window.close(); pasteboard.releaseGlobally() }
+        await model.perform(.edit)
+        try await settle()
+        let plain = try #require(plainView(window))
+        plain.setSelectedRange(NSRange(location: 0, length: 4))
+        put("https://example.org", on: pasteboard)
+        plain.paste(nil)
+        #expect(plain.string.hasPrefix("https://example.org\nline"))
+    }
+
     @Test func pastedPictureIsThereAfterARestart() async throws {
         let item = ClipItem(content: .text("one bold"), type: ClipType(.text), lastCopiedAt: Date()), data = try png(30, 20)
         let (model, repository, _, window, pasteboard) = try await show(item, "<p>one <b>bold</b></p>")

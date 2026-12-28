@@ -148,7 +148,7 @@ final class StyleControls {
         let selected = (plain.string as NSString).substring(with: plain.selectedRange())
         if selected.contains(where: { !$0.isWhitespace }), LinkAddress.pasted(selected) == nil, let address = PastedContent.address(in: pasteboard) {
             wait(with: .address(address), for: plain)
-            return true
+            return waiting != nil
         }
         switch PastedContent.read(pasteboard, isPlain: false) {
         case .styled(let text):
