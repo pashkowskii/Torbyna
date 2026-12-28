@@ -79,6 +79,25 @@ struct PanelKeyMapTests {
         #expect(command(125, "", [.shift, .option, .numericPad, .function], at(.list)) == nil && command(125, "", .shift, .picker) == nil)
     }
 
+    @Test func farMovesInTheList() {
+        for focus in [PanelFocus.search, .list] {
+            #expect(command(116, "", .function, at(focus, hasQuery: true)) == .move(-7) && command(121, "", .function, at(focus)) == .move(7))
+            #expect(command(126, "", [.command, .numericPad, .function], at(focus)) == .moveToEnd(-1) && command(125, "", [.command, .numericPad, .function], at(focus, hasQuery: true)) == .moveToEnd(1))
+            #expect(command(115, "", .function, at(focus)) == .moveToEnd(-1) && command(119, "", .function, at(focus)) == .moveToEnd(1))
+        }
+        // With a text in the field they are about the text.
+        #expect(command(115, "", .function, at(.search, hasQuery: true)) == nil && command(119, "", .function, at(.list, hasQuery: true)) == .moveToEnd(1))
+        for (code, focus) in [(UInt16(116), PanelFocus.text), (121, .preview), (115, .text), (119, .sections), (121, .calendar)] { #expect(command(code, "", .function, at(focus)) == nil) }
+        for focus in [PanelFocus.text, .preview, .sections, .calendar] { #expect(command(125, "", [.command, .numericPad, .function], at(focus)) == nil) }
+    }
+
+    @Test func copyAndTheMenuOfARow() {
+        // In a field and in a text ⌘C takes the selected part.
+        for focus in everywhere { #expect(command(8, "c", .command, at(focus)) == (focus == .list ? .copy : nil)) }
+        for focus in everywhere { #expect(command(36, "\r", .control, at(focus)) == ([.search, .list].contains(focus) ? .openRowMenu : nil)) }
+        for place in [PanelKeyMap.Place.other, .picker, .settings] { #expect(command(8, "c", .command, place) == nil && command(36, "\r", .control, place) != .openRowMenu) }
+    }
+
     @Test func deleteWorksOnlyInList() {
         for focus in everywhere { #expect(command(51, "", .command, at(focus)) == ([.search, .list, .preview].contains(focus) ? .delete : nil)) }
         // There it deletes what was typed.
@@ -187,7 +206,7 @@ struct PanelKeyMapTests {
 
     @Test func textOfAnImage() {
         for focus in everywhere { #expect(command(8, "c", [.command, .shift], at(focus)) == .copyOtherForm) }
-        #expect(command(8, "c", .command, at(.list)) == nil && command(8, "c", [.command, .shift], .picker) == nil && command(8, "c", [.command, .shift], .other) == nil)
+        #expect(command(8, "c", [.command, .shift], .picker) == nil && command(8, "c", [.command, .shift], .other) == nil)
     }
 
     /// Nothing typed over the enlarged image gets into the search field under it.

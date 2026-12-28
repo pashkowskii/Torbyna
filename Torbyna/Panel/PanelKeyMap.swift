@@ -8,7 +8,7 @@ enum PanelFocus: Hashable { case search, sections, calendar, list, preview, text
 
 enum PanelCommand: Equatable {
     case focusSearch, focusNext, focusPrevious
-    case move(Int), moveSection(Int), openSectionMenu
+    case move(Int), moveToEnd(Int), openRowMenu, moveSection(Int), openSectionMenu
     /// Chooses the neighbors too, or takes them off on the way back.
     case extendChoice(Int)
     /// Space outside a text: the sidebar or the menu of "Other…".
@@ -38,7 +38,7 @@ enum PanelCommand: Equatable {
     /// About the chosen item or a row of the list, so it waits until the list follows what was typed. Nothing else is held up.
     var needsSelection: Bool {
         switch self {
-        case .move, .extendChoice, .primary, .primaryPlain, .copy, .primaryForShortcut, .togglePin, .openTags, .edit, .convert, .delete, .undoDeletion, .copyOtherForm, .toggleWholePanel: true
+        case .move, .moveToEnd, .extendChoice, .openRowMenu, .primary, .primaryPlain, .copy, .primaryForShortcut, .togglePin, .openTags, .edit, .convert, .delete, .undoDeletion, .copyOtherForm, .toggleWholePanel: true
         default: false
         }
     }
@@ -70,6 +70,9 @@ enum PanelKeyMap {
         case other
     }
 
+    /// One less than fits, so that one row stays in sight.
+    static let rowsOnPage = 7
+
     static func command(keyCode: UInt16, character: String, modifiers: NSEvent.ModifierFlags, place: Place) -> PanelCommand? {
         let modifiers = modifiers.intersection([.command, .shift, .option, .control])
         let isReturn = keyCode == 36 || keyCode == 76
@@ -98,8 +101,11 @@ enum PanelKeyMap {
         if modifiers == .command, character == "d" { return .toggleCalendar }
         guard case .history(let focus, let hasQuery, let canUndoDeletion, let canUndoReset, _, _) = place else { return pickerCommand(keyCode, isReturn: isReturn, modifiers) }
 
+        // From the search field the keys of the list work too.
+        let isInList = focus == .search || focus == .list
         if modifiers == .command {
-            if isReturn { return .copy }
+            if isReturn || focus == .list && character == "c" { return .copy }
+            if isInList, let offset = [125: 1, 126: -1][keyCode] { return .moveToEnd(offset) }
             // In a field with text it deletes the text.
             if keyCode == 51 { return focus == .list || focus == .preview || focus == .search && !hasQuery ? .delete : nil }
             if let number = Int(character), (1...9).contains(number) { return .primaryForShortcut(number) }
@@ -132,9 +138,15 @@ enum PanelKeyMap {
             return modifiers == .shift ? .focusPrevious : nil
         }
         // In the preview these keys select a part of the text.
-        if modifiers == .shift, focus == .search || focus == .list, let offset = [125: 1, 126: -1][keyCode] { return .extendChoice(offset) }
+        if modifiers == .shift, isInList, let offset = [125: 1, 126: -1][keyCode] { return .extendChoice(offset) }
+        // macOS opens the menu of the focused thing with it.
+        if isReturn, modifiers == .control, isInList { return .openRowMenu }
         guard modifiers.isEmpty else { return nil }
         switch keyCode {
+        case 116 where isInList: return .move(-rowsOnPage)
+        case 121 where isInList: return .move(rowsOnPage)
+        case 115 where isInList && (focus == .list || !hasQuery): return .moveToEnd(-1)
+        case 119 where isInList && (focus == .list || !hasQuery): return .moveToEnd(1)
         case 125: return focus == .sections ? .moveSection(1) : .move(1)
         case 126: return focus == .sections ? .moveSection(-1) : .move(-1)
         case 124 where focus == .sections: return .openSectionMenu

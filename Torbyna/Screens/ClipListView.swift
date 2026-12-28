@@ -166,7 +166,7 @@ private struct ClipRow: View, Equatable {
             state = abs(value.translation.width) + abs(value.translation.height) < 8
         })
         .overlay {
-            RightClickCatcher {
+            RightClickCatcher(onUpdate: isSelected ? { model.selectedRow = $0 } : nil) {
                 if chosenNumber != nil, let group = model.shownGroup { return groupMenu(group) }
                 // The text that is edited stays open: this item may be inserted into it.
                 if !model.canInsert(item) { model.select(item.id) }

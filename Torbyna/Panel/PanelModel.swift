@@ -274,6 +274,8 @@ final class PanelModel {
     @ObservationIgnored var onOpenSectionMenu: (SectionMenu) -> Void = { _ in }
     /// Open the tags of the item in the preview.
     @ObservationIgnored var onOpenTags: () -> Void = {}
+    /// Has the menu that a right click opens.
+    @ObservationIgnored weak var selectedRow: RightClickCatcher.CatcherView?
     /// Choose an app to exclude. Returns its bundle identifier.
     @ObservationIgnored var onChooseApplication: () -> String? = { nil }
     /// The Accessibility permission. The question appears only when the user turns automatic paste on.
@@ -1002,12 +1004,12 @@ final class PanelModel {
     }
 
     /// Loads the next page. A result that no longer matches the list is dropped.
-    func loadMore() async {
+    func loadMore(_ limit: Int = ClipList.pageSize) async {
         guard let repository, list.hasMore, !isLoadingMore else { return }
         isLoadingMore = true
         defer { isLoadingMore = false }
         let number = reloadNumber
-        guard let page = try? await repository.list(query, after: list.items.last, limit: ClipList.pageSize), number == reloadNumber else { return }
+        guard let page = try? await repository.list(query, after: list.items.last, limit: limit), number == reloadNumber else { return }
         list.items += page.items
         list.total = page.items.isEmpty ? list.items.count : page.total
     }
@@ -1133,6 +1135,13 @@ final class PanelModel {
             if offset > 0, selection == list.items.last?.id { await loadMore() }
             setSelection(SelectionRules.moved(from: selection, by: offset, in: list.items))
             isSelectionOwn = true
+        case .moveToEnd(let offset):
+            copyProblem = nil
+            clearChoice()
+            if offset > 0 { await loadMore(1000) }
+            setSelection(offset > 0 ? list.items.last?.id : list.items.first?.id)
+            isSelectionOwn = true
+        case .openRowMenu: selectedRow?.openMenu()
         case .extendChoice(let offset): await extendChoice(by: offset)
         case .moveSection(let offset): await moveSection(offset)
         case .openSectionMenu:

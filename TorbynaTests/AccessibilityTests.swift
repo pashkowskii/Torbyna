@@ -60,6 +60,17 @@ struct AccessibilityTests {
         ClipItem(content: .text(text), type: ClipType(.text), lastCopiedAt: Date() - minutes * 60, pinnedAt: isPinned ? Date() : nil)
     }
 
+    /// The keyboard opens the same menu as a right click.
+    @Test func menuOfTheSelectedRow() async throws {
+        let panel = try await Panel([text("tulips"), text("roses", isPinned: true)])
+        defer { panel.close() }
+        func titles() -> [String] { panel.model.selectedRow?.makeMenu?().items.map(\.title) ?? [] }
+        #expect(titles().contains("Pin") && !titles().contains("Unpin"))
+        await panel.model.perform(.move(-1))
+        try await settle()
+        #expect(titles().contains("Unpin") && !titles().contains("Pin"))
+    }
+
     @Test func problemsAreSpoken() async throws {
         let panel = try await Panel([text("tulips")])
         defer { panel.close() }

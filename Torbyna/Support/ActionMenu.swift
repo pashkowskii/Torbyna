@@ -116,15 +116,20 @@ struct MenuAnchorView: NSViewRepresentable {
 
 /// Catches only right clicks and Control-clicks. All other events reach the row below.
 struct RightClickCatcher: NSViewRepresentable {
+    /// Gives the place whose menu the keyboard opens.
+    var onUpdate: ((CatcherView) -> Void)?
     let menu: @MainActor () -> ActionMenu
 
     func makeNSView(context: Context) -> CatcherView {
         let view = CatcherView()
-        view.makeMenu = menu
+        updateNSView(view, context: context)
         return view
     }
 
-    func updateNSView(_ view: CatcherView, context: Context) { view.makeMenu = menu }
+    func updateNSView(_ view: CatcherView, context: Context) {
+        view.makeMenu = menu
+        onUpdate?(view)
+    }
 
     final class CatcherView: NSView {
         var makeMenu: (@MainActor () -> ActionMenu)?
@@ -138,6 +143,10 @@ struct RightClickCatcher: NSViewRepresentable {
 
         override func rightMouseDown(with event: NSEvent) { open(event) }
         override func mouseDown(with event: NSEvent) { open(event) }
+
+        func openMenu() {
+            if window != nil { makeMenu?().open(under: self) }
+        }
 
         private func open(_ event: NSEvent) {
             makeMenu?().popUp(positioning: nil, at: convert(event.locationInWindow, from: nil), in: self)

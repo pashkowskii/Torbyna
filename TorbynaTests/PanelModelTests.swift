@@ -420,6 +420,24 @@ struct PanelModelTests {
         #expect(selected(model) == "regular")
     }
 
+    @Test func movesToBothEnds() async throws {
+        let items = (0..<120).map { ClipItem(content: .text("item \($0)"), type: ClipType(.text), lastCopiedAt: now - Double($0)) }
+        let model = PanelModel(repository: try DatabaseClipRepository.temporary(items), recording: .on)
+        await model.prepareForOpening(targetIsTerminal: false)
+        await model.perform(.move(7))
+        #expect(selected(model) == "item 7")
+        // The oldest item, also if its page was not shown yet
+        await model.perform(.moveToEnd(1))
+        #expect(selected(model) == "item 119")
+        await model.perform(.move(7))
+        #expect(selected(model) == "item 119")
+        await model.perform(.moveToEnd(-1))
+        #expect(selected(model) == "item 0")
+        await model.search("nothing like this")
+        await model.perform(.moveToEnd(1))
+        #expect(model.selection == nil)
+    }
+
     @Test func accessNoticeReturnsAtNextOpening() async {
         let model = await makeModel()
         model.accessDenied = true
