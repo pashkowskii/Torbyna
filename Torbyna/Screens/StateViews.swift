@@ -83,10 +83,12 @@ private struct MessageView<Buttons: View>: View {
 }
 
 struct EmptyHistoryView: View {
+    let isRecording: Bool
+
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "clipboard").font(.system(size: 32)).foregroundStyle(Theme.textSecondary).accessibilityHidden(true)
-            Text("Copy something with ⌘C. It will appear here.").font(.system(size: 15))
+            Text(isRecording ? "Copy something with ⌘C. It will appear here." : "Nothing here yet").font(.system(size: 15))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -99,7 +101,12 @@ struct NoMatchesView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text("No matches found").font(.system(size: 15, weight: .semibold))
+            VStack(spacing: 6) {
+                Text(isUnused ? "Nothing here yet" : "No matches found").font(.system(size: 15, weight: .semibold))
+                if isUnused, let hint { Text(hint).foregroundStyle(Theme.textSecondary) }
+            }
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 20)
             VStack(spacing: 8) {
                 if canClearQuery { Button("Clear Search") { run { await model.search("") } } }
                 if canResetFilter {
@@ -109,6 +116,17 @@ struct NoMatchesView: View {
             .buttonStyle(PanelButtonStyle(kind: .secondary, height: 30))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Nothing was searched for, the section itself is empty.
+    private var isUnused: Bool { model.query.text.isEmpty && model.query.dates == nil }
+
+    private var hint: LocalizedStringKey? {
+        switch model.query.filter {
+        case .pinned: "Pin an item with ⌘P."
+        case .tag: "Put this tag on an item with ⌘T."
+        default: nil
+        }
     }
 
     private func run(_ action: @escaping @MainActor () async -> Void) {

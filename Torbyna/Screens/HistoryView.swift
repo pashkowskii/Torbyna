@@ -67,7 +67,7 @@ struct HistoryView: View {
             if model.content == .emptyHistory {
                 VStack(spacing: 0) {
                     banners
-                    EmptyHistoryView()
+                    EmptyHistoryView(isRecording: model.recording == .on && !model.accessDenied)
                 }
             } else {
                 list
@@ -322,7 +322,7 @@ struct BannerView: View {
                 Image(systemName: icon).font(.system(size: 12)).frame(width: 18).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: model.l10n(title)).font(.system(size: 13, weight: .semibold))
-                    Text(verbatim: details).font(Theme.meta).fixedSize(horizontal: false, vertical: true)
+                    if !details.isEmpty { Text(verbatim: details).font(Theme.meta).fixedSize(horizontal: false, vertical: true) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -371,8 +371,8 @@ struct BannerView: View {
         case .fileUnavailable: model.l10n("It was moved or deleted. The clipboard is unchanged.")
         case .copyFailed: model.l10n("Try again.")
         case .accessDenied: model.l10n("New copies don’t reach the history.")
-        case .paused(let until): model.l10n.pauseDetails(until: until, now: model.now)
-        case .recordingOff: model.l10n.pauseDetails(until: nil, now: model.now)
+        case .paused(let until): model.l10n.pauseDetails(until: until, now: model.now, hasItems: !model.list.historyIsEmpty)
+        case .recordingOff: model.l10n.pauseDetails(until: nil, now: model.now, hasItems: !model.list.historyIsEmpty)
         }
     }
 

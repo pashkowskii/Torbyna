@@ -44,6 +44,7 @@ struct LocalizationTests {
         let end = now.addingTimeInterval(seconds)
         #expect(english.pauseDetails(until: end, now: now) == inEnglish + " Older items are still available.")
         #expect(ukrainian.pauseDetails(until: end, now: now) == inUkrainian + " Старі записи доступні.")
+        #expect(english.pauseDetails(until: end, now: now, hasItems: false) == inEnglish && english.pauseDetails(until: nil, now: now, hasItems: false).isEmpty)
     }
 
     @Test func byteCounts() {

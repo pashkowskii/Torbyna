@@ -2405,6 +2405,16 @@
         }
       }
     },
+    "Nothing here yet" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тут поки порожньо"
+          }
+        }
+      }
+    },
     "Number of items" : {
       "localizations" : {
         "uk" : {
@@ -2665,6 +2675,16 @@
         }
       }
     },
+    "Pin an item with ⌘P." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закріпіть запис клавішами ⌘P."
+          }
+        }
+      }
+    },
     "Pinned" : {
       "localizations" : {
         "uk" : {
@@ -2741,6 +2761,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Фіолетовий"
+          }
+        }
+      }
+    },
+    "Put this tag on an item with ⌘T." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додайте цей тег до запису клавішами ⌘T."
           }
         }
       }
@@ -2943,7 +2973,7 @@
         }
       }
     },
-    "Resumes in %lld minutes. Older items are still available." : {
+    "Resumes in %lld minutes." : {
       "localizations" : {
         "en" : {
           "variations" : {
@@ -2951,13 +2981,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Resumes in %lld minute. Older items are still available."
+                  "value" : "Resumes in %lld minute."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Resumes in %lld minutes. Older items are still available."
+                  "value" : "Resumes in %lld minutes."
                 }
               }
             }
@@ -2969,25 +2999,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Відновиться через %lld хвилини. Старі записи доступні."
+                  "value" : "Відновиться через %lld хвилини."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Відновиться через %lld хвилин. Старі записи доступні."
+                  "value" : "Відновиться через %lld хвилин."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Відновиться через %lld хвилину. Старі записи доступні."
+                  "value" : "Відновиться через %lld хвилину."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Відновиться через %lld хвилини. Старі записи доступні."
+                  "value" : "Відновиться через %lld хвилини."
                 }
               }
             }
@@ -2995,12 +3025,12 @@
         }
       }
     },
-    "Resumes in 1 hour. Older items are still available." : {
+    "Resumes in 1 hour." : {
       "localizations" : {
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відновиться через 1 годину. Старі записи доступні."
+            "value" : "Відновиться через 1 годину."
           }
         }
       }

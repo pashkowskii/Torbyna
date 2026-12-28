@@ -106,12 +106,10 @@ struct L10n: Equatable {
         return (0..<names.count).map { names[($0 + calendar.firstWeekday - 1) % names.count] }
     }
 
-    func pauseDetails(until: Date?, now: Date) -> String {
-        guard let until else { return self("Older items are still available.") }
-        let minutes = max(1, Int((until.timeIntervalSince(now) / 60).rounded(.up)))
-        return minutes == 60
-            ? self("Resumes in 1 hour. Older items are still available.")
-            : self("Resumes in \(minutes) minutes. Older items are still available.")
+    func pauseDetails(until: Date?, now: Date, hasItems: Bool = true) -> String {
+        let minutes = until.map { max(1, Int(($0.timeIntervalSince(now) / 60).rounded(.up))) }
+        let end = minutes.map { $0 == 60 ? self("Resumes in 1 hour.") : self("Resumes in \($0) minutes.") }
+        return [end, hasItems ? self("Older items are still available.") : nil].compactMap(\.self).joined(separator: " ")
     }
 
     /// The same numbers as in Finder: 1 KB is 1000 bytes.

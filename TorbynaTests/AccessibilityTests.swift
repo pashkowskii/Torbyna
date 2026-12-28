@@ -34,6 +34,9 @@ struct AccessibilityTests {
 
         private static func read(_ isOn: Bool) { NSApp.accessibilitySetValue(isOn, forAttribute: .init(rawValue: "AXEnhancedUserInterface")) }
 
+        /// All the texts, also of the views without a name.
+        var texts: [String] { elements.map { $0.label + $0.value } }
+
         var elements: [Element] {
             func all(_ element: Any) -> [Element] {
                 guard let element = element as? NSObject else { return [] }
@@ -46,12 +49,12 @@ struct AccessibilityTests {
     }
 
     @MainActor struct Element {
-        let role, label, help: String
+        let role, label, value, help: String
         let actions: [String]
 
         init(_ element: NSObject) {
             func text(_ key: String) -> String { element.value(forKey: key) as? String ?? "" }
-            (role, label, help) = (text("accessibilityRole"), text("accessibilityLabel"), text("accessibilityHelp"))
+            (role, label, value, help) = (text("accessibilityRole"), text("accessibilityLabel"), text("accessibilityValue"), text("accessibilityHelp"))
             actions = (element.value(forKey: "accessibilityCustomActions") as? [NSAccessibilityCustomAction] ?? []).map(\.name)
         }
     }
@@ -113,6 +116,31 @@ struct AccessibilityTests {
         panel.model.select(id)
         _ = try await found { panel.elements.first { $0.label == "Item content" && $0.help == "Enlarge" } }
     }
+
+    @Test func emptyPlacesTellWhatToDo() async throws {
+        let panel = try await Panel([])
+        defer { panel.close() }
+        let model = panel.model, invitation = "Copy something with ⌘C. It will appear here.", older = "Older items are still available."
+        _ = try await found { panel.texts.first { $0 == invitation } }
+        model.showRecording(.paused(until: nil))
+        _ = try await found { panel.texts.first { $0 == "Nothing here yet" } }
+        #expect(!panel.texts.contains(invitation) && !panel.texts.contains { $0.contains(older) })
+
+        let tag = ClipTag(name: "garden", color: .green)
+        let repository = try DatabaseClipRepository.temporary([text("tulips")])
+        try await repository.saveTag(tag)
+        await model.replaceRepository(repository)
+        _ = try await found { panel.texts.first { $0.contains(older) } }
+        for (filter, hint) in [(ClipFilter.pinned, "Pin an item with ⌘P."), (.tag(tag.id), "Put this tag on an item with ⌘T.")] {
+            await model.apply(filter)
+            _ = try await found { panel.texts.first { $0 == hint } }
+            await model.search("nothing like this")
+            _ = try await found { panel.texts.first { $0 == "No matches found" } }
+            #expect(!panel.texts.contains(hint))
+            await model.search("")
+        }
+    }
+
     @Test func daysToComeAreNotButtons() async throws {
         let panel = try await Panel([text("tulips")])
         defer { panel.close() }
