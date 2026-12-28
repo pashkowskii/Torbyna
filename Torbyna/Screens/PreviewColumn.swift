@@ -325,6 +325,7 @@ struct ImagePreview: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text("Item content"))
+        .accessibilityHint(onTap == nil ? Text(verbatim: "") : Text("Enlarge"))
         .task(id: key) {
             isMissing = false
             if let image = await model.thumbnail(id, hiding: areas), !Task.isCancelled { small = (key, image) }

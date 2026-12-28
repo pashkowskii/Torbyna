@@ -109,9 +109,9 @@ struct LocalizationTests {
         let model = PanelModel(repository: nil)
         #expect(model.settings.language == .system)
         model.settings.language = .ukrainian
-        #expect(model.l10n("Pause") == "Пауза")
+        #expect(model.l10n("Settings") == "Налаштування")
         model.settings.language = .english
-        #expect(model.l10n("Pause") == "Pause")
+        #expect(model.l10n("Settings") == "Settings")
     }
 }
 

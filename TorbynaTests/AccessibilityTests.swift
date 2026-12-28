@@ -4,8 +4,8 @@ import Testing
 import TorbynaCore
 @testable import Torbyna
 
-/// What VoiceOver reads and when it speaks by itself.
-@MainActor
+/// What VoiceOver reads and when it speaks by itself. One by one, because the panels share the switch for screen readers.
+@MainActor @Suite(.serialized)
 struct AccessibilityTests {
     /// The panel in a window outside the screen
     @MainActor final class Panel {
@@ -82,6 +82,48 @@ struct AccessibilityTests {
         let row = try #require(panel.model.selectedRow)
         let list = try #require(row.enclosingScrollView)
         #expect(list.convert(list.bounds, to: nil).minY + 14 <= row.convert(row.bounds, to: nil).minY + 0.5)
+    }
+
+    @Test func namesHaveNoSignsOfKeys() async throws {
+        let panel = try await Panel([text("tulips"), text("roses", isPinned: true)])
+        defer { panel.close() }
+        await panel.model.perform(.delete)
+        for name in ["Copy", "Undo", "Pause Recording"] { #expect(try await panel.element(name).role == "AXButton") }
+        panel.model.showRecording(.off)
+        _ = try await panel.element("Resume Recording")
+        #expect(!panel.elements.contains { $0.label.contains { "↵⌘⇧⌃".contains($0) } })
+    }
+
+    @Test func rowsTellWhatIsPinned() async throws {
+        let panel = try await Panel([text("tulips"), text("roses", isPinned: true)])
+        defer { panel.close() }
+        let pinned = try await panel.element("Pinned item, Text, roses, 1 min ago"), usual = try await panel.element("Text, tulips, 1 min ago")
+        for row in [pinned, usual] { #expect(row.actions.contains("Tags") && row.actions.contains("Edit on the Whole Panel")) }
+    }
+
+    @Test func imageTellsThatItCanBeEnlarged() async throws {
+        let panel = try await Panel([text("tulips")])
+        defer { panel.close() }
+        let context = try #require(CGContext(data: nil, width: 200, height: 120, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let image = try #require(context.makeImage())
+        let png = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+        let added = try await panel.model.repository?.add(ClipCapture(.image(png), date: Date()), limits: .unlimited)
+        let id = try #require(added)
+        await panel.model.historyChanged()
+        panel.model.select(id)
+        _ = try await found { panel.elements.first { $0.label == "Item content" && $0.help == "Enlarge" } }
+    }
+    @Test func daysToComeAreNotButtons() async throws {
+        let panel = try await Panel([text("tulips")])
+        defer { panel.close() }
+        let model = panel.model
+        await model.perform(.toggleCalendar)
+        let days = (-1...1).compactMap { model.calendar.date(byAdding: .day, value: $0, to: model.today) }.filter { model.calendar.month(of: $0) == model.month }
+        for day in days {
+            let date = model.l10n.date(day, now: model.now, calendar: model.calendar)
+            let cell = try await found { panel.elements.first { $0.label.hasPrefix(date) } }
+            #expect(day > model.today ? cell.role != "AXButton" && cell.label == date : cell.role == "AXButton" && cell.label.hasPrefix(date + ", "), "\(cell)")
+        }
     }
 
     @Test func problemsAreSpoken() async throws {

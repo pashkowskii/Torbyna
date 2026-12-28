@@ -2645,16 +2645,6 @@
         }
       }
     },
-    "Pause" : {
-      "localizations" : {
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пауза"
-          }
-        }
-      }
-    },
     "Pause Recording" : {
       "localizations" : {
         "uk" : {
@@ -2691,6 +2681,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Закріплені записи й записи з тегами не мають ліміту."
+          }
+        }
+      }
+    },
+    "Pinned item" : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закріплений запис"
           }
         }
       }

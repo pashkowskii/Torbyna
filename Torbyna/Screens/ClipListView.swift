@@ -187,7 +187,12 @@ private struct ClipRow: View, Equatable {
             if offersMarkdown { Button("Copy as Markdown") { Task { await model.copyMarkdown(of: item.id) } } }
             if item.type.kind == .image { Button("Enlarge") { Task { await model.enlargeImage(of: item.id) } } }
             if item.isEditable { Button("Edit") { Task { await model.startEditing(item.id) } } }
+            if model.offersWholePanel(item) { Button("Edit on the Whole Panel") { Task { await model.openWholePanel(item.id) } } }
             if item.type.isChangeable { Button("Change Type or Language…") { Task { await model.openPicker(item.id) } } }
+            Button("Tags") {
+                model.select(item.id)
+                Task { await model.perform(.openTags) }
+            }
             Button(item.isPinned ? "Unpin" : "Pin") { Task { await model.togglePin(item.id) } }
             Button("Delete") { Task { await model.delete(item.id) } }
         }
@@ -231,7 +236,7 @@ private struct ClipRow: View, Equatable {
 
     private var spoken: String {
         let title = item.spokenTitle(model.l10n, hidesSecrets: model.settings.hidesSecrets)
-        let parts: [String?] = [chosenNumber.map { model.l10n("Chosen, number \($0)") }, isEdited ? model.l10n("Edited") : nil, typeName, title, item.sourceName, model.l10n.time(time)]
+        let parts: [String?] = [chosenNumber.map { model.l10n("Chosen, number \($0)") }, isEdited ? model.l10n("Edited") : nil, item.isPinned ? model.l10n("Pinned item") : nil, typeName, title, item.sourceName, model.l10n.time(time)]
         return (parts.compactMap(\.self) + item.tags.map(\.name)).joined(separator: ", ")
     }
 

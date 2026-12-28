@@ -103,7 +103,7 @@ struct CalendarView: View {
                 ForEach(0..<month.rows, id: \.self) { row in
                     HStack(spacing: 0) {
                         ForEach(0..<7, id: \.self) { column in
-                            Group { if let day = month.day(row: row, column: column) { cell(day) } else { Color.clear } }
+                            Group { if let day = month.day(row: row, column: column) { button(day) } else { Color.clear } }
                                 .frame(width: width, height: Self.rowHeight)
                         }
                     }
@@ -128,11 +128,19 @@ struct CalendarView: View {
 
     // MARK: Day
 
+    /// The action alone would make a button out of a day that is still to come.
+    @ViewBuilder private func button(_ day: Date) -> some View {
+        if day > model.today { cell(day) } else { cell(day).accessibilityAction { Task { await model.chooseDay(day) } } }
+    }
+
     private func cell(_ day: Date) -> some View {
         let count = model.dayCounts[day] ?? 0
         let days = model.selectedDays
         let isEdge = days?.first == day || days?.last == day
         let isInside = days?.contains(day) == true
+        let date = model.l10n.date(day, now: model.now, calendar: model.calendar), items = model.l10n.itemCount(count)
+        // Nothing can be there yet, and a click does nothing.
+        let isFuture = day > model.today
         return VStack(spacing: 2) {
             Text(verbatim: model.calendar.component(.day, from: day).formatted(.number.locale(model.l10n.locale)))
                 .font(.system(size: 13, weight: day == model.today ? .bold : count > 0 ? .semibold : .regular))
@@ -168,11 +176,10 @@ struct CalendarView: View {
         }
         .padding(.vertical, 1)
         .onHover { if $0 { hovered = day } else if hovered == day { hovered = nil } }
-        .help(Text(verbatim: model.l10n.itemCount(count)))
+        .help(Text(verbatim: isFuture ? "" : items))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "\(model.l10n.date(day, now: model.now, calendar: model.calendar)), \(model.l10n.itemCount(count))"))
-        .accessibilityAddTraits(isInside ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { Task { await model.chooseDay(day) } }
+        .accessibilityLabel(Text(verbatim: isFuture ? date : "\(date), \(items)"))
+        .accessibilityAddTraits(isFuture ? [] : isInside ? [.isButton, .isSelected] : .isButton)
     }
 
     /// One dot for a few items, three for many.

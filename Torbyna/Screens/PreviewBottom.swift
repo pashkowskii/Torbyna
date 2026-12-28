@@ -437,6 +437,7 @@ struct ActionLine: View {
 
     private var mainButton: some View {
         Button { Task { await model.perform(.primary) } } label: { Text(verbatim: mainTitle) }.buttonStyle(PanelButtonStyle(kind: .primary)).fixedSize()
+            .accessibilityLabel(Text(verbatim: mainTitle.withoutKey))
             .help(Text(verbatim: model.offersPlain ? model.l10n("Without styles: ⇧↵") : ""))
     }
 
@@ -488,6 +489,7 @@ struct WholePanelLine: View {
 
     func line(_ room: Room) -> some View {
         let actions = ActionLine(model: model), tools = actions.tools
+        let title = tools.offersCopy ? model.l10n("Paste ⌘↵") : model.l10n("Copy ⌘↵")
         return HStack(spacing: 4) {
             Button { Task { await model.toggleWholePanel() } } label: {
                 HStack(spacing: 6) {
@@ -509,7 +511,8 @@ struct WholePanelLine: View {
                 Text(verbatim: model.l10n.lengths(lengths)).font(Theme.meta).monospacedDigit().foregroundStyle(Theme.textSecondary).padding(.horizontal, 10)
             }
             if tools.offersCopy { actions.copyButton(key: "⇧⌘↵").disabled(tools.isEmpty).padding(.trailing, 4) }
-            Button { Task { await model.perform(.primary) } } label: { Text(tools.offersCopy ? "Paste ⌘↵" : "Copy ⌘↵") }
+            Button { Task { await model.perform(.primary) } } label: { Text(verbatim: title) }
+                .accessibilityLabel(Text(verbatim: title.withoutKey))
                 .buttonStyle(PanelButtonStyle(kind: .primary))
                 .fixedSize()
                 .disabled(tools.isEmpty)

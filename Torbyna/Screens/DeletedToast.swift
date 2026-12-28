@@ -19,8 +19,8 @@ struct DeletedToast: View {
         // While it fades out the next click belongs to the list.
         .allowsHitTesting(note != nil && note != .copied)
         .onChange(of: note) { _, new in if let new { last = new } }
-        .onChange(of: model.deletedItems) { _, new in if !new.isEmpty { Announcement.post(model.l10n.deletedCount(new.count) + ". " + model.l10n("Undo ⌘Z")) } }
-        .onChange(of: model.resetChanges?.id) { _, new in if new != nil { Announcement.post(model.l10n("Changes reset") + ". " + model.l10n("Bring Back ⌘Z")) } }
+        .onChange(of: model.deletedItems) { _, new in if !new.isEmpty { Announcement.post(model.l10n.deletedCount(new.count) + ". " + model.l10n("Undo ⌘Z").withoutKey) } }
+        .onChange(of: model.resetChanges?.id) { _, new in if new != nil { Announcement.post(model.l10n("Changes reset") + ". " + model.l10n("Bring Back ⌘Z").withoutKey) } }
         .onChange(of: model.copiedPart) { _, new in if new != nil { Announcement.post(model.l10n("Copied as Markdown")) } }
     }
 
@@ -48,10 +48,12 @@ struct DeletedToast: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if note != .copied {
+                let title = note == .reset ? model.l10n("Bring Back ⌘Z") : model.l10n("Undo ⌘Z")
                 Button { Task { if note == .reset { await model.bringBackChanges() } else { await model.undoDeletion() } } } label: {
-                    Text(note == .reset ? "Bring Back ⌘Z" : "Undo ⌘Z").fontWeight(.semibold).foregroundStyle(Theme.accent).fixedSize().padding(.horizontal, 8).frame(height: 28)
+                    Text(verbatim: title).fontWeight(.semibold).foregroundStyle(Theme.accent).fixedSize().padding(.horizontal, 8).frame(height: 28)
                 }
                 .buttonStyle(QuietButtonStyle(radius: 7))
+                .accessibilityLabel(Text(verbatim: title.withoutKey))
             }
         }
         .font(.system(size: 13))

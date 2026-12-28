@@ -242,13 +242,13 @@ struct SidebarView: View {
             } label: { bottomIcon("pause.fill") }
                 .buttonStyle(QuietButtonStyle())
                 .background(MenuAnchorView(anchor: pauseAnchor))
-                .help(Text("Pause"))
-                .accessibilityLabel(Text("Pause"))
+                .help(Text("Pause Recording"))
+                .accessibilityLabel(Text("Pause Recording"))
         } else {
             Button { model.resume() } label: { bottomIcon("play.fill").foregroundStyle(Theme.onWarning) }
                 .buttonStyle(QuietButtonStyle(fill: PanelFill(Theme.warning)))
-                .help(Text("Resume"))
-                .accessibilityLabel(Text("Resume"))
+                .help(Text("Resume Recording"))
+                .accessibilityLabel(Text("Resume Recording"))
         }
     }
 

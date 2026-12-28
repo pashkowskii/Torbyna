@@ -1,6 +1,11 @@
 import Foundation
 import TorbynaCore
 
+extension String {
+    /// "Copy ↵" is "Copy" for VoiceOver.
+    var withoutKey: String { lastIndex(of: " ").map { String(self[..<$0]) } ?? self }
+}
+
 /// Texts in the chosen interface language. Plural forms live in the string catalog.
 /// SwiftUI literals such as `Text("Back")` get the same language from the `\.locale` environment value.
 struct L10n: Equatable {
