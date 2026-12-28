@@ -8,10 +8,12 @@ import Testing
 struct ContrastTests {
     nonisolated struct Surface: Sendable, CustomTestStringConvertible {
         let isDark, isGlass: Bool
+        /// "Increase Contrast" of macOS. The panel has no glass then.
+        var hasHighContrast = false
         /// What the glass of a popover makes of a white and of a black window behind it, measured on macOS 26.6.
         var glass: ClosedRange<Double> { isDark ? 0.130...0.847 : 0.349...0.966 }
         var backs: [RGB] { isGlass ? [glass.lowerBound, glass.upperBound].map { RGB($0, $0, $0) } : [RGB(0, 0, 0)] }
-        var testDescription: String { "\(isDark ? "dark" : "light"), \(isGlass ? "glass" : "solid")" }
+        var testDescription: String { "\(isDark ? "dark" : "light"), \(isGlass ? "glass" : "solid")\(hasHighContrast ? ", high contrast" : "")" }
     }
 
     struct RGB {
@@ -20,9 +22,10 @@ struct ContrastTests {
 
         init(_ red: Double, _ green: Double, _ blue: Double) { (self.red, self.green, self.blue) = (red, green, blue) }
 
-        @MainActor init(_ name: String, isDark: Bool) throws {
+        @MainActor init(_ name: String, isDark: Bool, hasHighContrast: Bool = false) throws {
             var color: NSColor?
-            NSAppearance(named: isDark ? .darkAqua : .aqua)!.performAsCurrentDrawingAppearance { color = NSColor(named: name)?.usingColorSpace(.sRGB) }
+            let names: [NSAppearance.Name] = hasHighContrast ? [.accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua] : [.aqua, .darkAqua]
+            NSAppearance(named: names[isDark ? 1 : 0])!.performAsCurrentDrawingAppearance { color = NSColor(named: name)?.usingColorSpace(.sRGB) }
             let found = try #require(color)
             self.init(found.redComponent, found.greenComponent, found.blueComponent)
             alpha = found.alphaComponent
@@ -50,10 +53,10 @@ struct ContrastTests {
             + SyntaxRun.Role.allCases.map(\.colorName)
     ).subtracting(["text"])
 
-    nonisolated static let surfaces = [false, true].flatMap { dark in [false, true].map { Surface(isDark: dark, isGlass: $0) } }
+    nonisolated static let surfaces = [false, true].flatMap { dark in [false, true].map { Surface(isDark: dark, isGlass: $0) } + [Surface(isDark: dark, isGlass: false, hasHighContrast: true)] }
 
     @Test(arguments: surfaces) func everythingIsReadable(on surface: Surface) throws {
-        func color(_ name: String) throws -> RGB { try RGB(name, isDark: surface.isDark) }
+        func color(_ name: String) throws -> RGB { try RGB(name, isDark: surface.isDark, hasHighContrast: surface.hasHighContrast) }
         func fill(_ name: String) throws -> RGB { try color(surface.isGlass ? name + "Glass" : name) }
         func check(_ front: String, on back: RGB, _ place: String, atLeast wanted: Double = 4.5) throws {
             let contrast = try color(front).contrast(to: back)
@@ -87,9 +90,14 @@ struct ContrastTests {
             }
         }
         try check("onAccent", on: color("accent"), "the main button")
+        try check("onAccent", on: color("danger"), "the button that deletes")
         try check("onWarning", on: color("warning"), "a banner")
         try check("text", on: color("mark"), "a found word")
         for text in ["text", "textSecondary", "accent", "danger"] { try check(text, on: color("popup"), "a question") }
+        // Its background is of this theme, the button of the other one.
+        let toast = try color("toast"), button = try RGB("accent", isDark: !surface.isDark, hasHighContrast: surface.hasHighContrast)
+        let words = surface.isDark ? try RGB("text", isDark: false, hasHighContrast: surface.hasHighContrast) : RGB(1, 1, 1)
+        for front in [words, button] { #expect(front.contrast(to: toast) >= 4.5) }
     }
 
     /// Any color of a copied text becomes readable, also in a code block and in the heading of a table.

@@ -119,11 +119,12 @@ private struct FocusRing: ViewModifier {
     let radius: PanelRadius
     let opacity: Double
     @Environment(\.isGlass) private var isGlass
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
         content.overlay {
             if isFocused {
-                radius.shape(isGlass, outset: 2).strokeBorder(Theme.accent.opacity(opacity), lineWidth: 2).padding(-2).allowsHitTesting(false)
+                radius.shape(isGlass, outset: 2).strokeBorder(Theme.accent.opacity(contrast == .increased ? 1 : opacity), lineWidth: 2).padding(-2).allowsHitTesting(false)
             }
         }
     }
