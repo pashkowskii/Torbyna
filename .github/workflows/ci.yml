@@ -11,7 +11,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Every commit on main keeps its result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   logic:
@@ -23,6 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - run: swift test --package-path Packages/TorbynaCore
+      - run: shellcheck scripts/install.sh
 
   app:
     name: App
