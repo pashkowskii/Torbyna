@@ -249,8 +249,8 @@ final class PanelModel {
     /// Save an image that was inside a text and return its item, `nil` if it could not be saved.
     @ObservationIgnored var onSaveImage: (ClipCapture) async -> UUID? = { _ in nil }
     /// Put the content on the pasteboard.
-    @ObservationIgnored var onWrite: (ClipCapture.Payload) -> PasteboardWriter.Outcome = { _ in .written }
-    @ObservationIgnored var onWriteImages: ([Data]) -> PasteboardWriter.Outcome = { _ in .written }
+    @ObservationIgnored var onWrite: (ClipCapture.Payload) async -> PasteboardWriter.Outcome = { _ in .written }
+    @ObservationIgnored var onWriteImages: ([Data]) async -> PasteboardWriter.Outcome = { _ in .written }
     @ObservationIgnored var onWriteFormats: (ClipFormats) -> PasteboardWriter.Outcome = { _ in .written }
     /// The item is on the pasteboard.
     @ObservationIgnored var onChoose: (PrimaryAction) -> Void = { _ in }
@@ -1593,7 +1593,7 @@ final class PanelModel {
         guard isStyled else { return }
         // The panel stays open after copying a part.
         if focus == .text || focus == .preview, let part = textView?.selectedPart {
-            if onWrite(.text(part.markdown)) == .written { noteCopiedPart() } else { copyProblem = .copyFailed }
+            if await onWrite(.text(part.markdown)) == .written { noteCopiedPart() } else { copyProblem = .copyFailed }
             return
         }
         let markdown: String, ids: [UUID]
@@ -1628,13 +1628,14 @@ final class PanelModel {
         do {
             let payloads = formats == nil ? try await load() : []
             guard !Task.isCancelled else { return false }
-            let outcome = if let formats { onWriteFormats(formats) } else if payloads.count == 1 { onWrite(payloads[0]) } else {
-                onWriteImages(payloads.compactMap { if case .image(let data) = $0 { data } else { nil } })
+            let outcome = if let formats { onWriteFormats(formats) } else if payloads.count == 1 { await onWrite(payloads[0]) } else {
+                await onWriteImages(payloads.compactMap { if case .image(let data) = $0 { data } else { nil } })
             }
             switch outcome {
             case .written: break
             case .fileUnavailable: problem = .fileUnavailable
             case .failed: problem = .copyFailed
+            case .cancelled: return false
             }
         } catch {
             guard !Task.isCancelled else { return false }

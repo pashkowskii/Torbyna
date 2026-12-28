@@ -762,7 +762,7 @@ final class FormattedTextView: FormattedEditor {
     override func writeSelection(to pasteboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
         guard let part = selectedPart else { return false }
         let (formats, text) = part.formats
-        return (formats.map { PasteboardWriter.write($0, to: pasteboard) } ?? PasteboardWriter.write(.text(text), to: pasteboard)) == .written
+        return (formats.map { PasteboardWriter.write($0, to: pasteboard) } ?? PasteboardWriter.write(text, to: pasteboard)) == .written
     }
 
     override func writeSelection(to pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {

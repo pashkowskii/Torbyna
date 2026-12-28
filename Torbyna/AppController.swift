@@ -106,8 +106,8 @@ final class AppController {
             monitor.skipCurrent()
             return outcome
         }
-        model.onWrite = { write(PasteboardWriter.write($0, to: pasteboard)) }
-        model.onWriteImages = { write(PasteboardWriter.write($0, to: pasteboard)) }
+        model.onWrite = { write(await PasteboardWriter.write($0, to: pasteboard)) }
+        model.onWriteImages = { write(await PasteboardWriter.write($0, to: pasteboard)) }
         model.onWriteFormats = { write(PasteboardWriter.write($0, to: pasteboard)) }
         model.onRetry = { [weak self] in await self?.retry() }
         model.onRecordingChange = { [recordingStore, monitor] state in
