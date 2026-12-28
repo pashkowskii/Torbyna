@@ -188,6 +188,12 @@ struct FormattedTextTests {
         #expect(try lines(#"<span style="color:white;background:#fff">seen</span>"#) == ["seen"])
     }
 
+    @Test func rulesForPrintersAreNotUsed() throws {
+        let css = "@media print { a {color:red} p {display:none} } b {color:red} @media (max-width: 9px) { i {display:none} }"
+        #expect(try lines("<style>\(css)</style><p>a <b>b</b> <i>c</i></p>") == ["a [b*:b] [i:c]"])
+        #expect(try lines("<style>i {color:red} @media print { p {display:none} </style><p>a <i>b</i></p>") == ["a [i*:b]"])
+    }
+
     /// Offices end a table with a row that only holds the widths.
     @Test func hiddenRowsAreNotShown() throws {
         let last = "<![if supportMisalignedColumns]><tr height=0 style='display:none'><td width=87></td><td width=90></td></tr><![endif]>"

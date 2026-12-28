@@ -142,12 +142,24 @@ struct HTMLStyleSheet {
         while result.count < limit, let open = rest.firstIndex(of: "{"), let close = rest[open...].firstIndex(of: "}") {
             var names = rest[..<open]
             while let comment = names.range(of: "*/") { names = names[comment.upperBound...] }
+            // These are for printers and for screens of another size.
+            if names.drop(while: \.isWhitespace).lowercased().hasPrefix("@media") { rest = afterBlock(rest[open...]); continue }
             let simple = names.split(separator: ",").prefix(50).map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
                 .filter { name in !name.isEmpty && !name.contains { " >:#[@*+~".contains($0) } }
             if !simple.isEmpty { result.append((simple, rest[rest.index(after: open)..<close].trimmingCharacters(in: .whitespacesAndNewlines))) }
             rest = rest[rest.index(after: close)...]
         }
         return result
+    }
+
+    /// What follows a block with rules inside. Nothing if it does not end.
+    private static func afterBlock(_ css: Substring) -> Substring {
+        var depth = 0
+        for place in css.indices where css[place] == "{" || css[place] == "}" {
+            depth += css[place] == "{" ? 1 : -1
+            if depth == 0 { return css[css.index(after: place)...] }
+        }
+        return ""
     }
 
     /// The style in the tag itself is the strongest one.
