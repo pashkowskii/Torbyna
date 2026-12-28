@@ -869,8 +869,8 @@ public actor DatabaseClipRepository: ClipRepository {
         }
     }
 
-    /// Neither pinned nor tagged. Only such items are subject to the limits and the usual clearing.
-    private static let isRegular = "pinnedAt IS NULL AND id NOT IN (SELECT itemID FROM clipboard_item_tags)"
+    /// Neither pinned nor tagged. Only such items are subject to the limits and the usual clearing. For the plus see `list`.
+    private static let isRegular = "+pinnedAt IS NULL AND id NOT IN (SELECT itemID FROM clipboard_item_tags)"
 
     /// Neither kept nor being changed. Its argument is the list of items that wait.
     private static let isUnderLimits = "\(isRegular) AND id \(isNotOneOf) AND id NOT IN (SELECT itemID FROM item_drafts)"
@@ -879,32 +879,30 @@ public actor DatabaseClipRepository: ClipRepository {
     /// - Parameter deleted: the items that wait for their deletion or are changed now. They neither count nor disappear, so they can be brought back.
     private static func enforce(_ limits: RetentionLimits, at date: Date, except deleted: String, _ db: Database) throws -> [String] {
         var hashes: [String] = []
-        let isRegular = isUnderLimits
         if let days = limits.days {
-            hashes += try deleteItems(where: "\(isRegular) AND lastCopiedAt < ?", [deleted, oldest(days, date)], db).hashes
+            hashes += try deleteItems(where: "\(isUnderLimits) AND lastCopiedAt < ?", [deleted, oldest(days, date)], db).hashes
         }
         if let count = limits.count {
             hashes += try deleteItems(where: """
-                \(isRegular) AND rowID NOT IN (
-                    SELECT rowID FROM clipboard_items WHERE \(isRegular) ORDER BY lastCopiedAt DESC, rowID DESC LIMIT ?
-                )
-                """, [deleted, deleted, count], db).hashes
+                rowID IN (SELECT rowID FROM clipboard_items WHERE \(isUnderLimits) ORDER BY lastCopiedAt DESC, rowID DESC LIMIT -1 OFFSET ?)
+                """, [deleted, count], db).hashes
         }
         return hashes
     }
 
     /// Returns the originals, the formats and the pictures that no item refers to any more. Their files are removed after the transaction.
     private static func deleteItems(where condition: String, _ arguments: StatementArguments, _ db: Database) throws -> (count: Int, hashes: [String]) {
-        let items = "itemID IN (SELECT id FROM clipboard_items WHERE \(condition))"
-        let formats = try String.fetchAll(db, sql: "SELECT file FROM item_formats WHERE \(items)", arguments: arguments)
-        let pictures = try String.fetchAll(db, sql: "SELECT file FROM item_pictures WHERE file IS NOT NULL AND \(items)", arguments: arguments)
-        try db.execute(sql: "DELETE FROM clipboard_items WHERE \(condition)", arguments: arguments)
-        let count = db.changesCount
-        guard count > 0 else { return (0, []) }
+        let ids = try String.fetchAll(db, sql: "SELECT id FROM clipboard_items WHERE \(condition)", arguments: arguments)
+        // Almost every copy ends here.
+        guard !ids.isEmpty else { return (0, []) }
+        let items: StatementArguments = [String(decoding: try JSONEncoder().encode(ids), as: UTF8.self)]
+        let formats = try String.fetchAll(db, sql: "SELECT file FROM item_formats WHERE itemID \(isOneOf)", arguments: items)
+        let pictures = try String.fetchAll(db, sql: "SELECT file FROM item_pictures WHERE file IS NOT NULL AND itemID \(isOneOf)", arguments: items)
+        try db.execute(sql: "DELETE FROM clipboard_items WHERE id \(isOneOf)", arguments: items)
         let unused = "id NOT IN (SELECT attachmentID FROM item_attachments)"
         let hashes = try String.fetchAll(db, sql: "SELECT hash FROM attachments WHERE \(unused)")
         try db.execute(sql: "DELETE FROM attachments WHERE \(unused)")
-        return (count, hashes + formats + pictures)
+        return (ids.count, hashes + formats + pictures)
     }
 
     // MARK: Tags and collections

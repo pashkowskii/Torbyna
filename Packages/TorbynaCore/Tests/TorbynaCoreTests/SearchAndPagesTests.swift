@@ -130,7 +130,7 @@ struct SearchAndPagesTests {
             try db.execute(sql: """
                 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
                 INSERT INTO clipboard_items (id, content, snippet, searchText, contentHash, kind, createdAt, lastCopiedAt, updatedAt)
-                SELECT printf('00000000-0000-0000-0000-%012d', i), 'made-up item ' || i, 'made-up item ' || i, 'made-up item ' || i, i, 'text',
+                SELECT printf('00000000-0000-0000-0000-%012d', i), 'made-up item ' || i, 'made-up item ' || i, 'made-up item ' || i || iif(i % 1000, '', replace(hex(zeroblob(100000)), '00', ' long')), i, 'text',
                     '2026-12-22', datetime('2026-12-22', '+' || i || ' seconds') || '.000', '2026-12-22' FROM n
                 """)
         }
@@ -141,6 +141,12 @@ struct SearchAndPagesTests {
             var best = Duration.seconds(100)
             for _ in 1...3 { best = min(best, try await clock.measure { _ = try await repository.list(ClipQuery(text: query), after: nil, limit: 50) }) }
             #expect(best < allowed(.milliseconds(200)), "\(query)")
+        }
+        // Every copy looks for items that are too old or too many.
+        for limits in [RetentionLimits(count: nil, days: 30), RetentionLimits(count: 20_100, days: nil)] {
+            var best = Duration.seconds(100)
+            for number in 1...3 { best = min(best, try await clock.measure { _ = try await repository.add(capture("short \(limits) \(number)"), limits: limits) }) }
+            #expect(best < allowed(.milliseconds(60)), "\(limits)")
         }
         // A 3 MB text is indexed together with the rest.
         let text = String(repeating: "made up words and numbers 12345 ", count: 100_000)
