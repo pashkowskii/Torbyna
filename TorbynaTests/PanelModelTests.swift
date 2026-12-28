@@ -450,6 +450,17 @@ struct PanelModelTests {
         #expect(model.banners.isEmpty)
     }
 
+    @Test func appWithoutAnIdentifierIsExplained() throws {
+        let app = FileManager.default.temporaryDirectory.appending(path: "TorbynaTests-\(UUID().uuidString)/Garden.app")
+        defer { try? FileManager.default.removeItem(at: app.deletingLastPathComponent()) }
+        let contents = app.appending(path: "Contents"), check = ApplicationCheck(l10n: L10n(.english))
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleName": "Garden"], format: .xml, options: 0).write(to: contents.appending(path: "Info.plist"))
+        let error = #expect(throws: CocoaError.self) { try check.panel(self, validate: app) }
+        #expect(error?.localizedDescription == "This app can’t be added.")
+        try check.panel(self, validate: Bundle.main.bundleURL)
+    }
+
     @Test func enterInAMessage() async throws {
         let model = PanelModel(repository: nil, recording: .neverEnabled)
         var retries = 0

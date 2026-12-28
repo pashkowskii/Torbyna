@@ -335,7 +335,9 @@ final class PanelController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.applicationBundle]
         panel.directoryURL = URL(filePath: "/Applications")
-        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        let check = ApplicationCheck(l10n: model.l10n)
+        panel.delegate = check
+        guard withExtendedLifetime(check, { panel.runModal() }) == .OK, let url = panel.url else { return nil }
         return Bundle(url: url)?.bundleIdentifier
     }
 }
@@ -347,5 +349,20 @@ extension AppTheme {
         case .light: NSAppearance(named: .aqua)
         case .dark: NSAppearance(named: .darkAqua)
         }
+    }
+}
+
+/// macOS shows the error over the list of apps, and another one can be chosen at once.
+final class ApplicationCheck: NSObject, NSOpenSavePanelDelegate {
+    private let l10n: L10n
+
+    init(l10n: L10n) { self.l10n = l10n }
+
+    func panel(_ sender: Any, validate url: URL) throws {
+        guard Bundle(url: url)?.bundleIdentifier == nil else { return }
+        throw CocoaError(.fileReadCorruptFile, userInfo: [
+            NSLocalizedDescriptionKey: l10n("This app can’t be added."),
+            NSLocalizedRecoverySuggestionErrorKey: l10n("It has no identifier, so its copies can’t be told apart."),
+        ])
     }
 }

@@ -2007,6 +2007,16 @@
         }
       }
     },
+    "It has no identifier, so its copies can’t be told apart." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вона не має ідентифікатора, тому її копії не відрізнити від інших."
+          }
+        }
+      }
+    },
     "It was moved or deleted. The clipboard is unchanged." : {
       "localizations" : {
         "uk" : {
@@ -3201,6 +3211,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Переглянути"
+          }
+        }
+      }
+    },
+    "This app can’t be added." : {
+      "localizations" : {
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цю програму не можна додати."
           }
         }
       }
