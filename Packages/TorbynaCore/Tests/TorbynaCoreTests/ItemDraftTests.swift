@@ -65,9 +65,9 @@ import Testing
 
     @Test func migrationKeepsTheHistory() async throws {
         try await withFolder { folder in
-            let keys = MemoryKeyStore(), file = folder.appending(path: "Database/clipboard.sqlite")
+            let file = folder.appending(path: "Database/clipboard.sqlite")
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let queue = try DatabaseQueue(path: file.path)
+            let queue = try DatabaseQueue(path: file.path, configuration: DatabaseManager.configuration(#require(try keys.load())))
             try Migrations.migrator.migrate(queue, upTo: "14-apostrophes")
             let id = UUID()
             try await queue.write { db in

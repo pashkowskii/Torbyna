@@ -12,28 +12,33 @@ struct DatabaseManager {
         try AttachmentStorage.createPrivateFolder(folder)
         try AttachmentStorage.createPrivateFolder(databaseFolder)
         let file = databaseFolder.appending(path: "clipboard.sqlite")
-        let state = try DatabaseEncryption.state(of: file)
-        let key = try key(for: state, keys)
-        let encryption = DatabaseEncryption(file: file, key: key)
+        let isNew = try isMissing(file), key = try key(keys, isNew: isNew)
         let storage = AttachmentStorage(folder: folder.appending(path: "Storage", directoryHint: .isDirectory), key: key.imageKey)
-        switch state {
-        // SQLite gives the -wal and -shm files the same permissions as the database.
-        case .missing:
+        if isNew {
             try setAside(storage.leftovers + leftLog(of: file), in: folder)
+            // SQLite gives the -wal and -shm files the same permissions as the database.
             FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600])
-        case .plain: try encryption.encrypt()
-        case .encrypted: break
         }
 
-        let pool = try DatabasePool(path: file.path, configuration: DatabaseEncryption.configuration(key))
+        let pool = try DatabasePool(path: file.path, configuration: configuration(key))
         try migrate(pool)
         let hashes = Set(try pool.read { try String.fetchAll($0, sql: "SELECT hash FROM attachments UNION ALL SELECT file FROM item_formats UNION ALL SELECT file FROM item_pictures WHERE file IS NOT NULL") })
-        try encryption.removeOriginal()
-
         storage.cleanUp(keeping: hashes)
-        // The history works with a file that could not be encrypted now, for example on a full disk. The next opening tries again.
-        try? storage.encryptRemaining()
         return DatabaseManager(writer: pool, storage: storage)
+    }
+
+    static func configuration(_ key: HistoryKey) -> Configuration {
+        var configuration = Configuration()
+        configuration.foreignKeysEnabled = true
+        configuration.busyMode = .timeout(5)
+        configuration.prepareDatabase { try $0.usePassphrase(key.databasePassphrase) }
+        return configuration
+    }
+
+    /// An empty file is left by a launch that was interrupted before the first write.
+    private static func isMissing(_ file: URL) throws -> Bool {
+        guard FileManager.default.fileExists(atPath: file.path) else { return true }
+        return try file.resourceValues(forKeys: [.fileSizeKey]).fileSize == 0
     }
 
     /// Somebody moved the database file away, for example a damaged one, and left what belongs to it. In a new database all of it would look unused.
@@ -51,10 +56,10 @@ struct DatabaseManager {
         return (try? log.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0 > 0 ? [log] : []
     }
 
-    /// A new key is made only when there is no encrypted database. Without the old key nobody can read what is left of one that was moved away.
-    private static func key(for state: DatabaseEncryption.FileState, _ keys: any HistoryKeyStore) throws -> HistoryKey {
+    /// A new key is made only when there is no database. Without the old key nobody can read what is left of one that was moved away.
+    private static func key(_ keys: any HistoryKeyStore, isNew: Bool) throws -> HistoryKey {
         if let key = try keys.load() { return key }
-        guard state != .encrypted else { throw ClipRepositoryError.keyUnavailable }
+        guard isNew else { throw ClipRepositoryError.keyUnavailable }
         let key = HistoryKey.random()
         try keys.save(key)
         // The history must not depend on a key that was not really saved.

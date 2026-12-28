@@ -26,23 +26,20 @@ struct AttachmentStorage: Sendable {
     func write(_ data: Data, hash: String) throws {
         let target = url(hash)
         if let existing = try? read(hash), existing == data { return }
-        try replace(target, with: seal(data, hash: hash))
-    }
-
-    private func replace(_ target: URL, with data: Data) throws {
+        let sealed = try seal(data, hash: hash)
         try Self.createPrivateFolder(staging)
         try Self.createPrivateFolder(target.deletingLastPathComponent())
         let temporary = staging.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: temporary) }
-        try data.write(to: temporary)
+        try sealed.write(to: temporary)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temporary.path)
         guard rename(temporary.path, target.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
     }
 
-    /// The original bytes. Files that are not encrypted yet are read as they are.
+    /// The original bytes
     func read(_ hash: String) throws -> Data {
         let file = try Data(contentsOf: url(hash))
-        guard file.starts(with: Self.marker) else { return file }
+        guard file.starts(with: Self.marker) else { throw CocoaError(.fileReadCorruptFile) }
         let box = try AES.GCM.SealedBox(combined: file.dropFirst(Self.marker.count))
         return try AES.GCM.open(box, using: key, authenticating: Data(hash.utf8))
     }
@@ -50,22 +47,6 @@ struct AttachmentStorage: Sendable {
     /// The hash is authenticated too, so one file cannot stand in for another.
     private func seal(_ data: Data, hash: String) throws -> Data {
         Self.marker + (try AES.GCM.seal(data, using: key, authenticating: Data(hash.utf8)).combined!)
-    }
-
-    /// Encrypts plain originals one by one. An interrupted run continues at the next opening.
-    func encryptRemaining() throws {
-        for file in originalFiles() {
-            let handle = try FileHandle(forReadingFrom: file)
-            let start = try handle.read(upToCount: Self.marker.count)
-            try handle.close()
-            guard start != Self.marker else { continue }
-            let hash = file.lastPathComponent
-            let data = try Data(contentsOf: file)
-            let sealed = try seal(data, hash: hash)
-            let box = try AES.GCM.SealedBox(combined: sealed.dropFirst(Self.marker.count))
-            guard try AES.GCM.open(box, using: key, authenticating: Data(hash.utf8)) == data else { throw CocoaError(.fileWriteUnknown) }
-            try replace(file, with: sealed)
-        }
     }
 
     private func originalFiles() -> [URL] {

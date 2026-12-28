@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import GRDB
 import Testing
@@ -15,35 +14,6 @@ struct EncryptionTests {
 
     private func database(_ folder: URL) -> URL { folder.appending(path: "Database/clipboard.sqlite") }
 
-    /// A history without encryption: a plain database in WAL mode and plain originals.
-    private func makePlainHistory(in folder: URL) async throws -> [ClipItem] {
-        try FileManager.default.createDirectory(at: database(folder).deletingLastPathComponent(), withIntermediateDirectories: true)
-        let pool = try DatabasePool(path: database(folder).path)
-        try Migrations.migrator.migrate(pool)
-        let temporary = AttachmentStorage(folder: folder.appending(path: "Temporary"), key: SymmetricKey(size: .bits256))
-        let repository = try DatabaseClipRepository(DatabaseManager(writer: pool, storage: temporary))
-        let id = try #require(await repository.add(capture("\t\(secret)\r\n", minutesAgo: 3, source: "GoLand"), limits: .unlimited))
-        try await repository.setPinned(true, id: id, at: noon)
-        let code = try #require(await repository.add(capture("const x = 42;", minutesAgo: 2), limits: .unlimited))
-        try await repository.setManualType(.code(.typescript), id: code)
-        try await repository.markUsed(code, at: noon)
-        try await repository.add(ClipCapture(.files([folder.appending(path: "report.pdf")]), date: noon), limits: .unlimited)
-        try await repository.add(ClipCapture(.image(pngData()), date: noon), limits: .unlimited)
-        for index in 0..<200 { try await repository.add(capture("item \(index)", minutesAgo: Double(index + 10)), limits: .unlimited) }
-        try await repository.close()
-        try FileManager.default.removeItem(at: folder.appending(path: "Temporary"))
-        let original = folder.appending(path: "Storage/" + AttachmentStorage.relativePath(AttachmentStorage.hash(pngData())))
-        try FileManager.default.createDirectory(at: original.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try pngData().write(to: original)
-        return try await items(in: DatabaseClipRepository(DatabaseManager(writer: DatabaseQueue(path: database(folder).path), storage: temporary)))
-    }
-
-    private func items(in repository: DatabaseClipRepository) async throws -> [ClipItem] {
-        var result: [ClipItem] = []
-        for summary in try await repository.list(ClipQuery()).items { result.append(try await repository.item(summary.id)) }
-        return result
-    }
-
     @Test func nothingReadableIsOnDisk() async throws {
         try await withFolder { folder in
             let repository = try DatabaseClipRepository(folder: folder, keys: MemoryKeyStore())
@@ -54,86 +24,6 @@ struct EncryptionTests {
             for text in [secret, "made-up", "SQLite format 3", "clipboard_items"] { #expect(written.range(of: Data(text.utf8)) == nil, "\(text)") }
             #expect(written.range(of: pngData().prefix(16)) == nil)
             #expect(try await repository.payload(id) == .image(pngData()))
-        }
-    }
-
-    @Test func plainHistoryIsEncryptedWithoutLosses() async throws {
-        try await withFolder { folder in
-            let before = try await makePlainHistory(in: folder)
-            #expect(before.count == 204)
-            #expect(try bytes(in: folder).range(of: Data(secret.utf8)) != nil)
-            let keys = MemoryKeyStore()
-            for _ in 0..<2 {
-                let repository = try DatabaseClipRepository(folder: folder, keys: keys)
-                #expect(try await items(in: repository) == before)
-                #expect(try await repository.list(ClipQuery(text: "ЇЖАК")).items.count == 1)
-                #expect(try await repository.list(ClipQuery(text: "\"item 19\"")).items.count == 11)
-                let image = try #require(before.first { $0.type.kind == .image })
-                #expect(try await repository.payload(image.id) == .image(pngData()))
-                try await repository.close()
-                let written = try bytes(in: folder)
-                #expect(written.range(of: Data(secret.utf8)) == nil && written.range(of: pngData().prefix(16)) == nil)
-                // Only the database and its own log are left.
-                #expect(files(in: folder.appending(path: "Database")).allSatisfy { $0.hasPrefix("clipboard.sqlite") })
-            }
-        }
-    }
-
-    /// An update stops the running app, so the latest copies are still only in the log.
-    @Test func copiesInTheLogAreNotLost() async throws {
-        try await withFolder { folder in
-            let running = folder.appending(path: "Running"), stopped = folder.appending(path: "Stopped")
-            let before = try await makePlainHistory(in: running)
-            let pool = try DatabasePool(path: database(running).path)
-            let temporary = AttachmentStorage(folder: folder.appending(path: "Temporary"), key: SymmetricKey(size: .bits256))
-            let repository = try DatabaseClipRepository(DatabaseManager(writer: pool, storage: temporary))
-            try await repository.add(capture("copied last", minutesAgo: -1), limits: .unlimited)
-            try FileManager.default.copyItem(at: running, to: stopped)
-            #expect(try Data(contentsOf: URL(filePath: database(stopped).path + "-wal")).count > 0)
-            let encrypted = try DatabaseClipRepository(folder: stopped, keys: MemoryKeyStore())
-            let after = try await items(in: encrypted)
-            #expect(after.count == before.count + 1 && after.contains { $0.text == "copied last" })
-            withExtendedLifetime(pool) {}
-        }
-    }
-
-    @Test func interruptedEncryptionStartsAgain() async throws {
-        try await withFolder { folder in
-            let before = try await makePlainHistory(in: folder)
-            let file = database(folder), other = file.deletingLastPathComponent()
-            // The app stopped while copying and right before the replacement.
-            try Data("unfinished".utf8).write(to: other.appending(path: "clipboard.encrypting.sqlite"))
-            try FileManager.default.linkItem(at: file, to: other.appending(path: "clipboard.unencrypted.sqlite"))
-            let keys = MemoryKeyStore()
-            let repository = try DatabaseClipRepository(folder: folder, keys: keys)
-            #expect(try await items(in: repository) == before)
-            try await repository.close()
-            // The app stopped right after the replacement.
-            try Data("plain".utf8).write(to: other.appending(path: "clipboard.unencrypted.sqlite"))
-            #expect(try await items(in: DatabaseClipRepository(folder: folder, keys: keys)) == before)
-            #expect(!files(in: other).contains("clipboard.unencrypted.sqlite"))
-        }
-    }
-
-    @Test func damagedPlainDatabaseIsNotReplaced() async throws {
-        try await withFolder { folder in
-            _ = try await makePlainHistory(in: folder)
-            var data = try Data(contentsOf: database(folder))
-            for index in 8192..<(data.count - 4096) { data[index] = 0x41 }
-            try data.write(to: database(folder))
-            #expect(throws: (any Error).self) { try DatabaseClipRepository(folder: folder, keys: MemoryKeyStore()) }
-            #expect(try Data(contentsOf: database(folder)) == data)
-        }
-    }
-
-    @Test func databaseOpenElsewhereIsNotReplaced() async throws {
-        try await withFolder { folder in
-            _ = try await makePlainHistory(in: folder)
-            let other = try DatabasePool(path: database(folder).path)
-            try await other.write { try $0.execute(sql: "UPDATE clipboard_items SET usageCount = 7") }
-            #expect(throws: (any Error).self) { try DatabaseClipRepository(folder: folder, keys: MemoryKeyStore()) }
-            #expect(try DatabaseEncryption.state(of: database(folder)) == .plain)
-            #expect(try await other.read { try Int.fetchOne($0, sql: "SELECT MIN(usageCount) FROM clipboard_items") } == 7)
         }
     }
 
@@ -162,14 +52,20 @@ struct EncryptionTests {
         }
     }
 
-    @Test func plainHistoryIsNotEncryptedWithoutSavedKey() async throws {
+    /// It is not a history of this app, or somebody has decrypted it.
+    @Test func databaseWithoutEncryptionStaysUntouched() async throws {
         try await withFolder { folder in
-            _ = try await makePlainHistory(in: folder)
-            let before = try Data(contentsOf: database(folder))
-            let keys = MemoryKeyStore()
-            keys.lockKeychain(true)
-            #expect(throws: ClipRepositoryError.keyUnavailable) { try DatabaseClipRepository(folder: folder, keys: keys) }
-            #expect(try Data(contentsOf: database(folder)) == before)
+            try FileManager.default.createDirectory(at: database(folder).deletingLastPathComponent(), withIntermediateDirectories: true)
+            let pool = try DatabasePool(path: database(folder).path)
+            try Migrations.migrator.migrate(pool)
+            func contents() throws -> [Data] { try ["", "-wal"].map { try Data(contentsOf: URL(filePath: database(folder).path + $0)) } }
+            let before = try contents(), empty = MemoryKeyStore()
+            #expect(before[1].count > 0)
+            #expect(throws: DatabaseError.self) { try DatabaseClipRepository(folder: folder, keys: MemoryKeyStore(.random())) }
+            #expect(throws: ClipRepositoryError.keyUnavailable) { try DatabaseClipRepository(folder: folder, keys: empty) }
+            #expect(try contents() == before)
+            #expect(try empty.load() == nil)
+            withExtendedLifetime(pool) {}
         }
     }
 
@@ -179,6 +75,8 @@ struct EncryptionTests {
             try storage.write(pngData(), hash: "aa11")
             try storage.write(pngData(gray: 0.9), hash: "bb22")
             #expect(try storage.read("aa11") == pngData())
+            try pngData().write(to: storage.url("aa11"))
+            #expect(throws: (any Error).self) { try storage.read("aa11") }
             try FileManager.default.removeItem(at: storage.url("aa11"))
             try FileManager.default.copyItem(at: storage.url("bb22"), to: storage.url("aa11"))
             #expect(throws: (any Error).self) { try storage.read("aa11") }

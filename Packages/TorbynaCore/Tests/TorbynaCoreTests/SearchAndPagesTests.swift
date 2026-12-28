@@ -54,7 +54,7 @@ struct SearchAndPagesTests {
         try await withFolder { folder in
             let file = folder.appending(path: "Database/clipboard.sqlite")
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let queue = try DatabaseQueue(path: file.path)
+            let queue = try DatabaseQueue(path: file.path, configuration: DatabaseManager.configuration(#require(try keys.load())))
             try Migrations.migrator.migrate(queue, upTo: "2-attachments")
             try await queue.write { db in
                 try db.execute(sql: """
@@ -73,7 +73,7 @@ struct SearchAndPagesTests {
         try await withFolder { folder in
             let file = folder.appending(path: "Database/clipboard.sqlite")
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let queue = try DatabaseQueue(path: file.path)
+            let queue = try DatabaseQueue(path: file.path, configuration: DatabaseManager.configuration(#require(try keys.load())))
             try Migrations.migrator.migrate(queue, upTo: "13-image-files")
             try await queue.write { db in
                 for (index, text) in ["Об\u{2019}єкт", "П\u{02BC}ять об\u{2018}єктів", "Garden"].enumerated() {

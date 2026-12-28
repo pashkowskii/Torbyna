@@ -347,7 +347,7 @@ struct DatabaseFileTests {
             try await repository.add(capture("a"), limits: standard)
             try await repository.close()
             let path = folder.appending(path: "Database/clipboard.sqlite").path
-            let queue = try DatabaseQueue(path: path, configuration: DatabaseEncryption.configuration(keys.load()))
+            let queue = try DatabaseQueue(path: path, configuration: DatabaseManager.configuration(#require(try keys.load())))
             try await queue.write { try $0.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('99-future')") }
             #expect(throws: ClipRepositoryError.newerDatabase) { try DatabaseClipRepository(folder: folder, keys: keys) }
             #expect(try await queue.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM clipboard_items") } == 1)
