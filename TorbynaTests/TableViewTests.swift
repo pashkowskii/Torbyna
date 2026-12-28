@@ -114,6 +114,16 @@ struct TableViewTests {
         #expect(view.edited.isSame(as: field.original) && FormattedEditorTests.check(field, "undo"))
     }
 
+    @Test func everyKeyThatDeletesTakesTheChosenLine() throws {
+        for key in [#selector(NSResponder.deleteBackward), #selector(NSResponder.deleteWordBackward), #selector(NSResponder.deleteToBeginningOfLine), #selector(NSResponder.deleteForward), #selector(NSResponder.deleteWordForward)] {
+            let field = try field(), view = field.view
+            field.put(after: "Tul")
+            view.choose(.init(table: try #require(view.activeCell?.cell.table), isRow: true, index: 1))
+            field.press(key)
+            #expect(field.lines == ["Beds", "Bed", "Plant", "Rows", "South", "Daisies", "6", "After it"], "\(key)")
+        }
+    }
+
     @Test func aChosenLineIsCopiedAndCut() throws {
         let field = try field(), view = field.view, pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }

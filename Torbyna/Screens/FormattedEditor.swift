@@ -278,15 +278,13 @@ class FormattedEditor: CodeTextView, NSTextStorageDelegate, NSLayoutManagerDeleg
     override func deleteWordBackward(_ sender: Any?) { delete(deletingBackward) { super.deleteWordBackward(sender) } }
     override func deleteToBeginningOfLine(_ sender: Any?) { delete(deletingBackward) { super.deleteToBeginningOfLine(sender) } }
     override func deleteToBeginningOfParagraph(_ sender: Any?) { delete(deletingBackward) { super.deleteToBeginningOfParagraph(sender) } }
-    override func deleteForward(_ sender: Any?) {
-        if chosenLine != nil { return deleteChosenLine() }
-        delete(edited.deletingForward) { super.deleteForward(sender) }
-    }
+    override func deleteForward(_ sender: Any?) { delete(edited.deletingForward) { super.deleteForward(sender) } }
     override func deleteWordForward(_ sender: Any?) { delete(edited.deletingForward) { super.deleteWordForward(sender) } }
     override func deleteToEndOfLine(_ sender: Any?) { delete(edited.deletingForward) { super.deleteToEndOfLine(sender) } }
     override func deleteToEndOfParagraph(_ sender: Any?) { delete(edited.deletingForward) { super.deleteToEndOfParagraph(sender) } }
 
     private func delete(_ result: (TextPlace) -> EditedText.KeyResult, _ usual: () -> Void) {
+        if chosenLine != nil { return deleteChosenLine() }
         guard isEditable, !edited.paragraphs.isEmpty else { return }
         if hasMarkedText() { return usual() }
         if selectedRange().length > 0 { return isInside(selectedRange(), "") ? usual() : change(selectedRange(), "") }
