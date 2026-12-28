@@ -98,7 +98,7 @@ extension FormattedText.Style {
 
 extension EditedText {
     /// The whole block that this paragraph stands in: a panel, or a folding block with its title
-    public func box(at index: Int) -> Range<Int>? {
+    func box(at index: Int) -> Range<Int>? {
         guard paragraphs.indices.contains(index), let box = paragraphs[index].content.box else { return nil }
         let cell = paragraphs[index].content.cell
         func isIn(_ index: Int) -> Bool { paragraphs.indices.contains(index) && paragraphs[index].content.cell == cell }

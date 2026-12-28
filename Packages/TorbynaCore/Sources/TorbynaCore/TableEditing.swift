@@ -397,7 +397,7 @@ extension EditedText {
 
     /// A new table under the paragraph with the cursor. An empty paragraph gives its place to it.
     /// - Returns: `nil` in a cell, which cannot have a table inside
-    public func insertingTable(after selection: TextSelection, rows: Int = 3, columns: Int = 3) -> ParagraphEdit? {
+    func insertingTable(after selection: TextSelection, rows: Int = 3, columns: Int = 3) -> ParagraphEdit? {
         let index = selection.end.paragraph, content = paragraphs[index].content
         guard content.cell == nil else { return nil }
         let table = (paragraphs.lazy.compactMap { $0.content.cell?.table }.max() ?? -1) + 1

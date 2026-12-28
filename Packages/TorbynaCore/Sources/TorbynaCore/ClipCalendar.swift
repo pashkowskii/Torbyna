@@ -40,7 +40,7 @@ public enum DayPreset: CaseIterable, Sendable {
 public struct MonthGrid: Equatable, Sendable {
     public let days: [Date]
     /// Empty cells before the first day.
-    public let leadingBlanks: Int
+    let leadingBlanks: Int
 
     /// The first weekday comes from the calendar, which follows the settings of the Mac.
     public init(month: Date, calendar: Calendar) {

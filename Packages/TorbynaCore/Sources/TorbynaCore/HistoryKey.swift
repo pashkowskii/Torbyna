@@ -11,7 +11,7 @@ public struct HistoryKey: Equatable, Sendable {
         self.bytes = bytes
     }
 
-    public static func random() -> HistoryKey {
+    static func random() -> HistoryKey {
         HistoryKey(bytes: SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) })!
     }
 

@@ -22,12 +22,12 @@ public enum ClipSeparator: String, CaseIterable, Sendable {
 /// Several texts as one, in the given order.
 public struct JoinedText: Equatable, Sendable {
     public struct Part: Sendable {
-        public let text: String
+        let text: String
         public let formats: ClipFormats?
         /// Code keeps its indents also in apps that remove spaces from a formatted text.
         public let isCode: Bool
         /// See `ClipItem.isConcealed`.
-        public let isConcealed: Bool
+        let isConcealed: Bool
 
         public init(_ text: String, formats: ClipFormats? = nil, isCode: Bool = false, isConcealed: Bool = false) {
             (self.text, self.formats, self.isCode, self.isConcealed) = (text, formats, isCode, isConcealed)

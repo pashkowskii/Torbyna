@@ -117,7 +117,7 @@ extension TextCommand {
 }
 
 extension EditedText {
-    public static let deepestLevel = 6
+    static let deepestLevel = 6
 
     /// Something that a plain text does not have
     public var isStyled: Bool {

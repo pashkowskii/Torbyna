@@ -3,12 +3,12 @@ import Foundation
 /// The levels of indentation in code, for the thin vertical lines that editors show. The text itself is never changed.
 public struct IndentGuides: Equatable, Sendable {
     /// A tab moves to the next multiple of this number of columns.
-    public static let tabWidth = 4
+    static let tabWidth = 4
 
     /// Columns in one level.
     public let step: Int
     /// `nil` if no line is indented.
-    public let usesTabs: Bool?
+    let usesTabs: Bool?
     /// For every line the UTF-16 offset of its start and the number of levels.
     private let starts: [Int]
     private let levels: [Int]

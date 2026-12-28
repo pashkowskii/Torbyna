@@ -407,5 +407,5 @@ private struct MarkdownLinks {
 
 extension FormattedText {
     /// A text in Markdown the way it is meant. `nil` if there is nothing to format, or if it is too large to be shown.
-    public static func markdown(_ text: String) -> FormattedText? { MarkdownReader.read(text).flatMap { EditedText($0).isStyled ? $0 : nil } }
+    static func markdown(_ text: String) -> FormattedText? { MarkdownReader.read(text).flatMap { EditedText($0).isStyled ? $0 : nil } }
 }

@@ -108,7 +108,7 @@ public struct ClipSummary: Identifiable, Hashable, Sendable {
     public let sourceBundleID: String?
     public let sourceName: String?
     public let lastCopiedAt: Date
-    public let pinnedAt: Date?
+    let pinnedAt: Date?
     public let tags: [ClipTag]
     /// The line of the text in an image or a file that matches the query.
     public let match: String?

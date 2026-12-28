@@ -3,7 +3,7 @@ import Foundation
 /// Looks for letters in an open text. Upper and lower case are the same.
 public enum TextFinding {
     /// More places are not counted.
-    public static let most = 10_000
+    static let most = 10_000
 
     /// - Parameter hidden: places that are not looked into, such as blurred passwords
     public static func ranges(of query: String, in text: String, hidden: [NSRange] = []) -> [NSRange] {

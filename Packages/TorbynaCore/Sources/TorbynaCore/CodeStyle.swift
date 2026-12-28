@@ -2,7 +2,7 @@ import Foundation
 
 /// How code of one type is usually written. The text itself says more, so this helps only where it says nothing.
 public struct CodeStyle: Equatable, Sendable {
-    public let usesTabs: Bool
+    let usesTabs: Bool
     /// The number of spaces in one level.
     public let step: Int
     /// The signs that begin and end a string.

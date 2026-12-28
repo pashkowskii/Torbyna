@@ -16,8 +16,8 @@ public struct PictureLink: Hashable, Sendable {
 
 /// A picture that was not checked for passwords yet
 public struct UnreadPicture: Sendable {
-    public let itemID: UUID
-    public let key: String
+    let itemID: UUID
+    let key: String
     public let data: Data
 }
 

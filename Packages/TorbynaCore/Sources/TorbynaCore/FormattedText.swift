@@ -36,7 +36,7 @@ public struct FormattedText: Equatable, Sendable {
         /// The same picture has the same key in every copy. `nil` if only its place is known.
         public internal(set) var key: String?
         /// Set if the picture is not in the copy itself.
-        public internal(set) var link: URL?
+        var link: URL?
         /// The size in its document
         public internal(set) var width: Double?, height: Double?
 
@@ -86,7 +86,7 @@ public struct FormattedText: Equatable, Sendable {
         /// There is some space before the next paragraph.
         public internal(set) var hasGap = false
         /// The number of the part of a `JoinedText` that begins here
-        public internal(set) var part: Int?
+        var part: Int?
         /// A panel or a folding block around it
         public internal(set) var box: Box?
         var origin = ParagraphOrigin()

@@ -37,7 +37,7 @@ public enum ClipLanguage: String, CaseIterable, Sendable {
 public struct ClipSourceHint: Equatable, Sendable {
     public let type: ClipType
     /// The editor named the language of this very text. Otherwise it is the file open in the window, and the text may come from elsewhere in it.
-    public let isExact: Bool
+    let isExact: Bool
 
     /// A language named by an editor, for example "go" or "dockercompose". `nil` for plain text and unknown names.
     public init?(editorLanguage name: String) {
